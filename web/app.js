@@ -25,7 +25,7 @@ const route = (url) => {
   project = params.get("project") ?? undefined;
   if (page === "runs" && params.has("run")) page = "run";
   at = routeAddress(url);
-  return { tab: params.get("tab"), alertIndex: 0, root: params.get("root") ?? undefined, run: params.get("run") ?? undefined, outcome: "all", tier: "", file: "", packShortcut: page === "packs" && (url.hash === "#pack-config" || pageOf(url.pathname) === "packs"), paused: false, ruleGroup: "strength", packMessage: undefined, ruleFilters: { pack: params.get("pack") ?? "" }, ruleSort: undefined, ruleSearchComposing: false };
+  return { tab: params.get("tab"), alertIndex: 0, root: params.get("root") ?? undefined, run: params.get("run") ?? undefined, outcome: "all", tier: "", file: "", packShortcut: page === "packs" && (url.hash === "#pack-config" || pageOf(url.pathname) === "packs"), paused: false, ruleGroup: "strength", packMessage: undefined, ruleFilters: { pack: params.get("pack") ?? "" }, ruleSort: undefined, ruleSearchComposing: false, expandedRules: new Set() };
 };
 const root = document.getElementById("app");
 const view = { ...route(location), packDraft: new Map(), fresh: new Set() };
@@ -132,10 +132,8 @@ const render = ({ resetRuleScroll = false } = {}) => {
   const selection = document.activeElement;
   const caret = selection?.selectionStart == null ? null : [selection.selectionStart, selection.selectionEnd, selection.selectionDirection];
   const playing = root.querySelector("video");
-  const openDetails = state.page === "pack-catalog" ? ".catalog-bucket[open]"
-    : state.page === "rule-catalog" && next === undefined ? ".rule-record[open]" : null;
-  const openBuckets = openDetails ? [...root.querySelectorAll(openDetails)].map(({ id }) => id) : [];
-  const ruleCatalog = openDetails === ".rule-record[open]";
+  const openBuckets = state.page === "pack-catalog" ? [...root.querySelectorAll(".catalog-bucket[open]")].map(({ id }) => id) : [];
+  const ruleCatalog = state.page === "rule-catalog" && next === undefined;
   const ruleTable = ruleCatalog ? root.querySelector("#rule-table-scroll") : null;
   const ruleScroll = ruleTable ? { left: ruleTable.scrollLeft, top: ruleTable.scrollTop } : null;
   const ruleCount = ruleCatalog ? root.querySelector("#rule-count") : null;
@@ -457,6 +455,16 @@ root.addEventListener("click", async (e) => {
     const label = el.textContent;
     el.textContent = "Copied";
     setTimeout(() => (el.textContent = label), 1500);
+    return;
+  }
+  if (el.dataset.ruleExpand) {
+    const key = el.dataset.ruleExpand;
+    const detail = document.getElementById(`${key}-detail`);
+    const expanded = !view.expandedRules.has(key);
+    if (expanded) view.expandedRules.add(key);
+    else view.expandedRules.delete(key);
+    el.setAttribute("aria-expanded", String(expanded));
+    detail.hidden = !expanded;
     return;
   }
   if (el.dataset.ruleSort) {

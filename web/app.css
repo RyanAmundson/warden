@@ -339,8 +339,10 @@ input::placeholder{color:#5E6773}
 .catalog-entry dd{margin:0}
 .catalog-links{display:flex;flex-wrap:wrap;gap:4px 12px}
 @media(max-width:780px){.catalog-grid{grid-template-columns:minmax(0,1fr)}}
-.rule-catalog{container-type:inline-size}
-.rule-catalog-controls{padding:14px 16px 10px;display:grid;gap:12px;border-bottom:1px solid var(--line)}
+.main:has(> .rule-catalog){height:100dvh;padding-bottom:0}
+.main:has(> .rule-catalog)>.head{flex:none}
+.rule-catalog{container-type:inline-size;display:flex;flex-direction:column;min-height:0}
+.rule-catalog-controls{flex:none;padding:14px 16px 10px;display:grid;gap:12px;border-bottom:1px solid var(--line)}
 .rule-catalog-controls label,.rule-search{display:grid;gap:4px;min-width:0}
 .rule-catalog-controls label{font-size:12px;font-weight:650}
 .rule-search{max-width:520px}
@@ -350,7 +352,7 @@ input::placeholder{color:#5E6773}
 .rule-catalog-result [role=status]{font-size:13px;font-weight:650}
 .rule-scroll-hint{display:none;font-size:11px;margin-inline-start:auto}
 @container(max-width:1180px){.rule-scroll-hint{display:inline}}
-.rule-catalog-table{max-height:clamp(19rem,65vh,54rem);overscroll-behavior:auto;scroll-padding-top:42px}
+.rule-catalog-table{container-type:inline-size;min-height:0;scroll-padding-top:42px}
 .rule-catalog-table table{border-collapse:separate;border-spacing:0;min-width:1180px}
 .rule-catalog-table thead{position:sticky;top:0;z-index:2;background:var(--paper)}
 .rule-catalog-table thead th{padding:0}
@@ -361,19 +363,26 @@ input::placeholder{color:#5E6773}
 [aria-sort] .rule-sort-mark{opacity:1}
 [aria-sort=ascending] .rule-sort-mark{transform:rotate(225deg)}
 .rule-catalog-table tbody :is(td,th){padding:9px 12px;vertical-align:top;white-space:normal}
-.rule-catalog-table tbody tr:nth-child(even){background:var(--paper)}
-.rule-catalog-table tbody tr:hover,.rule-catalog-table tbody tr:focus-within{background:#E5EBF2}
+.rule-catalog-row:nth-child(even of .rule-catalog-row){background:var(--paper)}
+.rule-catalog-row:hover,.rule-catalog-row:focus-within,.rule-catalog-row:has([aria-expanded=true]){background:#E5EBF2}
 .rule-catalog-table tbody :is(td,th):nth-child(-n+3){min-width:9rem;overflow-wrap:anywhere}
 .rule-catalog-table :is(td,th):nth-child(6){min-width:6.5rem}
 .rule-catalog-table :is(td,th):nth-child(8){min-width:6rem}
 .rule-catalog-table tbody th[scope=row]{width:15rem;min-width:12.5rem;text-transform:none;letter-spacing:normal;font:inherit;color:var(--ink);border-bottom:1px solid var(--rule)}
 .rule-catalog-table .r{font-variant-numeric:tabular-nums}
-.rule-record>summary{cursor:pointer;white-space:normal}
-.rule-record>summary .muted{display:block;margin-inline-start:13px;font-size:11px}
-.rule-record-body{margin:7px 0 0;padding:8px;border:1px solid var(--line);background:var(--paper)}
+.rule-record-toggle{display:flex;align-items:baseline;gap:8px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.rule-record-toggle:hover strong{text-decoration:underline;text-underline-offset:2px}
+.rule-record-toggle code{display:block;font-size:11px}
+.rule-record-chevron{width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(-45deg)}
+.rule-record-toggle[aria-expanded=true] .rule-record-chevron{transform:translateY(-2px) rotate(45deg)}
+.rule-catalog-table tbody .rule-record-detail td{padding:0;background:var(--paper);border-bottom:1px solid var(--line)}
+.rule-record-body{position:sticky;inset-inline-start:0;width:100cqi;max-width:100%;padding:12px 16px;overflow-wrap:anywhere}
 .rule-record-body p,.rule-record-body dl,.rule-record-body dd,.rule-record-body pre{margin:0}
-.rule-record-body dt{margin-top:7px;color:var(--muted);font-size:11px;font-weight:650}
+.rule-record-body dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px 16px;margin-top:8px}
+.rule-record-body dt{color:var(--muted);font-size:11px;font-weight:650}
 .rule-record-body :is(code,pre){white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
+.rule-record-options{grid-column:1/-1}
+@media(max-height:540px){.rule-catalog-table{min-height:9rem}}
 @media(max-width:600px){
   .rule-catalog-controls{padding:12px}
   .rule-filters{grid-template-columns:repeat(2,minmax(0,1fr))}

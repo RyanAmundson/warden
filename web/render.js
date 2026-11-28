@@ -774,7 +774,6 @@ const ruleCatalogFilters = [
 const catalogRuleKey = (rule) => `catalog-rule-${rule.pack.id}:${rule.id}`;
 
 const ruleCatalogDetail = (rule) => {
-  const key = catalogRuleKey(rule);
   const code = (value) => `<code>${esc(value)}</code>`;
   const list = (values) => values.map(code).join(", ");
   const fields = [
@@ -784,19 +783,18 @@ const ruleCatalogDetail = (rule) => {
     ["Sources", rule.sources?.length && list(rule.sources)],
     ["Benchmark", rule.benchmark && code(rule.benchmark)],
     ["Unit example", rule.unitExample && code(JSON.stringify(rule.unitExample))],
-    ["Options", rule.options === undefined ? "" : `<pre>${esc(JSON.stringify(rule.options, null, 2))}</pre>`],
     ["Test examples", [
       rule.mustPass === undefined ? "" : "Must pass",
       rule.mustFail === undefined ? "" : "Must fail",
       ...Object.keys(rule.mutations ?? {}),
     ].filter(Boolean).map(esc).join(", ")],
   ];
-  return `<details class="rule-record" id="${esc(key)}"><summary id="${esc(key)}-toggle"><strong>${esc(rule.name)}</strong>
-<span class="muted"><code>${esc(rule.id)}</code></span></summary>
-<div class="rule-record-body"><p>${esc(rule.description)}</p><dl>${fields.filter(([, value]) => value).map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl></div></details>`;
+  const options = rule.options === undefined ? "" : `<div class="rule-record-options"><dt>Options</dt><dd><pre>${esc(JSON.stringify(rule.options, null, 2))}</pre></dd></div>`;
+  return `<div class="rule-record-body"><p>${esc(rule.description)}</p><dl>${fields.filter(([, value]) => value)
+    .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}${options}</dl></div>`;
 };
 
-const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters = {}, ruleSort } }) => {
+const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters = {}, ruleSort, expandedRules } }) => {
   const sort = ruleSort ?? { key: "name", direction: "ascending" };
   const [, , sortValue] = ruleColumns.find(([key]) => key === sort.key) ?? ruleColumns[0];
   const words = (ruleFilters.query ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -827,10 +825,14 @@ const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters
   }).join("");
   const rows = matches.map((rule) => {
     const adapter = rule.adapter?.name ? catalogLink("adapter", rule.adapter.id, ruleAdapter(rule), "/pack-catalog") : esc(ruleAdapter(rule));
-    return `<tr id="${esc(catalogRuleKey(rule))}-row"><th scope="row">${ruleCatalogDetail(rule)}</th>
+    const key = catalogRuleKey(rule);
+    const expanded = expandedRules?.has(key) ?? false;
+    return `<tr class="rule-catalog-row" id="${esc(key)}-row"><th scope="row"><button class="rule-record-toggle" type="button" id="${esc(key)}-toggle" data-rule-expand="${esc(key)}" aria-expanded="${expanded}" aria-controls="${esc(key)}-detail">
+<span class="rule-record-chevron" aria-hidden="true"></span><span><strong>${esc(rule.name)}</strong><code class="muted">${esc(rule.id)}</code></span></button></th>
 <td>${catalogLink("pack", rule.pack.id, rule.pack.name, "/pack-catalog")}</td><td>${adapter}</td>
 <td>${esc(ruleAdapterType(rule))}</td><td>${esc(titleCase(rule.kind))}</td><td>${esc(ruleTiming(rule))}</td>
-<td>${catalogVerdictTag(rule.behavior)}</td><td>${esc(ruleScope(rule))}</td><td class="r">${num(rule.budgetMs)}</td><td class="r">${num(rule.version)}</td></tr>`;
+<td>${catalogVerdictTag(rule.behavior)}</td><td>${esc(ruleScope(rule))}</td><td class="r">${num(rule.budgetMs)}</td><td class="r">${num(rule.version)}</td></tr>
+<tr class="rule-record-detail" id="${esc(key)}-detail"${expanded ? "" : " hidden"}><td colspan="${ruleColumns.length}">${ruleCatalogDetail(rule)}</td></tr>`;
   }).join("");
   const status = matches.length === rules.length ? plural(rules.length, "rule") : `${num(matches.length)} of ${plural(rules.length, "rule")}`;
   return `${header("Rule catalog", "Browse the rules included in Warden’s bundled packs.", '<a id="rule-pack-link" href="/pack-catalog">Pack catalog</a>')}
