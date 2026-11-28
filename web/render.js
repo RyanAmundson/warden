@@ -832,7 +832,7 @@ const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters
 <td>${catalogLink("pack", rule.pack.id, rule.pack.name, "/pack-catalog")}</td><td>${adapter}</td>
 <td>${esc(ruleAdapterType(rule))}</td><td>${esc(titleCase(rule.kind))}</td><td>${esc(ruleTiming(rule))}</td>
 <td>${catalogVerdictTag(rule.behavior)}</td><td>${esc(ruleScope(rule))}</td><td class="r">${num(rule.budgetMs)}</td><td class="r">${num(rule.version)}</td></tr>
-<tr class="rule-record-detail" id="${esc(key)}-detail"${expanded ? "" : " hidden"}><td colspan="${ruleColumns.length}"><div class="rule-record-position">${ruleCatalogDetail(rule)}</div></td></tr>`;
+<tr class="rule-record-detail" id="${esc(key)}-detail"${expanded ? "" : " hidden"}><td colspan="${ruleColumns.length}">${ruleCatalogDetail(rule)}</td></tr>`;
   }).join("");
   const status = matches.length === rules.length ? plural(rules.length, "rule") : `${num(matches.length)} of ${plural(rules.length, "rule")}`;
   return `${header("Rule catalog", "Browse the rules included in Warden’s bundled packs.", '<a id="rule-pack-link" href="/pack-catalog">Pack catalog</a>')}
@@ -843,7 +843,7 @@ const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters
 <div class="rule-catalog-result"><span id="rule-count" role="status">${status}</span>${matches.length ? '<span class="rule-scroll-hint muted">Scroll for more columns</span>' : ""}<button type="button" class="btn" id="rule-clear" data-action="clear-rule-filters"${(!ruleFilters.query && !filters.some(({ selected }) => selected)) ? " disabled" : ""}>Clear filters</button></div>
 </div>
 ${matches.length ? `<div class="scroll rule-catalog-table" id="rule-table-scroll" role="region" aria-label="Rule results" tabindex="0">
-<table aria-label="Bundled rules"><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table></div>`
+<div class="rule-catalog-viewport"><table aria-label="Bundled rules"><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table></div></div>`
     : `<p class="pad muted">${rules.length ? "No rules match. Change the search or clear filters." : "This build contains no bundled rules."}</p>`}
 </section>`;
 };
