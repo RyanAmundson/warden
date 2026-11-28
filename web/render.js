@@ -659,11 +659,14 @@ const packCatalogPage = ({ data: { catalog } }) => {
     { type: "adapter", title: "Check execution", key: "adapters" },
     { type: "review-adapter", title: "Review workflows", key: "reviewAdapters" },
     { type: "skill-adapter", title: "Skill generation", key: "skillAdapters" },
-  ].map((group) => ({ ...group, registered: new Map(catalog[group.key].map(({ id, name }) => [id, name])) }));
-  const packNames = new Map(catalog.packs.map(({ id, name }) => [id, name]));
+  ].flatMap((group) => {
+    const entries = catalog[group.key];
+    return entries === undefined ? [] : [{ ...group, entries, registered: new Map(entries.map(({ id, name = id }) => [id, name])) }];
+  });
+  const packNames = new Map(catalog.packs.map(({ id, name = id }) => [id, name]));
   const packRows = catalog.packs.map((pack) => {
-    const { id, name, description, rules } = pack;
-    const links = groups.flatMap(({ key, type, registered }) => pack[key].map((id) =>
+    const { id, name = id, description, rules } = pack;
+    const links = groups.flatMap(({ key, type, registered }) => (pack[key] ?? []).map((id) =>
       registered.has(id) ? catalogLink(type, id, registered.get(id)) : `<span><code>${esc(id)}</code> (unregistered)</span>`));
     return `<li id="${esc(catalogAnchor("pack", id))}" tabindex="-1">
 <h3>${esc(name)}</h3>
@@ -671,9 +674,9 @@ const packCatalogPage = ({ data: { catalog } }) => {
 ${description ? `<p>${esc(description)}</p>` : ""}
 <div class="catalog-links">${links.length ? links.join("") : '<span class="muted">No adapters declared</span>'}</div></li>`;
   }).join("");
-  const adapterGroups = groups.map(({ key, type, title }) => {
-    const list = catalog[key].map(({ id, name, type: adapterType, description, packs }) => `<li id="${esc(catalogAnchor(type, id))}" tabindex="-1">
-<h4>${esc(name)}</h4><p class="muted">${esc(adapterType)} · <code>${esc(id)}</code></p><p>${esc(description)}</p>
+  const adapterGroups = groups.map(({ entries, type, title }) => {
+    const list = entries.map(({ id, name = id, type: adapterType, description, packs }) => `<li id="${esc(catalogAnchor(type, id))}" tabindex="-1">
+<h4>${esc(name)}</h4><p class="muted">${adapterType ? `${esc(adapterType)} · ` : ""}<code>${esc(id)}</code></p><p>${esc(description)}</p>
 <div class="catalog-links">${packs.length ? packs.map((id) => catalogLink("pack", id, packNames.get(id))).join("") : '<span class="muted">No bundled packs use this adapter</span>'}</div></li>`).join("");
     return `<section aria-labelledby="catalog-${type}"><h3 class="catalog-group-heading" id="catalog-${type}" tabindex="-1">${title}</h3>
 ${list ? `<ul class="catalog-list">${list}</ul>` : '<p class="pad muted">This build has none registered.</p>'}</section>`;
@@ -682,7 +685,7 @@ ${list ? `<ul class="catalog-list">${list}</ul>` : '<p class="pad muted">This bu
 <div class="catalog-grid">
 <section class="mod" aria-labelledby="catalog-packs"><div class="modh"><h2 class="h2" id="catalog-packs">Packs</h2><span class="muted">${catalog.packs.length}</span></div>
 ${packRows ? `<ul class="catalog-list">${packRows}</ul>` : '<p class="pad muted">No bundled packs are available.</p>'}</section>
-<section class="mod" aria-labelledby="catalog-adapters"><div class="modh"><h2 class="h2" id="catalog-adapters" tabindex="-1">Adapters</h2><span class="muted">${groups.reduce((count, { key }) => count + catalog[key].length, 0)}</span></div>
+<section class="mod" aria-labelledby="catalog-adapters"><div class="modh"><h2 class="h2" id="catalog-adapters" tabindex="-1">Adapters</h2><span class="muted">${groups.reduce((count, { entries }) => count + entries.length, 0)}</span></div>
 ${adapterGroups}</section>
 </div>`;
 };

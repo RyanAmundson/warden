@@ -147,15 +147,15 @@ it("reloads on an evidence event while lost", async () => {
 it("reuses the bundled catalog during evidence refreshes and reloads it after a daemon restart", async () => {
   bodies["/api/health"] = { ...health, startedAt: "2026-11-18T17:00:00Z" };
   bodies["/api/pack-catalog"] = {
-    packs: [{ id: "core", name: "Source Comments", rules: 2, adapters: ["eslint"], reviewAdapters: [], skillAdapters: [] }],
-    adapters: [{ id: "eslint", name: "ESLint", type: "Linter", description: "Runs lint rules.", packs: ["core"] }],
+    packs: [{ id: "core", rules: 2, adapters: ["eslint"], reviewAdapters: [] }],
+    adapters: [{ id: "eslint", description: "Runs lint rules.", packs: ["core"] }],
     reviewAdapters: [],
-    skillAdapters: [],
   };
   const requests = vi.spyOn(globalThis, "fetch");
   const catalogRequests = () => requests.mock.calls.filter(([path]) => path === "/api/pack-catalog");
   const es = await boot("/pack-catalog");
-  expect(html).toContain('href="#adapter-eslint"');
+  expect(html).toContain('href="#adapter-eslint">eslint');
+  expect(html).toContain('href="#pack-core">core');
   expect(catalogRequests()).toHaveLength(1);
 
   Object.assign(document, { activeElement: {
