@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { bundledRuleCatalog } from "../../src/cli/packs.js";
+import { readBundledPacks } from "../../src/records/load.js";
 import { type Served, serve } from "../../src/cli/daemon.js";
 import { projectFailures, runEvidence } from "../../src/cli/run-evidence.js";
 import { reviewAdapters } from "../../src/review/adapter.js";
@@ -807,6 +809,7 @@ describe("the daemon serves the web UI", () => {
     const html = renderApp(state("pack-catalog", { catalog }, { projects: [], project: undefined }));
     expect(html).toContain('href="/pack-catalog" aria-current="page">Pack catalog');
     expect(html).toContain('href="#adapter-eslint">ESLint');
+    expect(html).toContain('href="/rule-catalog?pack=core">View rules');
     expect(html).toContain('href="#pack-performance">Nonblocking Event Loops');
     expect(html).toContain('href="#review-adapter-superpowers-review">Independent Requirements Review');
     expect(html).toContain('aria-label="Verdict behavior breakdown"');
@@ -829,6 +832,47 @@ describe("the daemon serves the web UI", () => {
         expect(html).toContain(`id="${anchor}-${adapter.id}"`);
       }
     }
+  });
+
+  it("serves one searchable rule record per bundled guardrail without a watched project", async () => {
+    expect(await get("/rule-catalog")).toMatchObject({ status: 200, type: expect.stringContaining("text/html") });
+    const response = await get("/api/rule-catalog");
+    expect(response.status).toBe(200);
+    const ruleCatalog: Awaited<ReturnType<typeof bundledRuleCatalog>> = JSON.parse(response.body);
+    const packs = await readBundledPacks(wardenRoot);
+    const expected = packs.flatMap(({ id, practices }) => practices.flatMap(({ id: practice, paths, guardrails }) =>
+      guardrails.map(({ id: rule, kind, runs, budgetMs, version, implementation }) =>
+        ({ pack: id, practice, paths, rule, kind, runs, budgetMs, version, implementation }))));
+    expect(ruleCatalog.rules.map(({ pack, practice, paths, id: rule, kind, runs, budgetMs, version, implementation }) =>
+      ({ pack: pack.id, practice, paths, rule, kind, runs, budgetMs, version, implementation }))).toEqual(expected);
+    expect(ruleCatalog.rules.every((rule) => !Object.hasOwn(rule, "packDir"))).toBe(true);
+    expect(ruleCatalog.rules.find(({ id }) => id === "warden-no-comments")).toMatchObject({
+      name: "No comments", behavior: "Deterministic", adapter: { id: "eslint", name: "ESLint", type: "Linter" },
+    });
+    expect(ruleCatalog.rules.find(({ id }) => id === "review-gate")).toMatchObject({
+      adapter: { id: "cmd", name: "Command Runner", type: "Command runner" },
+      behavior: "Depends on the check", runs: ["boundary"],
+    });
+    const catalogState = (view: Record<string, unknown> = {}) => state("rule-catalog", { ruleCatalog }, { projects: [], project: undefined, view });
+    const html = renderApp(catalogState());
+    expect(html).toContain('href="/rule-catalog" aria-current="page">Rule catalog');
+    expect(html.match(/<th scope="row">/g)).toHaveLength(expected.length);
+    expect(html).toContain('aria-sort="ascending"><button type="button" id="rule-sort-name"');
+    expect(html).toContain('href="/pack-catalog#adapter-eslint">ESLint');
+    expect(html).toContain('href="/pack-catalog#pack-core">');
+    const filtered = renderApp(catalogState({ ruleFilters: { query: "warden-no-suppressions ESLINT", pack: "core", runs: "commit", type: "Linter" } }));
+    expect(filtered).toContain(`1 of ${expected.length} rules`);
+    expect(filtered).toContain('catalog-rule-core:warden-no-suppressions-row');
+    expect(filtered).not.toContain('catalog-rule-core:warden-no-comments-row');
+    expect(renderApp(catalogState({ ruleFilters: { pack: "core", runs: "boundary" } }))).toContain("No rules match");
+    for (const direction of ["ascending", "descending"]) {
+      const sorted = renderApp(catalogState({ ruleSort: { key: "budgetMs", direction } }));
+      const budgets = [...sorted.matchAll(/<td class="r">([\d,]+)<\/td><td class="r">/g)]
+        .map(([, value]) => Number(value?.replaceAll(",", "")));
+      expect(budgets).toEqual(expected.map(({ budgetMs }) => budgetMs).sort((a, b) => direction === "ascending" ? a - b : b - a));
+      expect(sorted).toContain(`aria-sort="${direction}"><button type="button" id="rule-sort-budgetMs"`);
+    }
+    expect(renderApp(state("rule-catalog", { ruleCatalog: { rules: [] } }))).toContain("This build contains no bundled rules.");
   });
 
   it("reads labels for a retained published audit from its enrollment policy", async () => {

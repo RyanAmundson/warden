@@ -1,4 +1,4 @@
-export const PAGES = { overview: "Overview", configuration: "Configuration", projects: "Projects", project: "Project", about: "About", "pack-catalog": "Pack catalog", runs: "Runs", failures: "Current failures", packs: "Packs", "rule-strength": "Rule strength", violations: "Violations", determinism: "Determinism", tamper: "Tamper" };
+export const PAGES = { overview: "Overview", configuration: "Configuration", projects: "Projects", project: "Project", about: "About", "pack-catalog": "Pack catalog", "rule-catalog": "Rule catalog", runs: "Runs", failures: "Current failures", packs: "Packs", "rule-strength": "Rule strength", violations: "Violations", determinism: "Determinism", tamper: "Tamper" };
 
 const CHECKOUT_PAGES = new Set(["rule-strength", "violations"]);
 const PROJECT_PAGES = new Set(["project", "runs", "run", "failures", "packs", ...CHECKOUT_PAGES]);
@@ -193,7 +193,7 @@ const homeOf = (file) => (file ? file.replace(/\/daemon\/heartbeat\.json$/, "") 
 
 const sidebar = (state) => {
   const { health, projects = [], page, project, lost, now } = state;
-  const nav = ["overview", "configuration", "pack-catalog", "about"].map((id) =>
+  const nav = ["overview", "configuration", "pack-catalog", "rule-catalog", "about"].map((id) =>
     `<li><a href="${href(id)}"${id === page || id === "overview" && page === "projects" ? ' aria-current="page"' : ""}>${PAGES[id]}</a></li>`).join("");
   const watched = projects.map((p) =>
     `<li><a href="${href("project", { project: p.project })}"${PROJECT_PAGES.has(page) && p.project === project ? ' aria-current="page"' : ""}><span class="project-name">${esc(p.project)}</span></a></li>`).join("");
@@ -652,7 +652,7 @@ export const packsPage = (state) => {
 const configurationPage = (state) => `${header("Configuration", "Manage the projects Warden watches.")}${watchPanel(state)}`;
 
 const catalogAnchor = (type, id) => `${type}-${id}`;
-const catalogLink = (type, id, name) => `<a href="#${encodeURIComponent(catalogAnchor(type, id))}">${esc(name)}</a>`;
+const catalogLink = (type, id, name, path = "") => `<a href="${path}#${encodeURIComponent(catalogAnchor(type, id))}">${esc(name)}</a>`;
 
 const catalogVerdictTag = (text) => tag({ cls: "catalog-verdict", text });
 
@@ -708,7 +708,7 @@ const packCatalogPage = ({ data: { catalog } }) => {
 ${description ? `<p>${esc(description)}</p>` : ""}
 ${verdictBreakdown.length ? `<div class="catalog-verdicts" role="group" aria-label="Verdict behavior breakdown">
 ${verdictBreakdown.map((bucket) => catalogBucket(id, bucket, adaptersByGroup)).join("")}</div>` : ""}
-<div class="catalog-links">${links.length ? links.join("") : '<span class="muted">No adapters declared</span>'}</div></li>`;
+<div class="catalog-links">${links.length ? links.join("") : '<span class="muted">No adapters declared</span>'}${rules ? `<a href="${href("rule-catalog", { pack: id })}">View rules</a>` : ""}</div></li>`;
   }).join("");
   const adapterGroups = groups.map(({ entries, type, title }) => {
     const list = entries.map(({ id, name = id, type: adapterType, description, packs, verdictBehavior }) => `<li id="${esc(catalogAnchor(type, id))}" tabindex="-1">
@@ -718,7 +718,7 @@ ${verdictBehavior ? `<div class="catalog-verdicts">${catalogVerdictTag(verdictBe
     return `<section aria-labelledby="catalog-${type}"><h3 class="catalog-group-heading" id="catalog-${type}" tabindex="-1">${title}</h3>
 ${list ? `<ul class="catalog-list">${list}</ul>` : '<p class="pad muted">This build has none registered.</p>'}</section>`;
   }).join("");
-  return `${header("Pack catalog", "Find what each pack covers and how its rules or capabilities run.", '<a href="#catalog-adapters">Jump to adapters</a>')}
+  return `${header("Pack catalog", "Find what each pack covers and how its rules or capabilities run.", '<a href="/rule-catalog">Rule catalog</a><a href="#catalog-adapters">Jump to adapters</a>')}
 <div class="catalog-note muted"><p><strong>Verdict behavior</strong> describes bundled checks and adapter defaults. Deterministic checks repeat with the same inputs, configuration, and tool versions. Custom checks can vary. Select a pack count to see its rules, review workflows, and skill generation steps. <a id="catalog-check-timing" href="${href("about")}#check-timing">See when Warden runs each check tier</a>.</p>
 <p><strong>Measured precision</strong> uses resolved findings and upheld disputes. Run <code>warden report --learning</code> in a project to see its evidence.</p></div>
 <div class="catalog-grid">
@@ -740,6 +740,107 @@ mustFail: |
   export const greeting = "Hello";
 mustPass: |
   export const greeting = "Hello";`;
+
+const ruleAdapter = (rule) => rule.adapter?.name ?? rule.adapter?.id ?? "No adapter";
+const ruleAdapterType = (rule) => rule.adapter?.type ?? (rule.adapter ? "Unregistered" : "None");
+const ruleTiming = (rule) => rule.runs.map((tier) => catalogTiers[tier]).join(", ") || "Guidance only";
+const ruleScope = (rule) => rule.scope === "project" ? "Project" : "Matching files";
+const ruleColumns = [
+  ["name", "Rule", (rule) => rule.name],
+  ["pack", "Pack", (rule) => rule.pack.name],
+  ["adapter", "Adapter", ruleAdapter],
+  ["type", "Adapter type", ruleAdapterType],
+  ["kind", "Rule kind", (rule) => titleCase(rule.kind)],
+  ["runs", "Runs", ruleTiming],
+  ["behavior", "Verdict behavior", (rule) => rule.behavior],
+  ["scope", "Scope", ruleScope],
+  ["budgetMs", "Budget (ms)", (rule) => rule.budgetMs],
+  ["version", "Version", (rule) => rule.version],
+];
+
+const ruleCatalogFilters = [
+  ["pack", "Pack", (rule) => [[rule.pack.id, rule.pack.name]]],
+  ["adapter", "Adapter", (rule) => [[rule.adapter?.id ?? "none", ruleAdapter(rule)]]],
+  ["type", "Adapter type", (rule) => [[ruleAdapterType(rule), ruleAdapterType(rule)]]],
+  ["kind", "Rule kind", (rule) => [[rule.kind, titleCase(rule.kind)]]],
+  ["runs", "Runs", (rule) => rule.runs.length ? rule.runs.map((tier) => [tier, catalogTiers[tier]]) : [["none", "Guidance only"]]],
+  ["behavior", "Verdict behavior", (rule) => [[rule.behavior, rule.behavior]]],
+];
+
+const catalogRuleKey = (rule) => `catalog-rule-${rule.pack.id}:${rule.id}`;
+
+const ruleCatalogDetail = (rule) => {
+  const key = catalogRuleKey(rule);
+  const code = (value) => `<code>${esc(value)}</code>`;
+  const list = (values) => values.map(code).join(", ");
+  const fields = [
+    ["Practice", code(rule.practice)],
+    ["Implementation", rule.implementation && code(rule.implementation)],
+    ["Paths", rule.paths.length && list(rule.paths)],
+    ["Sources", rule.sources?.length && list(rule.sources)],
+    ["Benchmark", rule.benchmark && code(rule.benchmark)],
+    ["Unit example", rule.unitExample && code(JSON.stringify(rule.unitExample))],
+    ["Options", rule.options === undefined ? "" : `<pre>${esc(JSON.stringify(rule.options, null, 2))}</pre>`],
+    ["Test examples", [
+      rule.mustPass === undefined ? "" : "Must pass",
+      rule.mustFail === undefined ? "" : "Must fail",
+      ...Object.keys(rule.mutations ?? {}),
+    ].filter(Boolean).map(esc).join(", ")],
+  ];
+  return `<details class="rule-record" id="${esc(key)}"><summary id="${esc(key)}-toggle"><strong>${esc(rule.name)}</strong>
+<span class="muted"><code>${esc(rule.id)}</code></span></summary>
+<div class="rule-record-body"><p>${esc(rule.description)}</p><dl>${fields.filter(([, value]) => value).map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl></div></details>`;
+};
+
+const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters = {}, ruleSort } }) => {
+  const sort = ruleSort ?? { key: "name", direction: "ascending" };
+  const [, , sortValue] = ruleColumns.find(([key]) => key === sort.key) ?? ruleColumns[0];
+  const words = (ruleFilters.query ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const filters = ruleCatalogFilters.map(([key, label, values]) => {
+    const options = [...new Map(rules.flatMap(values))].sort(([, a], [, b]) => a.localeCompare(b));
+    const selected = options.some(([value]) => value === ruleFilters[key]) ? ruleFilters[key] : "";
+    return { key, label, values, options, selected };
+  });
+  const matches = rules.filter((rule) => {
+    if (!filters.every(({ selected, values }) => !selected || values(rule).some(([value]) => value === selected))) return false;
+    if (!words.length) return true;
+    const text = [rule.id, rule.pack.id, rule.adapter?.id, rule.practice, rule.description, rule.implementation,
+      rule.benchmark, JSON.stringify(rule.options), JSON.stringify(rule.unitExample),
+      ...rule.paths, ...(rule.sources ?? []), ...ruleColumns.map(([, , value]) => value(rule))].join(" ").toLowerCase();
+    return words.every((word) => text.includes(word));
+  }).sort((a, b) => {
+    const x = sortValue(a);
+    const y = sortValue(b);
+    const order = typeof x === "number" ? x - y : x.localeCompare(y);
+    return (sort.direction === "ascending" ? order : -order) || a.pack.id.localeCompare(b.pack.id) || a.id.localeCompare(b.id);
+  });
+  const controls = filters.map(({ key, label, options, selected }) => `<label for="rule-filter-${key}"><span>${label}</span>
+<select id="rule-filter-${key}" data-rule-filter="${key}"${selected ? ` title="${esc(options.find(([value]) => value === selected)[1])}"` : ""}><option value="">All</option>${options.map(([value, name]) =>
+    `<option value="${esc(value)}"${value === selected ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>`).join("");
+  const headings = ruleColumns.map(([key, label]) => {
+    const sorted = sort.key === key;
+    return `<th scope="col"${sorted ? ` aria-sort="${sort.direction}"` : ""}><button type="button" id="rule-sort-${key}" data-rule-sort="${key}">${label}<span class="rule-sort-mark" aria-hidden="true"></span></button></th>`;
+  }).join("");
+  const rows = matches.map((rule) => {
+    const adapter = rule.adapter?.name ? catalogLink("adapter", rule.adapter.id, ruleAdapter(rule), "/pack-catalog") : esc(ruleAdapter(rule));
+    return `<tr id="${esc(catalogRuleKey(rule))}-row"><th scope="row">${ruleCatalogDetail(rule)}</th>
+<td>${catalogLink("pack", rule.pack.id, rule.pack.name, "/pack-catalog")}</td><td>${adapter}</td>
+<td>${esc(ruleAdapterType(rule))}</td><td>${esc(titleCase(rule.kind))}</td><td>${esc(ruleTiming(rule))}</td>
+<td>${catalogVerdictTag(rule.behavior)}</td><td>${esc(ruleScope(rule))}</td><td class="r">${num(rule.budgetMs)}</td><td class="r">${num(rule.version)}</td></tr>`;
+  }).join("");
+  const status = matches.length === rules.length ? plural(rules.length, "rule") : `${num(matches.length)} of ${plural(rules.length, "rule")}`;
+  return `${header("Rule catalog", "Browse the rules included in Warden’s bundled packs.", '<a href="/pack-catalog">Pack catalog</a>')}
+<section class="mod rule-catalog" aria-label="Browse rules">
+<div class="rule-catalog-controls">
+<div class="rule-search"><label for="rule-search">Search rules</label><input type="text" role="searchbox" id="rule-search" placeholder="Rule ID, description, pack, adapter…" value="${esc(ruleFilters.query)}"></div>
+<div class="rule-filters">${controls}</div>
+<div class="rule-catalog-result"><span id="rule-count" role="status">${status}</span>${matches.length ? '<span class="rule-scroll-hint muted">Scroll for more columns</span>' : ""}<button type="button" class="btn" id="rule-clear" data-action="clear-rule-filters"${(!ruleFilters.query && !filters.some(({ selected }) => selected)) ? " disabled" : ""}>Clear filters</button></div>
+</div>
+${matches.length ? `<div class="scroll rule-catalog-table" id="rule-table-scroll" role="region" aria-label="Rule results" tabindex="0">
+<table aria-label="Bundled rules"><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<p class="pad muted">${rules.length ? "No rules match. Change the search or clear filters." : "This build contains no bundled rules."}</p>`}
+</section>`;
+};
 
 const aboutPage = () => `${header("About Warden", "Advisory checks for the projects you work on.")}
 <article class="mod about-content">
@@ -991,7 +1092,7 @@ export const tamperPage = (state) => {
 ${history}`;
 };
 
-const RENDER = { overview: overviewPage, projects: projectsPage, project: projectPage, configuration: configurationPage, about: aboutPage, "pack-catalog": packCatalogPage, runs: runsPage, run: runPage, failures: failuresPage, packs: packsPage, "rule-strength": ruleStrengthPage, violations: violationsPage, determinism: determinismPage, tamper: tamperPage };
+const RENDER = { overview: overviewPage, projects: projectsPage, project: projectPage, configuration: configurationPage, about: aboutPage, "pack-catalog": packCatalogPage, "rule-catalog": ruleCatalogPage, runs: runsPage, run: runPage, failures: failuresPage, packs: packsPage, "rule-strength": ruleStrengthPage, violations: violationsPage, determinism: determinismPage, tamper: tamperPage };
 
 export const pageTitle = (state) => `${state.page === "run" ? "Run" : state.page === "project" && state.project ? state.project : state.page === "packs" ? "Configuration" : (PAGES[state.page] ?? "Warden")} · Warden`;
 

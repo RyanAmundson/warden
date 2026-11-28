@@ -25,7 +25,7 @@ const route = (url) => {
   project = params.get("project") ?? undefined;
   if (page === "runs" && params.has("run")) page = "run";
   at = routeAddress(url);
-  return { tab: params.get("tab"), alertIndex: 0, root: params.get("root") ?? undefined, run: params.get("run") ?? undefined, outcome: "all", tier: "", file: "", packShortcut: page === "packs" && (url.hash === "#pack-config" || pageOf(url.pathname) === "packs"), paused: false, ruleGroup: "strength", packMessage: undefined };
+  return { tab: params.get("tab"), alertIndex: 0, root: params.get("root") ?? undefined, run: params.get("run") ?? undefined, outcome: "all", tier: "", file: "", packShortcut: page === "packs" && (url.hash === "#pack-config" || pageOf(url.pathname) === "packs"), paused: false, ruleGroup: "strength", packMessage: undefined, ruleFilters: { pack: params.get("pack") ?? "" }, ruleSort: undefined };
 };
 const root = document.getElementById("app");
 const view = { ...route(location), packDraft: new Map(), fresh: new Set() };
@@ -74,13 +74,13 @@ const loadConfiguration = async (projects, project) => {
   return { watch: settings, ...packs };
 };
 
-let cachedCatalog;
-const loadPackCatalog = async () => {
-  const { startedAt } = state.health;
-  if (cachedCatalog === undefined || cachedCatalog.startedAt !== startedAt) {
-    cachedCatalog = { startedAt, catalog: await api("/api/pack-catalog") };
-  }
-  return { catalog: cachedCatalog.catalog };
+const loadCatalog = (path, key) => {
+  let cached;
+  return async () => {
+    const { startedAt } = state.health;
+    if (cached === undefined || cached.startedAt !== startedAt) cached = { startedAt, data: await api(path) };
+    return { [key]: cached.data };
+  };
 };
 
 const LOAD = {
@@ -88,7 +88,8 @@ const LOAD = {
   projects: async () => ({}),
   configuration: async () => ({ watch: await api("/api/watch") }),
   about: async () => ({}),
-  "pack-catalog": loadPackCatalog,
+  "pack-catalog": loadCatalog("/api/pack-catalog", "catalog"),
+  "rule-catalog": loadCatalog("/api/rule-catalog", "ruleCatalog"),
   project: async (ps, project) => {
     const query = `project=${q(project)}`;
     const editing = params.get("tab") === "checks";
@@ -116,22 +117,27 @@ const LOAD = {
 const runIds = (data) => (data.runs?.runs ?? Object.values(data.runs ?? {}).flat()).map((r) => r.run);
 
 const focusKey = (el) => {
-  if (el?.matches?.(".catalog-grid a, .head a[href='#catalog-adapters'], .about-content a")) {
-    const row = el.closest(".catalog-entry, .catalog-list > li");
+  if (el?.matches?.(".catalog-grid a, .head a[href='#catalog-adapters'], .about-content a, .rule-catalog-table a")) {
+    const row = el.closest(".catalog-entry, .catalog-list > li, .rule-catalog-table tbody tr");
     const container = row ? `#${CSS.escape(row.id)}` : "main";
     return `${container} a[href="${CSS.escape(el.getAttribute("href"))}"]`;
   }
   return (el?.tagName === "H1" ? "h1" : el?.id ? `#${CSS.escape(el.id)}` : el?.dataset?.outcome ? `[data-outcome="${el.dataset.outcome}"]` : el?.dataset?.action ? `[data-action="${el.dataset.action}"]` : null);
 };
 
-const render = () => {
+const render = ({ resetRuleScroll = false } = {}) => {
   state.now = Date.now();
   const key = focusKey(document.activeElement);
-  const caret = document.activeElement?.selectionStart;
+  const selection = document.activeElement;
+  const caret = selection?.selectionStart == null ? null : [selection.selectionStart, selection.selectionEnd, selection.selectionDirection];
   const playing = root.querySelector("video");
-  const openBuckets = state.page === "pack-catalog"
-    ? [...root.querySelectorAll(".catalog-bucket[open]")].map(({ id }) => id)
-    : [];
+  const openDetails = state.page === "pack-catalog" ? ".catalog-bucket[open]"
+    : state.page === "rule-catalog" && next === undefined ? ".rule-record[open]" : null;
+  const openBuckets = openDetails ? [...root.querySelectorAll(openDetails)].map(({ id }) => id) : [];
+  const ruleCatalog = openDetails === ".rule-record[open]";
+  const ruleTable = ruleCatalog ? root.querySelector("#rule-table-scroll") : null;
+  const ruleScroll = ruleTable ? { left: ruleTable.scrollLeft, top: ruleTable.scrollTop } : null;
+  const ruleCount = ruleCatalog ? root.querySelector("#rule-count") : null;
   try {
     root.innerHTML = renderApp(state);
   } catch (cause) {
@@ -143,13 +149,23 @@ const render = () => {
     const bucket = root.querySelector(`#${CSS.escape(id)}`);
     if (bucket) bucket.open = true;
   }
+  const newRuleTable = ruleScroll ? root.querySelector("#rule-table-scroll") : null;
+  if (newRuleTable) {
+    newRuleTable.scrollLeft = ruleScroll.left;
+    newRuleTable.scrollTop = resetRuleScroll ? 0 : ruleScroll.top;
+  }
+  const newRuleCount = ruleCount ? root.querySelector("#rule-count") : null;
+  if (newRuleCount) {
+    newRuleCount.replaceWith(ruleCount);
+    if (ruleCount.textContent !== newRuleCount.textContent) ruleCount.textContent = newRuleCount.textContent;
+  }
   document.title = pageTitle(state);
   const el = key ? root.querySelector(key) : null;
   if (el) {
     // A heading takes focus only after a switch; a redraw must keep it there.
     if (key === "h1") el.tabIndex = -1;
-    el.focus(key === "h1" ? { preventScroll: true } : undefined);
-    if (caret !== undefined && caret !== null && "setSelectionRange" in el) el.setSelectionRange(caret, caret);
+    el.focus(key === "h1" || newRuleTable ? { preventScroll: true } : undefined);
+    if (caret && "setSelectionRange" in el) el.setSelectionRange(...caret);
   }
 };
 
@@ -219,7 +235,7 @@ const load = async () => {
       state.error = { status: 404, error: `The daemon has no project named ${project}`, next: "pick a project in the sidebar" };
       return commit();
     }
-    if (["overview", "projects", "configuration", "about", "pack-catalog"].includes(page)) project = undefined;
+    if (["overview", "projects", "configuration", "about", "pack-catalog", "rule-catalog"].includes(page)) project = undefined;
     else if (page !== "project" && (project === undefined || !projects.some((p) => p.project === project))) project = projects[0]?.project;
     const selected = projects.find((p) => p.project === project);
     const unavailable = (needsProject && project === undefined) || checkoutPageUnavailable(page, selected);
@@ -442,6 +458,18 @@ root.addEventListener("click", async (e) => {
     setTimeout(() => (el.textContent = label), 1500);
     return;
   }
+  if (el.dataset.ruleSort) {
+    const key = el.dataset.ruleSort;
+    const current = view.ruleSort ?? { key: "name", direction: "ascending" };
+    view.ruleSort = { key, direction: current.key === key && current.direction === "ascending" ? "descending" : "ascending" };
+    return render({ resetRuleScroll: true });
+  }
+  if (el.dataset.action === "clear-rule-filters") {
+    view.ruleFilters = {};
+    render({ resetRuleScroll: true });
+    root.querySelector("#rule-search")?.focus();
+    return;
+  }
   if (el.dataset.ruleGroup) {
     state.view.ruleGroup = el.dataset.ruleGroup;
     return render();
@@ -468,6 +496,10 @@ root.addEventListener("click", async (e) => {
 
 root.addEventListener("change", (e) => {
   const el = e.target;
+  if (el.dataset.ruleFilter) {
+    view.ruleFilters[el.dataset.ruleFilter] = el.value;
+    return render({ resetRuleScroll: true });
+  }
   if (el.dataset.nav === "checkout") {
     const path = state.page === "packs" ? "configuration" : state.page;
     go(new URL(`/${path}?project=${q(state.project)}&root=${q(el.value)}${view.packShortcut ? "#pack-config" : ""}`, location.href));
@@ -493,7 +525,20 @@ root.addEventListener("change", (e) => {
   }
 });
 
+const searchRules = ({ target }) => {
+  view.ruleFilters.query = target.value;
+  render({ resetRuleScroll: true });
+};
+
+root.addEventListener("compositionend", (e) => {
+  if (e.target.id === "rule-search" && e.target.value !== view.ruleFilters.query) searchRules(e);
+});
+
 root.addEventListener("input", (e) => {
+  if (e.target.id === "rule-search") {
+    if (!e.isComposing && e.target.value !== view.ruleFilters.query) searchRules(e);
+    return;
+  }
   if (e.target.dataset.action !== "file") return;
   state.view.file = e.target.value;
   render();

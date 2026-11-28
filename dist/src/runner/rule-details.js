@@ -18,11 +18,12 @@ const PLUGIN_CHECK_NAMES = new Map([
     ["warden-pq-interop-12", "Versioned slot contributions"],
 ]);
 export const recordedRuleIds = (run, findings = []) => new Set([...Object.keys(run.rules ?? {}), ...(run.cachedRules ?? []), ...(run.failedRules ?? []), ...(run.killedRules ?? []), ...findings.map(({ guardrail }) => guardrail)]);
+export function describeRule(pack, id, statement) {
+    const label = id.replace(/^warden-/, "").replace(/[-_.]+/g, " ");
+    const name = (pack === "plugin-compliance" ? PLUGIN_CHECK_NAMES.get(id) : undefined)
+        ?? label.replace(/^./, (first) => first.toUpperCase());
+    return { name, description: statement.replace(/\s+/g, " ").trim() };
+}
 export function describeRules(packs, ids) {
-    return Object.fromEntries(packs.flatMap(({ id: pack, practices }) => practices.flatMap(({ statement, guardrails }) => guardrails.filter(({ id }) => ids.has(id)).map(({ id }) => {
-        const label = id.replace(/^warden-/, "").replace(/[-_.]+/g, " ");
-        const name = (pack === "plugin-compliance" ? PLUGIN_CHECK_NAMES.get(id) : undefined)
-            ?? label.replace(/^./, (first) => first.toUpperCase());
-        return [id, { name, description: statement.replace(/\s+/g, " ").trim() }];
-    }))));
+    return Object.fromEntries(packs.flatMap(({ id: pack, practices }) => practices.flatMap(({ statement, guardrails }) => guardrails.filter(({ id }) => ids.has(id)).map(({ id }) => [id, describeRule(pack, id, statement)]))));
 }

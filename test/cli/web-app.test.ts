@@ -305,6 +305,39 @@ const click = async (href: string, keys: { metaKey?: boolean } = {}): Promise<{ 
   return e;
 };
 
+it("opens a pack-filtered rule catalog and keeps search and sort through evidence refreshes", async () => {
+  const common = { description: "Use the checker", practice: "test", paths: [], runs: ["edit", "commit"], kind: "lint",
+    adapter: { id: "eslint", name: "ESLint", type: "Linter" }, behavior: "Deterministic", budgetMs: 2000, version: 1 };
+  bodies["/api/pack-catalog"] = { packs: [], adapters: [] };
+  bodies["/api/rule-catalog"] = { rules: [
+    { ...common, id: "comments", name: "Comments", pack: { id: "core", name: "Source comments" } },
+    { ...common, id: "signals", name: "Signals", pack: { id: "signals", name: "Signal-based state" } },
+  ] };
+  const requests = vi.spyOn(globalThis, "fetch");
+  const es = await boot("/pack-catalog");
+  await click("/rule-catalog?pack=core");
+  expect(html).toContain('value="core" selected');
+  expect(html).toContain("1 of 2 rules");
+
+  on.input?.({ target: { id: "rule-search", value: "comments eslint" } });
+  const action = (dataset: Record<string, string>) =>
+    on.click?.({ target: { closest: (selector: string) => selector === "button" ? { dataset } : null } });
+  await action({ ruleSort: "budgetMs" });
+  await action({ ruleSort: "budgetMs" });
+  es.fire("evidence");
+  await vi.advanceTimersByTimeAsync(300);
+  expect(html).toContain('value="comments eslint"');
+  expect(html).toContain('aria-sort="descending"><button type="button" id="rule-sort-budgetMs"');
+  expect(requests.mock.calls.filter(([path]) => path === "/api/rule-catalog")).toHaveLength(1);
+
+  on.change?.({ target: { dataset: { ruleFilter: "runs" }, value: "commit" } });
+  expect(html).toContain('value="commit" selected');
+  await action({ action: "clear-rule-filters" });
+  expect(html).not.toContain("1 of 2 rules");
+  expect(html).not.toContain('value="core" selected');
+  expect(html).toContain("catalog-rule-signals:signals-row");
+});
+
 it("switches pages in place, keeping the one event stream open", async () => {
   bodies["/api/projects"] = { projects: [{ project: "warden", roots: ["/p/w"], lastRun: null, openAlerts: 0 }] };
   bodies["/api/runs"] = { project: "warden", runs: [] };

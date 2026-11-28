@@ -24,13 +24,15 @@ const PLUGIN_CHECK_NAMES: ReadonlyMap<string, string> = new Map([
 export const recordedRuleIds = (run: Pick<Evidence, "rules" | "cachedRules" | "failedRules" | "killedRules">, findings: readonly { guardrail: string }[] = []): Set<string> =>
   new Set([...Object.keys(run.rules ?? {}), ...(run.cachedRules ?? []), ...(run.failedRules ?? []), ...(run.killedRules ?? []), ...findings.map(({ guardrail }) => guardrail)]);
 
+export function describeRule(pack: string, id: string, statement: string): RuleDetail {
+  const label = id.replace(/^warden-/, "").replace(/[-_.]+/g, " ");
+  const name = (pack === "plugin-compliance" ? PLUGIN_CHECK_NAMES.get(id) : undefined)
+    ?? label.replace(/^./, (first) => first.toUpperCase());
+  return { name, description: statement.replace(/\s+/g, " ").trim() };
+}
+
 export function describeRules(packs: Pack[], ids: ReadonlySet<string>): Record<string, RuleDetail> {
   return Object.fromEntries(packs.flatMap(({ id: pack, practices }) => practices.flatMap(({ statement, guardrails }) =>
-    guardrails.filter(({ id }) => ids.has(id)).map(({ id }) => {
-      const label = id.replace(/^warden-/, "").replace(/[-_.]+/g, " ");
-      const name = (pack === "plugin-compliance" ? PLUGIN_CHECK_NAMES.get(id) : undefined)
-        ?? label.replace(/^./, (first) => first.toUpperCase());
-      return [id, { name, description: statement.replace(/\s+/g, " ").trim() }];
-    }),
+    guardrails.filter(({ id }) => ids.has(id)).map(({ id }) => [id, describeRule(pack, id, statement)]),
   )));
 }
