@@ -349,9 +349,9 @@ input::placeholder{color:#5E6773}
 .rule-catalog-result{display:flex;align-items:center;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
 .rule-catalog-result [role=status]{font-size:13px;font-weight:650}
 .rule-scroll-hint{display:none;font-size:11px;margin-inline-start:auto}
-@container(max-width:1120px){.rule-scroll-hint{display:inline}}
+@container(max-width:1180px){.rule-scroll-hint{display:inline}}
 .rule-catalog-table{max-height:clamp(19rem,65vh,54rem);overscroll-behavior:auto;scroll-padding-top:42px}
-.rule-catalog-table table{border-collapse:separate;border-spacing:0;min-width:1120px}
+.rule-catalog-table table{border-collapse:separate;border-spacing:0;min-width:1180px}
 .rule-catalog-table thead{position:sticky;top:0;z-index:2;background:var(--paper)}
 .rule-catalog-table thead th{padding:0}
 .rule-catalog-table thead button{padding:10px 12px;display:flex;align-items:center;gap:7px;justify-content:space-between;width:100%;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:left;cursor:pointer}
@@ -360,10 +360,12 @@ input::placeholder{color:#5E6773}
 .rule-sort-mark{width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 1px 1px 0;opacity:.45;transform:rotate(45deg)}
 [aria-sort] .rule-sort-mark{opacity:1}
 [aria-sort=ascending] .rule-sort-mark{transform:rotate(225deg)}
-.rule-catalog-table tbody :is(td,th){padding:9px 12px;vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+.rule-catalog-table tbody :is(td,th){padding:9px 12px;vertical-align:top;white-space:normal}
 .rule-catalog-table tbody tr:nth-child(even){background:var(--paper)}
 .rule-catalog-table tbody tr:hover,.rule-catalog-table tbody tr:focus-within{background:#E5EBF2}
-.rule-catalog-table tbody :is(td,th):nth-child(-n+3){min-width:9rem}
+.rule-catalog-table tbody :is(td,th):nth-child(-n+3){min-width:9rem;overflow-wrap:anywhere}
+.rule-catalog-table :is(td,th):nth-child(6){min-width:6.5rem}
+.rule-catalog-table :is(td,th):nth-child(8){min-width:6rem}
 .rule-catalog-table tbody th[scope=row]{width:15rem;min-width:12.5rem;text-transform:none;letter-spacing:normal;font:inherit;color:var(--ink);border-bottom:1px solid var(--rule)}
 .rule-catalog-table .r{font-variant-numeric:tabular-nums}
 .rule-record>summary{cursor:pointer;white-space:normal}
