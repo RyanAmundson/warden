@@ -656,6 +656,37 @@ const catalogLink = (type, id, name) => `<a href="#${encodeURIComponent(catalogA
 
 const catalogVerdictTag = (text) => tag({ cls: "catalog-verdict", text });
 
+const catalogActivities = {
+  check: { label: "Rule", adapterType: "adapter" },
+  review: { label: "Review capability", adapterType: "review-adapter", timing: "On demand from a review brief" },
+  generation: { label: "Skill generation", adapterType: "skill-adapter", timing: "During warden compile or on demand with warden skill render" },
+};
+
+const catalogTiers = { edit: "Edit", commit: "Commit", boundary: "Boundary" };
+
+const catalogBucket = (pack, bucket, index, adaptersByGroup) => {
+  const { behavior, count, entries } = bucket;
+  const text = `${count} ${behavior}`;
+  if (!entries?.length) return catalogVerdictTag(text);
+  const bucketId = `pack-${pack}-verdict-${index}`;
+  const rows = entries.map(({ id, activity, adapter, description, runs, when }, row) => {
+    const { label, adapterType, timing } = catalogActivities[activity];
+    const adapterName = adaptersByGroup.get(adapterType)?.get(adapter);
+    const adapterText = adapter === undefined ? "No adapter" : adapterName === undefined
+      ? `<code>${esc(adapter)}</code> (unregistered)` : catalogLink(adapterType, adapter, adapterName);
+    const runsAt = timing ?? (runs?.map((tier) => catalogTiers[tier]).join(", ") || "Guidance only");
+    return `<div class="catalog-entry" id="${esc(bucketId)}-entry-${row}">
+<p><strong><code>${esc(id)}</code></strong> <span class="muted">· ${label}</span></p>
+<p>${esc(description)}</p>
+<dl><dt>Adapter</dt><dd>${adapterText}</dd><dt>Runs</dt><dd>${esc(runsAt)}</dd>
+${when ? `<dt>Use when</dt><dd>${esc(when)}</dd>` : ""}</dl>
+</div>`;
+  }).join("");
+  return `<details class="catalog-bucket" id="${esc(bucketId)}">
+<summary class="tag catalog-verdict" id="${esc(bucketId)}-toggle">${esc(text)}</summary>
+<div class="catalog-bucket-entries">${rows}</div></details>`;
+};
+
 const packCatalogPage = ({ data: { catalog } }) => {
   const groups = [
     { type: "adapter", title: "Check execution", key: "adapters" },
@@ -665,6 +696,7 @@ const packCatalogPage = ({ data: { catalog } }) => {
     const entries = catalog[group.key];
     return entries === undefined ? [] : [{ ...group, entries, registered: new Map(entries.map(({ id, name = id }) => [id, name])) }];
   });
+  const adaptersByGroup = new Map(groups.map(({ type, registered }) => [type, registered]));
   const packNames = new Map(catalog.packs.map(({ id, name = id }) => [id, name]));
   const packRows = catalog.packs.map((pack) => {
     const { id, name = id, description, rules, verdictBreakdown = [] } = pack;
@@ -675,7 +707,7 @@ const packCatalogPage = ({ data: { catalog } }) => {
 <p class="muted"><code>${esc(id)}</code>${rules === 0 ? "" : ` · ${plural(rules, "rule")}`}</p>
 ${description ? `<p>${esc(description)}</p>` : ""}
 ${verdictBreakdown.length ? `<div class="catalog-verdicts" role="group" aria-label="Verdict behavior breakdown">
-${verdictBreakdown.map(({ behavior, count }) => catalogVerdictTag(`${count} ${behavior}`)).join("")}</div>` : ""}
+${verdictBreakdown.map((bucket, index) => catalogBucket(id, bucket, index, adaptersByGroup)).join("")}</div>` : ""}
 <div class="catalog-links">${links.length ? links.join("") : '<span class="muted">No adapters declared</span>'}</div></li>`;
   }).join("");
   const adapterGroups = groups.map(({ entries, type, title }) => {
@@ -687,7 +719,7 @@ ${verdictBehavior ? `<div class="catalog-verdicts">${catalogVerdictTag(verdictBe
 ${list ? `<ul class="catalog-list">${list}</ul>` : '<p class="pad muted">This build has none registered.</p>'}</section>`;
   }).join("");
   return `${header("Pack catalog", "Find what each pack covers and how its rules or capabilities run.", '<a href="#catalog-adapters">Jump to adapters</a>')}
-<div class="catalog-note muted"><p><strong>Verdict behavior</strong> describes bundled checks and adapter defaults. Deterministic checks repeat with the same inputs, configuration, and tool versions. Custom checks can vary. Pack counts include each rule, review workflow, and skill generation step.</p>
+<div class="catalog-note muted"><p><strong>Verdict behavior</strong> describes bundled checks and adapter defaults. Deterministic checks repeat with the same inputs, configuration, and tool versions. Custom checks can vary. Select a pack count to see its rules, review workflows, and skill generation steps. <a href="${href("about")}#check-timing">See when Warden runs each check tier</a>.</p>
 <p><strong>Measured precision</strong> uses resolved findings and upheld disputes. Run <code>warden report --learning</code> in a project to see its evidence.</p></div>
 <div class="catalog-grid">
 <section class="mod" aria-labelledby="catalog-packs"><div class="modh"><h2 class="h2" id="catalog-packs">Packs</h2><span class="muted">${catalog.packs.length}</span></div>

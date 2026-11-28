@@ -36,6 +36,10 @@ let on: Record<string, (e: unknown) => unknown> = {};
 let fetches = 0;
 const heading = { tagName: "H1", tabIndex: 0, focus: vi.fn() };
 const focusedCatalogLink = { focus: vi.fn() };
+const bucketId = "pack-core-verdict-0";
+const openBucket = { id: bucketId, open: false };
+const focusedBucketLink = { focus: vi.fn() };
+let openCatalogBuckets: { id: string }[] = [];
 const packAnchor = { focus: vi.fn(), scrollIntoView: vi.fn() };
 const origin = "http://127.0.0.1:7419";
 const place = { pathname: "/", search: "", hash: "", origin, get href() { return `${origin}${this.pathname}${this.search}${this.hash}`; }, assign: vi.fn(), reload: vi.fn() };
@@ -97,10 +101,26 @@ beforeEach(() => {
   fetches = 0;
   heading.focus = vi.fn();
   focusedCatalogLink.focus.mockClear();
+  focusedBucketLink.focus.mockClear();
+  openBucket.open = false;
+  openCatalogBuckets = [];
   packAnchor.focus.mockClear();
   packAnchor.scrollIntoView.mockClear();
   bodies = { "/api/health": health, "/api/projects": { projects: [] }, "/api/tamper": { open: [], recent: [] }, "/api/watch": { added: [], paused: [] }, "/api/determinism": { projects: [] } };
-  const root = { set innerHTML(v: string) { html = v; }, get innerHTML() { return html; }, addEventListener(name: string, f: (e: unknown) => unknown) { on[name] = f; }, querySelector(sel: string) { return sel === "h1" ? heading : sel === '#pack-core a[href="#adapter-eslint"]' ? focusedCatalogLink : null; }, querySelectorAll() { return []; } };
+  const root = {
+    set innerHTML(v: string) { html = v; },
+    get innerHTML() { return html; },
+    addEventListener(name: string, f: (e: unknown) => unknown) { on[name] = f; },
+    querySelector(sel: string) {
+      return {
+        h1: heading,
+        '#pack-core a[href="#adapter-eslint"]': focusedCatalogLink,
+        [`#${bucketId}`]: openBucket,
+        [`#${bucketId}-entry-1 a[href="#adapter-eslint"]`]: focusedBucketLink,
+      }[sel] ?? null;
+    },
+    querySelectorAll(sel: string) { return sel === ".catalog-bucket[open]" ? openCatalogBuckets : []; },
+  };
   vi.stubGlobal("document", { getElementById: (id: string) => id === "app" ? root : id === "pack-info-core" ? packAnchor : null, activeElement: null, title: "" });
   heading.tabIndex = 0;
   vi.stubGlobal("window", { addEventListener(name: string, f: (e: unknown) => unknown) { on[name] = f; }, scrollTo: vi.fn() });
@@ -180,6 +200,32 @@ it("reuses the bundled catalog during evidence refreshes and reloads it after a 
   await vi.advanceTimersByTimeAsync(0);
   expect(html).toContain("new-pack");
   expect(catalogRequests()).toHaveLength(2);
+});
+
+it("keeps an open verdict bucket and the exact focused adapter link after a redraw", async () => {
+  const entries = ["warden-no-comments", "warden-no-suppressions"].map((id) => ({
+    id, activity: "check", adapter: "eslint", description: id, runs: ["edit", "commit"],
+  }));
+  bodies["/api/pack-catalog"] = {
+    packs: [{ id: "core", rules: 2, adapters: ["eslint"], reviewAdapters: [], verdictBreakdown: [{ behavior: "Deterministic", count: 2, entries }] }],
+    adapters: [{ id: "eslint", name: "ESLint", packs: ["core"] }],
+    reviewAdapters: [],
+  };
+  const es = await boot("/pack-catalog");
+  expect(html).toContain(`id="${bucketId}-entry-1"`);
+  openCatalogBuckets = [openBucket];
+  Object.assign(document, { activeElement: {
+    matches: (selector: string) => selector.includes(".catalog-grid a"),
+    closest: (selector: string) => ({ id: selector.includes(".catalog-entry") ? `${bucketId}-entry-1` : "pack-core" }),
+    getAttribute: () => "#adapter-eslint",
+  } });
+
+  es.fire("evidence");
+  await vi.advanceTimersByTimeAsync(300);
+
+  expect(openBucket.open).toBe(true);
+  expect(focusedBucketLink.focus).toHaveBeenCalledOnce();
+  expect(focusedCatalogLink.focus).not.toHaveBeenCalled();
 });
 
 it("shows the empty state on a run page when no project is watched", async () => {

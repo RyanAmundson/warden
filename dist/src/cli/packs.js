@@ -24,27 +24,42 @@ export async function packCatalog(root, wardenRoot, source, policyDir = join(roo
 }
 const checkBehaviors = new Map(builtInAdapters.map(([{ id }, , , , behavior]) => [id, behavior]));
 const reviewBehaviors = new Map(builtInReviewAdapters.map(([{ id }, , , , behavior]) => [id, behavior]));
-function verdictBreakdown(pack) {
-    const rules = pack.practices.flatMap(({ guardrails }) => guardrails.map((rule) => rule.kind === "instruction" ? "No verdict" : checkBehaviors.get(prefixOf(rule))));
-    const capabilities = pack.capabilities.flatMap(({ kind, review }) => [
-        ...(kind === "skill" ? [skillGenerationAdapter.verdictBehavior] : []),
-        ...(review === undefined ? [] : [reviewBehaviors.get(review.adapter)]),
+function verdictEntries(pack) {
+    const checks = pack.practices.flatMap(({ statement, guardrails }) => guardrails.map((rule) => {
+        const entry = { id: rule.id, activity: "check", description: statement };
+        if (rule.kind === "instruction")
+            return { ...entry, behavior: "No verdict" };
+        const adapter = prefixOf(rule);
+        return { ...entry, adapter, behavior: checkBehaviors.get(adapter) ?? "Unclassified", runs: rule.runs };
+    }));
+    const capabilities = pack.capabilities.flatMap(({ id, kind, purpose, when, review }) => [
+        ...(kind === "skill" ? [{
+                id, activity: "generation", adapter: skillGenerationAdapter.id,
+                behavior: skillGenerationAdapter.verdictBehavior, description: purpose, when,
+            }] : []),
+        ...(review === undefined ? [] : [{
+                id, activity: "review", adapter: review.adapter,
+                behavior: reviewBehaviors.get(review.adapter) ?? "Unclassified", description: purpose, when,
+            }]),
     ]);
-    const behaviors = [...rules, ...capabilities];
-    return [...VERDICT_BEHAVIORS, "Unclassified"].flatMap((behavior) => {
-        const count = behaviors.filter((entry) => (entry ?? "Unclassified") === behavior).length;
-        return count === 0 ? [] : [{ behavior, count }];
-    });
+    return [...checks, ...capabilities];
 }
 export async function bundledPackCatalog(wardenRoot) {
     const bundled = await readBundledPacks(wardenRoot);
     const packs = bundled.map((pack) => {
-        const rules = pack.practices.flatMap(({ guardrails }) => guardrails);
-        const adapters = [...new Set(rules.filter(({ kind }) => kind !== "instruction").map(prefixOf))].sort();
-        const reviewAdapters = [...new Set(pack.capabilities.flatMap(({ review }) => review ? [review.adapter] : []))].sort();
-        const skillAdapters = pack.capabilities.some(({ kind }) => kind === "skill") ? [skillGenerationAdapter.id] : [];
+        const entries = verdictEntries(pack);
+        const adaptersFor = (activity) => [...new Set(entries.flatMap((entry) => entry.activity === activity && entry.adapter !== undefined ? [entry.adapter] : []))].sort();
+        const verdictBreakdown = [...VERDICT_BEHAVIORS, "Unclassified"].flatMap((behavior) => {
+            const members = entries.filter((entry) => entry.behavior === behavior);
+            return members.length ? [{ behavior, count: members.length, entries: members }] : [];
+        });
         const { name = pack.id, description = "" } = packDescriptions[pack.id] ?? {};
-        return { id: pack.id, name, description, rules: rules.length, adapters, reviewAdapters, skillAdapters, verdictBreakdown: verdictBreakdown(pack) };
+        return {
+            id: pack.id, name, description,
+            rules: entries.filter(({ activity }) => activity === "check").length,
+            adapters: adaptersFor("check"), reviewAdapters: adaptersFor("review"), skillAdapters: adaptersFor("generation"),
+            verdictBreakdown,
+        };
     }).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     const describe = (registered, key) => registered.map(([{ id }, name, type, description, verdictBehavior]) => ({
         id,

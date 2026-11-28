@@ -117,7 +117,7 @@ const runIds = (data) => (data.runs?.runs ?? Object.values(data.runs ?? {}).flat
 
 const focusKey = (el) => {
   if (el?.matches?.(".catalog-grid a, .head a[href='#catalog-adapters'], .about-content a")) {
-    const row = el.closest(".catalog-list li");
+    const row = el.closest(".catalog-entry, .catalog-list > li");
     const container = row ? `#${CSS.escape(row.id)}` : "main";
     return `${container} a[href="${CSS.escape(el.getAttribute("href"))}"]`;
   }
@@ -129,6 +129,9 @@ const render = () => {
   const key = focusKey(document.activeElement);
   const caret = document.activeElement?.selectionStart;
   const playing = root.querySelector("video");
+  const openBuckets = state.page === "pack-catalog"
+    ? [...root.querySelectorAll(".catalog-bucket[open]")].map(({ id }) => id)
+    : [];
   try {
     root.innerHTML = renderApp(state);
   } catch (cause) {
@@ -136,6 +139,10 @@ const render = () => {
   }
   const video = root.querySelector("video");
   if (playing && video?.src === playing.src) video.replaceWith(playing);
+  for (const id of openBuckets) {
+    const bucket = root.querySelector(`#${CSS.escape(id)}`);
+    if (bucket) bucket.open = true;
+  }
   document.title = pageTitle(state);
   const el = key ? root.querySelector(key) : null;
   if (el) {

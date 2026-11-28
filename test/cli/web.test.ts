@@ -763,8 +763,9 @@ describe("the daemon serves the web UI", () => {
     const result = await get("/api/pack-catalog?project=missing");
     expect(result.status).toBe(200);
     type CatalogAdapter = { id: string; name: string; type: string; description: string; verdictBehavior: string; packs: string[] };
+    type CatalogBucket = { behavior: string; count: number; entries: { id: string; activity: string; adapter?: string; behavior: string; runs?: string[]; when?: string }[] };
     const catalog: {
-      packs: { id: string; name: string; description: string; adapters: string[]; reviewAdapters: string[]; skillAdapters: string[]; rules: number; verdictBreakdown: { behavior: string; count: number }[] }[];
+      packs: { id: string; name: string; description: string; adapters: string[]; reviewAdapters: string[]; skillAdapters: string[]; rules: number; verdictBreakdown: CatalogBucket[] }[];
       adapters: CatalogAdapter[];
       reviewAdapters: CatalogAdapter[];
       skillAdapters: CatalogAdapter[];
@@ -777,11 +778,26 @@ describe("the daemon serves the web UI", () => {
     expect(catalog.packs.find(({ id }) => id === "review")).toMatchObject({ name: "Change Review and Regression Evidence", adapters: ["cmd"], reviewAdapters: ["superpowers-review"], skillAdapters: ["agent-skill"] });
 
     expect(catalog.packs.every(({ name, description, id }) => name !== id && description.length > 0)).toBe(true);
-    expect(catalog.packs.find(({ id }) => id === "core")?.verdictBreakdown).toEqual([{ behavior: "Deterministic", count: 2 }]);
-    expect(catalog.packs.find(({ id }) => id === "review")?.verdictBreakdown).toEqual([
-      { behavior: "Depends on the check", count: 1 }, { behavior: "Judgment-based", count: 1 }, { behavior: "No verdict", count: 1 },
+    for (const pack of catalog.packs) {
+      for (const { behavior, count, entries } of pack.verdictBreakdown) {
+        expect(entries).toHaveLength(count);
+        expect(entries.every((entry) => entry.behavior === behavior)).toBe(true);
+      }
+    }
+    const buckets = (pack: string) => catalog.packs.find(({ id }) => id === pack)?.verdictBreakdown;
+    expect(buckets("core")).toMatchObject([{ behavior: "Deterministic", count: 2, entries: [
+      { id: "warden-no-comments", activity: "check", adapter: "eslint", runs: ["edit", "commit"] },
+      { id: "warden-no-suppressions", activity: "check", adapter: "eslint", runs: ["edit", "commit"] },
+    ] }]);
+    const reviewCondition = "A change is ready for independent review.";
+    expect(buckets("review")).toMatchObject([
+      { behavior: "Depends on the check", count: 1, entries: [{ id: "review-gate", activity: "check", adapter: "cmd", runs: ["boundary"] }] },
+      { behavior: "Judgment-based", count: 1, entries: [{ id: "change-review", activity: "review", adapter: "superpowers-review", when: reviewCondition }] },
+      { behavior: "No verdict", count: 1, entries: [{ id: "change-review", activity: "generation", adapter: "agent-skill", when: reviewCondition }] },
     ]);
-    expect(catalog.packs.find(({ id }) => id === "change-video")?.verdictBreakdown).toEqual([{ behavior: "No verdict", count: 1 }]);
+    expect(buckets("change-video")).toMatchObject([
+      { behavior: "No verdict", count: 1, entries: [{ id: "change-video", activity: "generation", adapter: "agent-skill" }] },
+    ]);
     expect(catalog.adapters).toContainEqual(expect.objectContaining({ id: "cmd", verdictBehavior: "Depends on the check" }));
     expect(catalog.adapters).toContainEqual(expect.objectContaining({ id: "module", verdictBehavior: "Depends on the check" }));
 
@@ -794,8 +810,13 @@ describe("the daemon serves the web UI", () => {
     expect(html).toContain('href="#pack-performance">Nonblocking Event Loops');
     expect(html).toContain('href="#review-adapter-superpowers-review">Independent Requirements Review');
     expect(html).toContain('aria-label="Verdict behavior breakdown"');
-    expect(html).toContain('>2 Deterministic</span>');
-    expect(html).toContain('>1 Depends on the check</span>');
+    expect(html).toContain('>2 Deterministic</summary>');
+    expect(html).toContain('>1 Depends on the check</summary>');
+    expect(html).toContain('<code>warden-no-comments</code>');
+    expect(html).toContain('<dt>Runs</dt><dd>Edit, Commit</dd>');
+    expect(html).toContain('<dt>Runs</dt><dd>Boundary</dd>');
+    expect(html).toContain('On demand from a review brief');
+    expect(html).toContain('During warden compile or on demand with warden skill render');
     expect(html).toContain('<strong>Measured precision</strong>');
     expect(html).toContain('<code>warden report --learning</code>');
     for (const [key, anchor] of [["adapters", "adapter"], ["reviewAdapters", "review-adapter"], ["skillAdapters", "skill-adapter"]] as const) {
