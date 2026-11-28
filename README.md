@@ -512,7 +512,8 @@ warden skill render warden-no-comments --rule --harness codex
 ```
 
 Both harnesses use the same Markdown. Add `--path` to print the destination
-for that harness instead of the Markdown.
+for that harness instead of the Markdown. Rule IDs must fit on one shell
+command line without control characters.
 
 For a pack with skill Capabilities, `warden compile` writes a single locked
 `SKILL.md` per skill under `.warden/generated/skills/`. Run `warden doctor`

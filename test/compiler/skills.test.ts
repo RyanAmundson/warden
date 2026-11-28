@@ -9,7 +9,7 @@ import { compile } from "../../src/compiler/compile.js";
 import { checkConsistency } from "../../src/compiler/consistency.js";
 import { stamp } from "../../src/compiler/emit.js";
 import { readLock } from "../../src/compiler/lock.js";
-import { SKILLS_DIR, checkCommands, renderSkill, skillPath } from "../../src/compiler/skills.js";
+import { SKILLS_DIR, checkCommands, emitSkills, renderSkill, skillPath } from "../../src/compiler/skills.js";
 import { loadRecords } from "../../src/records/load.js";
 import { doctor } from "../../src/runner/doctor.js";
 import { readEvidence } from "../../src/runner/evidence.js";
@@ -235,6 +235,13 @@ describe("skill capabilities", () => {
       const actual = execFileSync("sh", ["-c", `warden() { printf '%s\\n' "$@"; }; ${commands[index]}`], { encoding: "utf8" }).trimEnd().split("\n");
       expect(actual).toEqual(["check", `--rule=${selector}`, "--tier", tier]);
     }
+  });
+
+  it("keeps the existing compiled Capability bytes when a command contains backticks", async () => {
+    const command = "warden explain '`example`'";
+    await usePack(capability("review-gate", "skill", "review", [command]));
+    const content = emitSkills(await loadRecords(root, wardenRoot))[skillPath("review-gate")];
+    expect(content).toContain("1. `warden explain '`example`'`\n");
   });
 
   it("front matter parses when purpose holds a colon, and a when ending in a period gets no second one", async () => {

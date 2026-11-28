@@ -92,7 +92,7 @@ program.command("skill").description("generate agent skills from enabled Warden 
   .command("render <id>")
   .description("render a skill without writing files")
   .requiredOption("--harness <harness>", "target harness: claude or codex")
-  .option("--rule", "render a Practice or Guardrail instead of a skill Capability")
+  .option("--rule", "render a Practice or Guardrail with a single-line ID instead of a skill Capability")
   .option("--path", "print the target repository path instead of Markdown")
   .action(async (id: string, options: { harness: string; path?: boolean; rule?: boolean }) => {
     const harness = oneOf("skill render", "harness", options.harness, SKILL_HARNESSES);

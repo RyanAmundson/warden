@@ -33,7 +33,7 @@ const inlineCommand = (command: string): string => {
   return `${fence} ${command} ${fence}`;
 };
 
-const skill = (c: SkillContent, statements: Map<string, string>): string =>
+const skill = (c: SkillContent, statements: Map<string, string>, formatCommand = (command: string) => `\`${command}\``): string =>
   [
     "---",
     stringify({ name: c.id, description: `${c.purpose} Use when ${c.when.endsWith(".") ? c.when : `${c.when}.`}` }, { defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN", lineWidth: 0 }).trimEnd(),
@@ -43,7 +43,7 @@ const skill = (c: SkillContent, statements: Map<string, string>): string =>
     c.purpose,
     "",
     ...(c.upholds.length === 0 ? [] : ["## Upholds", "", ...c.upholds.map((id) => `- ${id}: ${statements.get(id) as string}`), ""]),
-    ...(c.commands.length === 0 ? [] : ["## Steps", "", ...c.commands.map((command, i) => `${i + 1}. ${inlineCommand(command)}`), ""]),
+    ...(c.commands.length === 0 ? [] : ["## Steps", "", ...c.commands.map((command, i) => `${i + 1}. ${formatCommand(command)}`), ""]),
     ...(c.replaces.length === 0 ? [] : ["## Use this instead of", "", ...c.replaces.map((r) => typeof r === "string" ? `- ${r}` : `- \`${literalCommand(r.command)}\``), ""]),
     ...(c.commands.length === 0 ? [] : ["When a step fails, do its printed Next action, then run the step again. Fix the code, never the check.", ""]),
   ].join("\n");
@@ -102,7 +102,7 @@ export function renderSkill(set: RecordSet, id: string, harness: SkillHarness, s
   for (const practice of content.upholds) {
     if (!statements.has(practice)) throw new Error(`Skill Capability "${id}" upholds unknown Practice "${practice}". Check the enabled packs.`);
   }
-  return { path: `${skillTargets[harness].path}/${content.id}/SKILL.md`, markdown: skillGenerationAdapter.render(content, statements) };
+  return { path: `${skillTargets[harness].path}/${content.id}/SKILL.md`, markdown: skillGenerationAdapter.render(content, statements, source === "rule" ? inlineCommand : undefined) };
 }
 
 export interface CommandReplacement {

@@ -22,7 +22,7 @@ const inlineCommand = (command) => {
     const fence = "`".repeat(1 + Math.max(...runs.map((run) => run.length)));
     return `${fence} ${command} ${fence}`;
 };
-const skill = (c, statements) => [
+const skill = (c, statements, formatCommand = (command) => `\`${command}\``) => [
     "---",
     stringify({ name: c.id, description: `${c.purpose} Use when ${c.when.endsWith(".") ? c.when : `${c.when}.`}` }, { defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN", lineWidth: 0 }).trimEnd(),
     "---",
@@ -31,7 +31,7 @@ const skill = (c, statements) => [
     c.purpose,
     "",
     ...(c.upholds.length === 0 ? [] : ["## Upholds", "", ...c.upholds.map((id) => `- ${id}: ${statements.get(id)}`), ""]),
-    ...(c.commands.length === 0 ? [] : ["## Steps", "", ...c.commands.map((command, i) => `${i + 1}. ${inlineCommand(command)}`), ""]),
+    ...(c.commands.length === 0 ? [] : ["## Steps", "", ...c.commands.map((command, i) => `${i + 1}. ${formatCommand(command)}`), ""]),
     ...(c.replaces.length === 0 ? [] : ["## Use this instead of", "", ...c.replaces.map((r) => typeof r === "string" ? `- ${r}` : `- \`${literalCommand(r.command)}\``), ""]),
     ...(c.commands.length === 0 ? [] : ["When a step fails, do its printed Next action, then run the step again. Fix the code, never the check.", ""]),
 ].join("\n");
@@ -86,7 +86,7 @@ export function renderSkill(set, id, harness, source) {
         if (!statements.has(practice))
             throw new Error(`Skill Capability "${id}" upholds unknown Practice "${practice}". Check the enabled packs.`);
     }
-    return { path: `${skillTargets[harness].path}/${content.id}/SKILL.md`, markdown: skillGenerationAdapter.render(content, statements) };
+    return { path: `${skillTargets[harness].path}/${content.id}/SKILL.md`, markdown: skillGenerationAdapter.render(content, statements, source === "rule" ? inlineCommand : undefined) };
 }
 export function commandReplacements(set) {
     return capabilities(set).flatMap((c) => c.replaces.flatMap((r) => typeof r === "string" ? [] : [{
