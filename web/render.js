@@ -832,7 +832,7 @@ const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters
 <td>${catalogLink("pack", rule.pack.id, rule.pack.name, "/pack-catalog")}</td><td>${adapter}</td>
 <td>${esc(ruleAdapterType(rule))}</td><td>${esc(titleCase(rule.kind))}</td><td>${esc(ruleTiming(rule))}</td>
 <td>${catalogVerdictTag(rule.behavior)}</td><td>${esc(ruleScope(rule))}</td><td class="r">${num(rule.budgetMs)}</td><td class="r">${num(rule.version)}</td></tr>
-<tr class="rule-record-detail" id="${esc(key)}-detail"${expanded ? "" : " hidden"}><td colspan="${ruleColumns.length}">${ruleCatalogDetail(rule)}</td></tr>`;
+<tr class="rule-record-detail" id="${esc(key)}-detail"${expanded ? "" : " hidden"}><td colspan="${ruleColumns.length}"><div class="rule-record-position">${ruleCatalogDetail(rule)}</div></td></tr>`;
   }).join("");
   const status = matches.length === rules.length ? plural(rules.length, "rule") : `${num(matches.length)} of ${plural(rules.length, "rule")}`;
   return `${header("Rule catalog", "Browse the rules included in Warden’s bundled packs.", '<a id="rule-pack-link" href="/pack-catalog">Pack catalog</a>')}
