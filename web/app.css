@@ -339,10 +339,9 @@ input::placeholder{color:#5E6773}
 .catalog-entry dd{margin:0}
 .catalog-links{display:flex;flex-wrap:wrap;gap:4px 12px}
 @media(max-width:780px){.catalog-grid{grid-template-columns:minmax(0,1fr)}}
-.main:has(> .rule-catalog){height:100dvh;padding-bottom:0}
-.main:has(> .rule-catalog)>.head{flex:none}
-.rule-catalog{container-type:inline-size;display:flex;flex-direction:column;min-height:0}
-.rule-catalog-controls{flex:none;padding:14px 16px 10px;display:grid;gap:12px;border-bottom:1px solid var(--line)}
+.main:has(> .rule-catalog){display:grid;grid-template-rows:auto minmax(min-content,1fr);height:100dvh;min-height:min-content;padding-bottom:0}
+.rule-catalog{container-type:inline-size;display:grid;grid-template-rows:auto minmax(9rem,1fr)}
+.rule-catalog-controls{padding:14px 16px 10px;display:grid;gap:12px;border-bottom:1px solid var(--line)}
 .rule-catalog-controls label,.rule-search{display:grid;gap:4px;min-width:0}
 .rule-catalog-controls label{font-size:12px;font-weight:650}
 .rule-search{max-width:520px}
@@ -352,7 +351,7 @@ input::placeholder{color:#5E6773}
 .rule-catalog-result [role=status]{font-size:13px;font-weight:650}
 .rule-scroll-hint{display:none;font-size:11px;margin-inline-start:auto}
 @container(max-width:1180px){.rule-scroll-hint{display:inline}}
-.rule-catalog-table{container-type:inline-size;min-height:0;scroll-padding-top:42px}
+.rule-catalog-table{container-type:inline-size;contain:size;scroll-padding-top:42px}
 .rule-catalog-table table{border-collapse:separate;border-spacing:0;min-width:1180px}
 .rule-catalog-table thead{position:sticky;top:0;z-index:2;background:var(--paper)}
 .rule-catalog-table thead th{padding:0}
@@ -382,7 +381,10 @@ input::placeholder{color:#5E6773}
 .rule-record-body dt{color:var(--muted);font-size:11px;font-weight:650}
 .rule-record-body :is(code,pre){white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
 .rule-record-options{grid-column:1/-1}
-@media(max-height:540px){.rule-catalog-table{min-height:9rem}}
+@media(max-width:779px){
+  .shell:has(> .main > .rule-catalog){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(min-content,1fr);height:100dvh;min-height:0}
+  .main:has(> .rule-catalog){height:auto}
+}
 @media(max-width:600px){
   .rule-catalog-controls{padding:12px}
   .rule-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
