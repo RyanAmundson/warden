@@ -687,7 +687,7 @@ ${verdictBehavior ? `<div class="catalog-verdicts">${catalogVerdictTag(verdictBe
 ${list ? `<ul class="catalog-list">${list}</ul>` : '<p class="pad muted">This build has none registered.</p>'}</section>`;
   }).join("");
   return `${header("Pack catalog", "Find what each pack covers and how its rules or capabilities run.", '<a href="#catalog-adapters">Jump to adapters</a>')}
-<div class="catalog-note muted"><p><strong>Verdict behavior</strong> describes how a check reaches a result. Pack counts include each rule, review workflow, and skill generation step.</p>
+<div class="catalog-note muted"><p><strong>Verdict behavior</strong> describes bundled checks and adapter defaults. Deterministic checks repeat with the same inputs, configuration, and tool versions. Custom checks can vary. Pack counts include each rule, review workflow, and skill generation step.</p>
 <p><strong>Measured precision</strong> uses resolved findings and upheld disputes. Run <code>warden report --learning</code> in a project to see its evidence.</p></div>
 <div class="catalog-grid">
 <section class="mod" aria-labelledby="catalog-packs"><div class="modh"><h2 class="h2" id="catalog-packs">Packs</h2><span class="muted">${catalog.packs.length}</span></div>
