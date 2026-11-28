@@ -718,7 +718,7 @@ ${verdictBehavior ? `<div class="catalog-verdicts">${catalogVerdictTag(verdictBe
     return `<section aria-labelledby="catalog-${type}"><h3 class="catalog-group-heading" id="catalog-${type}" tabindex="-1">${title}</h3>
 ${list ? `<ul class="catalog-list">${list}</ul>` : '<p class="pad muted">This build has none registered.</p>'}</section>`;
   }).join("");
-  return `${header("Pack catalog", "Find what each pack covers and how its rules or capabilities run.", '<a href="/rule-catalog">Rule catalog</a><a href="#catalog-adapters">Jump to adapters</a>')}
+  return `${header("Pack catalog", "Find what each pack covers and how its rules or capabilities run.", '<a id="pack-rules-link" href="/rule-catalog">Rule catalog</a><a href="#catalog-adapters">Jump to adapters</a>')}
 <div class="catalog-note muted"><p><strong>Verdict behavior</strong> describes bundled checks and adapter defaults. Deterministic checks repeat with the same inputs, configuration, and tool versions. Custom checks can vary. Select a pack count to see its rules, review workflows, and skill generation steps. <a id="catalog-check-timing" href="${href("about")}#check-timing">See when Warden runs each check tier</a>.</p>
 <p><strong>Measured precision</strong> uses resolved findings and upheld disputes. Run <code>warden report --learning</code> in a project to see its evidence.</p></div>
 <div class="catalog-grid">
@@ -743,7 +743,8 @@ mustPass: |
 
 const ruleAdapter = (rule) => rule.adapter?.name ?? rule.adapter?.id ?? "No adapter";
 const ruleAdapterType = (rule) => rule.adapter?.type ?? (rule.adapter ? "Unregistered" : "None");
-const ruleTiming = (rule) => rule.runs.map((tier) => catalogTiers[tier]).join(", ") || "Guidance only";
+const ruleRuns = (rule) => rule.kind === "instruction" ? [] : rule.runs;
+const ruleTiming = (rule) => ruleRuns(rule).map((tier) => catalogTiers[tier]).join(", ") || "Guidance only";
 const ruleScope = (rule) => rule.scope === "project" ? "Project" : "Matching files";
 const ruleColumns = [
   ["name", "Rule", (rule) => rule.name],
@@ -763,7 +764,10 @@ const ruleCatalogFilters = [
   ["adapter", "Adapter", (rule) => [[rule.adapter?.id ?? "none", ruleAdapter(rule)]]],
   ["type", "Adapter type", (rule) => [[ruleAdapterType(rule), ruleAdapterType(rule)]]],
   ["kind", "Rule kind", (rule) => [[rule.kind, titleCase(rule.kind)]]],
-  ["runs", "Runs", (rule) => rule.runs.length ? rule.runs.map((tier) => [tier, catalogTiers[tier]]) : [["none", "Guidance only"]]],
+  ["runs", "Runs", (rule) => {
+    const runs = ruleRuns(rule);
+    return runs.length ? runs.map((tier) => [tier, catalogTiers[tier]]) : [["none", "Guidance only"]];
+  }],
   ["behavior", "Verdict behavior", (rule) => [[rule.behavior, rule.behavior]]],
 ];
 
@@ -829,7 +833,7 @@ const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters
 <td>${catalogVerdictTag(rule.behavior)}</td><td>${esc(ruleScope(rule))}</td><td class="r">${num(rule.budgetMs)}</td><td class="r">${num(rule.version)}</td></tr>`;
   }).join("");
   const status = matches.length === rules.length ? plural(rules.length, "rule") : `${num(matches.length)} of ${plural(rules.length, "rule")}`;
-  return `${header("Rule catalog", "Browse the rules included in Warden’s bundled packs.", '<a href="/pack-catalog">Pack catalog</a>')}
+  return `${header("Rule catalog", "Browse the rules included in Warden’s bundled packs.", '<a id="rule-pack-link" href="/pack-catalog">Pack catalog</a>')}
 <section class="mod rule-catalog" aria-label="Browse rules">
 <div class="rule-catalog-controls">
 <div class="rule-search"><label for="rule-search">Search rules</label><input type="text" role="searchbox" id="rule-search" placeholder="Rule ID, description, pack, adapter…" value="${esc(ruleFilters.query)}"></div>

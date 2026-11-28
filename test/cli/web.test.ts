@@ -872,6 +872,16 @@ describe("the daemon serves the web UI", () => {
       expect(budgets).toEqual(expected.map(({ budgetMs }) => budgetMs).sort((a, b) => direction === "ascending" ? a - b : b - a));
       expect(sorted).toContain(`aria-sort="${direction}"><button type="button" id="rule-sort-budgetMs"`);
     }
+    const guidance = { ...ruleCatalog.rules[0], id: "instruction-only", name: "Instruction only", kind: "instruction",
+      adapter: undefined, behavior: "No verdict", runs: ["edit"] };
+    const guidanceHtml = renderApp(state("rule-catalog", { ruleCatalog: { rules: [guidance, ...ruleCatalog.rules] } },
+      { view: { ruleFilters: { runs: "none" } } }));
+    expect(guidanceHtml).toContain(":instruction-only-row");
+    expect(guidanceHtml).toContain("<td>No adapter</td>");
+    expect(guidanceHtml).toContain("<td>Guidance only</td>");
+    const editable = renderApp(state("rule-catalog", { ruleCatalog: { rules: [guidance, ...ruleCatalog.rules] } },
+      { view: { ruleFilters: { runs: "edit" } } }));
+    expect(editable).not.toContain(":instruction-only-row");
     expect(renderApp(state("rule-catalog", { ruleCatalog: { rules: [] } }))).toContain("This build contains no bundled rules.");
   });
 
