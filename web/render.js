@@ -664,18 +664,18 @@ const catalogActivities = {
 
 const catalogTiers = { edit: "Edit", commit: "Commit", boundary: "Boundary" };
 
-const catalogBucket = (pack, bucket, index, adaptersByGroup) => {
+const catalogBucket = (pack, bucket, adaptersByGroup) => {
   const { behavior, count, entries } = bucket;
   const text = `${count} ${behavior}`;
   if (!entries?.length) return catalogVerdictTag(text);
-  const bucketId = `pack-${pack}-verdict-${index}`;
-  const rows = entries.map(({ id, activity, adapter, description, runs, when }, row) => {
+  const bucketId = `pack-${pack}-verdict-${behavior.toLowerCase().replaceAll(" ", "-")}`;
+  const rows = entries.map(({ id, activity, adapter, description, runs, when }) => {
     const { label, adapterType, timing } = catalogActivities[activity];
     const adapterName = adaptersByGroup.get(adapterType)?.get(adapter);
     const adapterText = adapter === undefined ? "No adapter" : adapterName === undefined
       ? `<code>${esc(adapter)}</code> (unregistered)` : catalogLink(adapterType, adapter, adapterName);
     const runsAt = timing ?? (runs?.map((tier) => catalogTiers[tier]).join(", ") || "Guidance only");
-    return `<div class="catalog-entry" id="${esc(bucketId)}-entry-${row}">
+    return `<div class="catalog-entry" id="${esc(`${bucketId}-${activity}-${id}`)}">
 <p><strong><code>${esc(id)}</code></strong> <span class="muted">· ${label}</span></p>
 <p>${esc(description)}</p>
 <dl><dt>Adapter</dt><dd>${adapterText}</dd><dt>Runs</dt><dd>${esc(runsAt)}</dd>
@@ -707,7 +707,7 @@ const packCatalogPage = ({ data: { catalog } }) => {
 <p class="muted"><code>${esc(id)}</code>${rules === 0 ? "" : ` · ${plural(rules, "rule")}`}</p>
 ${description ? `<p>${esc(description)}</p>` : ""}
 ${verdictBreakdown.length ? `<div class="catalog-verdicts" role="group" aria-label="Verdict behavior breakdown">
-${verdictBreakdown.map((bucket, index) => catalogBucket(id, bucket, index, adaptersByGroup)).join("")}</div>` : ""}
+${verdictBreakdown.map((bucket) => catalogBucket(id, bucket, adaptersByGroup)).join("")}</div>` : ""}
 <div class="catalog-links">${links.length ? links.join("") : '<span class="muted">No adapters declared</span>'}</div></li>`;
   }).join("");
   const adapterGroups = groups.map(({ entries, type, title }) => {
@@ -719,7 +719,7 @@ ${verdictBehavior ? `<div class="catalog-verdicts">${catalogVerdictTag(verdictBe
 ${list ? `<ul class="catalog-list">${list}</ul>` : '<p class="pad muted">This build has none registered.</p>'}</section>`;
   }).join("");
   return `${header("Pack catalog", "Find what each pack covers and how its rules or capabilities run.", '<a href="#catalog-adapters">Jump to adapters</a>')}
-<div class="catalog-note muted"><p><strong>Verdict behavior</strong> describes bundled checks and adapter defaults. Deterministic checks repeat with the same inputs, configuration, and tool versions. Custom checks can vary. Select a pack count to see its rules, review workflows, and skill generation steps. <a href="${href("about")}#check-timing">See when Warden runs each check tier</a>.</p>
+<div class="catalog-note muted"><p><strong>Verdict behavior</strong> describes bundled checks and adapter defaults. Deterministic checks repeat with the same inputs, configuration, and tool versions. Custom checks can vary. Select a pack count to see its rules, review workflows, and skill generation steps. <a id="catalog-check-timing" href="${href("about")}#check-timing">See when Warden runs each check tier</a>.</p>
 <p><strong>Measured precision</strong> uses resolved findings and upheld disputes. Run <code>warden report --learning</code> in a project to see its evidence.</p></div>
 <div class="catalog-grid">
 <section class="mod" aria-labelledby="catalog-packs"><div class="modh"><h2 class="h2" id="catalog-packs">Packs</h2><span class="muted">${catalog.packs.length}</span></div>
@@ -747,7 +747,7 @@ const aboutPage = () => `${header("About Warden", "Advisory checks for the proje
 <section><h2>Packs</h2><p>A pack groups related checks and capabilities you can enable for a project. A check can need a tool, project configuration, or credentials in the runner. Open a project's Checks tab to see the checks and setup for each pack.</p><p><a href="${href("pack-catalog")}">Browse packs and adapters</a></p></section>
 <section><h2>What an adapter does</h2><p>An adapter translates a normalized record into something that can run. A check adapter reads a Guardrail’s <code>implementation</code> and uses the named checker to return a verdict and findings. A review adapter prepares a review and translates the report into the same review record format regardless of the reviewer.</p>
 <p>The <a href="${href("pack-catalog")}#skill-adapter-agent-skill">Agent Skill Generator</a> renders a Practice, Guardrail, or skill Capability as <code>SKILL.md</code>. Render a rule when needed with <code>warden skill render &lt;id&gt; --rule --harness claude</code> or select <code>--harness codex</code>. A skill Capability can combine multiple Practices and commands.</p></section>
-<section aria-labelledby="check-timing"><h2 id="check-timing">When checks run</h2>
+<section aria-labelledby="check-timing"><h2 id="check-timing" tabindex="-1">When checks run</h2>
 <p>A Guardrail lists its eligible tiers in <code>runs</code>. Warden selects rules from enabled packs for the tier it is running.</p>
 <dl class="about-reference">
 <dt>Edit</dt><dd>Trusted Claude Code edit hooks and the Codex patch hook run <code>edit</code> rules. For example, ESLint can flag comments, inline suppressions, and skipped tests in matching source files.</dd>

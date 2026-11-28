@@ -36,10 +36,12 @@ let on: Record<string, (e: unknown) => unknown> = {};
 let fetches = 0;
 const heading = { tagName: "H1", tabIndex: 0, focus: vi.fn() };
 const focusedCatalogLink = { focus: vi.fn() };
-const bucketId = "pack-core-verdict-0";
+const bucketId = "pack-core-verdict-deterministic";
+const entryId = `${bucketId}-check-warden-no-suppressions`;
 const openBucket = { id: bucketId, open: false };
 const focusedBucketLink = { focus: vi.fn() };
 let openCatalogBuckets: { id: string }[] = [];
+const checkTiming = { focus: vi.fn(), scrollIntoView: vi.fn() };
 const packAnchor = { focus: vi.fn(), scrollIntoView: vi.fn() };
 const origin = "http://127.0.0.1:7419";
 const place = { pathname: "/", search: "", hash: "", origin, get href() { return `${origin}${this.pathname}${this.search}${this.hash}`; }, assign: vi.fn(), reload: vi.fn() };
@@ -104,6 +106,8 @@ beforeEach(() => {
   focusedBucketLink.focus.mockClear();
   openBucket.open = false;
   openCatalogBuckets = [];
+  checkTiming.focus.mockClear();
+  checkTiming.scrollIntoView.mockClear();
   packAnchor.focus.mockClear();
   packAnchor.scrollIntoView.mockClear();
   bodies = { "/api/health": health, "/api/projects": { projects: [] }, "/api/tamper": { open: [], recent: [] }, "/api/watch": { added: [], paused: [] }, "/api/determinism": { projects: [] } };
@@ -116,12 +120,12 @@ beforeEach(() => {
         h1: heading,
         '#pack-core a[href="#adapter-eslint"]': focusedCatalogLink,
         [`#${bucketId}`]: openBucket,
-        [`#${bucketId}-entry-1 a[href="#adapter-eslint"]`]: focusedBucketLink,
+        [`#${entryId} a[href="#adapter-eslint"]`]: focusedBucketLink,
       }[sel] ?? null;
     },
     querySelectorAll(sel: string) { return sel === ".catalog-bucket[open]" ? openCatalogBuckets : []; },
   };
-  vi.stubGlobal("document", { getElementById: (id: string) => id === "app" ? root : id === "pack-info-core" ? packAnchor : null, activeElement: null, title: "" });
+  vi.stubGlobal("document", { getElementById: (id: string) => id === "app" ? root : id === "pack-info-core" ? packAnchor : id === "check-timing" ? checkTiming : null, activeElement: null, title: "" });
   heading.tabIndex = 0;
   vi.stubGlobal("window", { addEventListener(name: string, f: (e: unknown) => unknown) { on[name] = f; }, scrollTo: vi.fn() });
   vi.stubGlobal("CSS", { escape: (s: string) => s });
@@ -212,11 +216,11 @@ it("keeps an open verdict bucket and the exact focused adapter link after a redr
     reviewAdapters: [],
   };
   const es = await boot("/pack-catalog");
-  expect(html).toContain(`id="${bucketId}-entry-1"`);
+  expect(html).toContain(`id="${entryId}"`);
   openCatalogBuckets = [openBucket];
   Object.assign(document, { activeElement: {
     matches: (selector: string) => selector.includes(".catalog-grid a"),
-    closest: (selector: string) => ({ id: selector.includes(".catalog-entry") ? `${bucketId}-entry-1` : "pack-core" }),
+    closest: (selector: string) => ({ id: selector.includes(".catalog-entry") ? entryId : "pack-core" }),
     getAttribute: () => "#adapter-eslint",
   } });
 
@@ -564,6 +568,16 @@ it("resets the selected run and filters the way a fresh load does", async () => 
   expect(html).toContain("has no retained record for run");
   await click("/runs?project=warden");
   expect(html).not.toContain("has no retained record for run");
+});
+
+it("focuses the About timing section when following the catalog link", async () => {
+  bodies["/api/pack-catalog"] = { packs: [], adapters: [] };
+  await boot("/pack-catalog");
+  expect(html).toContain('id="catalog-check-timing" href="/about#check-timing"');
+  await click("/about#check-timing");
+  expect(html).toContain('id="check-timing" tabindex="-1"');
+  expect(checkTiming.focus).toHaveBeenCalledWith({ preventScroll: true });
+  expect(checkTiming.scrollIntoView).toHaveBeenCalledOnce();
 });
 
 it("moves focus to the new heading after a switch, not on the first load", async () => {

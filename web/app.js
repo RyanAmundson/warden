@@ -178,7 +178,8 @@ const arrive = () => {
   const pack = page === "packs"
     ? document.getElementById(location.hash.startsWith("#pack-info-") ? location.hash.slice(1) : view.packShortcut ? "pack-config" : "")
     : location.hash === "#project-alerts" ? document.getElementById("project-alerts") : null;
-  const target = catalogRow ?? pack;
+  const checkTiming = page === "about" && fragment === "check-timing" ? document.getElementById(fragment) : null;
+  const target = catalogRow ?? checkTiming ?? pack;
   if (target) {
     target.focus({ preventScroll: true });
     target.scrollIntoView();
