@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { stringify } from "yaml";
 import { probeToolCommand } from "../records/tools.js";
 import { literalCommand } from "./emit.js";
+import { sha256 } from "./lock.js";
 export const SKILLS_DIR = ".warden/generated/skills";
 export const skillPath = (id) => `${SKILLS_DIR}/${id}/SKILL.md`;
 export const SKILL_HARNESSES = ["claude", "codex"];
@@ -14,6 +15,13 @@ export const skillTargets = {
 const run = promisify(execFile);
 export const COMMAND_PROBE = "WARDEN_COMMAND_PROBE";
 export const UNKNOWN_COMMAND = 64;
+const inlineCommand = (command) => {
+    const runs = command.match(/`+/g);
+    if (runs === null)
+        return `\`${command}\``;
+    const fence = "`".repeat(1 + Math.max(...runs.map((run) => run.length)));
+    return `${fence} ${command} ${fence}`;
+};
 const skill = (c, statements) => [
     "---",
     stringify({ name: c.id, description: `${c.purpose} Use when ${c.when.endsWith(".") ? c.when : `${c.when}.`}` }, { defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN", lineWidth: 0 }).trimEnd(),
@@ -23,7 +31,7 @@ const skill = (c, statements) => [
     c.purpose,
     "",
     ...(c.upholds.length === 0 ? [] : ["## Upholds", "", ...c.upholds.map((id) => `- ${id}: ${statements.get(id)}`), ""]),
-    ...(c.commands.length === 0 ? [] : ["## Steps", "", ...c.commands.map((command, i) => `${i + 1}. \`${command}\``), ""]),
+    ...(c.commands.length === 0 ? [] : ["## Steps", "", ...c.commands.map((command, i) => `${i + 1}. ${inlineCommand(command)}`), ""]),
     ...(c.replaces.length === 0 ? [] : ["## Use this instead of", "", ...c.replaces.map((r) => typeof r === "string" ? `- ${r}` : `- \`${literalCommand(r.command)}\``), ""]),
     ...(c.commands.length === 0 ? [] : ["When a step fails, do its printed Next action, then run the step again. Fix the code, never the check.", ""]),
 ].join("\n");
@@ -47,21 +55,27 @@ function capabilityContent(set, id) {
         throw new Error(`Expected one enabled skill Capability named "${id}", found ${matches.length}. Check the enabled packs.`);
     return capability;
 }
+const skillName = (id) => {
+    if (/^[a-z0-9][a-z0-9-]{0,63}$/.test(id))
+        return id;
+    const slug = id.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
+    return `${slug || "rule"}-${sha256(id).slice(0, 12)}`;
+};
 function ruleContent(set, id) {
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
-        throw new Error("A generated skill name must use lowercase letters, digits, and hyphens.");
+    if (/[\p{Cc}\u2028\u2029]/u.test(id))
+        throw new Error("A rule selector for skill generation must fit on one shell command line without control characters.");
     const matches = set.packs.flatMap((pack) => pack.practices.flatMap((practice) => {
         const guardrails = practice.guardrails.filter((guardrail) => practice.id === id || guardrail.id === id);
         return practice.id === id || guardrails.length > 0 ? [{ practice, guardrails }] : [];
     }));
-    const [match] = matches;
-    if (match === undefined || matches.length > 1)
-        throw new Error(`Expected one enabled Practice or a Guardrail named "${id}", found ${matches.length}. Check the enabled packs.`);
-    const { practice, guardrails } = match;
-    const tiers = new Set(guardrails.filter(({ kind }) => kind !== "instruction").flatMap(({ runs }) => runs));
+    if (matches.length === 0)
+        throw new Error(`No enabled Practice or Guardrail has id "${id}". Check the enabled packs.`);
+    const purpose = [...new Set(matches.map(({ practice }) => practice.statement))].join("\n\n");
+    const tiers = new Set(matches.flatMap(({ guardrails }) => guardrails.filter(({ kind }) => kind !== "instruction").flatMap(({ runs }) => runs)));
+    const selector = /^[a-z0-9][a-z0-9-]*$/.test(id) ? `--rule ${id}` : `--rule='${id.replaceAll("'", "'\\''")}'`;
     return {
-        id, purpose: practice.statement, when: `work calls for the ${practice.id} Practice`, upholds: [],
-        commands: [...tiers].map((tier) => `warden check --rule ${id} --tier ${tier}`),
+        id: skillName(id), purpose, when: "you need to apply this Warden rule", upholds: [],
+        commands: [...tiers].map((tier) => `warden check ${selector} --tier ${tier}`),
         replaces: [],
     };
 }
@@ -72,7 +86,7 @@ export function renderSkill(set, id, harness, source) {
         if (!statements.has(practice))
             throw new Error(`Skill Capability "${id}" upholds unknown Practice "${practice}". Check the enabled packs.`);
     }
-    return { path: `${skillTargets[harness].path}/${id}/SKILL.md`, markdown: skillGenerationAdapter.render(content, statements) };
+    return { path: `${skillTargets[harness].path}/${content.id}/SKILL.md`, markdown: skillGenerationAdapter.render(content, statements) };
 }
 export function commandReplacements(set) {
     return capabilities(set).flatMap((c) => c.replaces.flatMap((r) => typeof r === "string" ? [] : [{

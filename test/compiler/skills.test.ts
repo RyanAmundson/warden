@@ -9,7 +9,7 @@ import { compile } from "../../src/compiler/compile.js";
 import { checkConsistency } from "../../src/compiler/consistency.js";
 import { stamp } from "../../src/compiler/emit.js";
 import { readLock } from "../../src/compiler/lock.js";
-import { SKILLS_DIR, checkCommands, skillPath } from "../../src/compiler/skills.js";
+import { SKILLS_DIR, checkCommands, renderSkill, skillPath } from "../../src/compiler/skills.js";
 import { loadRecords } from "../../src/records/load.js";
 import { doctor } from "../../src/runner/doctor.js";
 import { readEvidence } from "../../src/runner/evidence.js";
@@ -214,6 +214,27 @@ describe("skill capabilities", () => {
     expect(existsSync(join(root, SKILLS_DIR))).toBe(false);
     expect(existsSync(join(root, ".claude"))).toBe(false);
     expect(existsSync(join(root, ".agents"))).toBe(false);
+  });
+
+  it("preserves non-slug rule selectors and the tiers of overlapping Practice and Guardrail IDs", async () => {
+    const set = await loadRecords(root, wardenRoot);
+    const [comments, suppressions] = set.packs[0]!.practices;
+    const selector = "Rule.v2's example";
+    comments!.id = selector;
+    comments!.guardrails[0]!.runs = ["commit"];
+    suppressions!.guardrails[0]!.id = selector;
+    suppressions!.guardrails[0]!.runs = ["boundary"];
+
+    const { path, markdown } = renderSkill(set, selector, "codex", "rule");
+    expect(path).toMatch(/^\.agents\/skills\/rule-v2-s-example-[a-f0-9]{12}\/SKILL.md$/);
+    expect(markdown).toContain(comments!.statement);
+    expect(markdown).toContain(suppressions!.statement);
+    const commands = [...markdown.matchAll(/^\d+\. `([^`]+)`$/gm)].map((match) => match[1]);
+    expect(commands).toHaveLength(2);
+    for (const [index, tier] of ["commit", "boundary"].entries()) {
+      const actual = execFileSync("sh", ["-c", `warden() { printf '%s\\n' "$@"; }; ${commands[index]}`], { encoding: "utf8" }).trimEnd().split("\n");
+      expect(actual).toEqual(["check", `--rule=${selector}`, "--tier", tier]);
+    }
   });
 
   it("front matter parses when purpose holds a colon, and a when ending in a period gets no second one", async () => {
