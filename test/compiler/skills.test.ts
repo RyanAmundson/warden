@@ -193,6 +193,29 @@ describe("skill capabilities", () => {
     ]);
   });
 
+  it("renders a Capability and a Guardrail for either harness without materializing generated files", async () => {
+    await usePack(gate());
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+    const render = (...args: string[]) => execFileSync(
+      process.execPath, [join(wardenRoot, "bin/warden.js"), "skill", "render", ...args], { cwd: root, encoding: "utf8" },
+    );
+    const claude = render("review-gate", "--harness", "claude");
+    expect(claude).toContain("Source files carry no comments.");
+    expect(claude).toContain("2. `warden doctor`");
+    expect(render("review-gate", "--harness", "codex")).toBe(claude);
+    expect(render("review-gate", "--harness", "claude", "--path").trim()).toBe(".claude/skills/review-gate/SKILL.md");
+    expect(render("review-gate", "--harness", "codex", "--path").trim()).toBe(".agents/skills/review-gate/SKILL.md");
+    const guardrail = render("warden-no-comments", "--rule", "--harness", "codex");
+    expect(guardrail).toContain('name: "warden-no-comments"');
+    expect(guardrail).toContain("Source files carry no comments.");
+    expect(guardrail).toContain("warden check --rule warden-no-comments --tier edit");
+    expect(guardrail).toContain("warden check --rule warden-no-comments --tier commit");
+    expect(guardrail).not.toContain("--tier boundary");
+    expect(existsSync(join(root, SKILLS_DIR))).toBe(false);
+    expect(existsSync(join(root, ".claude"))).toBe(false);
+    expect(existsSync(join(root, ".agents"))).toBe(false);
+  });
+
   it("front matter parses when purpose holds a colon, and a when ending in a period gets no second one", async () => {
     await usePack(capability("review-gate", "skill", "review", ["warden doctor"], [], "Gate: a unit, before review.", "a unit is ready for review."));
     expect((await compile(root, wardenRoot)).findings).toEqual([]);

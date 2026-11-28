@@ -6,6 +6,11 @@ import { probeToolCommand } from "../records/tools.js";
 import { literalCommand } from "./emit.js";
 export const SKILLS_DIR = ".warden/generated/skills";
 export const skillPath = (id) => `${SKILLS_DIR}/${id}/SKILL.md`;
+export const SKILL_HARNESSES = ["claude", "codex"];
+export const skillTargets = {
+    claude: { path: ".claude/skills", name: "Claude Code" },
+    codex: { path: ".agents/skills", name: "Codex" },
+};
 const run = promisify(execFile);
 export const COMMAND_PROBE = "WARDEN_COMMAND_PROBE";
 export const UNKNOWN_COMMAND = 64;
@@ -18,18 +23,56 @@ const skill = (c, statements) => [
     c.purpose,
     "",
     ...(c.upholds.length === 0 ? [] : ["## Upholds", "", ...c.upholds.map((id) => `- ${id}: ${statements.get(id)}`), ""]),
-    "## Steps",
-    "",
-    ...c.commands.map((command, i) => `${i + 1}. \`${command}\``),
-    "",
+    ...(c.commands.length === 0 ? [] : ["## Steps", "", ...c.commands.map((command, i) => `${i + 1}. \`${command}\``), ""]),
     ...(c.replaces.length === 0 ? [] : ["## Use this instead of", "", ...c.replaces.map((r) => typeof r === "string" ? `- ${r}` : `- \`${literalCommand(r.command)}\``), ""]),
-    "When a step fails, do its printed Next action, then run the step again. Fix the code, never the check.",
-    "",
+    ...(c.commands.length === 0 ? [] : ["When a step fails, do its printed Next action, then run the step again. Fix the code, never the check.", ""]),
 ].join("\n");
 const capabilities = (set) => set.packs.flatMap((p) => p.capabilities);
+export const skillGenerationAdapter = {
+    id: "agent-skill",
+    name: "Agent Skill Generator",
+    type: "Generator",
+    description: "Turns a rule or a skill Capability into SKILL.md for Claude Code or Codex. Pack links identify declared skill Capabilities.",
+    render: skill,
+};
+const practiceStatements = (set) => new Map(set.packs.flatMap((p) => p.practices.map((x) => [x.id, x.statement])));
 export function emitSkills(set) {
-    const statements = new Map(set.packs.flatMap((p) => p.practices.map((x) => [x.id, x.statement])));
-    return Object.fromEntries(capabilities(set).filter((c) => c.kind === "skill").map((c) => [skillPath(c.id), skill(c, statements)]));
+    const statements = practiceStatements(set);
+    return Object.fromEntries(capabilities(set).filter((c) => c.kind === "skill").map((c) => [skillPath(c.id), skillGenerationAdapter.render(c, statements)]));
+}
+function capabilityContent(set, id) {
+    const matches = capabilities(set).filter((c) => c.id === id && c.kind === "skill");
+    const [capability] = matches;
+    if (capability === undefined || matches.length > 1)
+        throw new Error(`Expected one enabled skill Capability named "${id}", found ${matches.length}. Check the enabled packs.`);
+    return capability;
+}
+function ruleContent(set, id) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
+        throw new Error("A generated skill name must use lowercase letters, digits, and hyphens.");
+    const matches = set.packs.flatMap((pack) => pack.practices.flatMap((practice) => {
+        const guardrails = practice.guardrails.filter((guardrail) => practice.id === id || guardrail.id === id);
+        return practice.id === id || guardrails.length > 0 ? [{ practice, guardrails }] : [];
+    }));
+    const [match] = matches;
+    if (match === undefined || matches.length > 1)
+        throw new Error(`Expected one enabled Practice or a Guardrail named "${id}", found ${matches.length}. Check the enabled packs.`);
+    const { practice, guardrails } = match;
+    const tiers = new Set(guardrails.filter(({ kind }) => kind !== "instruction").flatMap(({ runs }) => runs));
+    return {
+        id, purpose: practice.statement, when: `work calls for the ${practice.id} Practice`, upholds: [],
+        commands: [...tiers].map((tier) => `warden check --rule ${id} --tier ${tier}`),
+        replaces: [],
+    };
+}
+export function renderSkill(set, id, harness, source) {
+    const content = source === "rule" ? ruleContent(set, id) : capabilityContent(set, id);
+    const statements = practiceStatements(set);
+    for (const practice of content.upholds) {
+        if (!statements.has(practice))
+            throw new Error(`Skill Capability "${id}" upholds unknown Practice "${practice}". Check the enabled packs.`);
+    }
+    return { path: `${skillTargets[harness].path}/${id}/SKILL.md`, markdown: skillGenerationAdapter.render(content, statements) };
 }
 export function commandReplacements(set) {
     return capabilities(set).flatMap((c) => c.replaces.flatMap((r) => typeof r === "string" ? [] : [{

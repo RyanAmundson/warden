@@ -1,9 +1,12 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import type { NamedAdapter } from "../adapters/metadata.js";
+import { skillGenerationAdapter } from "../compiler/skills.js";
 import { KIND_LADDER, type Kind, type Pack } from "../records/types.js";
 import { parseConfig, readBundledPacks, readPack, readText } from "../records/load.js";
 import { builtInReviewAdapters } from "../review/adapter.js";
 import { builtInAdapters, prefixOf } from "../runner/run.js";
+import { packDescriptions } from "./pack-catalog-copy.js";
 
 export interface PackRow {
   id: string;
@@ -37,15 +40,24 @@ export async function bundledPackCatalog(wardenRoot: string) {
     const rules = pack.practices.flatMap(({ guardrails }) => guardrails);
     const adapters = [...new Set(rules.filter(({ kind }) => kind !== "instruction").map(prefixOf))].sort();
     const reviewAdapters = [...new Set(pack.capabilities.flatMap(({ review }) => review ? [review.adapter] : []))].sort();
-    return { id: pack.id, rules: rules.length, adapters, reviewAdapters };
-  }).sort((a, b) => a.id.localeCompare(b.id));
-  const describe = (registered: ReadonlyArray<readonly [{ id: string }, string]>, key: "adapters" | "reviewAdapters") =>
-    registered.map(([{ id }, description]) => ({
+    const skillAdapters = pack.capabilities.some(({ kind }) => kind === "skill") ? [skillGenerationAdapter.id] : [];
+    const { name = pack.id, description = "" } = packDescriptions[pack.id] ?? {};
+    return { id: pack.id, name, description, rules: rules.length, adapters, reviewAdapters, skillAdapters };
+  }).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const describe = (registered: ReadonlyArray<NamedAdapter<{ id: string }>>, key: "adapters" | "reviewAdapters" | "skillAdapters") =>
+    registered.map(([{ id }, name, type, description]) => ({
       id,
+      name,
+      type,
       description,
       packs: packs.filter((pack) => pack[key].includes(id)).map((pack) => pack.id),
-    })).sort((a, b) => a.id.localeCompare(b.id));
-  return { packs, adapters: describe(builtInAdapters, "adapters"), reviewAdapters: describe(builtInReviewAdapters, "reviewAdapters") };
+    })).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  return {
+    packs,
+    adapters: describe(builtInAdapters, "adapters"),
+    reviewAdapters: describe(builtInReviewAdapters, "reviewAdapters"),
+    skillAdapters: describe([[skillGenerationAdapter, skillGenerationAdapter.name, skillGenerationAdapter.type, skillGenerationAdapter.description]], "skillAdapters"),
+  };
 }
 
 export async function listPacks(root: string, wardenRoot: string, source?: string): Promise<PackRow[]> {

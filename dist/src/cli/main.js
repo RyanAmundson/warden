@@ -8,8 +8,8 @@ import { Command, CommanderError } from "commander";
 import { agentNote, guardFinding } from "../adapters/claude.js";
 import { compile, wardenVersion } from "../compiler/compile.js";
 import { thenRemoveExampleProjects } from "../compiler/examples.js";
-import { COMMAND_PROBE, UNKNOWN_COMMAND } from "../compiler/skills.js";
-import { RecordError, findWardenRoot } from "../records/load.js";
+import { COMMAND_PROBE, renderSkill, SKILL_HARNESSES, UNKNOWN_COMMAND } from "../compiler/skills.js";
+import { RecordError, findWardenRoot, loadRecords } from "../records/load.js";
 import { runBench } from "./bench.js";
 import { runAudit, runCheck } from "./check.js";
 import { installDaemon, runDaemon, uninstallDaemon } from "./daemon.js";
@@ -30,7 +30,6 @@ import { runWhere } from "./where.js";
 import { runTrust } from "./trust.js";
 import { MAX_KEYFRAMES, runVideoRecord } from "./video.js";
 import { liveView, loadView, plainDeterminism, plainLayers, plainView, plainViolations } from "./view.js";
-import { SKILL_HARNESSES } from "../runner/doctor.js";
 import { wardenHome } from "../runner/evidence.js";
 import { checkCandidate } from "../runner/enrollment.js";
 import { DEFAULT_PORT, isAuditOnlyCheckout } from "../runner/daemon.js";
@@ -82,6 +81,17 @@ program
 });
 program.command("packs").description("list available packs and which are on").option("--format <format>", "text or json", "text").action(async (o) => {
     process.exitCode = await runPacks(root(), findWardenRoot(), oneOf("packs", "format", o.format, ["text", "json"]) === "json");
+});
+program.command("skill").description("generate agent skills from enabled Warden packs")
+    .command("render <id>")
+    .description("render a skill without writing files")
+    .requiredOption("--harness <harness>", "target harness: claude or codex")
+    .option("--rule", "render a Practice or Guardrail instead of a skill Capability")
+    .option("--path", "print the target repository path instead of Markdown")
+    .action(async (id, options) => {
+    const harness = oneOf("skill render", "harness", options.harness, SKILL_HARNESSES);
+    const output = renderSkill(await loadRecords(root(), findWardenRoot()), id, harness, options.rule === true ? "rule" : "capability");
+    process.stdout.write(options.path === true ? `${output.path}\n` : output.markdown);
 });
 program.command("compile").description("compile records into tool configs and the lock").action(async () => {
     const { findings, written } = await compile(root(), findWardenRoot());

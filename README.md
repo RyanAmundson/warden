@@ -502,6 +502,18 @@ registered Capability command, including commands that fill in
 `<argument>` or variadic `<arguments...>` placeholders. Each denied
 replacement records `tampered` Evidence for the Capability.
 
+The Agent Skill Generator renders a Practice, Guardrail, or skill Capability
+as `SKILL.md`. To generate one on demand from the enabled packs without
+writing a file:
+
+```sh
+warden skill render change-review --harness claude
+warden skill render warden-no-comments --rule --harness codex
+```
+
+Both harnesses use the same Markdown. Add `--path` to print the destination
+for that harness instead of the Markdown.
+
 For a pack with skill Capabilities, `warden compile` writes a single locked
 `SKILL.md` per skill under `.warden/generated/skills/`. Run `warden doctor`
 for Claude Code or `warden doctor --harness codex` for Codex to check the

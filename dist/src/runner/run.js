@@ -7,14 +7,14 @@ import { toolRegistrationAdapter } from "../adapters/tool-registration.js";
 import { RecordError } from "../records/load.js";
 import { declaredUnits } from "../records/units.js";
 export const builtInAdapters = [
-    [eslintAdapter, "Runs ESLint rules on matching source files."],
-    [tscAdapter, "Checks TypeScript diagnostics for the project."],
-    [cmdAdapter, "Runs commands declared by a pack, such as tests or model checkers."],
-    [fsAdapter, "Checks files and directory structure."],
-    [graphAdapter, "Checks relationships between files in the import graph."],
-    [moduleAdapter, "Loads project modules and checks their exports and behavior."],
-    [systemOneAdapter, "Sends a rule question and selected inputs to a configured model for judgment."],
-    [toolRegistrationAdapter, "Checks how a project declares and registers its tools."],
+    [eslintAdapter, "ESLint", "Linter", "Selects an ESLint rule and options, lints matching source files, and reports violations."],
+    [tscAdapter, "TypeScript Compiler", "Type checker", "Runs TypeScript type checking and reports diagnostics associated with the rule."],
+    [cmdAdapter, "Command Runner", "Command runner", "Runs a declared command, such as a test or model checker, and turns its result into a finding or pass."],
+    [fsAdapter, "File System and Source Inspection", "Static analyzer", "Passes file paths and contents to a pack check for layout, documents, declarations, or source patterns."],
+    [graphAdapter, "Import Dependency Analysis", "Static analyzer", "Builds the import graph and passes it to pack checks for relationships such as cycles, shared dependencies, and unused exports."],
+    [moduleAdapter, "Module Loading and Contract Checks", "Runtime checker", "Loads project modules and passes their exported values to pack checks for declarations and contract conformance."],
+    [systemOneAdapter, "Jev and Laya Model Judgment", "Model evaluator", "Sends a question and selected inputs to a pinned Jev or Laya model through System One. Rule thresholds determine the verdict."],
+    [toolRegistrationAdapter, "Script and CLI Registration Check", "Static analyzer", "Compares npm scripts, bin entries, and standalone launchers with the base commit and reports new commands without a tool Capability."],
 ];
 export const adapters = new Map(builtInAdapters.map(([adapter]) => [adapter.id, adapter]));
 export const prefixOf = (g) => g.implementation.slice(0, g.implementation.indexOf(":"));

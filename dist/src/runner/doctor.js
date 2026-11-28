@@ -8,12 +8,8 @@ import { PACK_VAR, brief } from "../adapters/cmd.js";
 import { targetOf } from "../adapters/pack-code.js";
 import { COMMIT_HOOK } from "../compiler/emit.js";
 import { TOOLS, firstLine, olderThan, scriptsOf } from "../compiler/lock.js";
-import { skillPath, SKILLS_DIR } from "../compiler/skills.js";
-export const SKILL_HARNESSES = ["claude", "codex"];
-const skillDirs = {
-    claude: { path: ".claude/skills", name: "Claude Code" },
-    codex: { path: ".agents/skills", name: "Codex" },
-};
+import { skillPath, skillTargets, SKILLS_DIR } from "../compiler/skills.js";
+export { SKILL_HARNESSES } from "../compiler/skills.js";
 const wardenRequire = createRequire(import.meta.url);
 const executable = (file) => {
     try {
@@ -64,7 +60,7 @@ const real = (file) => {
     }
 };
 const skillItem = (id, root, harness) => {
-    const { path, name: harnessName } = skillDirs[harness];
+    const { path, name: harnessName } = skillTargets[harness];
     const link = `${path}/${id}`;
     const target = real(join(root, SKILLS_DIR, id));
     if (target === undefined || !existsSync(join(root, skillPath(id))))

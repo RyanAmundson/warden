@@ -652,34 +652,37 @@ export const packsPage = (state) => {
 const configurationPage = (state) => `${header("Configuration", "Manage the projects Warden watches.")}${watchPanel(state)}`;
 
 const catalogAnchor = (type, id) => `${type}-${id}`;
-const catalogLink = (type, id) => `<a href="#${encodeURIComponent(catalogAnchor(type, id))}"><code>${esc(id)}</code></a>`;
+const catalogLink = (type, id, name) => `<a href="#${encodeURIComponent(catalogAnchor(type, id))}">${esc(name)}</a>`;
 
 const packCatalogPage = ({ data: { catalog } }) => {
   const groups = [
-    { type: "adapter", title: "Execution adapters", key: "adapters" },
-    { type: "review-adapter", title: "Review adapters", key: "reviewAdapters" },
-  ].map((group) => ({ ...group, registered: new Set(catalog[group.key].map(({ id }) => id)) }));
+    { type: "adapter", title: "Check execution", key: "adapters" },
+    { type: "review-adapter", title: "Review workflows", key: "reviewAdapters" },
+    { type: "skill-adapter", title: "Skill generation", key: "skillAdapters" },
+  ].map((group) => ({ ...group, registered: new Map(catalog[group.key].map(({ id, name }) => [id, name])) }));
+  const packNames = new Map(catalog.packs.map(({ id, name }) => [id, name]));
   const packRows = catalog.packs.map((pack) => {
-    const { id, rules } = pack;
+    const { id, name, description, rules } = pack;
     const links = groups.flatMap(({ key, type, registered }) => pack[key].map((id) =>
-      registered.has(id) ? catalogLink(type, id) : `<span><code>${esc(id)}</code> (unregistered)</span>`));
+      registered.has(id) ? catalogLink(type, id, registered.get(id)) : `<span><code>${esc(id)}</code> (unregistered)</span>`));
     return `<li id="${esc(catalogAnchor("pack", id))}" tabindex="-1">
-<h3><code>${esc(id)}</code></h3>
-<div class="catalog-links"><span class="muted">${plural(rules, "rule")}</span>
-${links.length ? links.join("") : '<span class="muted">No adapters declared</span>'}</div></li>`;
+<h3>${esc(name)}</h3>
+<p class="muted"><code>${esc(id)}</code>${rules === 0 ? "" : ` · ${plural(rules, "rule")}`}</p>
+${description ? `<p>${esc(description)}</p>` : ""}
+<div class="catalog-links">${links.length ? links.join("") : '<span class="muted">No adapters declared</span>'}</div></li>`;
   }).join("");
   const adapterGroups = groups.map(({ key, type, title }) => {
-    const list = catalog[key].map(({ id, description, packs }) => `<li id="${esc(catalogAnchor(type, id))}" tabindex="-1">
-<h4><code>${esc(id)}</code></h4><p>${esc(description)}</p>
-<div class="catalog-links">${packs.length ? packs.map((id) => catalogLink("pack", id)).join("") : '<span class="muted">No bundled packs use this adapter</span>'}</div></li>`).join("");
+    const list = catalog[key].map(({ id, name, type: adapterType, description, packs }) => `<li id="${esc(catalogAnchor(type, id))}" tabindex="-1">
+<h4>${esc(name)}</h4><p class="muted">${esc(adapterType)} · <code>${esc(id)}</code></p><p>${esc(description)}</p>
+<div class="catalog-links">${packs.length ? packs.map((id) => catalogLink("pack", id, packNames.get(id))).join("") : '<span class="muted">No bundled packs use this adapter</span>'}</div></li>`).join("");
     return `<section aria-labelledby="catalog-${type}"><h3 class="catalog-group-heading" id="catalog-${type}" tabindex="-1">${title}</h3>
 ${list ? `<ul class="catalog-list">${list}</ul>` : '<p class="pad muted">This build has none registered.</p>'}</section>`;
   }).join("");
-  return `${header("Pack catalog", "Browse bundled packs and the adapters registered in this Warden build.", '<a href="#catalog-adapters">Jump to adapters</a>')}
+  return `${header("Pack catalog", "Find what each pack covers and how its rules or capabilities run.", '<a href="#catalog-adapters">Jump to adapters</a>')}
 <div class="catalog-grid">
 <section class="mod" aria-labelledby="catalog-packs"><div class="modh"><h2 class="h2" id="catalog-packs">Packs</h2><span class="muted">${catalog.packs.length}</span></div>
 ${packRows ? `<ul class="catalog-list">${packRows}</ul>` : '<p class="pad muted">No bundled packs are available.</p>'}</section>
-<section class="mod" aria-labelledby="catalog-adapters"><div class="modh"><h2 class="h2" id="catalog-adapters" tabindex="-1">Adapters</h2><span class="muted">${catalog.adapters.length + catalog.reviewAdapters.length}</span></div>
+<section class="mod" aria-labelledby="catalog-adapters"><div class="modh"><h2 class="h2" id="catalog-adapters" tabindex="-1">Adapters</h2><span class="muted">${groups.reduce((count, { key }) => count + catalog[key].length, 0)}</span></div>
 ${adapterGroups}</section>
 </div>`;
 };
@@ -700,6 +703,8 @@ const aboutPage = () => `${header("About Warden", "Advisory checks for the proje
 <article class="mod about-content">
 <section><h2>What Warden does</h2><p>Warden records checks from edits, commits, and scheduled audits of published branches. It surfaces rule findings and setup problems while work continues.</p></section>
 <section><h2>Packs</h2><p>A pack is a set of related checks you can enable for a project. A check can need a tool, project configuration, or credentials in the runner. Open a project's Checks tab to see the checks and setup for each pack.</p><p><a href="${href("pack-catalog")}">Browse packs and adapters</a></p></section>
+<section><h2>What an adapter does</h2><p>An adapter translates a normalized record into something that can run. A check adapter reads a Guardrail’s <code>implementation</code> and uses the named checker to return a verdict and findings. A review adapter prepares a review and translates the report into the same review record format regardless of the reviewer.</p>
+<p>The <a href="${href("pack-catalog")}#skill-adapter-agent-skill">Agent Skill Generator</a> renders a Practice, Guardrail, or skill Capability as <code>SKILL.md</code>. Render a rule when needed with <code>warden skill render &lt;id&gt; --rule --harness claude</code> or select <code>--harness codex</code>. A skill Capability can combine multiple Practices and commands.</p></section>
 <section aria-labelledby="check-timing"><h2 id="check-timing">When checks run</h2>
 <p>A Guardrail lists its eligible tiers in <code>runs</code>. Warden selects rules from enabled packs for the tier it is running.</p>
 <dl class="about-reference">
@@ -714,7 +719,7 @@ const aboutPage = () => `${header("About Warden", "Advisory checks for the proje
 <dt>Static analysis</dt><dd>ESLint inspects source syntax, TypeScript checks types, and graph rules inspect imports. These checks can report findings without running the application.</dd>
 <dt>Runtime checks</dt><dd>The command adapter can run tests or builds. The Machines pack can validate recorded transitions against a machine definition.</dd>
 <dt>Models and proofs</dt><dd>The TLA pack checks a model with TLC. The Proofs pack builds Lean proofs and can compare implementation results with a proved model.</dd>
-<dt>Judgment and review</dt><dd>The System One adapter evaluates a question against selected inputs with a pinned model. A review capability selects a <a href="${href("pack-catalog")}#catalog-review-adapter">review adapter</a> to prepare the review and normalize its findings.</dd>
+<dt>Judgment and review</dt><dd>The Jev and Laya Model Judgment adapter evaluates a question against selected inputs using a pinned model through System One. A review capability selects a <a href="${href("pack-catalog")}#catalog-review-adapter">review adapter</a> to prepare the review and normalize its findings.</dd>
 <dt>Written guidance</dt><dd>An <code>instruction</code> rule describes a practice without invoking an execution adapter.</dd>
 </dl></section>
 <section><h2>How a rule runs</h2><p>Warden calls a rule a Guardrail. A pack groups Guardrails under practices that describe what to check and which paths to include.</p>

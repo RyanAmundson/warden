@@ -762,26 +762,33 @@ describe("the daemon serves the web UI", () => {
 
     const result = await get("/api/pack-catalog?project=missing");
     expect(result.status).toBe(200);
+    type CatalogAdapter = { id: string; name: string; type: string; description: string; packs: string[] };
     const catalog: {
-      packs: { id: string; adapters: string[]; reviewAdapters: string[]; rules: number }[];
-      adapters: { id: string; description: string; packs: string[] }[];
-      reviewAdapters: { id: string; description: string; packs: string[] }[];
+      packs: { id: string; name: string; description: string; adapters: string[]; reviewAdapters: string[]; skillAdapters: string[]; rules: number }[];
+      adapters: CatalogAdapter[];
+      reviewAdapters: CatalogAdapter[];
+      skillAdapters: CatalogAdapter[];
     } = JSON.parse(result.body);
     const dirs = await readdir(join(wardenRoot, "packs"), { withFileTypes: true });
     expect(catalog.packs.map(({ id }) => id).sort()).toEqual(dirs.filter((dir) => dir.isDirectory()).map(({ name }) => name).sort());
     expect(catalog.adapters.map(({ id }) => id).sort()).toEqual([...adapters.keys()].sort());
     expect(catalog.reviewAdapters.map(({ id }) => id).sort()).toEqual([...reviewAdapters.keys()].sort());
-    expect(catalog.packs.find(({ id }) => id === "performance")).toEqual({ id: "performance", rules: 1, adapters: ["eslint"], reviewAdapters: [] });
-    expect(catalog.packs.find(({ id }) => id === "review")).toMatchObject({ adapters: ["cmd"], reviewAdapters: ["superpowers-review"] });
+    expect(catalog.packs.find(({ id }) => id === "performance")).toMatchObject({ name: "Nonblocking Event Loops", rules: 1, adapters: ["eslint"], reviewAdapters: [], skillAdapters: [] });
+    expect(catalog.packs.find(({ id }) => id === "review")).toMatchObject({ name: "Change Review and Regression Evidence", adapters: ["cmd"], reviewAdapters: ["superpowers-review"], skillAdapters: ["agent-skill"] });
+
+    expect(catalog.packs.every(({ name, description, id }) => name !== id && description.length > 0)).toBe(true);
+    expect(catalog.adapters).toContainEqual(expect.objectContaining({ id: "system-one", name: "Jev and Laya Model Judgment", type: "Model evaluator" }));
+    expect(catalog.skillAdapters).toEqual([expect.objectContaining({ id: "agent-skill", type: "Generator", packs: ["review", "change-video"] })]);
 
     const html = renderApp(state("pack-catalog", { catalog }, { projects: [], project: undefined }));
     expect(html).toContain('href="/pack-catalog" aria-current="page">Pack catalog');
-    expect(html).toContain('href="#adapter-eslint"><code>eslint</code>');
-    expect(html).toContain('href="#pack-performance"><code>performance</code>');
-    expect(html).toContain('href="#review-adapter-superpowers-review"><code>superpowers-review</code>');
-    for (const [key, anchor] of [["adapters", "adapter"], ["reviewAdapters", "review-adapter"]] as const) {
+    expect(html).toContain('href="#adapter-eslint">ESLint');
+    expect(html).toContain('href="#pack-performance">Nonblocking Event Loops');
+    expect(html).toContain('href="#review-adapter-superpowers-review">Independent Requirements Review');
+    for (const [key, anchor] of [["adapters", "adapter"], ["reviewAdapters", "review-adapter"], ["skillAdapters", "skill-adapter"]] as const) {
       for (const adapter of catalog[key]) {
         expect(adapter.description).not.toBe("");
+        expect(html).toContain(`${adapter.type} · <code>${adapter.id}</code>`);
         expect(adapter.packs).toEqual(catalog.packs.filter((pack) => pack[key].includes(adapter.id)).map(({ id }) => id));
         expect(html).toContain(`id="${anchor}-${adapter.id}"`);
       }

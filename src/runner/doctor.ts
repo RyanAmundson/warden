@@ -8,16 +8,10 @@ import { PACK_VAR, brief } from "../adapters/cmd.js";
 import { targetOf } from "../adapters/pack-code.js";
 import { COMMIT_HOOK } from "../compiler/emit.js";
 import { TOOLS, firstLine, olderThan, scriptsOf } from "../compiler/lock.js";
-import { skillPath, SKILLS_DIR } from "../compiler/skills.js";
+import { skillPath, skillTargets, SKILLS_DIR, type SkillHarness } from "../compiler/skills.js";
 import type { RecordSet } from "../records/types.js";
 
-export const SKILL_HARNESSES = ["claude", "codex"] as const;
-export type SkillHarness = typeof SKILL_HARNESSES[number];
-
-const skillDirs: Record<SkillHarness, { path: string; name: string }> = {
-  claude: { path: ".claude/skills", name: "Claude Code" },
-  codex: { path: ".agents/skills", name: "Codex" },
-};
+export { SKILL_HARNESSES, type SkillHarness } from "../compiler/skills.js";
 
 export interface DoctorResult {
   lines: string[];
@@ -80,7 +74,7 @@ const real = (file: string): string | undefined => {
 };
 
 const skillItem = (id: string, root: string, harness: SkillHarness): Item => {
-  const { path, name: harnessName } = skillDirs[harness];
+  const { path, name: harnessName } = skillTargets[harness];
   const link = `${path}/${id}`;
   const target = real(join(root, SKILLS_DIR, id));
   if (target === undefined || !existsSync(join(root, skillPath(id)))) return { name: `skill ${id}`, problem: `${skillPath(id)} does not exist`, fix: "run warden compile" };
