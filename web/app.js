@@ -431,6 +431,22 @@ root.addEventListener("submit", async (e) => {
   }
 });
 
+root.addEventListener("keyup", (event) => {
+  if (event.key !== "Tab") return;
+  const cell = event.target.closest(".rule-catalog-table thead th:not(:first-child), .rule-catalog-row td");
+  if (!cell) return;
+  const table = cell.closest(".rule-catalog-table");
+  const start = table.querySelector("thead th").getBoundingClientRect().right;
+  const end = table.getBoundingClientRect().left + table.clientWidth;
+  const bounds = cell.getBoundingClientRect();
+  // Native focus scrolling can leave part of the active cell behind the pinned column.
+  if (bounds.left < start || bounds.width > end - start) {
+    table.scrollLeft += bounds.left - start;
+  } else if (bounds.right > end) {
+    table.scrollLeft += bounds.right - end;
+  }
+});
+
 root.addEventListener("click", async (e) => {
   const modified = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
   const link = e.target.closest("a[href]") ?? (!modified && !window.getSelection?.()?.toString()
