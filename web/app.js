@@ -25,7 +25,7 @@ const route = (url) => {
   project = params.get("project") ?? undefined;
   if (page === "runs" && params.has("run")) page = "run";
   at = routeAddress(url);
-  return { tab: params.get("tab"), alertIndex: 0, root: params.get("root") ?? undefined, run: params.get("run") ?? undefined, outcome: "all", tier: "", file: "", packShortcut: page === "packs" && (url.hash === "#pack-config" || pageOf(url.pathname) === "packs"), paused: false, ruleGroup: "strength", packMessage: undefined, ruleFilters: { pack: params.get("pack") ?? "" }, ruleSort: undefined };
+  return { tab: params.get("tab"), alertIndex: 0, root: params.get("root") ?? undefined, run: params.get("run") ?? undefined, outcome: "all", tier: "", file: "", packShortcut: page === "packs" && (url.hash === "#pack-config" || pageOf(url.pathname) === "packs"), paused: false, ruleGroup: "strength", packMessage: undefined, ruleFilters: { pack: params.get("pack") ?? "" }, ruleSort: undefined, ruleSearchComposing: false };
 };
 const root = document.getElementById("app");
 const view = { ...route(location), packDraft: new Map(), fresh: new Set() };
@@ -126,6 +126,7 @@ const focusKey = (el) => {
 };
 
 const render = ({ resetRuleScroll = false } = {}) => {
+  if (view.ruleSearchComposing) return;
   state.now = Date.now();
   const key = focusKey(document.activeElement);
   const selection = document.activeElement;
@@ -530,8 +531,15 @@ const searchRules = ({ target }) => {
   render({ resetRuleScroll: true });
 };
 
+root.addEventListener("compositionstart", (e) => {
+  if (e.target.id === "rule-search") view.ruleSearchComposing = true;
+});
+
 root.addEventListener("compositionend", (e) => {
-  if (e.target.id === "rule-search" && e.target.value !== view.ruleFilters.query) searchRules(e);
+  if (e.target.id !== "rule-search") return;
+  view.ruleSearchComposing = false;
+  if (e.target.value !== view.ruleFilters.query) searchRules(e);
+  else render();
 });
 
 root.addEventListener("input", (e) => {

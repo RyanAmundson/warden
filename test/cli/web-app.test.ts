@@ -330,6 +330,20 @@ it("opens a pack-filtered rule catalog and keeps search and sort through evidenc
   expect(html).toContain('aria-sort="descending"><button type="button" id="rule-sort-budgetMs"');
   expect(requests.mock.calls.filter(([path]) => path === "/api/rule-catalog")).toHaveLength(1);
 
+  on.compositionstart?.({ target: { id: "rule-search" } });
+  const composition = { target: { id: "rule-search", value: "未確定" } };
+  on.input?.({ ...composition, isComposing: true });
+  bodies["/api/projects"] = { projects: [{ project: "new-project" }] };
+  es.fire("evidence");
+  await vi.advanceTimersByTimeAsync(300);
+  expect(html).not.toContain("new-project");
+  expect(html).toContain('value="comments eslint"');
+
+  on.compositionend?.(composition);
+  expect(html).toContain("new-project");
+  expect(html).toContain('value="未確定"');
+  expect(html).toContain("No rules match");
+
   on.change?.({ target: { dataset: { ruleFilter: "runs" }, value: "commit" } });
   expect(html).toContain('value="commit" selected');
   await action({ action: "clear-rule-filters" });
