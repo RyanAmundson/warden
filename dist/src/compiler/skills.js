@@ -40,6 +40,7 @@ export const skillGenerationAdapter = {
     id: "agent-skill",
     name: "Agent Skill Generator",
     type: "Generator",
+    verdictBehavior: "No verdict",
     description: "Turns a rule or a skill Capability into SKILL.md for Claude Code or Codex. Pack links identify declared skill Capabilities.",
     render: skill,
 };

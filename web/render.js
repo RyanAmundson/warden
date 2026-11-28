@@ -654,6 +654,8 @@ const configurationPage = (state) => `${header("Configuration", "Manage the proj
 const catalogAnchor = (type, id) => `${type}-${id}`;
 const catalogLink = (type, id, name) => `<a href="#${encodeURIComponent(catalogAnchor(type, id))}">${esc(name)}</a>`;
 
+const catalogVerdictTag = (text) => tag({ cls: "catalog-verdict", text });
+
 const packCatalogPage = ({ data: { catalog } }) => {
   const groups = [
     { type: "adapter", title: "Check execution", key: "adapters" },
@@ -665,23 +667,28 @@ const packCatalogPage = ({ data: { catalog } }) => {
   });
   const packNames = new Map(catalog.packs.map(({ id, name = id }) => [id, name]));
   const packRows = catalog.packs.map((pack) => {
-    const { id, name = id, description, rules } = pack;
+    const { id, name = id, description, rules, verdictBreakdown = [] } = pack;
     const links = groups.flatMap(({ key, type, registered }) => (pack[key] ?? []).map((id) =>
       registered.has(id) ? catalogLink(type, id, registered.get(id)) : `<span><code>${esc(id)}</code> (unregistered)</span>`));
     return `<li id="${esc(catalogAnchor("pack", id))}" tabindex="-1">
 <h3>${esc(name)}</h3>
 <p class="muted"><code>${esc(id)}</code>${rules === 0 ? "" : ` · ${plural(rules, "rule")}`}</p>
 ${description ? `<p>${esc(description)}</p>` : ""}
+${verdictBreakdown.length ? `<div class="catalog-verdicts" role="group" aria-label="Verdict behavior breakdown">
+${verdictBreakdown.map(({ behavior, count }) => catalogVerdictTag(`${count} ${behavior}`)).join("")}</div>` : ""}
 <div class="catalog-links">${links.length ? links.join("") : '<span class="muted">No adapters declared</span>'}</div></li>`;
   }).join("");
   const adapterGroups = groups.map(({ entries, type, title }) => {
-    const list = entries.map(({ id, name = id, type: adapterType, description, packs }) => `<li id="${esc(catalogAnchor(type, id))}" tabindex="-1">
-<h4>${esc(name)}</h4><p class="muted">${adapterType ? `${esc(adapterType)} · ` : ""}<code>${esc(id)}</code></p><p>${esc(description)}</p>
+    const list = entries.map(({ id, name = id, type: adapterType, description, packs, verdictBehavior }) => `<li id="${esc(catalogAnchor(type, id))}" tabindex="-1">
+<h4>${esc(name)}</h4><p class="muted">${adapterType ? `${esc(adapterType)} · ` : ""}<code>${esc(id)}</code></p>
+${verdictBehavior ? `<div class="catalog-verdicts">${catalogVerdictTag(verdictBehavior)}</div>` : ""}<p>${esc(description)}</p>
 <div class="catalog-links">${packs.length ? packs.map((id) => catalogLink("pack", id, packNames.get(id))).join("") : '<span class="muted">No bundled packs use this adapter</span>'}</div></li>`).join("");
     return `<section aria-labelledby="catalog-${type}"><h3 class="catalog-group-heading" id="catalog-${type}" tabindex="-1">${title}</h3>
 ${list ? `<ul class="catalog-list">${list}</ul>` : '<p class="pad muted">This build has none registered.</p>'}</section>`;
   }).join("");
   return `${header("Pack catalog", "Find what each pack covers and how its rules or capabilities run.", '<a href="#catalog-adapters">Jump to adapters</a>')}
+<div class="catalog-note muted"><p><strong>Verdict behavior</strong> describes how a check reaches a result. Pack counts include each rule, review workflow, and skill generation step.</p>
+<p><strong>Measured precision</strong> uses resolved findings and upheld disputes. Run <code>warden report --learning</code> in a project to see its evidence.</p></div>
 <div class="catalog-grid">
 <section class="mod" aria-labelledby="catalog-packs"><div class="modh"><h2 class="h2" id="catalog-packs">Packs</h2><span class="muted">${catalog.packs.length}</span></div>
 ${packRows ? `<ul class="catalog-list">${packRows}</ul>` : '<p class="pad muted">No bundled packs are available.</p>'}</section>

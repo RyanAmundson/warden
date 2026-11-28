@@ -7,14 +7,14 @@ import { toolRegistrationAdapter } from "../adapters/tool-registration.js";
 import { RecordError } from "../records/load.js";
 import { declaredUnits } from "../records/units.js";
 export const builtInAdapters = [
-    [eslintAdapter, "ESLint", "Linter", "Selects an ESLint rule and options, lints matching source files, and reports violations."],
-    [tscAdapter, "TypeScript Compiler", "Type checker", "Runs TypeScript type checking and reports diagnostics associated with the rule."],
-    [cmdAdapter, "Command Runner", "Command runner", "Runs a declared command, such as a test or model checker, and turns its result into a finding or pass."],
-    [fsAdapter, "File System and Source Inspection", "Static analyzer", "Passes file paths and contents to a pack check for layout, documents, declarations, or source patterns."],
-    [graphAdapter, "Import Dependency Analysis", "Static analyzer", "Builds the import graph and passes it to pack checks for relationships such as cycles, shared dependencies, and unused exports."],
-    [moduleAdapter, "Module Loading and Contract Checks", "Runtime checker", "Loads project modules and passes their exported values to pack checks for declarations and contract conformance."],
-    [systemOneAdapter, "Jev and Laya Model Judgment", "Model evaluator", "Sends a question and selected inputs to a pinned Jev or Laya model through System One. Rule thresholds determine the verdict."],
-    [toolRegistrationAdapter, "Script and CLI Registration Check", "Static analyzer", "Compares npm scripts, bin entries, and standalone launchers with the base commit and reports new commands without a tool Capability."],
+    [eslintAdapter, "ESLint", "Linter", "Selects an ESLint rule and options, lints matching source files, and reports violations.", "Deterministic"],
+    [tscAdapter, "TypeScript Compiler", "Type checker", "Runs TypeScript type checking and reports diagnostics associated with the rule.", "Deterministic"],
+    [cmdAdapter, "Command Runner", "Command runner", "Runs a declared command, such as a test or model checker, and turns its result into a finding or pass.", "Depends on the check"],
+    [fsAdapter, "File System and Source Inspection", "Static analyzer", "Passes file paths and contents to a pack check for layout, documents, declarations, or source patterns.", "Deterministic"],
+    [graphAdapter, "Import Dependency Analysis", "Static analyzer", "Builds the import graph and passes it to pack checks for relationships such as cycles, shared dependencies, and unused exports.", "Deterministic"],
+    [moduleAdapter, "Module Loading and Contract Checks", "Runtime checker", "Loads project modules and passes their exported values to pack checks for declarations and contract conformance.", "Depends on the check"],
+    [systemOneAdapter, "Jev and Laya Model Judgment", "Model evaluator", "Sends a question and selected inputs to a pinned Jev or Laya model through System One. Rule thresholds determine the verdict.", "Judgment-based"],
+    [toolRegistrationAdapter, "Script and CLI Registration Check", "Static analyzer", "Compares npm scripts, bin entries, and standalone launchers with the base commit and reports new commands without a tool Capability.", "Deterministic"],
 ];
 export const adapters = new Map(builtInAdapters.map(([adapter]) => [adapter.id, adapter]));
 export const prefixOf = (g) => g.implementation.slice(0, g.implementation.indexOf(":"));

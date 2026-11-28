@@ -762,9 +762,9 @@ describe("the daemon serves the web UI", () => {
 
     const result = await get("/api/pack-catalog?project=missing");
     expect(result.status).toBe(200);
-    type CatalogAdapter = { id: string; name: string; type: string; description: string; packs: string[] };
+    type CatalogAdapter = { id: string; name: string; type: string; description: string; verdictBehavior: string; packs: string[] };
     const catalog: {
-      packs: { id: string; name: string; description: string; adapters: string[]; reviewAdapters: string[]; skillAdapters: string[]; rules: number }[];
+      packs: { id: string; name: string; description: string; adapters: string[]; reviewAdapters: string[]; skillAdapters: string[]; rules: number; verdictBreakdown: { behavior: string; count: number }[] }[];
       adapters: CatalogAdapter[];
       reviewAdapters: CatalogAdapter[];
       skillAdapters: CatalogAdapter[];
@@ -777,17 +777,32 @@ describe("the daemon serves the web UI", () => {
     expect(catalog.packs.find(({ id }) => id === "review")).toMatchObject({ name: "Change Review and Regression Evidence", adapters: ["cmd"], reviewAdapters: ["superpowers-review"], skillAdapters: ["agent-skill"] });
 
     expect(catalog.packs.every(({ name, description, id }) => name !== id && description.length > 0)).toBe(true);
-    expect(catalog.adapters).toContainEqual(expect.objectContaining({ id: "system-one", name: "Jev and Laya Model Judgment", type: "Model evaluator" }));
-    expect(catalog.skillAdapters).toEqual([expect.objectContaining({ id: "agent-skill", type: "Generator", packs: ["review", "change-video"] })]);
+    expect(catalog.packs.find(({ id }) => id === "core")?.verdictBreakdown).toEqual([{ behavior: "Deterministic", count: 2 }]);
+    expect(catalog.packs.find(({ id }) => id === "review")?.verdictBreakdown).toEqual([
+      { behavior: "Depends on the check", count: 1 }, { behavior: "Judgment-based", count: 1 }, { behavior: "No verdict", count: 1 },
+    ]);
+    expect(catalog.packs.find(({ id }) => id === "change-video")?.verdictBreakdown).toEqual([{ behavior: "No verdict", count: 1 }]);
+    expect(catalog.adapters).toContainEqual(expect.objectContaining({ id: "cmd", verdictBehavior: "Depends on the check" }));
+    expect(catalog.adapters).toContainEqual(expect.objectContaining({ id: "module", verdictBehavior: "Depends on the check" }));
+
+    expect(catalog.adapters).toContainEqual(expect.objectContaining({ id: "system-one", name: "Jev and Laya Model Judgment", type: "Model evaluator", verdictBehavior: "Judgment-based" }));
+    expect(catalog.skillAdapters).toEqual([expect.objectContaining({ id: "agent-skill", type: "Generator", verdictBehavior: "No verdict", packs: ["review", "change-video"] })]);
 
     const html = renderApp(state("pack-catalog", { catalog }, { projects: [], project: undefined }));
     expect(html).toContain('href="/pack-catalog" aria-current="page">Pack catalog');
     expect(html).toContain('href="#adapter-eslint">ESLint');
     expect(html).toContain('href="#pack-performance">Nonblocking Event Loops');
     expect(html).toContain('href="#review-adapter-superpowers-review">Independent Requirements Review');
+    expect(html).toContain('aria-label="Verdict behavior breakdown"');
+    expect(html).toContain('>2 Deterministic</span>');
+    expect(html).toContain('>1 Depends on the check</span>');
+    expect(html).toContain('<strong>Measured precision</strong>');
+    expect(html).toContain('<code>warden report --learning</code>');
     for (const [key, anchor] of [["adapters", "adapter"], ["reviewAdapters", "review-adapter"], ["skillAdapters", "skill-adapter"]] as const) {
       for (const adapter of catalog[key]) {
         expect(adapter.description).not.toBe("");
+        expect(["Deterministic", "Depends on the check", "Judgment-based", "No verdict"]).toContain(adapter.verdictBehavior);
+        expect(html).toContain(`class="tag catalog-verdict">${adapter.verdictBehavior}</span>`);
         expect(html).toContain(`${adapter.type} · <code>${adapter.id}</code>`);
         expect(adapter.packs).toEqual(catalog.packs.filter((pack) => pack[key].includes(adapter.id)).map(({ id }) => id));
         expect(html).toContain(`id="${anchor}-${adapter.id}"`);

@@ -8,4 +8,9 @@ export type AdapterType =
   | "Review workflow"
   | "Generator";
 
-export type NamedAdapter<T> = readonly [adapter: T, name: string, type: AdapterType, description: string];
+export const VERDICT_BEHAVIORS = ["Deterministic", "Depends on the check", "Judgment-based", "No verdict"] as const;
+export type VerdictBehavior = typeof VERDICT_BEHAVIORS[number];
+
+export type NamedAdapter<T> = readonly [
+  adapter: T, name: string, type: AdapterType, description: string, verdictBehavior: VerdictBehavior,
+];
