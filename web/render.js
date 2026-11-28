@@ -711,8 +711,8 @@ const aboutPage = () => `${header("About Warden", "Advisory checks for the proje
 <section aria-labelledby="check-timing"><h2 id="check-timing">When checks run</h2>
 <p>A Guardrail lists its eligible tiers in <code>runs</code>. Warden selects rules from enabled packs for the tier it is running.</p>
 <dl class="about-reference">
-<dt>Edit</dt><dd>Trusted Claude Code edit hooks and the Codex patch hook run <code>edit</code> rules. Core checks matching source files for comments and inline suppressions.</dd>
-<dt>Commit</dt><dd>The Git pre-commit hook runs <code>commit</code> rules for the proposed commit. For example, the TypeScript pack checks compiler diagnostics.</dd>
+<dt>Edit</dt><dd>Trusted Claude Code edit hooks and the Codex patch hook run <code>edit</code> rules. For example, ESLint can flag comments, inline suppressions, and skipped tests in matching source files.</dd>
+<dt>Commit</dt><dd>The Git pre-commit hook runs <code>commit</code> rules for the proposed commit. For example, the TypeScript Compiler reports type diagnostics.</dd>
 <dt>Boundary</dt><dd>Run <code>warden audit --tier boundary</code> to evaluate <code>boundary</code> rules. Packs can run tests, validate project structure, check a model, or request a judgment. For a signed enrollment, <code>warden candidate</code> evaluates one boundary rule against exact base and candidate commits.</dd>
 <dt>Published branch</dt><dd>When an enrolled ref such as <code>origin/main</code> advances locally, the daemon runs <code>edit</code> and <code>boundary</code> rules from the signed policy in a temporary checkout. Each receipt identifies the ref, commit, base, and enabled packs.</dd>
 <dt>After the fact</dt><dd>The daemon checks watched repositories for missing commit verification and policy drift. At Claude Code session end, Warden records unresolved edit findings when the judged file still matches the recorded evidence. You can also publish an external check report for an enrolled ref with <code>warden publish</code>.</dd>
@@ -720,8 +720,8 @@ const aboutPage = () => `${header("About Warden", "Advisory checks for the proje
 <section aria-labelledby="check-methods"><h2 id="check-methods">How checks evaluate code and evidence</h2>
 <dl class="about-reference">
 <dt>Static analysis</dt><dd>ESLint inspects source syntax, TypeScript checks types, and graph rules inspect imports. These checks can report findings without running the application.</dd>
-<dt>Runtime checks</dt><dd>The command adapter can run tests or builds. The Machines pack can validate recorded transitions against a machine definition.</dd>
-<dt>Models and proofs</dt><dd>The TLA pack checks a model with TLC. The Proofs pack builds Lean proofs and can compare implementation results with a proved model.</dd>
+<dt>Runtime checks</dt><dd>The command adapter can run tests or builds. Warden can also validate recorded transitions against a state machine definition.</dd>
+<dt>Models and proofs</dt><dd>TLC checks TLA+ models. Lean checks proofs, and Warden can compare implementation results with a proved model.</dd>
 <dt>Judgment and review</dt><dd>The Jev and Laya Model Judgment adapter evaluates a question against selected inputs using a pinned model through System One. A review capability selects a <a href="${href("pack-catalog")}#catalog-review-adapter">review adapter</a> to prepare the review and normalize its findings.</dd>
 <dt>Written guidance</dt><dd>An <code>instruction</code> rule describes a practice without invoking an execution adapter.</dd>
 </dl></section>
