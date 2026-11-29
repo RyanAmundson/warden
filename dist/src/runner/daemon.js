@@ -614,9 +614,27 @@ export function startWatching(opts) {
                 report(cause);
                 recordAuditFailure(enrolled, message);
             })
-                .finally(() => { audits.delete(enrolled.project); });
+                .finally(() => { if (audits.get(enrolled.project)?.abort === abort)
+                audits.delete(enrolled.project); });
             audits.set(enrolled.project, { done, abort });
         }
+    };
+    const withEnrollmentAudit = (project, action) => {
+        if (stopped || isPaused(project))
+            return Promise.reject(new Error("Resume watching the project before activating the pack."));
+        const previous = audits.get(project);
+        const abort = new AbortController();
+        abort.signal.addEventListener("abort", () => previous?.abort.abort(), { once: true });
+        const run = Promise.resolve(previous?.done).then(() => {
+            abort.signal.throwIfAborted();
+            return action(abort.signal);
+        });
+        const done = run.then(() => { }, () => { }).finally(() => {
+            if (audits.get(project)?.abort === abort)
+                audits.delete(project);
+        });
+        audits.set(project, { abort, done });
+        return run;
     };
     const setWatch = async (project, watching) => {
         const watched = [...projects.values()].filter((checkout) => checkout.project === project);
@@ -679,6 +697,7 @@ export function startWatching(opts) {
         get watchSettings() { return settings; },
         addWatch,
         setWatch,
+        withEnrollmentAudit,
         heartbeat,
         discover,
         rescan: async () => {

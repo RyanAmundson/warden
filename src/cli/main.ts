@@ -138,15 +138,17 @@ program
   .command("audit [paths...]")
   .description("run advisory checks and report findings")
   .option("--rule <id>", "only this Practice or Guardrail")
+  .option("--snapshot-pack <id>", "scan one pack against the full snapshot, including baselined findings")
   .option("--tier <tier>", "edit or boundary", "edit")
   .option("--format <format>", "text or json", "text")
   .option("--base <ref>", "the branch this work merges into")
-  .action(async (paths: string[], o: { rule?: string; tier: string; format: string; base?: string }) => {
+  .action(async (paths: string[], o: { rule?: string; snapshotPack?: string; tier: string; format: string; base?: string }) => {
     reportVerdict(await runAudit({
       root: root(),
       wardenRoot: findWardenRoot(),
       paths: paths.length > 0 ? paths.map((p) => resolve(p)) : undefined,
       rule: o.rule,
+      snapshotPack: o.snapshotPack,
       base: o.base,
       tier: oneOf("audit", "tier", o.tier, ["edit", "boundary"] as const),
       format: oneOf("audit", "format", o.format, ["text", "json"] as const),

@@ -264,13 +264,13 @@ const readCheckpoint = (file) => {
     }
     return checkpoint;
 };
-async function runEnrolledTier({ e, commit, base, tier, checkout, snapshotBase, executable, auditHome, packs, signal, rule }) {
+async function runEnrolledTier({ e, commit, base, tier, checkout, snapshotBase, executable, auditHome, packs, signal, rule, snapshotPack }) {
     const at = new Date().toISOString();
     const start = performance.now();
     let exit = 0;
     let message;
     try {
-        await exec(process.execPath, [executable, "audit", "--tier", tier, "--base", snapshotBase, "--format", "json", ...(rule === undefined ? [] : ["--rule", rule])], {
+        await exec(process.execPath, [executable, "audit", "--tier", tier, "--base", snapshotBase, "--format", "json", ...(rule === undefined ? [] : ["--rule", rule]), ...(snapshotPack === undefined ? [] : ["--snapshot-pack", snapshotPack])], {
             cwd: checkout,
             env: { ...gitEnv(), WARDEN_HOME: auditHome, GIT_ALLOW_PROTOCOL: "" },
             maxBuffer: 64 * 1024 * 1024,
@@ -303,8 +303,24 @@ async function runEnrolledTier({ e, commit, base, tier, checkout, snapshotBase, 
         ...(summary ?? fallback),
         ...(exit !== 0 && summary?.exit !== exit ? { outcome: "error", exit } : {}),
         ...(message === undefined ? {} : { next: summary?.next ?? message }),
-        root: e.root, ref: e.ref, commit, base, packs, trigger: TRIGGER,
+        root: e.root, ref: e.ref, commit, base, packs, trigger: snapshotPack === undefined ? TRIGGER : "pack activation",
     };
+}
+export async function checkEnrollmentPack(entry, pack, opts) {
+    const { signal, wardenRoot } = opts;
+    const invalid = enrollmentTampering(entry.dir, opts.signers ?? join(wardenRoot, TRUST_SIGNERS))[0];
+    if (invalid !== undefined)
+        throw new Error(`Invalid enrollment: ${invalid.detail} (${invalid.file}).`);
+    const commit = await commitAt(entry.root, entry.ref, signal);
+    return withScratch(async (scratch) => {
+        const { checkout, at } = await enrolledCheckout({ ...entry, links: [] }, scratch, signal);
+        const snapshot = await at(commit, commit);
+        return runEnrolledTier({
+            e: entry, commit, base: commit, tier: "edit", checkout, snapshotBase: snapshot.base,
+            executable: opts.executable ?? join(wardenRoot, "bin", "warden.js"),
+            auditHome: join(scratch, "evidence"), packs: [pack], signal, snapshotPack: pack,
+        });
+    });
 }
 export async function checkCandidate(project, checkout, ref, base, candidate, rule, opts) {
     const summary = { version: 1, project, ref, base, candidate, rule };

@@ -22,8 +22,7 @@ function validateDirectory(dir) {
         throw new PackSettingsError(422, "Enrollment review requires regular files and directories.");
     }
 }
-function stagedPolicy(entry) {
-    const dir = stagedEnrollmentDir(entry);
+function stagedPolicy(entry, dir) {
     if (!existsSync(dir))
         return undefined;
     validateDirectory(dir);
@@ -52,8 +51,8 @@ function reviewedFile(dir, name, digest) {
     }
     return isUtf8(bytes) ? { text: bytes.toString("utf8"), binary: false } : { text: bytes.toString("base64"), binary: true };
 }
-export function enrollmentReview(entry, wardenRoot) {
-    const policy = stagedPolicy(entry);
+export function enrollmentReview(entry, wardenRoot, directory = stagedEnrollmentDir(entry)) {
+    const policy = stagedPolicy(entry, directory);
     if (policy === undefined)
         return { ref: entry.ref, stage: null };
     const { dir, staged, text, revision } = policy;
@@ -120,12 +119,12 @@ status=$?
         await rm(scratch, { recursive: true, force: true });
     }
 }
-export async function signReviewedEnrollment(entry, wardenRoot, revision, sign = promptForSignature, key = join(homedir(), ".ssh", "warden_owner")) {
-    const policy = stagedPolicy(entry);
+export async function signReviewedEnrollment(entry, wardenRoot, revision, sign = promptForSignature, key = join(homedir(), ".ssh", "warden_owner"), directory = stagedEnrollmentDir(entry)) {
+    const policy = stagedPolicy(entry, directory);
     if (policy === undefined || policy.revision !== revision) {
         throw new PackSettingsError(409, "The staged policy changed. Review the current changes before signing.");
     }
-    const review = enrollmentReview(entry, wardenRoot);
+    const review = enrollmentReview(entry, wardenRoot, directory);
     if (review.stage === null || review.stage.revision !== revision) {
         throw new PackSettingsError(409, "The staged policy changed. Review the current changes before signing.");
     }
@@ -155,7 +154,7 @@ export async function signReviewedEnrollment(entry, wardenRoot, revision, sign =
             throw new PackSettingsError(409, "The staged policy changed before signing. Review it again.");
         }
         const signature = await sign(policy.text, key, entry, policy.revision);
-        if (stagedPolicy(entry)?.revision !== revision) {
+        if (stagedPolicy(entry, directory)?.revision !== revision) {
             throw new PackSettingsError(409, "The staged policy changed while you were signing. Review it again.");
         }
         if (!signedBy(signers, ENROLLMENT_NAMESPACE, policy.text, signature)) {

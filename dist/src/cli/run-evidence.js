@@ -65,7 +65,7 @@ export function projectFailures(evidence, roots) {
     const fired = firedByRun(evidence);
     const runs = runRecords(evidence).filter((run) => {
         const root = sourceRoot(run);
-        return root === undefined || roots.includes(root);
+        return run.trigger !== "pack activation" && (root === undefined || roots.includes(root));
     });
     const included = new Set(runs);
     const open = new Map();

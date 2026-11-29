@@ -94,15 +94,16 @@ const LOAD = {
     const query = `project=${q(project)}`;
     const editing = params.get("tab") === "checks";
     const signed = editing && ps.some((entry) => entry.project === project && entry.auditOnly);
-    const [checks, alerts, signing] = await Promise.all([
+    const [checks, alerts, signing, activation] = await Promise.all([
       api(`/api/project-checks?${query}`).then((checks) => ({ checks })).catch((cause) => {
         if (cause.status === undefined) throw cause;
         return { checksError: { status: cause.status, ...cause.body } };
       }),
       editing ? undefined : api(`/api/project-alerts?${query}`).catch((cause) => ({ error: cause.message })),
       signed ? api(`/api/enrollment-signing?${query}`).catch((cause) => ({ error: cause.message })) : undefined,
+      signed ? api(`/api/pack-activation?${query}`).catch((cause) => ({ error: cause.message })) : undefined,
     ]);
-    return { ...checks, alerts, signing };
+    return { ...checks, alerts, signing, activation };
   },
   runs: async (ps, project) => ({ runs: await runsFor(project, 100) }),
   run: async (ps, project) => ({ runs: await api(`/api/runs?project=${q(project)}&limit=100${params.has("run") ? `&run=${q(params.get("run"))}` : "&detail=1"}`) }),
@@ -361,8 +362,45 @@ const changeWatch = async (change) => {
   }
 };
 
+const changePublishedPack = async (endpoint, body, message) => {
+  const selected = state.project;
+  const onChecks = () => state.page === "project" && view.tab === "checks" && state.project === selected;
+  if (!onChecks() || view.activationWork) return;
+  view.activationWork = { project: selected, message };
+  view.activationError = undefined;
+  clearTimeout(pending);
+  loads += 1;
+  render();
+  try {
+    await api(`/api/${endpoint}?project=${q(selected)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    view.activationError = { project: selected, message: error.message };
+  } finally {
+    view.activationWork = undefined;
+    if (onChecks()) {
+      await load();
+      if (onChecks()) (document.querySelector("#pack-signing button:not(:disabled)") ?? document.querySelector("#pack-collection-folders"))?.focus();
+    } else render();
+  }
+};
+
 root.addEventListener("submit", async (e) => {
   const { view } = state;
+  if (e.target.id === "pack-signing") {
+    e.preventDefault();
+    const { stage, change, stale } = state.data.activation;
+    const discard = e.submitter?.value === "discard";
+    if (!stage || (!discard && (stale || (!stage.verified && !stage.canSign)))) return;
+    const message = discard ? "Discarding the pending change…" : stage.verified
+      ? "Applying the signed policy…" : "Approve the policy change in the local prompt.";
+    await changePublishedPack("pack-activation", { revision: stage.revision, ...(discard ? { discard } : {}) },
+      !discard && change.enabled ? `${message} Warden will run all four rules on the published branch.` : message);
+    return;
+  }
   if (e.target.id === "enrollment-signing") {
     e.preventDefault();
     const selected = state.project;
@@ -410,18 +448,8 @@ root.addEventListener("submit", async (e) => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ revision, changes: [...view.packDraft].map(([id, enabled]) => ({ id, enabled })) }),
     });
-    if (saved.config !== undefined) {
-      const url = URL.createObjectURL(new Blob([saved.config], { type: "application/yaml" }));
-      const download = document.createElement("a");
-      download.href = url;
-      download.download = `${project}-config.yaml`;
-      download.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
     view.packDraft.clear();
-    view.packMessage = saved.config !== undefined
-      ? "Draft downloaded. The policy owner must compile and sign the enrollment to apply it."
-      : saved.changed ? "Pack settings saved. Run warden compile and sign the policy commit in the project repository." : "No changes to save.";
+    view.packMessage = saved.changed ? "Pack settings saved. Run warden compile and sign the policy commit in the project repository." : "No changes to save.";
     view.packSaving = false;
     await load();
   } catch (error) {
@@ -531,7 +559,13 @@ root.addEventListener("change", (e) => {
   }
   if (el.dataset.pack !== undefined) {
     const { view } = state;
-    const { root: checkout, revision, packs } = state.data.checks ?? state.data.layers.packSettings;
+    const settings = state.data.checks ?? state.data.layers.packSettings;
+    const { root: checkout, revision, packs } = settings;
+    if (settings.needsSignature) {
+      if (el.dataset.pack !== settings.activatablePack || state.data.activation?.stage) return;
+      void changePublishedPack("packs", { revision, changes: [{ id: el.dataset.pack, enabled: el.checked }] }, "Preparing Collection Folders…");
+      return;
+    }
     if (view.packDraft.size === 0) {
       if (next !== undefined) stay();
       clearTimeout(pending);

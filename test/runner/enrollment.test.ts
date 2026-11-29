@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { serve } from "../../src/cli/daemon.js";
 import { approvedEnrollmentDir, enrollmentReview, signReviewedEnrollment, stagedEnrollmentDir } from "../../src/cli/enrollment-signing.js";
-import { type Evidence, appendEvidence } from "../../src/runner/evidence.js";
-import { auditEnrollment, checkCandidate, compileEnrollment, enrollmentTampering, migrateEnrollment, readEnrollments, signEnrollment } from "../../src/runner/enrollment.js";
+import { recoverPackInstallations } from "../../src/cli/pack-activation.js";
+import { type Evidence, appendEvidence, evidenceFile, readEvidence } from "../../src/runner/evidence.js";
+import { auditEnrollment, checkCandidate, compileEnrollment, enrollmentTampering, migrateEnrollment, enrollmentManifest, readEnrollments, signEnrollment, writeEnrollmentSignature } from "../../src/runner/enrollment.js";
 
 const wardenRoot = resolve(import.meta.dirname, "../..");
 const ref = "refs/remotes/origin/main";
@@ -168,6 +169,110 @@ test("reviews and signs only the staged enrollment, rejecting changes during app
   expect(enrollmentReview(enrolled, scratch).stage?.verified).toBe(true);
   expect(existsSync(join(enrolled.dir, "signed.json"))).toBe(false);
   expect(readFileSync(join(enrolled.dir, "policy", "config.yaml"), "utf8")).toBe(config);
+});
+
+test("signs, runs, and shows Collection Folders findings on the published snapshot", { timeout: 120_000 }, async () => {
+  const f = fixture();
+  const dir = join(f.root, "src", "[widgets]");
+  mkdirSync(join(dir, "button"), { recursive: true });
+  mkdirSync(join(dir, "card"), { recursive: true });
+  for (const item of ["button", "card"]) writeFileSync(join(dir, item, "index.ts"), "export {};\n");
+  writeFileSync(join(dir, "notes.ts"), "export {};\n");
+  f.commit("known loose file in a collection");
+  const commit = f.commit("unrelated head");
+  const { enrolled } = await enroll(f);
+  signEnrollment(enrolled.dir, f.key);
+  execFileSync("ssh-keygen", ["-p", "-P", "", "-N", "practice-only-passphrase", "-f", f.key]);
+  cpSync(enrolled.dir, stagedEnrollmentDir(enrolled), { recursive: true });
+  const runtime = join(scratch, "runtime");
+  mkdirSync(runtime);
+  for (const path of ["packs", "bin", "web", "package.json", "allowed_signers"]) symlinkSync(join(wardenRoot, path), join(runtime, path));
+  cpSync(f.signers, join(runtime, "trust_signers"));
+
+  const dashboard = await serve(runtime, 0, { enrolledAudits: false });
+  try {
+    const origin = `http://127.0.0.1:${dashboard.port}`;
+    const get = async (path: string) => (await fetch(`${origin}/api/${path}?project=sample`)).json();
+    const post = (path: string, body: object) => fetch(`${origin}/api/${path}?project=sample`, {
+      method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    const review = () => get("pack-activation");
+    const apply = async (revision: string) => {
+      const approved = approvedEnrollmentDir(enrolled, revision);
+      cpSync(join(process.env.WARDEN_HOME as string, "staged-pack-enrollments", basename(enrolled.dir)), approved, { recursive: true });
+      const text = enrollmentManifest(approved);
+      const message = join(scratch, `collection-review-${revision}`);
+      writeFileSync(message, text);
+      execFileSync("ssh-keygen", ["-q", "-Y", "sign", "-P", "practice-only-passphrase", "-f", f.key, "-n", "warden-enrollment", message]);
+      writeEnrollmentSignature(approved, text, readFileSync(`${message}.sig`, "utf8"));
+      const response = await post("pack-activation", { revision });
+      expect(await response.json()).toEqual({ changed: true });
+    };
+
+    const configPath = join(enrolled.dir, "policy", "config.yaml");
+    const old = readFileSync(configPath, "utf8");
+    const unrelated = (await get("enrollment-signing")).stage.revision;
+    const prepare = async () => {
+      const { revision } = await get("project-checks");
+      const prepared = await post("packs", { revision, changes: [{ id: "collection-folders", enabled: true }] });
+      expect(await prepared.json()).toEqual({ changed: true });
+      return (await review()).stage.revision;
+    };
+    const activate = async () => {
+      const revision = await prepare();
+      expect(readFileSync(configPath, "utf8")).toBe(old);
+      expect(await get("pack-activation")).toMatchObject({ stage: { revision, verified: false }, change: { enabled: true } });
+      await apply(revision);
+    };
+    const discarded = await prepare();
+    expect(await (await post("pack-activation", { revision: discarded, discard: true })).json()).toEqual({ changed: false });
+    expect((await review()).stage).toBeNull();
+    await activate();
+    const first = await get("pack-activation");
+    expect(first).toMatchObject({ stage: null, receipt: { commit, result: "fail", guardrails: 4,
+      failures: [{ file: "src/[widgets]/notes.ts", guardrail: "warden-collection-holds-only-folders" }] } });
+    expect(first.receipt.failedRules).toEqual(["warden-collection-holds-only-folders"]);
+    expect(await get("failures")).toMatchObject({ findings: [], problems: [] });
+    const details = await (await fetch(`${origin}/api/runs?project=sample&run=${first.receipt.run}`)).json();
+    expect(details.runs[0].ruleDetails["warden-collection-holds-only-folders"].description).toContain("never loose files");
+    expect(await get("project-checks")).toMatchObject({ packs: expect.arrayContaining([{ id: "collection-folders", on: true, required: false }]) });
+    expect((await get("enrollment-signing")).stage.revision).toBe(unrelated);
+    expect(enrollmentTampering(enrolled.dir, join(runtime, "trust_signers"))).toEqual([]);
+
+    const { revision } = await get("project-checks");
+    expect(await (await post("packs", { revision, changes: [{ id: "collection-folders", enabled: false }] })).json()).toEqual({ changed: true });
+    await apply((await review()).stage.revision);
+    unlinkSync(join(dir, "notes.ts"));
+    const clean = f.commit("clean collection");
+    f.git("update-ref", ref, clean);
+    const enable = await prepare();
+    await apply(enable);
+    const latest = (await review()).receipt as Evidence;
+    expect(latest).toMatchObject({ commit: clean, result: "pass", guardrails: 4 });
+
+    const name = basename(enrolled.dir);
+    const journal = join(process.env.WARDEN_HOME as string, "pack-install", name);
+    const backup = join(journal, "previous");
+    mkdirSync(journal, { recursive: true });
+    renameSync(enrolled.dir, backup);
+    recoverPackInstallations();
+    expect(enrollmentTampering(enrolled.dir, join(runtime, "trust_signers"))).toEqual([]);
+    expect(existsSync(journal)).toBe(false);
+
+    const receiptLog = evidenceFile("sample");
+    writeFileSync(receiptLog, readFileSync(receiptLog, "utf8").split("\n")
+      .filter((line) => !line.includes(latest.run as string)).join("\n"));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      mkdirSync(journal);
+      cpSync(enrolled.dir, backup, { recursive: true });
+      writeFileSync(join(journal, "receipt.json"), JSON.stringify(latest));
+      recoverPackInstallations();
+      expect(readEvidence("sample").filter((event) => event.run === latest.run)).toHaveLength(1);
+      expect(existsSync(journal)).toBe(false);
+    }
+  } finally {
+    await dashboard.close();
+  }
 });
 
 test("migrates an in-repo enrollment into WARDEN_HOME with the same baseline counts and leaves the repository as it was", { timeout: 120_000 }, async () => {

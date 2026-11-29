@@ -27,6 +27,7 @@ export interface CheckOptions {
   wardenRoot: string;
   paths?: string[];
   rule?: string;
+  snapshotPack?: string;
   tier?: Tier;
   base?: string;
   format: Format;
@@ -456,7 +457,11 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
   closeStep(live, "done", doctorCached ? { status: "cached" } : {});
 
   const known = new Set(selectGuardrails(set, undefined).map((g) => g.id));
-  const matching = selectGuardrails(set, opts.rule);
+  const pack = opts.snapshotPack === undefined ? undefined : set.packs.find(({ id }) => id === opts.snapshotPack);
+  if (opts.snapshotPack !== undefined && (!audit || !pack || opts.paths !== undefined || opts.rule !== undefined)) {
+    throw new RecordError("", "/snapshot-pack", "Choose one enabled pack for a full snapshot audit.");
+  }
+  const matching = selectGuardrails(pack === undefined ? set : { ...set, packs: [pack] }, opts.rule);
   const chosen = matching.filter((g) => g.runs.includes(tier));
   if (audit && opts.rule !== undefined && chosen.length === 0) {
     const otherTier = tier === "edit" ? "boundary" : "edit";
@@ -469,8 +474,10 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
   const directives = guardrailsOf(set, "eslint:warden/no-suppressions");
   if (guardrailsOf(set, "eslint:warden/no-comments").some((g) => selected.has(g.id))) for (const g of directives) if (g.runs.includes(tier)) selected.add(g.id);
   const lintChosen = chosen.some((g) => g.kind === "lint");
-  const guardrails = selectGuardrails(set, undefined).filter((g) => (lintChosen && g.kind === "lint" && !wholeTree(g)) || selected.has(g.id));
-  const listed = scannedFiles(root, comparison, opts.paths);
+  const guardrails = selectGuardrails(set, undefined).filter((g) => (pack === undefined && lintChosen && g.kind === "lint" && !wholeTree(g)) || selected.has(g.id));
+  const inventory = pack === undefined ? undefined : await projectInventory(root);
+  const nonRegular = new Set(inventory?.nonRegular);
+  const listed = inventory === undefined ? scannedFiles(root, comparison, opts.paths) : inventory.entries.filter((file) => !nonRegular.has(file));
   const unstaged = new Set(tier === "commit" ? unstagedFiles(root) : []);
   const onlyCommit = tier === "commit" && opts.trigger === "git-commit" && hasPathCommitIndex(root);
   const blobRules = guardrails.filter((g) => g.kind === "lint" && g.implementation.startsWith("eslint:"));
@@ -547,7 +554,7 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
     return false;
   };
   const baseline = readBaseline(root);
-  const carried = carryRenames(baseline, changes.renames);
+  const carried = pack === undefined ? carryRenames(baseline, changes.renames) : {};
   const baselinePaths = new Set(Object.values(carried).flatMap((entries) => Object.keys(entries)));
   const missing = new Set([...baselinePaths].filter((file) => !existsSync(join(root, file))));
   const needsProject = tier === "commit" && chosen.some((g) => wholeTree(g) || /^(?:tsc|cmd):/.test(g.implementation)) && sparseMode(root) !== "off";
@@ -630,7 +637,7 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
   const notes = { repeated, overBudget, killed, ...(sparsePaths.length === 0 ? {} : { outside: sparsePaths, sparse: sparseMode(root) }) };
   const failed = failedOf(failures, notes);
   if (!audit) closeStep(live, failed ? "fail" : "done");
-  const scope = opts.paths === undefined && opts.rule === undefined && !incompleteSparse ? "full" : "partial";
+  const scope = opts.paths === undefined && opts.rule === undefined && pack === undefined && !incompleteSparse ? "full" : "partial";
   const tree = tier === "commit" && scope === "full" && !failed ? indexTree(root) : undefined;
   const coveredHere = (d: Detection): boolean => d.detail === "unchecked-commit" && tree !== undefined && commitsOf(root, [d.file]).some((c) => covers(root, { tree, mergeBase: live.base?.mergeBase }, c));
   const open = alerts.filter((d) => !coveredHere(d));

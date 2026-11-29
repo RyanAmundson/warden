@@ -71,7 +71,7 @@ export interface Evidence {
   killedRules?: string[];
 }
 
-export type Trigger = "agent-edit" | "git-commit" | "manual" | "daemon" | "audit" | "main audit";
+export type Trigger = "agent-edit" | "git-commit" | "manual" | "daemon" | "audit" | "main audit" | "pack activation";
 
 export type Step = "rules-intact" | "tools-ready" | "rules" | "verdict";
 

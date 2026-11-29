@@ -13,7 +13,8 @@ import { enrollmentPolicyDir } from "../runner/enrollment.js";
 import { isProjectName } from "../runner/watch-settings.js";
 import { type Evidence, readEvidence, wardenHome } from "../runner/evidence.js";
 import { enrollmentReview, signReviewedEnrollment } from "./enrollment-signing.js";
-import { PackSettingsError, draftPackSettings, packSettings, savePackSettings, settingsBody } from "./pack-settings.js";
+import { ACTIVATABLE_PACK, finishPackActivation, packActivation, recoverPackInstallations, stagePackActivation } from "./pack-activation.js";
+import { PackSettingsError, packSettings, savePackSettings, settingsBody } from "./pack-settings.js";
 import { bundledPackCatalog, bundledRuleCatalog } from "./packs.js";
 import { currentRuleDetails, projectFailures, runEvidence } from "./run-evidence.js";
 import { runRecords } from "./runs.js";
@@ -90,7 +91,7 @@ const openAlerts = (daemon: Daemon, project?: string, repo?: string): Detection[
 const projectEvidence = ({ project, auditOnly }: ProjectEntry): Evidence[] => {
   const evidence = readEvidence(project);
   return auditOnly === undefined ? evidence : evidence.filter((run) =>
-    run.trigger === "main audit" && run.root === auditOnly.root && run.ref === auditOnly.ref);
+    (run.trigger === "main audit" || run.trigger === "pack activation") && run.root === auditOnly.root && run.ref === auditOnly.ref);
 };
 
 const modeOf = (runs: Evidence[]): "enforce" | "audit" | null => {
@@ -150,7 +151,7 @@ export async function changeProjectPacks(daemon: Daemon, wardenRoot: string, url
   if (!entry) throw new PackSettingsError(404, "Select a watched project.");
   if (entry.auditOnly) {
     if (url.searchParams.has("root")) throw new PackSettingsError(409, "Published audits use a signed policy.");
-    return draftPackSettings(entry.auditOnly.root, entry.project, wardenRoot, enrollmentPolicyDir(entry.auditOnly.dir), revision, changes);
+    return stagePackActivation(entry.auditOnly, wardenRoot, revision, changes);
   }
   const root = url.searchParams.has("root") ? projectCheckout(daemon, entry, url) : projectPolicyRoot(daemon, entry);
   return savePackSettings(root, entry.project, wardenRoot, revision, changes);
@@ -191,6 +192,16 @@ async function signPolicy(daemon: Daemon, wardenRoot: string, url: URL, request:
   return signReviewedEnrollment(signingEntry(daemon, url), wardenRoot, body.revision);
 }
 
+async function applyPackChange(daemon: Daemon, wardenRoot: string, url: URL, request: IncomingMessage) {
+  const { revision, discard } = await settingsBody(request);
+  if (typeof revision !== "string" || (discard !== undefined && discard !== true)) {
+    throw new PackSettingsError(400, "Send the reviewed pack revision.");
+  }
+  const entry = signingEntry(daemon, url);
+  return finishPackActivation(entry, wardenRoot, revision, discard === true,
+    (action) => daemon.withEnrollmentAudit(entry.project, action));
+}
+
 export async function route(daemon: Daemon, wardenRoot: string, url: URL): Promise<unknown> {
   const projects = projectsOf(daemon);
   const pick = (): ProjectEntry => {
@@ -205,6 +216,8 @@ export async function route(daemon: Daemon, wardenRoot: string, url: URL): Promi
       const beat = readHeartbeat();
       return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: openAlerts(daemon).length };
     }
+    case "/api/pack-activation":
+      return packActivation(signingEntry(daemon, url), wardenRoot);
     case "/api/enrollment-signing":
       return enrollmentReview(signingEntry(daemon, url), wardenRoot);
     case "/api/pack-catalog":
@@ -218,7 +231,7 @@ export async function route(daemon: Daemon, wardenRoot: string, url: URL): Promi
         const runs = runRecords(projectEvidence(p));
         const mainRuns = p.auditOnly === undefined
           ? runs.filter((run) => run.trigger === "main audit" && run.root !== undefined && p.roots.includes(run.root))
-          : runs.filter((run) => run.report === undefined);
+          : runs.filter((run) => run.trigger === "main audit" && run.report === undefined);
         const latestReports = new Map(runs.flatMap((run) => run.report === undefined ? [] : [[run.report.adapter, run]]));
         const latest = mainRuns.at(-1);
         const revisionRuns = mainRuns.filter((run) => run.commit === latest?.commit && run.ref === latest?.ref && run.root === latest?.root);
@@ -249,7 +262,7 @@ export async function route(daemon: Daemon, wardenRoot: string, url: URL): Promi
         }
       }
       const { root: _root, ...packs } = settings;
-      return { ...packs, results: Object.fromEntries(results), bands: BANDS, needsSignature: enrollment !== undefined };
+      return { ...packs, results: Object.fromEntries(results), bands: BANDS, needsSignature: enrollment !== undefined, activatablePack: enrollment === undefined ? undefined : ACTIVATABLE_PACK };
     }
     case "/api/runs": {
       const entry = pick();
@@ -398,6 +411,7 @@ export async function serve(wardenRoot: string, port: number, opts: { intervalMs
   const hosts = new Set([`127.0.0.1:${bound}`, `localhost:${bound}`]);
   let daemon: Daemon;
   try {
+    recoverPackInstallations();
     daemon = startWatching({ wardenRoot, port: bound, ...opts, onDetection: (d) => send("tamper", d), onEvidence: (project) => send("evidence", { project }) });
   } catch (cause) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -413,7 +427,8 @@ export async function serve(wardenRoot: string, port: number, opts: { intervalMs
     const writePacks = req.method === "POST" && url.pathname === "/api/packs";
     const writeWatch = req.method === "POST" && url.pathname === "/api/watch";
     const writeSignature = req.method === "POST" && url.pathname === "/api/enrollment-signing";
-    if (req.method !== "GET" && !writePacks && !writeWatch && !writeSignature) {
+    const writePackActivation = req.method === "POST" && url.pathname === "/api/pack-activation";
+    if (req.method !== "GET" && !writePacks && !writeWatch && !writeSignature && !writePackActivation) {
       res.writeHead(405, { "content-type": "application/json" }).end(`${JSON.stringify({ error: `${req.method} is not supported`, next: "send a GET request" })}\n`);
       return;
     }
@@ -442,6 +457,7 @@ export async function serve(wardenRoot: string, port: number, opts: { intervalMs
     }
     const result = writePacks ? changeProjectPacks(daemon, wardenRoot, url, req)
       : writeWatch ? changeWatch(daemon, req)
+      : writePackActivation ? applyPackChange(daemon, wardenRoot, url, req)
       : writeSignature ? signPolicy(daemon, wardenRoot, url, req)
       : route(daemon, wardenRoot, url);
     result.then(

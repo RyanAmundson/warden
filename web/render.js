@@ -15,7 +15,7 @@ const REST = "#C3CAD3";
 
 const SCALE_MS = 3000;
 
-const TRIGGERS = { "agent-edit": "agent edit", "git-commit": "git commit", manual: "manual run", audit: "manual audit", "main audit": "main branch update", daemon: "daemon" };
+const TRIGGERS = { "agent-edit": "agent edit", "git-commit": "git commit", manual: "manual run", audit: "manual audit", "main audit": "main branch update", "pack activation": "pack activation", daemon: "daemon" };
 
 const KIND_TEXT = { type: "compiler proves it", lint: "static analysis on every edit", runtime: "a command or test must pass", model: "a model decides", review: "a reviewer decides", instruction: "documented expectation", legacy: "wrapped old check" };
 
@@ -85,7 +85,7 @@ const trigger = (run) => TRIGGERS[run.trigger] ?? run.trigger ?? "–";
 
 const target = (run) => run.file ?? (run.files == null ? "–" : plural(run.files, "file"));
 
-const isAudit = (run) => ["audit", "main audit", "continuous audit"].includes(run.trigger);
+const isAudit = (run) => ["audit", "main audit", "pack activation", "continuous audit"].includes(run.trigger);
 
 const unwired = (run) => UNWIRED.has(run.alert);
 
@@ -612,32 +612,46 @@ ${rows ? `<ul class="watch-list">${rows}</ul>` : '<p class="pad muted">No watche
 </section>`;
 };
 
-const signingPanel = (state, selected) => {
-  const { signing } = state.data;
+const signingPanel = (state, selected, pack = false) => {
+  const signing = pack ? state.data.activation : state.data.signing;
+  const { activationWork, activationError } = state.view ?? {};
+  const activationPending = activationWork?.project === selected.project;
+  const statusMessage = activationPending ? activationWork.message : activationError?.project === selected.project ? activationError.message : undefined;
+  const ruleNames = new Map(pack ? state.data.checks.details.find(({ id }) => id === state.data.checks.activatablePack)?.checks.map(({ id, name }) => [id, name]) : []);
   const { signingProject, signingNotice } = state.view ?? {};
-  const pending = signingProject === selected.project;
+  const pending = pack ? activationPending : signingProject === selected.project;
   const status = signingNotice?.project === selected.project ? signingNotice.message : "";
   const stage = signing?.stage;
+  const canApply = stage && !pending && (stage.verified || stage.canSign) && !signing.stale;
+  const receipt = signing?.receipt;
+  const packOn = state.data.checks?.packs.find(({ id }) => id === state.data.checks.activatablePack)?.on;
+  const firstRun = receipt && packOn ? `<p><strong>First run</strong> · ${receipt.result === "fail" ? `Findings in ${plural(receipt.failedRules?.length ?? 0, "rule")}` : "4 rules passed"} ·
+<a href="${href("run", { project: selected.project, run: receipt.run })}">View rule results</a></p>` : "";
   const value = (label, content, file) => content === undefined ? ""
     : `<div><strong>${label}${file && content.binary ? " (base64)" : ""}</strong><pre>${esc(file ? content.text : JSON.stringify(content, null, 2))}</pre></div>`;
   const changes = (items, empty, file = false) => items.length
-    ? `<ul>${items.map(({ name, change, before, after }) => `<li><details><summary><strong>${esc(change)}</strong> <code>${esc(name)}</code></summary>
+    ? `<ul>${items.map(({ name, change, before, after }) => `<li><details><summary><strong>${esc(change)}</strong> ${ruleNames.has(name) ? `<span title="${esc(name)}">${esc(ruleNames.get(name))}</span>` : `<code>${esc(name)}</code>`}</summary>
 <div class="signing-values">${value("Current", before, file)}${value("Staged", after, file)}</div></details></li>`).join("")}</ul>`
     : `<p class="muted">${empty}</p>`;
-  return `<section class="mod" aria-labelledby="policy-signing">
-<div class="modh"><h2 class="h2" id="policy-signing">Policy signing · ${esc(selected.project)}</h2></div>
+  return `<section ${pack ? 'class="pack-activation" aria-label="Collection Folders activation"' : 'class="mod" aria-labelledby="policy-signing"'}>
+${pack ? "" : `<div class="modh"><h2 class="h2" id="policy-signing">Policy signing · ${esc(selected.project)}</h2></div>`}
 <div class="watch-form signing-review">
+${pack && statusMessage ? `<p role="${activationPending ? "status" : "alert"}">${esc(statusMessage)}</p>` : ""}
+${pack ? firstRun : ""}
 ${signing?.error ? `<p role="alert">${esc(signing.error)}</p>`
-  : !stage ? '<p class="muted">No policy is staged for signing.</p>'
-    : `<p>Published audit branch <code>${esc(signing.ref)}</code></p>
+  : !stage ? (pack ? (firstRun ? "" : '<p class="muted">Turn on Collection Folders to prepare four filesystem checks for the published branch.</p>') : '<p class="muted">No policy is staged for signing.</p>')
+    : `${pack ? `<p>${signing.stale ? "The active policy changed. Discard this review and prepare the pack again." : signing.change.enabled ? "Ready to enable. Warden will run all four rules after approval." : "Ready to disable."}</p>` : ""}<p>Published audit branch <code>${esc(signing.ref)}</code></p>
 <h3>Rule changes</h3>${changes(stage.rules, "No rule changes.")}
 <details${stage.settings.length ? " open" : ""}><summary>Enrollment settings (${stage.settings.length})</summary>${changes(stage.settings, "No enrollment setting changes.")}</details>
 <details><summary>Changed policy files (${stage.files.length})</summary>${changes(stage.files, "No file changes.", true)}</details>
 <p>Policy revision <code>${esc(stage.revision)}</code></p>
-<form id="enrollment-signing">
+${pack ? `<form id="pack-signing" class="controls">
+<button class="btn" type="submit"${canApply ? "" : " disabled"}>${stage.verified ? "Apply signed change" : signing.change.enabled ? "Sign and start first run" : "Sign and disable pack"}</button>
+<button class="btn" type="submit" value="discard"${pending ? " disabled" : ""}>Discard review</button>
+</form>` : `<form id="enrollment-signing">
 <button class="btn" type="submit" id="sign-policy"${pending || stage.verified || !stage.canSign ? ' aria-disabled="true"' : ""}>${stage.verified ? "Signature verified" : pending ? "Waiting for approval…" : "Sign reviewed policy"}</button>
 </form>
-<p role="status">${esc(status || (pending ? "Complete or cancel the local signing prompt." : stage.verified ? "The staged policy is signed. Activate it separately." : stage.canSign ? "Unlock your owner key in the local prompt." : "Native policy signing is available on macOS."))}</p>`}</div></section>`;
+<p role="status">${esc(status || (pending ? "Complete or cancel the local signing prompt." : stage.verified ? "The staged policy is signed. Activate it separately." : stage.canSign ? "Unlock your owner key in the local prompt." : "Native policy signing is available on macOS."))}</p>`}`}</div></section>`;
 };
 
 export const packsPage = (state) => {
@@ -901,7 +915,8 @@ const projectStatusPanel = ({ data, project }, entry) => {
 <section class="mod" id="project-alerts" tabindex="-1" aria-labelledby="project-alert-heading"><div class="modh"><h2 class="h2" id="project-alert-heading">Project alerts</h2><a href="${href("failures", { project })}">Current failures</a></div>${data.alerts?.error ? `<p class="pad" role="alert">${esc(data.alerts.error)}</p>` : alerts.length ? `<ul class="project-alert-list">${alerts.map((alert) => `<li><strong>${esc(alertLabel(alert.detail))}</strong><div class="muted wrap">${esc(alert.file)}</div><p>${esc(alert.next)}</p></li>`).join("")}</ul>` : '<p class="pad muted">No open tamper detections.</p>'}</section>`;
 };
 
-const projectChecksPanel = ({ data, view }) => {
+const projectChecksPanel = (state, project) => {
+  const { data, view } = state;
   const { checks } = data;
   if (!checks) return "";
   const seen = new Set();
@@ -910,12 +925,19 @@ const projectChecksPanel = ({ data, view }) => {
     const enabled = view.packDraft?.get(pack.id) ?? setting.on;
     const first = !seen.has(pack.id);
     seen.add(pack.id);
-    const toggle = first && !setting.required
-      ? `<label class="pack-toggle"><input id="pack-${esc(pack.id)}" data-pack="${esc(pack.id)}" type="checkbox" aria-label="${esc(pack.id)} pack"${enabled ? " checked" : ""}${view.packSaving ? " disabled" : ""}>${enabled ? "On" : "Off"}</label>`
+    const editable = !checks.needsSignature || checks.activatablePack === pack.id;
+    const toggle = first && !setting.required && editable
+      ? `<label class="pack-toggle"><input id="pack-${esc(pack.id)}" data-pack="${esc(pack.id)}" type="checkbox" aria-label="${esc(pack.id)} pack"${enabled ? " checked" : ""}${view.packSaving || (checks.needsSignature && (data.activation?.stage || view.activationWork || data.activation?.error)) ? " disabled" : ""}>${enabled ? "On" : "Off"}</label>`
       : tag({ cls: enabled ? "pass" : "idle", text: enabled ? setting.required ? "Required" : "On" : "Off" });
-    const rows = rules.map((rule) => `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p></div><span class="muted">${rule.kind !== "instruction" ? esc(rule.runs.join(" · ")) : ""}</span></li>`).join("");
+    const receipt = enabled && checks.activatablePack === pack.id ? data.activation?.receipt : undefined;
+    const rows = rules.map((rule) => {
+      const result = receipt?.ruleDetails?.[rule.id] ? (receipt.failedRules?.includes(rule.id) ? "Finding" : "Passed") : undefined;
+      return `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p></div><span class="muted">${esc(result ?? (rule.kind !== "instruction" ? rule.runs.join(" · ") : ""))}</span></li>`;
+    }).join("");
     const setup = first ? [pack.setup, ...pack.adapters.filter((adapter) => adapter.status === "Needs setup" || adapter.status === "Unavailable").map((adapter) => adapter.setup)].filter(Boolean) : [];
-    return `<section class="mod project-pack"><div class="modh"><h3 class="h2">${esc(pack.id)}</h3>${toggle}</div>${rows ? `<ul class="project-check-list">${rows}</ul>` : ""}${setup.map((note) => `<p class="pad muted project-setup">${esc(note)}</p>`).join("")}</section>`;
+    const name = checks.activatablePack === pack.id ? "Collection Folders" : esc(pack.id);
+    const activation = first && checks.activatablePack === pack.id ? signingPanel(state, project, true) : "";
+    return `<section class="mod project-pack"><div class="modh"><h3 class="h2">${name}</h3>${toggle}</div>${activation}${rows ? `<ul class="project-check-list">${rows}</ul>` : ""}${setup.map((note) => `<p class="pad muted project-setup">${esc(note)}</p>`).join("")}</section>`;
   };
   const bands = checks.bands.map((band) => {
     const groups = checks.details.map((pack) => {
@@ -926,10 +948,9 @@ const projectChecksPanel = ({ data, view }) => {
     return groups ? `<section class="check-band"><div><h2>${esc(label)}</h2><div class="muted">${esc(BAND_TEXT[label.toLowerCase()])}</div></div>${groups}</section>` : "";
   }).join("");
   const withoutChecks = checks.details.filter((pack) => pack.checks.length === 0).map((pack) => renderPack(pack, [])).join("");
-  return `<form id="pack-settings" class="project-check-form">
-${checks.needsSignature ? '<p class="muted">Download the updated config for the policy owner to compile and stage. Review and sign the staged policy below.</p>' : ""}
-<div class="mod pack-save controls"><button id="pack-save" class="btn" type="submit"${!view.packDraft?.size || view.packSaving ? " disabled" : ""}>${checks.needsSignature ? "Download pack changes" : "Save pack changes"}</button><button class="btn" data-action="discard-packs" type="button"${!view.packDraft?.size || view.packSaving ? " disabled" : ""}>Discard changes</button><span role="status">${esc(view.packMessage ?? (view.packDraft?.size ? plural(view.packDraft.size, "unsaved change") : ""))}</span></div>
-${bands}${withoutChecks ? `<section class="check-band"><h2>Packs without checks</h2>${withoutChecks}</section>` : ""}${bands || withoutChecks ? "" : '<p class="muted">No packs are available.</p>'}</form>`;
+  return `<${checks.needsSignature ? "div" : 'form id="pack-settings"'} class="project-check-form">
+${checks.needsSignature ? "" : `<div class="mod pack-save controls"><button id="pack-save" class="btn" type="submit"${!view.packDraft?.size || view.packSaving ? " disabled" : ""}>Save pack changes</button><button class="btn" data-action="discard-packs" type="button"${!view.packDraft?.size || view.packSaving ? " disabled" : ""}>Discard changes</button><span role="status">${esc(view.packMessage ?? (view.packDraft?.size ? plural(view.packDraft.size, "unsaved change") : ""))}</span></div>`}
+${bands}${withoutChecks ? `<section class="check-band"><h2>Packs without checks</h2>${withoutChecks}</section>` : ""}${bands || withoutChecks ? "" : '<p class="muted">No packs are available.</p>'}</${checks.needsSignature ? "div" : "form"}>`;
 };
 
 const projectPage = (state) => {
@@ -942,7 +963,7 @@ const projectPage = (state) => {
   return `${header(esc(project), description, `<a href="${href("runs", { project })}">Run history</a>`)}
 <nav class="project-tabs" aria-label="Project tabs">${tabs}</nav>
 ${data.checksError ? apiError(data.checksError) : ""}
-${tab === "checks" ? projectChecksPanel(state) : projectStatusPanel(state, p)}
+${tab === "checks" ? projectChecksPanel(state, p) : projectStatusPanel(state, p)}
 ${tab === "checks" && p.auditOnly ? signingPanel(state, p) : ""}`;
 };
 

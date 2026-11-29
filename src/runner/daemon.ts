@@ -323,6 +323,7 @@ export interface Daemon {
   watchSettings: WatchSettings;
   addWatch(root: string): Promise<string>;
   setWatch(project: string, watching: boolean): Promise<void>;
+  withEnrollmentAudit<T>(project: string, action: (signal: AbortSignal) => Promise<T>): Promise<T>;
   heartbeat(): Heartbeat;
   discover(): Promise<void>;
   rescan(): Promise<void>;
@@ -690,9 +691,24 @@ export function startWatching(opts: DaemonOptions): Daemon {
           report(cause);
           recordAuditFailure(enrolled, message);
         })
-        .finally(() => { audits.delete(enrolled.project); });
+        .finally(() => { if (audits.get(enrolled.project)?.abort === abort) audits.delete(enrolled.project); });
       audits.set(enrolled.project, { done, abort });
     }
+  };
+  const withEnrollmentAudit = <T>(project: string, action: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+    if (stopped || isPaused(project)) return Promise.reject(new Error("Resume watching the project before activating the pack."));
+    const previous = audits.get(project);
+    const abort = new AbortController();
+    abort.signal.addEventListener("abort", () => previous?.abort.abort(), { once: true });
+    const run = Promise.resolve(previous?.done).then(() => {
+      abort.signal.throwIfAborted();
+      return action(abort.signal);
+    });
+    const done = run.then(() => {}, () => {}).finally(() => {
+      if (audits.get(project)?.abort === abort) audits.delete(project);
+    });
+    audits.set(project, { abort, done });
+    return run;
   };
   const setWatch = async (project: string, watching: boolean): Promise<void> => {
     const watched = [...projects.values()].filter((checkout) => checkout.project === project);
@@ -746,6 +762,7 @@ export function startWatching(opts: DaemonOptions): Daemon {
     get watchSettings() { return settings; },
     addWatch,
     setWatch,
+    withEnrollmentAudit,
     heartbeat,
     discover,
     rescan: async () => {

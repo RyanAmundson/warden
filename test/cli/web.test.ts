@@ -929,8 +929,8 @@ loopBreakerRepeats: 3
         headers: { origin, "content-type": "application/json" },
         body: JSON.stringify({ revision: settings.revision, changes: [{ id: "plugin-compliance", enabled: false }] }),
       });
-      expect(draft.status).toBe(200);
-      expect(await draft.json()).toMatchObject({ changed: true, config: expect.stringContaining("enabled: false") });
+      expect(draft.status).toBe(422);
+      expect(await draft.json()).toMatchObject({ error: expect.stringContaining("Collection Folders") });
       expect(await readFile(join(policy, "config.yaml"), "utf8")).toBe(config);
       await rm(join(policy, "config.yaml"));
       const missing = await get(`/api/runs?project=${project}&run=retained`);
