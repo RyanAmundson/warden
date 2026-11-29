@@ -369,7 +369,7 @@ input::placeholder{color:#5E6773}
 .rule-catalog-row:nth-child(even of .rule-catalog-row){background:var(--paper)}
 .rule-catalog-row:hover,.rule-catalog-row:focus-within,.rule-catalog-row:has([aria-expanded=true]){background:#E5EBF2}
 .rule-catalog-table tbody :is(td,th):nth-child(-n+4){min-width:9rem;overflow-wrap:anywhere}
-.rule-catalog-table td.rule-locations{width:15rem;min-width:12rem}
+.rule-catalog-table tbody td.rule-locations{width:15rem;min-width:12rem}
 .rule-catalog-table :is(td,th):nth-child(7){min-width:6.5rem}
 .rule-catalog-table :is(td,th):nth-child(9){min-width:6rem}
 .rule-catalog-table tbody th[scope=row]{width:var(--rule-column-width);min-width:var(--rule-column-width);max-width:var(--rule-column-width);background:inherit;text-transform:none;letter-spacing:normal;font:inherit;color:var(--ink);border-bottom:1px solid var(--rule)}
@@ -394,6 +394,7 @@ input::placeholder{color:#5E6773}
   .rule-catalog-controls{padding:12px}
   .rule-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
   .rule-catalog-table{--rule-column-width:clamp(7rem,42cqi,10rem)}
+  .rule-catalog-table tbody td.rule-locations{width:min(15rem,calc(100cqi - var(--rule-column-width) - 2px));min-width:0}
 }
 .project-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
 .project-tabs a{padding:10px 16px;border-bottom:3px solid transparent;color:var(--muted);text-decoration:none;font-weight:650}
