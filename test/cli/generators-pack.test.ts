@@ -64,6 +64,10 @@ bench: { baseFiles: 1, maxFiles: 4, minMarginalMs: 1000 }
     write("gen/extra.txt", "a new owned file the check accepts\n");
     expect(failures("boundary", "warden-generator-outputs")).toEqual([]);
 
+    rmSync(join(root, "gen/greeting.txt"));
+    expect(failures("boundary", "warden-generator-outputs")[0]?.message).toContain("gen/extra.txt, gen/greeting.txt differ from what generator greeting produces");
+    execFileSync(process.execPath, ["gen/make.mjs"], { cwd: root });
+
     write("src/table.ts", region("export const table = [1, 2, 3, 4];\n", createHash("sha256").update(TABLE).digest("hex")));
     const edited = failures("edit", "warden-generated-regions");
     expect(edited).toHaveLength(1);
@@ -88,4 +92,23 @@ it("reports region markers that do not pair up, and ignores marker text outside 
     "a.ts:1: the generated region other ends here but does not begin above. Next action: rerun generator other, and declare it under the generators setting of the generators pack in .warden/config.yaml so Warden can name its command.",
   ]);
   expect(regionFindings("a.ts", 'const s = "// warden:generated-begin table";\n', generators)).toEqual([]);
+  expect(regionFindings("a.json", '  "warden:generated-begin table",\n', generators)).toEqual([]);
+  const body = "x\n";
+  const hash = createHash("sha256").update(body).digest("hex");
+  expect(regionFindings("a.md", `<!-- warden:generated-begin table sha256:${hash}-->\n${body}<!-- warden:generated-end table-->\n`, generators)).toEqual([]);
+});
+
+it("keeps every generator's finding and fix command when check output is long", async () => {
+  const { outputFindings, printed } = await import(resolve(import.meta.dirname, "../../packs/generators/check.js")) as {
+    outputFindings: (files: string[], generators: object[], run: (command: string) => object) => { findings: string[]; output: string[] };
+    printed: (result: { findings: string[]; output?: string[] }) => string[];
+  };
+  const generators = ["a", "b", "c"].map((name) => ({ name, paths: [`${name}.txt`], check: `check-${name}`, fix: `fix-${name}` }));
+  const noisy = () => ({ status: 1, stdout: Array.from({ length: 12 }, (_, i) => `line ${i}`).join("\n"), stderr: "" });
+  const lines = printed(outputFindings(["a.txt", "b.txt", "c.txt"], generators, noisy));
+  expect(lines.length).toBeLessThanOrEqual(20);
+  for (const name of ["a", "b", "c"]) expect(lines.some((l) => l.includes(`Next action: run \`fix-${name}\``))).toBe(true);
+  const many = printed({ findings: Array.from({ length: 25 }, (_, i) => `finding ${i}`) });
+  expect(many).toHaveLength(20);
+  expect(many.at(-1)).toBe("6 more findings are not shown. Next action: fix the findings above, then run warden check again.");
 });

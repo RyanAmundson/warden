@@ -14,11 +14,11 @@ settings:
         additionalProperties: false
         required: [name, fix]
         properties:
-          name: { description: Name that the generator's region markers use, type: string, pattern: '^[\w.:@/-]+$' }
+          name: { description: Name that the generator's region markers use, type: string, pattern: '^[\w.:@/]+(?:-[\w.:@/]+)*$' }
           fix: { description: Command that reruns the generator, type: string, minLength: 1 }
-          check: { description: Command that exits 0 when the generator's outputs are current, type: string, minLength: 1 }
+          check: { description: Command that exits 0 when the generator's outputs are current; requires paths, type: string, minLength: 1 }
           paths: { description: Repository-relative glob patterns for the whole files the generator writes, type: array, minItems: 1, items: { type: string, minLength: 1 }, uniqueItems: true }
-        dependencies: { paths: [check] }
+        dependencies: { paths: [check], check: [paths] }
   examples:
     - generators:
         - { name: greeting, paths: [greeting.txt], check: "node -e \"process.exit(require('node:fs').readFileSync('greeting.txt', 'utf8') === 'hello\\\\n' ? 0 : 1)\"", fix: "node make-greeting.js" }

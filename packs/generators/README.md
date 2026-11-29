@@ -29,8 +29,9 @@ Each generator has these fields:
 - `name`: the name its region markers use.
 - `fix`: the command that reruns the generator. Every finding names it.
 - `check`: a command that exits 0 when the generator's outputs are current
-  and nonzero when they differ. Required when `paths` is set.
-- `paths`: glob patterns for the whole files the generator writes.
+  and nonzero when they differ.
+- `paths`: glob patterns for the whole files the generator writes. Declare
+  `check` and `paths` together, or neither.
 
 ## What the checks report
 
@@ -46,15 +47,17 @@ Each generator has these fields:
   have none.
 
 A changed file is a file that differs from the merge base of the check's base
-branch and `HEAD`, or an untracked file that Git does not ignore. The pack
+branch and `HEAD`, including a deleted file and both names of a renamed file,
+or an untracked file that Git does not ignore. The pack
 asks Git for this list itself. When a run has no base, every tracked and
 untracked file counts as changed.
 
 ## Mark a generated region
 
 A generator that writes part of a file wraps that part in two marker lines.
-Put the markers in whatever comment syntax the file uses; only punctuation and
-spaces may come before `warden:generated-`.
+Put the markers in a line comment or block comment. Only spaces and comment
+punctuation (`/ # * ; % ! < { ( -`) may come before `warden:generated-`, so a
+quoted string that mentions a marker is not one.
 
 ```ts
 // warden:generated-begin icons sha256:<hash>
