@@ -1,0 +1,52 @@
+id: generators
+layer: 19
+terms: []
+settings:
+  type: object
+  additionalProperties: false
+  properties:
+    generators:
+      description: The project's code generators, the files each one owns, and the commands that check and rerun them
+      type: array
+      default: []
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, fix]
+        properties:
+          name: { description: Name that the generator's region markers use, type: string, pattern: '^[\w.:@/-]+$' }
+          fix: { description: Command that reruns the generator, type: string, minLength: 1 }
+          check: { description: Command that exits 0 when the generator's outputs are current, type: string, minLength: 1 }
+          paths: { description: Repository-relative glob patterns for the whole files the generator writes, type: array, minItems: 1, items: { type: string, minLength: 1 }, uniqueItems: true }
+        dependencies: { paths: [check] }
+  examples:
+    - generators:
+        - { name: greeting, paths: [greeting.txt], check: "node -e \"process.exit(require('node:fs').readFileSync('greeting.txt', 'utf8') === 'hello\\\\n' ? 0 : 1)\"", fix: "node make-greeting.js" }
+        - { name: table, fix: "node make-table.js" }
+practices:
+  - id: generated-code-comes-from-its-generator
+    statement: Code a generator owns changes only when the generator reruns. A changed file that a declared generator owns must pass that generator's check, and a region between warden:generated-begin and warden:generated-end markers must still match the sha256 hash its generator wrote on the begin marker.
+    terms: []
+    paths: []
+    conflictsWith: []
+    guardrails:
+      - id: warden-generated-regions
+        kind: runtime
+        runs: [edit, commit]
+        budgetMs: 5000
+        version: 1
+        implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js" regions'
+        mustPass:
+          src/table.ts: "// warden:generated-begin table sha256:117a557090f8c64c14210e85d41fecddbff3f5c8e5e6cc402197f18669cfb947\nexport const table = [1, 2, 3];\n// warden:generated-end table\n"
+        mustFail:
+          src/table.ts: "// warden:generated-begin table sha256:117a557090f8c64c14210e85d41fecddbff3f5c8e5e6cc402197f18669cfb947\nexport const table = [1, 2, 3, 4];\n// warden:generated-end table\n"
+      - id: warden-generator-outputs
+        kind: runtime
+        runs: [commit, boundary]
+        budgetMs: 60000
+        version: 1
+        implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js" outputs'
+        mustPass:
+          greeting.txt: "hello\n"
+        mustFail:
+          greeting.txt: "hello, by hand\n"
