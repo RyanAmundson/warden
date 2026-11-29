@@ -771,6 +771,7 @@ const ruleLocations = (rule) => {
     "Manual CLI check",
     ...(edit || boundary ? ["Published branch audit"] : []),
     ...(boundary ? ["Signed candidate check"] : []),
+    ...(rule.activationCheck ? ["Pack activation in Project Checks"] : []),
   ].join(", ");
 };
 const ruleScope = (rule) => rule.scope === "project" ? "Project" : "Matching files";

@@ -223,7 +223,7 @@ export async function route(daemon: Daemon, wardenRoot: string, url: URL): Promi
     case "/api/pack-catalog":
       return bundledPackCatalog(wardenRoot);
     case "/api/rule-catalog":
-      return bundledRuleCatalog(wardenRoot);
+      return bundledRuleCatalog(wardenRoot, ACTIVATABLE_PACK);
     case "/api/watch":
       return daemon.watchSettings;
     case "/api/projects":

@@ -110,7 +110,7 @@ export async function bundledPackCatalog(wardenRoot: string) {
   };
 }
 
-export async function bundledRuleCatalog(wardenRoot: string) {
+export async function bundledRuleCatalog(wardenRoot: string, activatablePack?: string) {
   const packs = await readBundledPacks(wardenRoot);
   return { rules: packs.flatMap(({ id, practices }) => {
     const pack = { id, name: packDescriptions[id]?.name ?? id };
@@ -120,7 +120,7 @@ export async function bundledRuleCatalog(wardenRoot: string) {
         const adapter = adapterId === undefined ? undefined : (checkAdapters.get(adapterId) ?? { id: adapterId });
         return {
           ...rule, ...describeRule(id, rule.id, statement), pack, practice, paths, adapter,
-          behavior: checkBehavior(adapterId),
+          behavior: checkBehavior(adapterId), activationCheck: id === activatablePack && rule.runs.includes("edit"),
         };
       }));
   }) };

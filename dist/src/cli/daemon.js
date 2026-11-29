@@ -202,7 +202,7 @@ export async function route(daemon, wardenRoot, url) {
         case "/api/pack-catalog":
             return bundledPackCatalog(wardenRoot);
         case "/api/rule-catalog":
-            return bundledRuleCatalog(wardenRoot);
+            return bundledRuleCatalog(wardenRoot, ACTIVATABLE_PACK);
         case "/api/watch":
             return daemon.watchSettings;
         case "/api/projects":

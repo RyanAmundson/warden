@@ -79,7 +79,7 @@ export async function bundledPackCatalog(wardenRoot) {
         skillAdapters: describe([[skillGenerationAdapter, skillGenerationAdapter.name, skillGenerationAdapter.type, skillGenerationAdapter.description, skillGenerationAdapter.verdictBehavior]], "skillAdapters"),
     };
 }
-export async function bundledRuleCatalog(wardenRoot) {
+export async function bundledRuleCatalog(wardenRoot, activatablePack) {
     const packs = await readBundledPacks(wardenRoot);
     return { rules: packs.flatMap(({ id, practices }) => {
             const pack = { id, name: packDescriptions[id]?.name ?? id };
@@ -88,7 +88,7 @@ export async function bundledRuleCatalog(wardenRoot) {
                 const adapter = adapterId === undefined ? undefined : (checkAdapters.get(adapterId) ?? { id: adapterId });
                 return {
                     ...rule, ...describeRule(id, rule.id, statement), pack, practice, paths, adapter,
-                    behavior: checkBehavior(adapterId),
+                    behavior: checkBehavior(adapterId), activationCheck: id === activatablePack && rule.runs.includes("edit"),
                 };
             }));
         }) };

@@ -864,6 +864,9 @@ describe("the daemon serves the web UI", () => {
     const locations = (id: string) => html.match(new RegExp(`id="catalog-rule-[^"]+:${id}-row"[\\s\\S]*?<td class="rule-locations">([^<]+)</td>`))?.[1];
     expect(locations("warden-no-comments")).toBe("Claude Code edit hook, Codex patch hook, Git pre-commit hook, Manual CLI check, Published branch audit");
     expect(locations("review-gate")).toBe("Manual CLI check, Published branch audit, Signed candidate check");
+    const activation = renderApp(catalogState({ ruleFilters: { query: "pack activation in project checks" } }));
+    expect(ruleCatalog.rules.filter((rule) => rule.activationCheck).map((rule) => rule.pack.id)).toEqual(Array(4).fill("collection-folders"));
+    expect(activation).toContain(`4 of ${expected.length} rules`);
     expect(renderApp(catalogState({ ruleFilters: { query: "signed candidate check", pack: "core" } }))).toContain("No rules match");
     const candidates = renderApp(catalogState({ ruleFilters: { query: "signed candidate check" } }));
     expect(candidates).toContain('catalog-rule-review:review-gate-row');
