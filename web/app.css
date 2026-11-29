@@ -350,10 +350,10 @@ input::placeholder{color:#5E6773}
 .rule-catalog-result{display:flex;align-items:center;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
 .rule-catalog-result [role=status]{font-size:13px;font-weight:650}
 .rule-scroll-hint{display:none;font-size:11px;margin-inline-start:auto}
-@container(max-width:1180px){.rule-scroll-hint{display:inline}}
+@container(max-width:1420px){.rule-scroll-hint{display:inline}}
 .rule-catalog-table{--rule-column-width:12.5rem;contain:size;scroll-padding-top:42px;scroll-padding-inline-start:var(--rule-column-width)}
 .rule-catalog-viewport{container-type:inline-size}
-.rule-catalog-table table{border-collapse:separate;border-spacing:0;min-width:1180px}
+.rule-catalog-table table{border-collapse:separate;border-spacing:0;min-width:1420px}
 .rule-catalog-table thead{position:sticky;top:0;z-index:2;background:var(--paper)}
 .rule-catalog-table thead th{padding:0}
 .rule-catalog-table :is(thead th:first-child,tbody th[scope=row]){position:sticky;inset-inline-start:0;z-index:1;border-inline-end:1px solid var(--line)}
@@ -368,9 +368,10 @@ input::placeholder{color:#5E6773}
 .rule-catalog-row{background:var(--card)}
 .rule-catalog-row:nth-child(even of .rule-catalog-row){background:var(--paper)}
 .rule-catalog-row:hover,.rule-catalog-row:focus-within,.rule-catalog-row:has([aria-expanded=true]){background:#E5EBF2}
-.rule-catalog-table tbody :is(td,th):nth-child(-n+3){min-width:9rem;overflow-wrap:anywhere}
-.rule-catalog-table :is(td,th):nth-child(6){min-width:6.5rem}
-.rule-catalog-table :is(td,th):nth-child(8){min-width:6rem}
+.rule-catalog-table tbody :is(td,th):nth-child(-n+4){min-width:9rem;overflow-wrap:anywhere}
+.rule-catalog-table td.rule-locations{width:15rem;min-width:12rem}
+.rule-catalog-table :is(td,th):nth-child(7){min-width:6.5rem}
+.rule-catalog-table :is(td,th):nth-child(9){min-width:6rem}
 .rule-catalog-table tbody th[scope=row]{width:var(--rule-column-width);min-width:var(--rule-column-width);max-width:var(--rule-column-width);background:inherit;text-transform:none;letter-spacing:normal;font:inherit;color:var(--ink);border-bottom:1px solid var(--rule)}
 .rule-catalog-table .r{font-variant-numeric:tabular-nums}
 .rule-record-toggle{display:flex;align-items:baseline;gap:8px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}

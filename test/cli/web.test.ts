@@ -860,6 +860,14 @@ describe("the daemon serves the web UI", () => {
     expect(html).toContain('aria-sort="ascending"><button type="button" id="rule-sort-name"');
     expect(html).toContain('href="/pack-catalog#adapter-eslint">ESLint');
     expect(html).toContain('href="/pack-catalog#pack-core">');
+    expect(html).toContain('id="rule-sort-locations" data-rule-sort="locations">Enforcement location');
+    const locations = (id: string) => html.match(new RegExp(`id="catalog-rule-[^"]+:${id}-row"[\\s\\S]*?<td class="rule-locations">([^<]+)</td>`))?.[1];
+    expect(locations("warden-no-comments")).toBe("Claude Code edit hook, Codex patch hook, Git pre-commit hook, Manual CLI check, Published branch audit");
+    expect(locations("review-gate")).toBe("Manual CLI check, Published branch audit, Signed candidate check");
+    expect(renderApp(catalogState({ ruleFilters: { query: "signed candidate check", pack: "core" } }))).toContain("No rules match");
+    const candidates = renderApp(catalogState({ ruleFilters: { query: "signed candidate check" } }));
+    expect(candidates).toContain('catalog-rule-review:review-gate-row');
+    expect(candidates).not.toContain('catalog-rule-core:warden-no-comments-row');
     const filtered = renderApp(catalogState({ ruleFilters: { query: "warden-no-suppressions ESLINT", pack: "core", runs: "commit", type: "Linter" } }));
     expect(filtered).toContain(`1 of ${expected.length} rules`);
     expect(filtered).toContain('catalog-rule-core:warden-no-suppressions-row');
@@ -879,6 +887,7 @@ describe("the daemon serves the web UI", () => {
     expect(guidanceHtml).toContain(":instruction-only-row");
     expect(guidanceHtml).toContain("<td>No adapter</td>");
     expect(guidanceHtml).toContain("<td>Guidance only</td>");
+    expect(guidanceHtml).toContain('<td class="rule-locations">Agent guidance</td>');
     const editable = renderApp(state("rule-catalog", { ruleCatalog: { rules: [guidance, ...ruleCatalog.rules] } },
       { view: { ruleFilters: { runs: "edit" } } }));
     expect(editable).not.toContain(":instruction-only-row");

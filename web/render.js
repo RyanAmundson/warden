@@ -759,9 +759,24 @@ const ruleAdapter = (rule) => rule.adapter?.name ?? rule.adapter?.id ?? "No adap
 const ruleAdapterType = (rule) => rule.adapter?.type ?? (rule.adapter ? "Unregistered" : "None");
 const ruleRuns = (rule) => rule.kind === "instruction" ? [] : rule.runs;
 const ruleTiming = (rule) => ruleRuns(rule).map((tier) => catalogTiers[tier]).join(", ") || "Guidance only";
+const ruleLocations = (rule) => {
+  if (rule.kind === "instruction") return "Agent guidance";
+  const runs = ruleRuns(rule);
+  if (!runs.length || !rule.adapter?.name) return "No executable check";
+  const edit = runs.includes("edit");
+  const boundary = runs.includes("boundary");
+  return [
+    ...(edit ? ["Claude Code edit hook", "Codex patch hook"] : []),
+    ...(runs.includes("commit") ? ["Git pre-commit hook"] : []),
+    "Manual CLI check",
+    ...(edit || boundary ? ["Published branch audit"] : []),
+    ...(boundary ? ["Signed candidate check"] : []),
+  ].join(", ");
+};
 const ruleScope = (rule) => rule.scope === "project" ? "Project" : "Matching files";
 const ruleColumns = [
   ["name", "Rule", (rule) => rule.name],
+  ["locations", "Enforcement location", ruleLocations],
   ["pack", "Pack", (rule) => rule.pack.name],
   ["adapter", "Adapter", ruleAdapter],
   ["type", "Adapter type", ruleAdapterType],
@@ -843,13 +858,14 @@ const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters
     const expanded = expandedRules?.has(key) ?? false;
     return `<tr class="rule-catalog-row" id="${esc(key)}-row"><th scope="row"><button class="rule-record-toggle" type="button" id="${esc(key)}-toggle" data-rule-expand="${esc(key)}" aria-expanded="${expanded}" aria-controls="${esc(key)}-detail">
 <span class="rule-record-chevron" aria-hidden="true"></span><span><strong>${esc(rule.name)}</strong><code class="muted">${esc(rule.id)}</code></span></button></th>
+<td class="rule-locations">${esc(ruleLocations(rule))}</td>
 <td>${catalogLink("pack", rule.pack.id, rule.pack.name, "/pack-catalog")}</td><td>${adapter}</td>
 <td>${esc(ruleAdapterType(rule))}</td><td>${esc(titleCase(rule.kind))}</td><td>${esc(ruleTiming(rule))}</td>
 <td>${catalogVerdictTag(rule.behavior)}</td><td>${esc(ruleScope(rule))}</td><td class="r">${num(rule.budgetMs)}</td><td class="r">${num(rule.version)}</td></tr>
 <tr class="rule-record-detail" id="${esc(key)}-detail"${expanded ? "" : " hidden"}><td colspan="${ruleColumns.length}">${ruleCatalogDetail(rule)}</td></tr>`;
   }).join("");
   const status = matches.length === rules.length ? plural(rules.length, "rule") : `${num(matches.length)} of ${plural(rules.length, "rule")}`;
-  return `${header("Rule catalog", "Browse the rules included in Warden’s bundled packs.", '<a id="rule-pack-link" href="/pack-catalog">Pack catalog</a>')}
+  return `${header("Rule catalog", "Locations show where bundled rules can run. Warden’s checks are advisory. Blocking gates depend on project setup.", '<a id="rule-pack-link" href="/pack-catalog">Pack catalog</a>')}
 <section class="mod rule-catalog" aria-label="Browse rules">
 <div class="rule-catalog-controls">
 <div class="rule-search"><label for="rule-search">Search rules</label><input type="text" role="searchbox" id="rule-search" placeholder="Rule ID, description, pack, adapter…" value="${esc(ruleFilters.query)}"></div>
