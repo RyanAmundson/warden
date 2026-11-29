@@ -860,13 +860,15 @@ describe("the daemon serves the web UI", () => {
     expect(html).toContain('aria-sort="ascending"><button type="button" id="rule-sort-name"');
     expect(html).toContain('href="/pack-catalog#adapter-eslint">ESLint');
     expect(html).toContain('href="/pack-catalog#pack-core">');
-    expect(html).toContain('id="rule-sort-locations" data-rule-sort="locations">Enforcement location');
+    expect(html).toContain('id="rule-sort-locations" data-rule-sort="locations">Automatic checks');
     const locations = (id: string) => html.match(new RegExp(`id="catalog-rule-[^"]+:${id}-row"[\\s\\S]*?<td class="rule-locations">([^<]+)</td>`))?.[1];
-    expect(locations("warden-no-comments")).toBe("Claude Code edit hook, Codex patch hook, Git pre-commit hook, Manual CLI check, Published branch audit");
-    expect(locations("review-gate")).toBe("Manual CLI check, Published branch audit, Signed candidate check");
+    expect(locations("warden-no-comments")).toBe("Agent edit hooks, Git pre-commit hook, Published branch audit");
+    expect(locations("review-gate")).toBe("Published branch audit");
+    expect(locations("typescript-strict-null")).toBe("Git pre-commit hook");
     const activation = renderApp(catalogState({ ruleFilters: { query: "pack activation in project checks" } }));
     expect(ruleCatalog.rules.filter((rule) => rule.activationCheck).map((rule) => rule.pack.id)).toEqual(Array(4).fill("collection-folders"));
     expect(activation).toContain(`4 of ${expected.length} rules`);
+    expect(activation).toContain("<dt>Other entry points</dt><dd>Manual CLI check, Pack activation in Project Checks</dd>");
     expect(renderApp(catalogState({ ruleFilters: { query: "signed candidate check", pack: "core" } }))).toContain("No rules match");
     const candidates = renderApp(catalogState({ ruleFilters: { query: "signed candidate check" } }));
     expect(candidates).toContain('catalog-rule-review:review-gate-row');

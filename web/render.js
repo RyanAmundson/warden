@@ -759,25 +759,32 @@ const ruleAdapter = (rule) => rule.adapter?.name ?? rule.adapter?.id ?? "No adap
 const ruleAdapterType = (rule) => rule.adapter?.type ?? (rule.adapter ? "Unregistered" : "None");
 const ruleRuns = (rule) => rule.kind === "instruction" ? [] : rule.runs;
 const ruleTiming = (rule) => ruleRuns(rule).map((tier) => catalogTiers[tier]).join(", ") || "Guidance only";
+const ruleCheckRuns = (rule) => rule.adapter?.name ? ruleRuns(rule) : [];
+const ruleEditHooks = (rule) => ruleCheckRuns(rule).includes("edit") ? "Claude Code edit hook, Codex patch hook" : "";
 const ruleLocations = (rule) => {
   if (rule.kind === "instruction") return "Agent guidance";
-  const runs = ruleRuns(rule);
-  if (!runs.length || !rule.adapter?.name) return "No executable check";
+  const runs = ruleCheckRuns(rule);
+  if (!runs.length) return "No executable check";
   const edit = runs.includes("edit");
-  const boundary = runs.includes("boundary");
   return [
-    ...(edit ? ["Claude Code edit hook", "Codex patch hook"] : []),
+    ...(edit ? ["Agent edit hooks"] : []),
     ...(runs.includes("commit") ? ["Git pre-commit hook"] : []),
+    ...(edit || runs.includes("boundary") ? ["Published branch audit"] : []),
+  ].join(", ");
+};
+const ruleOtherEntryPoints = (rule) => {
+  const runs = ruleCheckRuns(rule);
+  if (!runs.length) return "";
+  return [
     "Manual CLI check",
-    ...(edit || boundary ? ["Published branch audit"] : []),
-    ...(boundary ? ["Signed candidate check"] : []),
+    ...(runs.includes("boundary") ? ["Signed candidate check"] : []),
     ...(rule.activationCheck ? ["Pack activation in Project Checks"] : []),
   ].join(", ");
 };
 const ruleScope = (rule) => rule.scope === "project" ? "Project" : "Matching files";
 const ruleColumns = [
   ["name", "Rule", (rule) => rule.name],
-  ["locations", "Enforcement location", ruleLocations],
+  ["locations", "Automatic checks", ruleLocations],
   ["pack", "Pack", (rule) => rule.pack.name],
   ["adapter", "Adapter", ruleAdapter],
   ["type", "Adapter type", ruleAdapterType],
@@ -809,6 +816,8 @@ const ruleCatalogDetail = (rule) => {
   const fields = [
     ["Practice", code(rule.practice)],
     ["Implementation", rule.implementation && code(rule.implementation)],
+    ["Agent edit hooks", esc(ruleEditHooks(rule))],
+    ["Other entry points", esc(ruleOtherEntryPoints(rule))],
     ["Paths", rule.paths.length && list(rule.paths)],
     ["Sources", rule.sources?.length && list(rule.sources)],
     ["Benchmark", rule.benchmark && code(rule.benchmark)],
@@ -837,7 +846,7 @@ const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters
     if (!filters.every(({ selected, values }) => !selected || values(rule).some(([value]) => value === selected))) return false;
     if (!words.length) return true;
     const text = [rule.id, rule.pack.id, rule.adapter?.id, rule.practice, rule.description, rule.implementation,
-      rule.benchmark, JSON.stringify(rule.options), JSON.stringify(rule.unitExample),
+      rule.benchmark, JSON.stringify(rule.options), JSON.stringify(rule.unitExample), ruleEditHooks(rule), ruleOtherEntryPoints(rule),
       ...rule.paths, ...(rule.sources ?? []), ...ruleColumns.map(([, , value]) => value(rule))].join(" ").toLowerCase();
     return words.every((word) => text.includes(word));
   }).sort((a, b) => {
@@ -866,7 +875,7 @@ const ruleCatalogPage = ({ data: { ruleCatalog: { rules } }, view: { ruleFilters
 <tr class="rule-record-detail" id="${esc(key)}-detail"${expanded ? "" : " hidden"}><td colspan="${ruleColumns.length}">${ruleCatalogDetail(rule)}</td></tr>`;
   }).join("");
   const status = matches.length === rules.length ? plural(rules.length, "rule") : `${num(matches.length)} of ${plural(rules.length, "rule")}`;
-  return `${header("Rule catalog", "Locations show where bundled rules can run. Warden’s checks are advisory. Blocking gates depend on project setup.", '<a id="rule-pack-link" href="/pack-catalog">Pack catalog</a>')}
+  return `${header("Rule catalog", "Automatic locations depend on project setup. Published-branch enrollments use the audit path. Warden reports advisory results.", '<a id="rule-pack-link" href="/pack-catalog">Pack catalog</a>')}
 <section class="mod rule-catalog" aria-label="Browse rules">
 <div class="rule-catalog-controls">
 <div class="rule-search"><label for="rule-search">Search rules</label><input type="text" role="searchbox" id="rule-search" placeholder="Rule ID, description, pack, adapter…" value="${esc(ruleFilters.query)}"></div>
