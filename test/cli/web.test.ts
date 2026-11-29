@@ -866,7 +866,10 @@ describe("the daemon serves the web UI", () => {
     expect(locations("review-gate")).toBe("Published branch audit");
     expect(locations("typescript-strict-null")).toBe("Git pre-commit hook");
     const activation = renderApp(catalogState({ ruleFilters: { query: "pack activation in project checks" } }));
-    expect(ruleCatalog.rules.filter((rule) => rule.activationCheck).map((rule) => rule.pack.id)).toEqual(Array(4).fill("collection-folders"));
+    const activationPacks = ruleCatalog.rules
+      .filter((rule) => "activationCheck" in rule && rule.activationCheck === true)
+      .map((rule) => rule.pack.id);
+    expect(activationPacks).toEqual(Array(4).fill("collection-folders"));
     expect(activation).toContain(`4 of ${expected.length} rules`);
     expect(activation).toContain("<dt>Other entry points</dt><dd>Manual CLI check, Pack activation in Project Checks</dd>");
     expect(renderApp(catalogState({ ruleFilters: { query: "signed candidate check", pack: "core" } }))).toContain("No rules match");
