@@ -112,6 +112,10 @@ const sized = async (set: RecordSet, gs: Guardrail[], files: string[], ctx: RunC
   return (await runGuardrails(set, gs, files, ctx)).map((r) => ({ ...size, ...r }));
 };
 
+// Command rules inspect the working tree independently of the Git path list.
+const fileLint = (g: Guardrail): boolean =>
+  g.kind === "lint" && !wholeTree(g) && !g.implementation.startsWith("cmd:");
+
 const runCached = async (
   set: RecordSet,
   gs: Guardrail[],
@@ -121,8 +125,8 @@ const runCached = async (
   project: string,
   run: { lockSha: string; warden: string; tier: Tier },
 ): Promise<{ perFile: RunResult[]; wholeProject: RunResult[]; ran: RunResult[]; cached: number }> => {
-  const lint = scanned.length === 0 ? [] : gs.filter((g) => g.kind === "lint" && !wholeTree(g));
-  const rest = gs.filter((g) => g.kind !== "lint" && !wholeTree(g) && (scanned.length > 0 || !g.implementation.startsWith("eslint:")));
+  const lint = scanned.length === 0 ? [] : gs.filter(fileLint);
+  const rest = gs.filter((g) => !fileLint(g) && !wholeTree(g) && (scanned.length > 0 || !g.implementation.startsWith("eslint:")));
   const trees = gs.filter((g) => wholeTree(g) && g.scope !== "project");
   const full = gs.filter((g) => g.scope === "project");
   const activeFull = full.filter((g) => set.config.units !== undefined || g.unitExample === undefined);
@@ -473,8 +477,8 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
   const selected = new Set(chosen.map((g) => g.id));
   const directives = guardrailsOf(set, "eslint:warden/no-suppressions");
   if (guardrailsOf(set, "eslint:warden/no-comments").some((g) => selected.has(g.id))) for (const g of directives) if (g.runs.includes(tier)) selected.add(g.id);
-  const lintChosen = chosen.some((g) => g.kind === "lint");
-  const guardrails = selectGuardrails(set, undefined).filter((g) => (pack === undefined && lintChosen && g.kind === "lint" && !wholeTree(g)) || selected.has(g.id));
+  const lintChosen = chosen.some(fileLint);
+  const guardrails = selectGuardrails(set, undefined).filter((g) => (pack === undefined && lintChosen && fileLint(g)) || selected.has(g.id));
   const inventory = pack === undefined ? undefined : await projectInventory(root);
   const nonRegular = new Set(inventory?.nonRegular);
   const listed = inventory === undefined ? scannedFiles(root, comparison, opts.paths) : inventory.entries.filter((file) => !nonRegular.has(file));

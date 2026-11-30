@@ -115,6 +115,25 @@ must approve any loosening, including removal. Use `warden review proposals --re
 to save an immutable copy of each proposal and its evidence for review.
 Repeating the command with the same evidence returns the same record.
 
+## Check output-only folders
+
+Add the `folder-contents` pack to `packs` in `.warden/config.yaml`:
+
+```yaml
+- id: folder-contents
+  paths: []
+  settings:
+    folders: [".reports"]
+```
+
+Run `warden compile` once, then
+`warden audit --base main --tier boundary --rule warden-output-only-folders` from the
+checkout. The rule scans the configured directories recursively on disk,
+including files Git ignores. It reports recognized script and source
+extensions and files starting with a shebang. It skips missing directories
+and does not follow symbolic links. Audits report findings without changing
+files.
+
 ## Configure a System One decision Guardrail
 
 Use `system-one:noul` as a project-scoped `model` Guardrail at the boundary

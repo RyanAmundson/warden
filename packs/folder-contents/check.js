@@ -1,0 +1,60 @@
+import { constants, lstatSync, readdirSync } from "node:fs";
+import { open } from "node:fs/promises";
+import { join, relative } from "node:path";
+
+const sourceExtension = /\.(?:sh|bash|zsh|fish|ksh|pyw?|pyc|rb|pl|pm|lua|tcl|php|[cm]?[jt]s|[jt]sx|swift|go|rs|java|cs|ps1|psm1|bat|cmd|vbs|awk|sed|iife)$/i;
+const readBatchSize = 32;
+
+async function hasShebang(file) {
+  const prefix = Buffer.alloc(2);
+  const fd = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    const { bytesRead } = await fd.read(prefix, 0, prefix.length, 0);
+    return bytesRead === 2 && prefix.toString() === "#!";
+  } finally {
+    await fd.close();
+  }
+}
+
+function configuredDirectory(root, folder) {
+  let directory = root;
+  for (const component of folder.split("/")) {
+    directory = join(directory, component);
+    const entry = lstatSync(directory, { throwIfNoEntry: false });
+    if (entry === undefined) return undefined;
+    if (!entry.isDirectory()) throw new Error(`${folder} must be a directory inside the checkout: ${directory}`);
+  }
+  return directory;
+}
+
+async function scan(root, folder, scripts) {
+  const directory = configuredDirectory(root, folder);
+  if (directory === undefined) return;
+  const candidates = [];
+  for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() && !entry.isSymbolicLink()) continue;
+    const file = join(entry.parentPath, entry.name);
+    if (sourceExtension.test(entry.name)) scripts.add(relative(root, file));
+    else if (entry.isFile()) candidates.push(file);
+  }
+  for (let offset = 0; offset < candidates.length; offset += readBatchSize) {
+    await Promise.all(candidates.slice(offset, offset + readBatchSize).map(async (file) => {
+      if (await hasShebang(file)) scripts.add(relative(root, file));
+    }));
+  }
+}
+
+try {
+  const root = process.cwd();
+  const { folders } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
+  const scripts = new Set();
+  for (const folder of folders) await scan(root, folder, scripts);
+  if (scripts.size > 0) {
+    for (const file of [...scripts].sort()) console.error(file);
+    console.error(`Found ${scripts.size} script or source file(s). Next action: move these files to the tools that own them.`);
+    process.exitCode = 1;
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 2;
+}
