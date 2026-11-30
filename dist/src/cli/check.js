@@ -97,11 +97,10 @@ const sized = async (set, gs, files, ctx) => {
     const size = { files: files.length, bytes: files.reduce((n, f) => n + statSync(join(ctx.root, f)).size, 0) };
     return (await runGuardrails(set, gs, files, ctx)).map((r) => ({ ...size, ...r }));
 };
-// Command rules inspect the working tree independently of the Git path list.
-const fileLint = (g) => g.kind === "lint" && !wholeTree(g) && !g.implementation.startsWith("cmd:");
+const cacheableFileLint = (g) => g.kind === "lint" && !wholeTree(g) && !g.implementation.startsWith("cmd:");
 const runCached = async (set, gs, scanned, shas, ctx, project, run) => {
-    const lint = scanned.length === 0 ? [] : gs.filter(fileLint);
-    const rest = gs.filter((g) => !fileLint(g) && !wholeTree(g) && (scanned.length > 0 || !g.implementation.startsWith("eslint:")));
+    const lint = scanned.length === 0 ? [] : gs.filter(cacheableFileLint);
+    const rest = gs.filter((g) => !cacheableFileLint(g) && !wholeTree(g) && (scanned.length > 0 || !g.implementation.startsWith("eslint:")));
     const trees = gs.filter((g) => wholeTree(g) && g.scope !== "project");
     const full = gs.filter((g) => g.scope === "project");
     const activeFull = full.filter((g) => set.config.units !== undefined || g.unitExample === undefined);
@@ -444,8 +443,8 @@ const check = async (opts, live, audit) => {
         for (const g of directives)
             if (g.runs.includes(tier))
                 selected.add(g.id);
-    const lintChosen = chosen.some(fileLint);
-    const guardrails = selectGuardrails(set, undefined).filter((g) => (pack === undefined && lintChosen && fileLint(g)) || selected.has(g.id));
+    const lintChosen = chosen.some(cacheableFileLint);
+    const guardrails = selectGuardrails(set, undefined).filter((g) => (pack === undefined && lintChosen && cacheableFileLint(g)) || selected.has(g.id));
     const inventory = pack === undefined ? undefined : await projectInventory(root);
     const nonRegular = new Set(inventory?.nonRegular);
     const listed = inventory === undefined ? scannedFiles(root, comparison, opts.paths) : inventory.entries.filter((file) => !nonRegular.has(file));
