@@ -1,6 +1,6 @@
 {
   "format": 3,
-  "warden": "0.1.22",
+  "warden": "0.1.23",
   "sources": {
     ".warden/config.yaml": "fe70cb9fd5288fd85b5c96d6b2bc8b0ea22739f2d431eb7094b74326f7905ae3",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
@@ -10,8 +10,8 @@
     "packs/core/fixtures/skip-fail.test.ts": "ba0d6052b5430ccba1be91aca70f3ee276d2909da5857e0fb508af9494ad370d",
     "packs/core/fixtures/suppression-fail.ts": "9898b90158d301da945ac358c8d846d559fc9fea4dcfab5401bbb180e070039e",
     "packs/core/pack.yaml": "0549826a521623ac0bb0ac890e361048df6c7c8c5060ed9a21dcc3edaa3dae91",
-    "packs/review/gate.js": "7bca3dd60626897f47c7b866680951955dac41276cd77135b1cdc06e4edb172c",
-    "packs/review/pack.yaml": "8447a1332b1b4985ed270cf6bddef653e7570ac8215d69cf639a31d4cc8815f8"
+    "packs/review/gate.js": "90d57edda49a892c8146d550006d1a7a1f0e0d1761b31354eed672ab0ad4fa4d",
+    "packs/review/pack.yaml": "9a2a05a84b9fca1d3a9800f37125ad0febff32ede520ada2f2b3a63ee6c54275"
   },
   "tools": {
     "eslint": "9.39.5",
@@ -19,15 +19,15 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "1167aba073d90fb8bce3b080672e6654e71ce66afdae61a8e2a81d7c4326e3d9",
-    ".warden/generated/hooks/pre-commit": "838792f67d36484db2cde26b83bf56b3e79f8c2d1b5baebbd6fc59ec8d48a20b",
-    ".warden/generated/skills/change-review/SKILL.md": "93bd4350396d13e6e0bc3ecb4891ac4f8bc4c5c4eacaab7fc36ad9240b9b3ee8"
+    ".warden/generated/eslint.rules.json": "47044272749e6bccedfd22babd48061a1635e44552a294992aca881365c783e0",
+    ".warden/generated/hooks/pre-commit": "48de01e714be475a1cb5f267e5efb11b66bc1489c1299eded36d2058353b3707",
+    ".warden/generated/skills/change-review/SKILL.md": "e98e5969aa33b7e52262ed7aa1e107aa4b7876575ec6657a4f6e497c29df91ab"
   },
   "guardrails": {
     "review-gate": {
       "kind": "runtime",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/gate.js\"",
       "options": null,
       "runs": [
