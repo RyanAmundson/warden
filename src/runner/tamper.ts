@@ -194,15 +194,20 @@ const unsignedChanges = (root: string, at: string, head: string, wardenRoot: str
   return failed.map(([file, status]): Tamper => ({ file, detail: status === "N" ? "unsigned" : "untrusted-signature", restore }));
 };
 
-const sameHistoricalPolicy = (root: string, head: string | undefined, lock: Lock, expected: Lock): boolean => {
+const committedByOlder = (root: string, head: string | undefined, lock: Lock, expected: Lock): boolean => {
   if (head === undefined || !/^\d+\.\d+\.\d+$/.test(lock.warden) || !olderThan(lock.warden, expected.warden)) return false;
-  const policy = ({ generated, ...rest }: Lock): string =>
-    canonicalJson({ ...rest, tools: null, warden: null, generated: Object.keys(generated).sort() });
-  if (policy(lock) !== policy(expected)) return false;
   const committed = showAtCommit(root, head, LOCK_PATH);
   return committed !== undefined && committed === readFileSync(join(root, LOCK_PATH), "utf8") &&
     canonicalJson(lock) === canonicalJson(JSON.parse(committed));
 };
+
+const samePolicy = (lock: Lock, expected: Lock): boolean => {
+  const policy = ({ generated, ...rest }: Lock): string =>
+    canonicalJson({ ...rest, tools: null, warden: null, generated: Object.keys(generated).sort() });
+  return policy(lock) === policy(expected);
+};
+
+const BUNDLED_SOURCE = "packs/";
 
 export async function findTampering(set: RecordSet, wardenRoot: string, base: BaseRef, staged: boolean, historicalLock = false): Promise<Tamper[]> {
   const root = set.root;
@@ -218,13 +223,19 @@ export async function findTampering(set: RecordSet, wardenRoot: string, base: Ba
   const expected = await expectedOutputs(set, root, wardenRoot, locksTypes(lock));
   const sources = [...new Set([...Object.keys(lock.sources), ...Object.keys(expected.lock.sources)])].sort();
   const unchanged = (file: string): boolean => file.startsWith(PROJECT_SOURCE) && expected.lock.sources[file] === undefined && existsSync(join(root, file)) && sha256(readFileSync(join(root, file)).toString("latin1")) === lock.sources[file];
-  const sourceDrift = sources.filter((file) => lock.sources[file] !== expected.lock.sources[file] && !unchanged(file));
+  const differing = sources.filter((file) => lock.sources[file] !== expected.lock.sources[file] && !unchanged(file));
+  const comparison = typeof base === "string" ? (resolveBaseCommit(root, base) ?? base) : base;
+  const bundledDiffers = differing.some((file) => file.startsWith(BUNDLED_SOURCE));
+  const older = historicalLock && committedByOlder(root, head, lock, expected.lock);
+  const inheritedAt = older && bundledDiffers ? await mergeBaseForScan(root, comparison, head) : undefined;
+  const inherited = inheritedAt !== undefined && showAtCommit(root, inheritedAt, LOCK_PATH) === readFileSync(join(root, LOCK_PATH), "utf8");
+  const sourceDrift = inherited ? differing.filter((file) => !file.startsWith(BUNDLED_SOURCE)) : differing;
   const tracked = trackedFiles(root, sourceDrift.filter((file) => file.startsWith(".warden/") && existsSync(join(root, file))));
   found.push(...sourceDrift.map((file): Tamper => file.startsWith(TSC_CONFIG_SOURCE)
     ? { file: file.slice(TSC_CONFIG_SOURCE.length), detail: "typescript-config-drift" }
     : { file, detail: "source-drift", ...(file.startsWith(".warden/") && existsSync(join(root, file)) && !tracked.has(file) ? { untracked: true } : {}) }));
   const lockDiffers = canonicalJson({ ...lock, tools: null }) !== canonicalJson({ ...expected.lock, tools: null });
-  if (sourceDrift.length === 0 && lockDiffers && !(historicalLock && sameHistoricalPolicy(root, head, lock, expected.lock))) {
+  if (sourceDrift.length === 0 && lockDiffers && !inherited && !(older && samePolicy(lock, expected.lock))) {
     found.push({ file: LOCK_PATH, detail: "lock-drift" });
   }
 
@@ -234,8 +245,7 @@ export async function findTampering(set: RecordSet, wardenRoot: string, base: Ba
   }
 
   found.push(...projectWideEntries(readBaseline(root)).map((guardrail): Tamper => ({ file: BASELINE_PATH, detail: "loosened", guardrail })));
-  const comparison = typeof base === "string" ? (resolveBaseCommit(root, base) ?? base) : base;
-  const at = await mergeBaseForScan(root, comparison, head);
+  const at = inheritedAt ?? (await mergeBaseForScan(root, comparison, head));
   const weakened = await loosened(set, wardenRoot, comparison, at, lock);
   const unsigned = unsignedChanges(root, at, head ?? "HEAD", wardenRoot, staged);
   if (headCommit(root) === head) return [...found, ...weakened, ...unsigned];

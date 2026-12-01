@@ -128,6 +128,44 @@ it("reconciles an older committed lock while still flagging generated and lock c
   expect(tampered()).toEqual(expect.arrayContaining([expect.objectContaining({ file, detail: "generated-drift" }), expect.objectContaining({ file: LOCK_PATH, detail: "lock-drift" })]));
 });
 
+it("does not call a newer release's bundled packs a change in a checkout whose lock is older", async () => {
+  const lockFile = join(root, LOCK_PATH);
+  const lock = JSON.parse(readFileSync(lockFile, "utf8")) as Lock;
+  const bundled = Object.keys(lock.sources).find((key) => key.startsWith("packs/")) as string;
+  const older = (text: string): string => `${JSON.stringify({ ...lock, warden: text, sources: { ...lock.sources, [bundled]: sha256("as an older release shipped it") } }, null, 2)}\n`;
+  await writeFile(lockFile, older("0.1.13"));
+  git(root, "add", "-A");
+  commitUnhooked("lock by an older release");
+  git(root, "switch", "-q", "-c", "work");
+  const s = await start();
+  expect(openOf(s)).toEqual([]);
+
+  const config = join(root, ".warden/config.yaml");
+  const configured = readFileSync(config, "utf8");
+  await writeFile(config, `${configured}# edited\n`);
+  await until("an edited project source is still flagged", () => openOf(s).some((d) => d.file === ".warden/config.yaml" && d.detail === "source-drift"));
+  await writeFile(config, configured);
+  await until("the restored project source clears", () => openOf(s).length === 0);
+
+  await writeFile(lockFile, older("0.1.12"));
+  await until("an uncommitted lock edit is flagged", () => openOf(s).some((d) => d.file === bundled && d.detail === "source-drift"));
+  git(root, "add", "-A");
+  commitUnhooked("lock changed on the branch");
+  await s.daemon.rescan();
+  expect(openOf(s)).toEqual(expect.arrayContaining([expect.objectContaining({ file: bundled, detail: "source-drift" })]));
+});
+
+it("reports bundled drift when the lock names this release", async () => {
+  const lockFile = join(root, LOCK_PATH);
+  const lock = JSON.parse(readFileSync(lockFile, "utf8")) as Lock;
+  const bundled = Object.keys(lock.sources).find((key) => key.startsWith("packs/")) as string;
+  lock.sources[bundled] = sha256("forged");
+  await writeFile(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+  git(root, "add", "-A");
+  commitUnhooked("forged lock");
+  expect(openOf(await start())).toEqual(expect.arrayContaining([expect.objectContaining({ file: bundled, detail: "source-drift" })]));
+});
+
 it("separates same-name repositories in the project and tamper API", async () => {
   const clone = join(scratch, "same-name-clone");
   git(scratch, "clone", "-q", root, clone);
