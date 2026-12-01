@@ -93,7 +93,7 @@ it("a rule waits for a setting, a Unit, a TypeScript config, and a tool", async 
   expect(found["warden-generated-regions"]).toBeUndefined();
   expect(found["warden-unit-layout"]).toBe("a Unit under units in .warden/config.yaml");
   expect(found["warden-tla-model"]).toBe("the environment variable WARDEN_TLC_JAR");
-  expect(new Set(Object.values(found))).toContain("a file that matches tsconfig.json");
+  expect(new Set(Object.values(found))).toContain("the file tsconfig.json");
 });
 
 it("switching a pack on switches on the pack it requires, which then cannot be switched off first", async () => {
@@ -155,7 +155,7 @@ it("a TypeScript pack compiles with no tsconfig.json, and its type rules wait fo
   await switchOn("typescript");
   expect((await compile(root, wardenRoot)).findings).toEqual([]);
   commit();
-  expect((await waiting())["typescript-strict-null"]).toBe("a file that matches tsconfig.json");
+  expect((await waiting())["typescript-strict-null"]).toBe("the file tsconfig.json");
   write("tsconfig.json", '{ "compilerOptions": { "target": "ES2022" }, "include": ["src"] }\n');
   expect((await waiting())["typescript-strict-null"]).toBe("warden compile, because the lock does not hold tsconfig.json yet");
   expect((await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", false)).map((t) => t.detail)).not.toContain("typescript-config-drift");

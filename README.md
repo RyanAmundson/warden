@@ -39,8 +39,8 @@ Warden project, run `warden compile` and commit the regenerated policy lock
 when you switch Warden versions.
 
 Open **Pack catalog** to browse bundled packs and their execution and review adapters.
-Open a project’s **Checks** tab to see its pack settings and prerequisites.
-Set project-specific paths and settings before compiling a new selection.
+Open a project’s **Checks** tab to see each rule's state and its prerequisites.
+A pack compiles with no settings. See [Rule states](#rule-states).
 For example, give RxJS Declarative and Signals separate folder scopes if you
 enable both.
 
@@ -932,9 +932,50 @@ that checkout's `.warden/config.yaml`. Disabled packs keep their paths and
 settings under `enabled: false`. Newly added packs start with `paths: ["**/*"]`.
 The dashboard keeps an enabled `core` pack on.
 
+Saving also switches on every pack the selection requires. It writes the
+settings the project already answers, such as the folders that hold a
+`plugin.ts`. A setting with more than one possible single value keeps its
+default. `warden init` does the same.
+
 Review the config diff, run `warden compile` in that checkout using the same
 Warden build as the dashboard, and sign the commit that changes `.warden/`.
 The save action only writes the config.
+
+### Rule states
+
+Each rule of a pack is in one state:
+
+| State | Meaning |
+|---|---|
+| Off | Its pack is off. |
+| Active | It runs at its tiers. |
+| Waiting | It lacks one named thing. It does not run, and the verdict ignores it. |
+
+A pack lists the packs it uses under `requires`. A rule lists what it lacks
+under `needs`:
+
+| Need | Met when |
+|---|---|
+| `file: <glob>` | A file matches now, or matched at the merge base. `{name}` stands for a setting's value. |
+| `setting: <name>` | The setting holds a value. |
+| `env: <name>` | The environment variable is set. |
+| `command: <name>` | The command is on `PATH`. |
+| `units: true` | `.warden/config.yaml` declares `units`. |
+
+A rule whose file existed at the merge base runs after the file is deleted. A
+path that the project sets explicitly counts as present, so its rule runs and
+reports the missing file. Type rules need a root `tsconfig.json`, and then a
+`warden compile` that records it in the lock. A waiting rule has no baseline
+until it starts. Adding a need to a local pack's rule is reported as loosening.
+
+A check lists waiting rules under `waiting` in its JSON output. A rule that
+cannot run, such as a command that exits 2, is reported as `COULD NOT RUN` and
+gives verdict 2. The other rules still run and report.
+
+Warden runs a bundled pack's examples and scaling benchmark when Warden is
+released, not in your project. A project's compile runs them for its own packs
+in `.warden/packs`. A benchmark that looks superlinear prints a notice and does
+not refuse the compile.
 
 ## Release
 
@@ -942,7 +983,8 @@ The save action only writes the config.
 npm run release -- 0.1.9
 ```
 
-On `main` with a clean tree, the release script bumps the version in
+On `main` with a clean tree, the release script admits every bundled pack by
+running its examples and benchmarks, then bumps the version in
 `package.json`, `.claude-plugin/plugin.json`, and `.codex-plugin/plugin.json`
 and commits,
 tags `v<version>` and pushes `main` and the tag, reinstalls the global

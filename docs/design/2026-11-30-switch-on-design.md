@@ -87,6 +87,22 @@ In the proof repository, with one click and no settings: every pack compiles in
 under 5 s, every rule is active or names what it waits for, and no rule hides
 another's finding.
 
+## Built
+
+Decisions made while building:
+
+- Release admission runs in `test/bundled-packs.scaling.test.ts`. The release
+  script runs it first. A machine without Lean or TLC reports those two packs
+  as skipped.
+- A bundled pack is trusted by where it is loaded from, not by a shipped result
+  keyed by content hash. The lock already hashes every pack file.
+- The check that a bundled rule still matches a file in the project is not
+  built.
+- A type rule waits for `tsconfig.json` and then for a compile, because the
+  lock must pin that file.
+- Two packs that conflict still need folder scopes when both are on. Each one
+  alone switches on with one click.
+
 ## Open
 
 - Whether Warden ships tools it can, such as the TLC JAR, or waits for them.

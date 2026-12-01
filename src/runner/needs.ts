@@ -49,6 +49,8 @@ const fileGlobs = (pattern: string, pack: Pack, settings: Record<string, unknown
   return globs;
 };
 
+const named = (globs: string[]): string => `${globs.some((glob) => /[*?{[]/.test(glob)) ? "a file that matches" : "the file"} ${globs.join(" or ")}`;
+
 export type Waiting = ReadonlyMap<string, string>;
 
 const COMPILE_TYPES = "warden compile, because the lock does not hold tsconfig.json yet";
@@ -68,7 +70,7 @@ export function waitingRules(set: RecordSet, root: string, mergeBase?: string, l
       if (!("file" in need)) return missingTool(need);
       const globs = fileGlobs(need.file, pack, settings);
       const found = (files: string[]): boolean => globs !== undefined && globs.some((glob) => files.some((file) => matchesPath(file, glob) && (files !== listed || existsSync(join(root, file)))));
-      return globs === undefined || found(now()) || found(before()) ? undefined : `a file that matches ${globs.join(" or ")}`;
+      return globs === undefined || found(now()) || found(before()) ? undefined : named(globs);
     };
     for (const g of pack.practices.flatMap((x) => x.guardrails)) {
       for (const need of needsOf(g)) {
