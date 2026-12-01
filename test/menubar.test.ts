@@ -28,10 +28,11 @@ it("accepts only a Warden health reply", () => {
 
 it("discards unsaved edits only when the same link is clicked again with no edit between", () => {
   const { PAGE_SCRIPT: page } = runInNewContext(`${source}; ({ PAGE_SCRIPT })`, { ObjC: { import: () => {} } }) as { PAGE_SCRIPT: string };
+  let reloads = 0;
   const listeners: Record<string, (event: unknown) => void> = {};
   const window: { confirm?: (question: string) => boolean } = {};
   const element = { setAttribute: () => {}, style: {}, remove: () => {} };
-  runInNewContext(page, { window, location: { origin: "o" }, document: { createElement: () => element, body: { append: () => {} } }, setTimeout: () => {}, addEventListener: (type: string, listener: (event: unknown) => void) => { listeners[type] = listener; } });
+  runInNewContext(page, { window, location: { origin: "o", reload: () => { reloads += 1; } }, confirm: (question: string) => window.confirm?.(question), dispatchEvent: () => false, Event: class {}, document: { createElement: () => element, body: { append: () => {} } }, setTimeout: () => {}, addEventListener: (type: string, listener: (event: unknown) => void) => { listeners[type] = listener; } });
   const leave = (href: string): boolean | undefined => {
     listeners.click?.({ target: { closest: () => ({ href, origin: "o" }) } });
     return window.confirm?.("Leave?");
@@ -46,4 +47,9 @@ it("discards unsaved edits only when the same link is clicked again with no edit
     return window.confirm?.("Leave?");
   };
   expect([choose("b"), choose("b")]).toEqual([false, true]);
+  const reload = (repeat: boolean): number => {
+    listeners.keydown?.({ metaKey: true, key: "r", repeat, preventDefault: () => {} });
+    return reloads;
+  };
+  expect([reload(false), reload(true), reload(false)]).toEqual([0, 0, 1]);
 });

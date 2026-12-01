@@ -34,6 +34,7 @@ const PAGE_SCRIPT = `(() => {
   addEventListener("keydown", (event) => {
     if (!event.metaKey || event.key !== "r") return;
     event.preventDefault();
+    if (event.repeat) return;
     clicked = "reload";
     const clean = dispatchEvent(new Event("beforeunload", { cancelable: true }));
     if (clean || confirm("Reload this page? Your unsaved pack changes will be lost.")) location.reload();
