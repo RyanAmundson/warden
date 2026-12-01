@@ -22,8 +22,8 @@ it("slashes the shield and names the cause when the daemon is stopped or silent"
 });
 
 it("accepts only a Warden health reply", () => {
-  expect(healthOf('{"status":"ok","openAlerts":2,"version":"0.1.25"}')).toMatchObject({ openAlerts: 2 });
-  for (const text of ["", "null", "<html>", '{"status":"ok"}', '{"status":"ok","openAlerts":"2","version":"0.1.25"}']) expect(healthOf(text)).toBeUndefined();
+  expect(healthOf('{"status":"ok","openAlerts":2}')).toMatchObject({ openAlerts: 2 });
+  for (const text of ["", "null", "<html>", '{"status":"ok"}', '{"status":"ok","openAlerts":"2"}']) expect(healthOf(text)).toBeUndefined();
 });
 
 it("discards unsaved edits only when the same link is clicked again with no edit between", () => {
@@ -39,6 +39,11 @@ it("discards unsaved edits only when the same link is clicked again with no edit
   expect([leave("/a"), leave("/a")]).toEqual([false, true]);
   expect([leave("/a"), leave("/b"), leave("/b")]).toEqual([false, false, true]);
   expect(leave("/a")).toBe(false);
-  listeners.input?.({});
+  listeners.input?.({ target: { id: "pack", value: "on" } });
   expect([leave("/a"), leave("/a")]).toEqual([false, true]);
+  const choose = (value: string): boolean | undefined => {
+    listeners.change?.({ target: { id: "checkout", value } });
+    return window.confirm?.("Leave?");
+  };
+  expect([choose("b"), choose("b")]).toEqual([false, true]);
 });

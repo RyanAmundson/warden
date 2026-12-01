@@ -5,6 +5,7 @@ const POLL_SECONDS = 10;
 const TIMEOUT_SECONDS = 30;
 const WIDTH = 1200;
 const HEIGHT = 800;
+const TITLE_BAR = 32;
 const REFUSED = -1004;
 const UTF8 = 4;
 const IMAGE_LEFT = 2;
@@ -26,7 +27,17 @@ const PAGE_SCRIPT = `(() => {
     clicked = link?.href;
     if (link && link.origin !== location.origin) link.target = "_blank";
   }, true);
-  for (const edit of ["input", "change"]) addEventListener(edit, () => { asked = 0; }, true);
+  for (const edit of ["input", "change"]) addEventListener(edit, ({ target }) => {
+    clicked = target.id + " " + target.value;
+    if (clicked !== refused) asked = 0;
+  }, true);
+  addEventListener("keydown", (event) => {
+    if (!event.metaKey || event.key !== "r") return;
+    event.preventDefault();
+    clicked = "reload";
+    const clean = dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    if (clean || confirm("Reload this page? Your unsaved pack changes will be lost.")) location.reload();
+  }, true);
   window.confirm = (question) => {
     if (Date.now() - asked < 8000 && clicked === refused) { asked = 0; return true; }
     asked = Date.now();
@@ -44,7 +55,7 @@ const PAGE_SCRIPT = `(() => {
 function healthOf(text) {
   try {
     const health = JSON.parse(text);
-    return health.status === "ok" && Number.isInteger(health.openAlerts) && typeof health.version === "string" ? health : undefined;
+    return health.status === "ok" && Number.isInteger(health.openAlerts) ? health : undefined;
   } catch {
     return undefined;
   }
@@ -66,15 +77,15 @@ function run([port]) {
   let state = { kind: "connecting" };
   let request;
   let body;
-  let loaded;
+  let loaded = false;
 
   const openInBrowser = (target) => $.NSWorkspace.sharedWorkspace.openURL(target);
   const load = () => {
-    loaded = state.version;
+    loaded = true;
     web.loadRequest($.NSURLRequest.requestWithURL(url(base)));
   };
   const unload = () => {
-    loaded = undefined;
+    loaded = false;
   };
   const show = (next) => {
     state = next;
@@ -91,7 +102,7 @@ function run([port]) {
     const up = state.kind === "up";
     cover.hidden = up;
     web.hidden = !up;
-    if (up && window.isVisible && loaded === undefined) load();
+    if (up && window.isVisible && !loaded) load();
   };
   const check = () => {
     if (request !== undefined) return;
@@ -114,7 +125,7 @@ function run([port]) {
             return;
           }
           const health = Number(task.response.statusCode) === 200 ? healthOf($.NSString.alloc.initWithDataEncoding(body, UTF8).js) : undefined;
-          show(health === undefined ? { kind: "silent" } : { kind: "up", openAlerts: health.openAlerts, version: health.version });
+          show(health === undefined ? { kind: "silent" } : { kind: "up", openAlerts: health.openAlerts });
         },
       },
       "webView:didFailProvisionalNavigation:withError:": { types: ["void", ["id", "id", "id"]], implementation: unload },
@@ -132,7 +143,7 @@ function run([port]) {
         types: ["void", ["id"]],
         implementation: () => {
           check();
-          if (state.kind === "up" && loaded !== state.version) load();
+          if (state.kind === "up" && !loaded) load();
           $.NSApp.activateIgnoringOtherApps(true);
           window.makeKeyAndOrderFront($());
         },
@@ -165,7 +176,9 @@ function run([port]) {
   menu.addItem(holder);
   $.NSApp.mainMenu = menu;
 
-  const root = $.NSView.alloc.initWithFrame(rect(0, 0, WIDTH, HEIGHT));
+  const screen = $.NSScreen.mainScreen;
+  const space = screen.isNil() ? { width: WIDTH, height: HEIGHT + TITLE_BAR } : screen.visibleFrame.size;
+  const root = $.NSView.alloc.initWithFrame(rect(0, 0, Math.min(WIDTH, space.width), Math.min(HEIGHT, space.height - TITLE_BAR)));
 
   const settings = $.WKWebViewConfiguration.alloc.init;
   settings.websiteDataStore = $.WKWebsiteDataStore.nonPersistentDataStore;

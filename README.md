@@ -924,9 +924,10 @@ On macOS, add a Warden shield to the menu bar:
 warden menubar install
 ```
 
-Click the shield to open the dashboard in a 1200 by 800 window. The number
-beside the shield is the count of open alerts. A slashed shield means the
-daemon is not running or not answering, and the window then shows the command
+Click the shield to open the dashboard in a 1200 by 800 window, or a smaller
+one on a smaller screen. Press Command+R to reload it after a Warden upgrade.
+The number beside the shield is the count of open alerts. A slashed shield
+means the daemon is not running or not answering, and the window then shows the command
 that starts it. The item reads the daemon every 10 seconds, so the count can be
 that old. Pass `--port` if the daemon does not use port 7419. Run the command
 again after a Warden release that changes the item.
