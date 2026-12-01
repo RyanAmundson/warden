@@ -1398,6 +1398,9 @@ it("menubar install writes one self-contained launchd plist and uninstall remove
   expect(readFileSync(calls, "utf8")).toBe(`print gui/${uid}/warden.menubar\nbootstrap gui/${uid} ${plist}\n`);
   expect(warden(root, env, "menubar", "uninstall").code).toBe(0);
   expect(readdirSync(agents)).toEqual([]);
+  await writeFile(join(bin, "launchctl"), `#!/bin/sh\necho "$@" >> '${calls}'\nexit 0\n`);
+  expect(warden(root, env, "menubar", "uninstall").code).toBe(0);
+  expect(readFileSync(calls, "utf8").trimEnd().split("\n").at(-1)).toBe(`bootout gui/${uid}/warden.menubar`);
   expect(warden(root, env, "menubar", "install", "--port", "0").err).toContain("--port must be an integer from 1 to 65535");
 });
 
