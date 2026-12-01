@@ -160,6 +160,15 @@ describe("conformance", () => {
     });
   });
 
+  it("reports an implementation that throws as a difference from the model", async () => {
+    const { checkSpec } = await conformance();
+    await inProject(async (root) => {
+      const spec = { model: ["node", "model.mjs"], implementation: () => { throw new Error("no"); }, inputs };
+      const findings = await checkSpec("clamp.conformance.mjs", spec, root, settings);
+      expect(findings[0]).toMatch(/the implementation threw no, but the proved model returns \d+/);
+    });
+  });
+
   it("refuses a model that answers a different number of cases", async () => {
     const { checkSpec } = await conformance();
     await inProject(async (root) => {

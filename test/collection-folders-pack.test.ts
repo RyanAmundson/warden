@@ -108,7 +108,7 @@ describe("collection-folders pack", () => {
     await write("src/[Widget]/button/index.ts");
     expect((await run("warden-collections-do-not-nest"))?.violations.map((v) => [v.file, v.message])).toEqual([["src/[widgets]/[parts]/knob/index.ts", "src/[widgets]/[parts] is a collection directly inside a collection."]]);
     expect((await run("warden-collection-names-are-plural-kebab-case"))?.violations.map((v) => [v.file, v.doThis])).toEqual([
-      ["src/[Widget]/button/index.ts", "Rename src/[Widget] to lowercase kebab-case ending in s, such as [quality-gates]."],
+      ["src/[Widget]/button/index.ts", "Rename src/[Widget] to lowercase kebab-case and plural, such as [quality-gates]."],
     ]);
   });
 
@@ -157,9 +157,12 @@ describe("collection-folders pack", () => {
     expect((await run("warden-collection-items-share-one-shape"))?.status).toBe("pass");
   });
 
-  it("skips a collection whose most common shapes tie", async () => {
+  it("reports a collection whose most common shapes tie against its first item", async () => {
     await write("src/[widgets]/button/index.ts");
     await write("src/[widgets]/card/card.ts");
-    expect((await run("warden-collection-items-share-one-shape"))?.status).toBe("pass");
+    const result = await run("warden-collection-items-share-one-shape");
+    expect(result?.violations.map((v) => `${v.file}: ${v.message}`)).toEqual([
+      "src/[widgets]/card/card.ts: src/[widgets]/card differs from the shape of src/[widgets]/button: lacks [index.ts], has extra [card.ts].",
+    ]);
   });
 });

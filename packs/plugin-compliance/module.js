@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { lineOf, plugins } from "./rules.js";
 
 const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const PEER_ID = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.([a-z0-9][a-z0-9-]*)(?:@(\d+))?$/;
 const VERSIONED_ID = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.([a-z0-9][a-z0-9-]*)@(\d+)$/;
 
 // True when `text` names `id` whole, so `x.y@1` is not found in `x.y@10` or `ax.y@1`.
@@ -40,7 +41,7 @@ const publishedContracts = (manifest) => {
   return { lock, accepted };
 };
 
-// The versioned peer services the plugin's production code requests: each `registry.request(target, …)`
+// The peer services the plugin's production code requests: each `registry.request(target, …)`
 // whose target is a string literal, or a `const` in the same file set to one, outside the plugin's own
 // namespaces and `host`.
 // ponytail: a target held in a variable or read from slot data is not followed; the slot's entry schema is that link's contract.
@@ -62,8 +63,8 @@ const peerRequests = (ts, files, own) => {
         const [target] = node.arguments;
         const id = !onRegistry || !target ? undefined
           : ts.isStringLiteralLike(target) ? target.text : ts.isIdentifier(target) ? consts.get(target.text) : undefined;
-        const match = id === undefined ? null : VERSIONED_ID.exec(id);
-        if (match && match[1] !== "host" && !own.has(match[1])) found.push({ id, file: file.file, line: lineOf(file, node) });
+        const match = id === undefined ? null : PEER_ID.exec(id);
+        if (match && match[1] !== "host" && !own.has(match[1])) found.push({ id, file: file.file, line: lineOf(file, node), versioned: match[3] !== undefined });
       }
       ts.forEachChild(node, visit);
     };
@@ -128,10 +129,12 @@ const presented = ({ features, at }) => features.flatMap((f) => f.entityKinds ??
 });
 
 // ponytail: reads CONTRACT.md until the SDK's requires.services is the record of peer services, then reads that field.
-const peersListed = (input) => peers(input).filter((peer) => !namesId(input.contract, peer.id))
-  .map((peer) => input.at(`requests ${peer.id}; CONTRACT.md does not name it.`, `Name ${peer.id} in ${input.plugin.path("CONTRACT.md")}.`, peer.file, peer.line));
+const peersListed = (input) => peers(input).filter((peer) => !peer.versioned || !namesId(input.contract, peer.id))
+  .map((peer) => !peer.versioned
+    ? input.at(`requests ${peer.id} without a version.`, `Request ${peer.id}@<major>, and name it in ${input.plugin.path("CONTRACT.md")}.`, peer.file, peer.line)
+    : input.at(`requests ${peer.id}; CONTRACT.md does not name it.`, `Name ${peer.id} in ${input.plugin.path("CONTRACT.md")}.`, peer.file, peer.line));
 
-const peersAbsent = (input) => peers(input).filter((peer) => !testsCarry(input.plugin.sources, `[absent:${peer.id}]`))
+const peersAbsent = (input) => peers(input).filter((peer) => peer.versioned && !testsCarry(input.plugin.sources, `[absent:${peer.id}]`))
   .map((peer) => input.at(`no test is titled [absent:${peer.id}].`, `Add a test titled [absent:${peer.id}] that drives the plugin with that provider absent.`, peer.file, peer.line));
 
 const commands = ({ features, at }) => {

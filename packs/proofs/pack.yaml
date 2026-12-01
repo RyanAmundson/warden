@@ -76,7 +76,7 @@ practices:
         kind: model
         runs: [boundary]
         budgetMs: 20000
-        version: 1
+        version: 2
         benchmark: fixed-input
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/conformance.js"'
         needs:

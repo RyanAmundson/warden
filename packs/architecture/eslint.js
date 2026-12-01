@@ -263,7 +263,7 @@ const implementsPort = {
       },
       "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator"(node) {
         if (node.id.type !== "Identifier" || node.id.name !== "create") return;
-        const type = node.id.typeAnnotation?.typeAnnotation;
+        const type = node.id.typeAnnotation?.typeAnnotation ?? (node.init?.type === "TSSatisfiesExpression" ? node.init.typeAnnotation : undefined);
         if (type?.type !== "TSTypeReference") return;
         const name = type.typeName.type === "Identifier" ? type.typeName.name : type.typeName.left?.name;
         typed = portTypes.has(name);
@@ -283,10 +283,10 @@ const adapterIsolation = {
     const file = fileOf(context);
     const own = ADAPTER.exec(file);
     if (own === null) return {};
-    const base = `${own[1] ?? ""}adapters`;
     return references((node, specifier) => {
       const target = resolveFrom(file, specifier);
-      if (target !== undefined && inside(target, base) && target.slice(base.length + 1).split("/")[0] !== own[2]) context.report({ node, messageId: "sibling" });
+      const other = target === undefined ? null : ADAPTER.exec(`${target}/`);
+      if (other !== null && (other[1] !== own[1] || other[2] !== own[2])) context.report({ node, messageId: "sibling" });
     });
   },
 };

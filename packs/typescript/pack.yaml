@@ -18,7 +18,7 @@ practices:
         kind: type
         runs: [commit]
         budgetMs: 60000
-        version: 1
+        version: 2
         implementation: "tsc:strictNullChecks"
         mustFail: "export const len = (s: string | undefined): number => s.length;\n"
         mustPass: "export const len = (s: string | undefined): number => s?.length ?? 0;\n"
@@ -26,7 +26,7 @@ practices:
         kind: type
         runs: [commit]
         budgetMs: 60000
-        version: 1
+        version: 2
         implementation: "tsc:noImplicitAny"
         mustFail: "export const id = (v) => v;\n"
         mustPass: "export const id = (v: number): number => v;\n"
@@ -86,12 +86,12 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "eslint:no-restricted-syntax"
         options:
           - selector: "TSAsExpression:not([typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='const'])"
             message: Code uses no escape-hatch. Remove the assertion and narrow the value with a check, or write as const or satisfies.
-          - selector: TSTypeAssertion
+          - selector: "TSTypeAssertion:not([typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='const'])"
             message: Code uses no escape-hatch. Remove the assertion and narrow the value with a check, or write as const or satisfies.
         mustFail: "export const n = (v: unknown): number => v as number;\n"
         mustPass: "export const n = (v: unknown): number => (typeof v === \"number\" ? v : 0);\n"

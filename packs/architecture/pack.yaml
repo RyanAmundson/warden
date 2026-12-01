@@ -181,7 +181,7 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "eslint:architecture/implements-port"
         mustFail:
           "src/[services]/git-service/adapters/cli/create.ts": "export const create = () => ({ status: (): number => 1 });\n"
@@ -199,7 +199,7 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "eslint:architecture/adapter-isolation"
         mustFail:
           "src/[services]/git-service/adapters/libgit2/parse.ts": "import { parse } from \"../cli/parse\";\nexport const read = parse;\n"

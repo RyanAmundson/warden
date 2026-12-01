@@ -15,8 +15,8 @@ const DIAGNOSTIC = /^((.+)\((\d+),\d+\)): error TS(\d+): (.*)$/;
 const OPTIONS_DIAGNOSTIC = /^error TS(\d+): (.*)$/;
 
 const FLAG_CODES: Record<string, number[]> = {
-  strictNullChecks: [2531, 2532, 2533, 18047, 18048],
-  noImplicitAny: [7005, 7006, 7031],
+  strictNullChecks: [2454, 2531, 2532, 2533, 2721, 2722, 2723, 18047, 18048, 18049],
+  noImplicitAny: [7005, 7006, 7008, 7009, 7010, 7013, 7015, 7016, 7017, 7019, 7020, 7022, 7023, 7024, 7031, 7032, 7033, 7034, 7052, 7053],
   noUnusedLocals: [6133, 6138, 6192, 6196, 6198, 6199],
   noUnusedParameters: [6133, 6198, 6205],
   noImplicitReturns: [7030],
@@ -29,6 +29,8 @@ const FLAG_CODES: Record<string, number[]> = {
   allowUnreachableCode: [7027],
   allowUnusedLabels: [7028],
 };
+
+const NULL_ASSIGNMENT = /\b[Tt]ype '(undefined|null)' is not assignable to (?:parameter of )?type '(?!never')/;
 
 const PREREQUISITES: Record<string, string[]> = { exactOptionalPropertyTypes: ["strictNullChecks"] };
 
@@ -137,7 +139,16 @@ const run = async (gs: Guardrail[], _files: string[], ctx: RunContext): Promise<
   };
   if (!killed) {
     let refused: RecordError | undefined;
-    for (const line of stdout.split("\n")) {
+    const lines = stdout.split("\n");
+    const nullGuardrail = gs.find((g) => targetOf(g) === "strictNullChecks")?.id;
+    const assignsNull = (at: number): boolean => {
+      for (let i = at; i < lines.length; i++) {
+        if (i > at && !/^\s+\S/.test(lines[i] as string)) return false;
+        if (NULL_ASSIGNMENT.test(lines[i] as string)) return true;
+      }
+      return false;
+    };
+    for (const [at, line] of lines.entries()) {
       if (line.trim() === "" || /^\s/.test(line)) continue;
       const m = DIAGNOSTIC.exec(line);
       const syntax = m !== null && Number(m[4]) >= 1000 && Number(m[4]) < 2000;
@@ -156,7 +167,7 @@ const run = async (gs: Guardrail[], _files: string[], ctx: RunContext): Promise<
       }
       if (m === null) throw new Error(`tsc printed an unparsable line: ${line}`);
       const code = Number(m[4]);
-      const guardrail = syntax ? PARSE_ERROR : (owners.get(`${code}${parameters.has(m[1] as string) ? "p" : ""}`) ?? baseline);
+      const guardrail = syntax ? PARSE_ERROR : (owners.get(`${code}${parameters.has(m[1] as string) ? "p" : ""}`) ?? (nullGuardrail !== undefined && assignsNull(at) ? nullGuardrail : baseline));
       if (!byGuardrail.has(guardrail)) byGuardrail.set(guardrail, []);
       (byGuardrail.get(guardrail) as Violation[]).push({
         guardrail,

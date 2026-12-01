@@ -24,10 +24,10 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "eslint:no-restricted-syntax"
         options:
-          - selector: "CallExpression[callee.name=/^use(Layout)?Effect$/] CallExpression[callee.property.name='subscribe']"
+          - selector: "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/]) CallExpression[callee.property.name='subscribe']"
             message: "A react-effect never subscribes. Read the observable with a bridge-hook such as useObservableState."
         mustFail: "import { useEffect, useState } from \"react\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>): number => {\n  const [n, setN] = useState(0);\n  useEffect(() => {\n    const s = n$.subscribe(setN);\n    return () => s.unsubscribe();\n  }, [n$]);\n  return n;\n};\n"
         mustPass: "import { useObservableState } from \"observable-hooks\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>): number => useObservableState(n$, 0);\n"
@@ -41,13 +41,8 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
-        implementation: "eslint:no-restricted-syntax"
-        options:
-          - selector: "CallExpression[callee.name=/^use(Layout)?Effect$/] > :function > BlockStatement > ExpressionStatement > CallExpression[callee.name=/^set(?!Timeout|Interval|Immediate)[A-Z]/]"
-            message: "A react-effect never sets view-state directly. Compute the value while rendering, or with useMemo."
-          - selector: "CallExpression[callee.name=/^use(Layout)?Effect$/] > :function > CallExpression[callee.name=/^set(?!Timeout|Interval|Immediate)[A-Z]/]"
-            message: "A react-effect never sets view-state directly. Compute the value while rendering, or with useMemo."
+        version: 2
+        implementation: "eslint:declarative-ui/set-in-effect"
         mustFail: "import { useEffect, useState } from \"react\";\nexport const useDouble = (n: number): number => {\n  const [d, setD] = useState(0);\n  useEffect(() => {\n    setD(n * 2);\n  }, [n]);\n  return d;\n};\n"
         mustPass: "import { useEffect } from \"react\";\nexport const useDouble = (n: number): number => n * 2;\nexport const useTick = (tick: () => void): void => {\n  useEffect(() => {\n    setTimeout(tick, 10);\n  }, [tick]);\n};\n"
   - id: declarative-ui-dom-by-rendering
@@ -60,14 +55,7 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
-        implementation: "eslint:no-restricted-syntax"
-        options:
-          - selector: "MemberExpression[object.name='document'][property.name=/^(querySelector|querySelectorAll|getElementById|getElementsByClassName|getElementsByTagName)$/]"
-            message: "A view changes the DOM only by rendering. Render the markup or className from state."
-          - selector: "AssignmentExpression > MemberExpression.left[property.name=/^(innerHTML|outerHTML)$/]"
-            message: "A view changes the DOM only by rendering. Render the markup or className from state."
-          - selector: "CallExpression[callee.object.property.name='classList'][callee.property.name=/^(add|remove|toggle|replace)$/]"
-            message: "A view changes the DOM only by rendering. Render the markup or className from state."
+        version: 2
+        implementation: "eslint:declarative-ui/dom-writes"
         mustFail: "export const mark = (): void => {\n  document.querySelector(\"#a\")?.classList.add(\"on\");\n};\n"
         mustPass: "export const mark = (on: boolean): string => (on ? \"on\" : \"off\");\n"

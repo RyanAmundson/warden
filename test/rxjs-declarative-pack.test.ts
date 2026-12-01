@@ -88,8 +88,6 @@ describe("rxjs-declarative pack", () => {
     ["rxjs-nested-subscribe", "import { of } from \"rxjs\";\nfunction inner() {\n  return of(2).subscribe();\n}\nexport const s = of(1).subscribe(() => inner());\n", "pass"],
     ["rxjs-relay", "import { of, Subject, tap } from \"rxjs\";\nconst out = new Subject<number>();\nexport const s = of(1).pipe(tap((v) => out.next(v))).subscribe();\n", "pass"],
     ["rxjs-relay", "import { of, Subject } from \"rxjs\";\nconst out = new Subject<number>();\nconst o = out;\nexport const s = of(1).subscribe((v) => o.next(v));\n", "pass"],
-    ["rxjs-no-signal-imports", "import * as ng from \"@angular/core\";\nexport const n = ng.signal(0);\n", "pass"],
-    ["rxjs-no-exposed-subjects", "import { Subject } from \"rxjs\";\nconst s = new Subject<number>();\nexport { s };\n", "pass"],
   ])("telemetry pins the escapes and displacements: %s on case %#", async (id, source, status) => {
     expect(await check(id, source)).toBe(status);
   });

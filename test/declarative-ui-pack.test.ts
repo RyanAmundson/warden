@@ -125,11 +125,8 @@ describe("declarative-ui pack", () => {
   });
 
   it.each([
-    ["declarative-ui-subscribe-in-effect", "import React from \"react\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>, f: (n: number) => void): void => {\n  React.useEffect(() => {\n    const s = n$.subscribe(f);\n    return () => s.unsubscribe();\n  }, [n$, f]);\n};\n"],
     ["declarative-ui-subscribe-in-effect", "import { useEffect } from \"react\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>, f: (n: number) => void): void => {\n  useEffect(() => {\n    const s = n$[\"subscribe\"](f);\n    return () => s.unsubscribe();\n  }, [n$, f]);\n};\n"],
     ["declarative-ui-set-in-effect", hook("  useEffect(() => {\n    if (n > 0) setD(1);\n  }, [n]);")],
-    ["declarative-ui-dom-writes", "export const find = (): Element | null => window.document.querySelector(\"a\");\n"],
-    ["declarative-ui-dom-writes", "export const mark = (el: HTMLElement): void => {\n  el.className = \"x\";\n};\n"],
   ])("telemetry pins the known misses: %s on case %#", async (id, source) => {
     expect(await status(id, source)).toBe("pass");
   });

@@ -1,5 +1,5 @@
 // The eight rows a plugin's own source files decide.
-import { each, inside, namesModule, plugins, relativeTarget, specifiers } from "./rules.js";
+import { each, inside, lineOf, namesModule, plugins, readsGlobal, relativeTarget, specifiers } from "./rules.js";
 
 const WORLD_MODULES = ["fs", "child_process", "net", "http", "https", "http2", "dgram", "dns", "tls", "os", "worker_threads", "cluster"];
 const GLOBAL_OBJECTS = new Set(["window", "globalThis", "self"]);
@@ -44,12 +44,31 @@ const imports = (ts, files, decide, doThis) => files.flatMap((file) => specifier
   return what ? [{ file: file.file, line: found.line, message: `${file.rel}: ${what}`, doThis }] : [];
 }));
 
+// Calls of definePlugin in a file, under its own name, an import alias, or a namespace.
+const definitions = (ts, file) => {
+  const names = new Set(["definePlugin"]);
+  for (const statement of file.source.statements) {
+    const bindings = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : undefined;
+    if (bindings && ts.isNamedImports(bindings)) for (const element of bindings.elements) if (element.propertyName?.text === "definePlugin") names.add(element.name.text);
+  }
+  const calls = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && (ts.isIdentifier(node.expression) ? names.has(node.expression.text) : calleeName(ts, node) === "definePlugin")) calls.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(file.source);
+  return calls;
+};
+
 const declaration = (input) => plugins(input).flatMap((p) => {
   const found = [];
   if (!p.has.has("plugin.ts")) {
     found.push({ file: p.anchor, message: `${p.folder}: plugin.ts is missing: the plugin declares itself with definePlugin there.`, doThis: `Add ${p.path("plugin.ts")} that exports the result of definePlugin.` });
-  } else if (!/\bdefinePlugin\s*\(/.test(input.read(p.path("plugin.ts")))) {
-    found.push({ file: p.path("plugin.ts"), line: 1, message: `${p.folder}: plugin.ts does not call definePlugin.`, doThis: `Export the result of definePlugin from ${p.path("plugin.ts")}.` });
+  } else {
+    const file = p.sources.find((source) => source.rel === "plugin.ts");
+    const calls = definitions(input.ts, file);
+    if (calls.length === 0) found.push({ file: file.file, line: 1, message: `${p.folder}: plugin.ts does not call definePlugin.`, doThis: `Export the result of definePlugin from ${file.file}.` });
+    for (const call of calls.slice(1)) found.push({ file: file.file, line: lineOf(file, call), message: `${p.folder}: plugin.ts calls definePlugin more than once.`, doThis: `Keep one definePlugin call in ${file.file}.` });
   }
   if (p.has.has("plugin.json")) {
     found.push({ file: p.path("plugin.json"), line: 1, message: `${p.folder}: plugin.json is a second copy of the declaration.`, doThis: `Move what ${p.path("plugin.json")} declares into plugin.ts, then delete plugin.json.` });
@@ -86,9 +105,7 @@ const world = (input) => {
       ...imports(ts, production, ({ specifier, typeOnly }) =>
         !typeOnly && namesModule(specifier.replace(/^node:/, ""), modules) ? `imports ${specifier}` : undefined, doThis),
       ...each(ts, production, (node) => {
-        if (ts.isIdentifier(node) && WORLD_GLOBALS.has(node.text)
-          && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)
-          && !ts.isImportSpecifier(node.parent) && !ts.isPropertyAssignment(node.parent)) return `uses ${node.text}`;
+        if (ts.isIdentifier(node) && WORLD_GLOBALS.has(node.text) && readsGlobal(ts, node)) return `uses ${node.text}`;
         if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "process" && node.name.text === "env") return "reads process.env";
         if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && GLOBAL_OBJECTS.has(node.expression.text)
           && WORLD_GLOBALS.has(node.name.text)) return `uses ${node.expression.text}.${node.name.text}`;
@@ -96,6 +113,31 @@ const world = (input) => {
       }, doThis),
     ];
   });
+};
+
+const enclosingFunctions = (ts, node) => {
+  const names = new Map();
+  for (let at = node.parent; at; at = at.parent) {
+    if (!ts.isFunctionLike(at)) continue;
+    if (at.name && ts.isIdentifier(at.name)) names.set(at.name.text, at);
+    else if ((ts.isVariableDeclaration(at.parent) || ts.isPropertyDeclaration(at.parent) || ts.isPropertyAssignment(at.parent)) && ts.isIdentifier(at.parent.name)) names.set(at.parent.name.text, at);
+  }
+  return names;
+};
+
+// Whether a setTimeout call schedules the function it is in: by name, or through a callback that calls that name with no arguments.
+// ponytail: a callback that passes arguments, in a function that branches, reads as a bounded retry.
+const reschedules = (ts, call) => {
+  const [callback] = call.arguments;
+  if (!callback) return false;
+  const names = enclosingFunctions(ts, call);
+  const named = (node) => ts.isIdentifier(node) ? names.get(node.text)
+    : ts.isPropertyAccessExpression(node) && node.expression.kind === ts.SyntaxKind.ThisKeyword ? names.get(node.name.text) : undefined;
+  if (named(callback)) return true;
+  const branches = (node) => ts.isIfStatement(node) || ts.isConditionalExpression(node) || ts.isCatchClause(node) || ts.forEachChild(node, branches) === true || undefined;
+  if (!ts.isArrowFunction(callback) && !ts.isFunctionExpression(callback)) return false;
+  const visit = (node) => (ts.isCallExpression(node) && named(node.expression) !== undefined && (node.arguments.length === 0 || branches(named(node.expression)) !== true)) || ts.forEachChild(node, visit) === true || undefined;
+  return visit(callback.body) === true;
 };
 
 const polling = (input) => {
@@ -106,6 +148,7 @@ const polling = (input) => {
       if (!ts.isCallExpression(node)) return undefined;
       const name = calleeName(ts, node);
       if (name === "setInterval" || name === "createPoller") return `polls with ${name}`;
+      if (name === "setTimeout" && reschedules(ts, node)) return "polls with a setTimeout that schedules itself";
       if (ts.isIdentifier(node.expression) && rx.has(node.expression.text)
         && (node.expression.text === "interval" || (node.expression.text === "timer" && node.arguments.length > 1))) return `polls with rxjs ${node.expression.text}`;
       return undefined;
@@ -116,7 +159,9 @@ const polling = (input) => {
 const gitWrites = (input) => {
   const { ts } = input;
   return plugins(input).flatMap((p) => each(ts, p.sources.filter((file) => file.production), (node) => {
-    if (ts.isStringLiteralLike(node) && /^git\s/.test(node.text) && isGitWrite(node.text.split(/\s+/).slice(1))) return `runs "${node.text.slice(0, 40)}"`;
+    const command = ts.isStringLiteralLike(node) ? node.text
+      : ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((span) => `<expr>${span.literal.text}`).join("") : "";
+    if (/^git\s/.test(command) && isGitWrite(command.split(/\s+/).slice(1))) return `runs "${command.slice(0, 40)}"`;
     if (ts.isCallExpression(node)) {
       const [first, second] = node.arguments;
       if (first && second && ts.isStringLiteralLike(first) && first.text === "git" && ts.isArrayLiteralExpression(second)) {
@@ -132,10 +177,15 @@ const gitWrites = (input) => {
 const consoleOutput = (input) => {
   const { ts, settings } = input;
   const allowed = new Set(settings.consoleFolders);
-  return plugins(input).flatMap((p) => each(ts, p.sources.filter((file) => file.production && !file.rel.split("/").slice(0, -1).some((dir) => allowed.has(dir))), (node) =>
-    ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
-      && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "console"
-      ? `console.${node.expression.name.text}` : undefined, "Publish through the host's log, notice, or error feed."));
+  return plugins(input).flatMap((p) => each(ts, p.sources.filter((file) => file.production && !file.rel.split("/").slice(0, -1).some((dir) => allowed.has(dir))), (node) => {
+    if (!ts.isIdentifier(node) || node.text !== "console") return undefined;
+    const onGlobal = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node && ts.isIdentifier(node.parent.expression) && GLOBAL_OBJECTS.has(node.parent.expression.text);
+    if (!onGlobal && !readsGlobal(ts, node)) return undefined;
+    const use = onGlobal ? node.parent.parent : node.parent;
+    if (ts.isTypeOfExpression(use) || ((ts.isPropertyAccessExpression(use) || ts.isElementAccessExpression(use)) && ts.isTypeOfExpression(use.parent))) return undefined;
+    if (ts.isPropertyAccessExpression(use)) return `console.${use.name.text}`;
+    return ts.isElementAccessExpression(use) && ts.isStringLiteralLike(use.argumentExpression) ? `console.${use.argumentExpression.text}` : "console";
+  }, "Publish through the host's log, notice, or error feed."));
 };
 
 const documents = (input) => plugins(input).flatMap((p) => {

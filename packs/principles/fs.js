@@ -88,7 +88,19 @@ const isPort = (file) => {
   return parts.length > 2 && /^\[.*\]$/.test(parts.at(-3)) && parts.at(-1).replace(/\.[^.]+$/, "") === parts.at(-2);
 };
 
-const typeName = (ts, type) => (type !== undefined && ts.isTypeReferenceNode(type) ? rightmostName(ts, type.typeName) : undefined);
+const importAliases = (ts, ast) => {
+  const aliases = new Map();
+  for (const s of ast.statements) {
+    const bindings = ts.isImportDeclaration(s) ? s.importClause?.namedBindings : undefined;
+    if (bindings !== undefined && ts.isNamedImports(bindings)) for (const e of bindings.elements) if (e.propertyName !== undefined) aliases.set(e.name.text, e.propertyName.text);
+  }
+  return aliases;
+};
+
+const typeNameIn = (ts, aliases, type) => {
+  const name = type !== undefined && ts.isTypeReferenceNode(type) ? rightmostName(ts, type.typeName) : undefined;
+  return aliases.get(name) ?? name;
+};
 
 const rightmostName = (ts, name) => (ts.isQualifiedName(name) ? name.right.text : name.text);
 
@@ -128,17 +140,19 @@ const literalImplementations = (ts, files, names) => {
   const found = new Set();
   for (const { file, ast, text } of files) {
     if (isTest(file) || !wanted.test(text)) continue;
+    const aliases = importAliases(ts, ast);
+    const typeName = (type) => typeNameIn(ts, aliases, type);
     const add = (name) => {
       if (names.has(name)) found.add(name);
     };
     const visit = (node, parent) => {
-      if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)) add(typeName(ts, node.type));
+      if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)) add(typeName(node.type));
       if (ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node)) {
-        const name = typeName(ts, node.type);
+        const name = typeName(node.type);
         if (names.has(name) && returnsObject(ts, methodBody(ts, ast, node, parent !== undefined && ts.isClassLike(parent) ? parent : undefined))) add(name);
       }
-      if (ts.isVariableDeclaration(node) && node.initializer !== undefined && ts.isObjectLiteralExpression(node.initializer)) add(typeName(ts, node.type));
-      if (ts.isSatisfiesExpression(node) && ts.isObjectLiteralExpression(node.expression)) add(typeName(ts, node.type));
+      if (ts.isVariableDeclaration(node) && node.initializer !== undefined && ts.isObjectLiteralExpression(node.initializer)) add(typeName(node.type));
+      if (ts.isSatisfiesExpression(node) && ts.isObjectLiteralExpression(node.expression)) add(typeName(node.type));
       ts.forEachChild(node, (child) => visit(child, node));
     };
     visit(ast);
@@ -153,13 +167,15 @@ const singleImplementation = (input) => {
   const classes = new Map();
   const rightmost = (expr) => (ts.isPropertyAccessExpression(expr) ? expr.name.text : ts.isIdentifier(expr) ? expr.text : undefined);
   for (const { file, ast, reported } of files) {
+    const aliases = importAliases(ts, ast);
     for (const s of ast.statements) {
       if (reported && ts.isInterfaceDeclaration(s)) append(declared, s.name.text, { file, line: lineOf(ast, s), port: isPort(file) });
       if (!ts.isClassDeclaration(s)) continue;
       for (const h of s.heritageClauses ?? []) {
         if (h.token !== ts.SyntaxKind.ImplementsKeyword) continue;
         for (const t of h.types) {
-          const name = rightmost(t.expression);
+          const local = rightmost(t.expression);
+          const name = ts.isIdentifier(t.expression) ? (aliases.get(local) ?? local) : local;
           if (name !== undefined) append(classes, name, { at: `${file}:${lineOf(ast, s)}`, test: !reported });
         }
       }

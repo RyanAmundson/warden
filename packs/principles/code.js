@@ -1,7 +1,7 @@
 const DECLARATION = /\.d\.[mc]?ts$/;
 const TEST = /\.(test|spec|stories)\.[^/]+$/;
 
-const FRAMEWORK_EXPORTS = new Set(["metadata", "generateMetadata", "viewport", "generateViewport", "generateStaticParams", "generateImageMetadata", "generateSitemaps", "dynamic", "dynamicParams", "revalidate", "fetchCache", "runtime", "preferredRegion", "maxDuration", "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "config", "middleware", "loader", "action", "clientLoader", "clientAction", "meta", "links", "headers", "handle", "shouldRevalidate", "ErrorBoundary", "HydrateFallback", "Layout", "load", "prerender", "ssr", "csr", "trailingSlash", "entries"]);
+export const FRAMEWORK_EXPORTS = new Set(["metadata", "generateMetadata", "viewport", "generateViewport", "generateStaticParams", "generateImageMetadata", "generateSitemaps", "dynamic", "dynamicParams", "revalidate", "fetchCache", "runtime", "preferredRegion", "maxDuration", "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "config", "middleware", "loader", "action", "clientLoader", "clientAction", "meta", "links", "headers", "handle", "shouldRevalidate", "ErrorBoundary", "HydrateFallback", "Layout", "load", "prerender", "ssr", "csr", "trailingSlash", "entries"]);
 
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 

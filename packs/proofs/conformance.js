@@ -43,10 +43,17 @@ export async function checkSpec(file, spec, root, { project, runs, seed }) {
   const findings = [];
   let differ = 0;
   for (const [index, { input, label }] of cases.entries()) {
-    const actual = JSON.parse(JSON.stringify(await spec.implementation(input)) ?? "null");
-    if (same(actual, expected[index])) continue;
+    let actual;
+    let outcome;
+    try {
+      actual = JSON.parse(JSON.stringify(await spec.implementation(input)) ?? "null");
+      outcome = `returned ${show(actual)}`;
+    } catch (cause) {
+      outcome = `threw ${String(cause?.message ?? cause)}`;
+    }
+    if (outcome.startsWith("returned ") && same(actual, expected[index])) continue;
     differ += 1;
-    if (differ <= SHOWN) findings.push(`${file}: the implementation returned ${show(actual)}, but the proved model returns ${show(expected[index])} (${label}, input ${show(input)})`);
+    if (differ <= SHOWN) findings.push(`${file}: the implementation ${outcome}, but the proved model returns ${show(expected[index])} (${label}, input ${show(input)})`);
   }
   if (differ > SHOWN) findings.push(`${file}: ${differ - SHOWN} more cases differ from the proved model`);
   return findings;

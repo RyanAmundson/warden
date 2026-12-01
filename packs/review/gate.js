@@ -89,8 +89,8 @@ function testPath(directory, file, create = false) {
   return join(directory, parts.at(-1));
 }
 
-function changedTests(commit, globs) {
-  const tracked = mustGit(["diff", "--name-only", "-z", "--diff-filter=ACMR", commit, "--"]);
+function changedTests(commit, globs, filter = "ACMR") {
+  const tracked = mustGit(["diff", "--name-only", "-z", `--diff-filter=${filter}`, commit, "--"]);
   const untracked = mustGit(["ls-files", "--others", "--exclude-standard", "-z"]);
   return [...new Set((tracked + untracked).split("\0"))].filter((file) => globs.some((glob) => matchesGlob(file, glob)) && lstatSync(testPath(root, file)).isFile()).sort();
 }
@@ -150,6 +150,10 @@ function check() {
     }
     if (testStatus(test, files, work, baseEnv, "the base") === 0) {
       return message(1, "The copied tests all pass on the base.", `change ${files.map(quote).join(", ")} so a test fails on ${quote(base)}, then run ${again}`);
+    }
+    if (files.length > 1) {
+      const hollow = changedTests(commit, tests, "A").filter((file) => testStatus(test, [file], work, baseEnv, "the base") === 0);
+      if (hollow.length > 0) return message(1, `New test files pass on the base: ${hollow.join(", ")}.`, `change ${hollow.map(quote).join(", ")} so each fails on ${quote(base)}, then run ${again}`);
     }
     return undefined;
   } finally {

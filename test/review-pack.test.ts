@@ -75,7 +75,7 @@ it("emits the generated review skill and passes the boundary gate through the CL
   const check = (status?: string) => withVerdict(["check"], spawnSync(process.execPath, [cli, "check", "--rule", "review-gate", "--tier", "boundary", "--base", "main"], {
     cwd: root, encoding: "utf8", env: { ...process.env, WARDEN_TEST_EXIT: status },
   }));
-  put("test/ops.test.mjs", "if (process.env.WARDEN_TEST_EXIT) process.exit(Number(process.env.WARDEN_TEST_EXIT));");
+  put("test/ops.test.mjs", `if (process.env.WARDEN_TEST_EXIT) process.exit(Number(process.env.WARDEN_TEST_EXIT));\n${regression}`);
   const operational = check("2");
   expect(operational.status, operational.stdout + operational.stderr).toBe(2);
   expect(operational.stdout + operational.stderr).toContain("a test failure must exit 1");
@@ -87,6 +87,16 @@ it("refuses passing tests on the base until a regression test replaces them", ()
   put("test/a.test.mjs", green);
   refusal(run(), 1, "so a test fails on main");
   change();
+  expect(run().status).toBe(0);
+});
+
+it("refuses a new test file that passes on the base beside one that fails there", () => {
+  change();
+  put("test/b.test.mjs", green);
+  refusal(run(), 1, "change test/b.test.mjs so each fails on main");
+  git("add", "test/b.test.mjs");
+  refusal(run(), 1, "change test/b.test.mjs so each fails on main");
+  put("test/b.test.mjs", regression);
   expect(run().status).toBe(0);
 });
 

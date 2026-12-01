@@ -38,7 +38,7 @@ practices:
         kind: runtime
         runs: [boundary]
         budgetMs: 120000
-        version: 1
+        version: 2
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/gate.js"'
         mustFail:
           test/a.test.mjs: |

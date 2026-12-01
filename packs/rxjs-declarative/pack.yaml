@@ -24,15 +24,8 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
-        implementation: "eslint:no-restricted-syntax"
-        options:
-          - selector: "ImportDeclaration[source.value='@angular/core'] > ImportSpecifier[imported.name=/^(signal|computed|effect|linkedSignal)$/]"
-            message: "Changing state is an observable. Hold the state in an Observable, and use toSignal from @angular/core/rxjs-interop only at a signal boundary."
-          - selector: "ExportNamedDeclaration[source.value='@angular/core'] > ExportSpecifier[local.name=/^(signal|computed|effect|linkedSignal)$/]"
-            message: "Changing state is an observable. Hold the state in an Observable, and use toSignal from @angular/core/rxjs-interop only at a signal boundary."
-          - selector: ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/^@preact.signals/]"
-            message: "Changing state is an observable. Hold the state in an Observable, and use toSignal from @angular/core/rxjs-interop only at a signal boundary."
+        version: 2
+        implementation: "eslint:rxjs-declarative/no-signal-imports"
         mustFail: "import { signal } from \"@angular/core\";\nexport const count = signal(0);\n"
         mustPass: "import { Observable, of } from \"rxjs\";\nexport const count: Observable<number> = of(0);\n"
   - id: rxjs-subjects-stay-private
@@ -45,19 +38,8 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
-        implementation: "eslint:no-restricted-syntax"
-        options:
-          - selector: "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > NewExpression[callee.name=/Subject$/]"
-            message: "A subject is never exported or public. Make the subject private, and expose subject.asObservable()."
-          - selector: "PropertyDefinition:not([accessibility='private']):not([accessibility='protected']):not([key.type='PrivateIdentifier']) > NewExpression[callee.name=/Subject$/]"
-            message: "A subject is never exported or public. Make the subject private, and expose subject.asObservable()."
-          - selector: "ExportDefaultDeclaration > NewExpression[callee.name=/Subject$/]"
-            message: "A subject is never exported or public. Make the subject private, and expose subject.asObservable()."
-          - selector: "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > :matches(TSAsExpression, TSSatisfiesExpression) > NewExpression[callee.name=/Subject$/]"
-            message: "A subject is never exported or public. Make the subject private, and expose subject.asObservable()."
-          - selector: "TSParameterProperty:not([accessibility='private']):not([accessibility='protected']) > AssignmentPattern > NewExpression[callee.name=/Subject$/]"
-            message: "A subject is never exported or public. Make the subject private, and expose subject.asObservable()."
+        version: 2
+        implementation: "eslint:rxjs-declarative/no-exposed-subjects"
         mustFail: "import { BehaviorSubject } from \"rxjs\";\nexport const open$ = new BehaviorSubject(0);\n"
         mustPass: "import { BehaviorSubject } from \"rxjs\";\nexport class Dialogs {\n  readonly #open = new BehaviorSubject(0);\n  readonly open$ = this.#open.asObservable();\n}\n"
   - id: rxjs-subscriptions-kept
@@ -110,7 +92,7 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "eslint:rxjs-declarative/no-relay"
         mustFail: "import { of, Subject } from \"rxjs\";\nconst out = new Subject<number>();\nexport const s = of(1).subscribe((v) => out.next(v));\n"
         mustPass: "import { Observable, type Subscriber } from \"rxjs\";\nexport const copy = (src: Observable<number>): Observable<number> =>\n  new Observable<number>((subscriber: Subscriber<number>) => {\n    const s = src.subscribe((v: number) => subscriber.next(v));\n    return () => s.unsubscribe();\n  });\n"

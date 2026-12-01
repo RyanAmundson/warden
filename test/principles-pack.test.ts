@@ -37,6 +37,7 @@ const ids = [
   "principles-unused-locals",
   "principles-useless-constructor",
   "principles-unused-private-members",
+  "principles-unused-private-typescript",
   "principles-unused-parameters",
   "principles-duplicate-blocks",
   "principles-unused-exports",
@@ -157,7 +158,7 @@ describe("principles pack", () => {
       "src/a.ts": "export const a = 1;\nexport const b = 2;\nexport const c = 3;\nexport const own = 4;\nexport default 5;\nconsole.log(own);\n",
       "src/use.ts": 'import { a as alias } from "./a";\nimport * as $all from "./a";\nexport { c } from "./a";\nconsole.log(alias, $all.b);\n',
     };
-    expect(await found("principles-unused-exports", tree)).toEqual(["src/a.ts:4: own is exported, but no other file imports it."]);
+    expect(await found("principles-unused-exports", tree)).toEqual(["src/a.ts:4: own is exported, but no other file imports it.", "src/a.ts:5: The default export is not imported by any other file."]);
   });
 
   it("single implementation: names the interface and its class, and exempts a port", async () => {

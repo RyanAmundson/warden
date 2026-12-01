@@ -116,3 +116,35 @@ export const inside = under;
 
 // A module and its subpaths: `fs` covers `fs/promises`.
 export const namesModule = (specifier, names) => names.some((name) => specifier === name || specifier.startsWith(`${name}/`));
+
+const bindsName = (ts, binding, name) => ts.isIdentifier(binding) ? binding.text === name
+  : binding.elements.some((element) => ts.isBindingElement(element) && bindsName(ts, element.name, name));
+
+const declares = (ts, statement, name) => {
+  if (ts.isVariableStatement(statement)) return statement.declarationList.declarations.some((d) => bindsName(ts, d.name, name));
+  if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement)) return statement.name?.text === name;
+  const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+  if (!clause) return false;
+  if (clause.name?.text === name) return true;
+  const bindings = clause.namedBindings;
+  return !!bindings && (ts.isNamespaceImport(bindings) ? bindings.name.text === name : bindings.elements.some((element) => element.name.text === name));
+};
+
+const isLocal = (ts, id) => {
+  for (let at = id.parent; at; at = at.parent) {
+    if (ts.isFunctionLike(at) && (at.parameters.some((p) => bindsName(ts, p.name, id.text)) || (ts.isFunctionExpression(at) && at.name?.text === id.text))) return true;
+    if ((ts.isBlock(at) || ts.isSourceFile(at) || ts.isModuleBlock(at) || ts.isCaseOrDefaultClause(at)) && at.statements.some((s) => declares(ts, s, id.text))) return true;
+    if ((ts.isForStatement(at) || ts.isForOfStatement(at) || ts.isForInStatement(at)) && at.initializer && ts.isVariableDeclarationList(at.initializer)
+      && at.initializer.declarations.some((d) => bindsName(ts, d.name, id.text))) return true;
+    if (ts.isCatchClause(at) && at.variableDeclaration && bindsName(ts, at.variableDeclaration.name, id.text)) return true;
+  }
+  return false;
+};
+
+// Whether an identifier reads the global of its name: not a property or declaration name, and not bound in an enclosing scope.
+export const readsGlobal = (ts, id) => {
+  const parent = id.parent;
+  if (ts.isPropertyAccessExpression(parent) ? parent.name === id : parent.name === id && !ts.isShorthandPropertyAssignment(parent)) return false;
+  if (parent.propertyName === id || ts.isImportSpecifier(parent) || ts.isTypeQueryNode(parent)) return false;
+  return !isLocal(ts, id);
+};

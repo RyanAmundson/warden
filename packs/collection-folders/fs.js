@@ -26,7 +26,8 @@ const doNotNest = ({ files }) => {
   return [...nested].map(([dir, file]) => ({ file, message: `${dir} is a collection directly inside a collection.`, doThis: `Remove the brackets from ${dir} so it becomes an item folder.` }));
 };
 
-const PLURAL_KEBAB = /^\[[a-z0-9]+(-[a-z0-9]+)*s\]$/;
+const IRREGULAR = "children|people|men|women|feet|teeth|mice|geese|oxen|data|media|criteria|phenomena|matrices|indices|vertices";
+const PLURAL_KEBAB = new RegExp(`^\\[([a-z0-9]+-)*([a-z0-9]*(?<!s)s|${IRREGULAR})\\]$`);
 
 const pluralKebabCase = ({ files }) => {
   const misnamed = firstFiles(files, (file) => {
@@ -35,7 +36,7 @@ const pluralKebabCase = ({ files }) => {
     for (let i = 0; i < segments.length - 1; i++) if (bracketed(segments[i]) && !PLURAL_KEBAB.test(segments[i])) dirs.push(segments.slice(0, i + 1).join("/"));
     return dirs;
   });
-  return [...misnamed].map(([dir, file]) => ({ file, message: `${dir} is not a plural lowercase kebab-case collection name.`, doThis: `Rename ${dir} to lowercase kebab-case ending in s, such as [quality-gates].` }));
+  return [...misnamed].map(([dir, file]) => ({ file, message: `${dir} is not a plural lowercase kebab-case collection name.`, doThis: `Rename ${dir} to lowercase kebab-case and plural, such as [quality-gates].` }));
 };
 
 const itemsShareOneShape = ({ files }) => {
@@ -61,8 +62,10 @@ const itemsShareOneShape = ({ files }) => {
     const count = new Map();
     for (const { entries } of items.values()) count.set(shape(entries), (count.get(shape(entries)) ?? 0) + 1);
     const ranked = [...count].sort((x, y) => y[1] - x[1]);
-    if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) continue;
+    const tied = ranked.length > 1 && ranked[0][1] === ranked[1][1];
     const want = new Set(ranked[0][0].split("/"));
+    const model = [...items].find(([, { entries }]) => shape(entries) === ranked[0][0])[0];
+    const against = tied ? `the shape of ${collection}/${model}` : `the shape most items in ${collection} share`;
     for (const [name, { first, entries }] of items) {
       const lacks = [...want].filter((x) => ![...entries].some(([real, compared]) => real === x || compared === x)).map((x) => x.replace("<item>", name));
       const extra = [...entries].filter(([real, compared]) => !want.has(real) && !want.has(compared)).map(([real]) => real);
@@ -70,7 +73,7 @@ const itemsShareOneShape = ({ files }) => {
       const parts = [lacks.length > 0 ? `lacks [${lacks.join(", ")}]` : "", extra.length > 0 ? `has extra [${extra.join(", ")}]` : ""].filter((x) => x !== "");
       found.push({
         file: first,
-        message: `${collection}/${name} differs from the shape most items in ${collection} share: ${parts.join(", ")}.`,
+        message: `${collection}/${name} differs from ${against}: ${parts.join(", ")}.`,
         doThis: `Give ${collection}/${name} the top-level files and folders its collection expects: ${[...want].map((x) => x.replace("<item>", name)).join(", ")}.`,
       });
     }
