@@ -45,8 +45,8 @@ const PAGE_SCRIPT = `(() => {
     refused = clicked;
     const notice = document.createElement("div");
     notice.setAttribute("role", "alert");
-    notice.style.cssText = "position:fixed;inset:auto 12px 12px;z-index:99;padding:10px 14px;background:#1C2A3F;color:#FFF";
-    notice.textContent = question + " To leave, repeat the same action within 8 seconds.";
+    notice.style.cssText = "position:fixed;inset:auto 12px 12px;z-index:99;padding:10px 14px;background:#1C2A3F;color:#FFF;border:1px solid #C9A04A";
+    notice.textContent = question + " To continue, repeat the same action within 8 seconds.";
     document.body.append(notice);
     setTimeout(() => notice.remove(), 8000);
     return false;
@@ -79,14 +79,17 @@ function run([port]) {
   let request;
   let body;
   let loaded = false;
+  let committed = false;
 
   const openInBrowser = (target) => $.NSWorkspace.sharedWorkspace.openURL(target);
   const load = () => {
     loaded = true;
+    committed = false;
     web.loadRequest($.NSURLRequest.requestWithURL(url(base)));
   };
   const unload = () => {
     loaded = false;
+    committed = false;
   };
   const show = (next) => {
     state = next;
@@ -97,12 +100,15 @@ function run([port]) {
     item.button.title = title;
     item.button.toolTip = label;
     item.button.setAccessibilityLabel(label);
-    coverTitle.stringValue = label;
+    const up = state.kind === "up";
+    const visible = up && committed;
+    coverTitle.stringValue = up ? "Opening the dashboard" : label;
     coverDetail.stringValue = detail ?? "";
     for (const view of [coverDetail, coverCommand, copy]) view.hidden = detail === undefined;
-    const up = state.kind === "up";
-    cover.hidden = up;
-    web.hidden = !up;
+    cover.hidden = visible;
+    const revealed = visible && web.hidden;
+    web.hidden = !visible;
+    if (revealed) window.makeFirstResponder(web);
     if (up && window.isVisible && !loaded) load();
   };
   const check = () => {
@@ -129,6 +135,7 @@ function run([port]) {
           show(health === undefined ? { kind: "silent" } : { kind: "up", openAlerts: health.openAlerts });
         },
       },
+      "webView:didCommitNavigation:": { types: ["void", ["id", "id"]], implementation: () => { committed = true; show(state); } },
       "webView:didFailProvisionalNavigation:withError:": { types: ["void", ["id", "id", "id"]], implementation: unload },
       "webView:didFailNavigation:withError:": { types: ["void", ["id", "id", "id"]], implementation: unload },
       "webViewWebContentProcessDidTerminate:": { types: ["void", ["id"]], implementation: unload },
