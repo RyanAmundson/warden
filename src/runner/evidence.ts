@@ -69,6 +69,7 @@ export interface Evidence {
   mode?: "audit";
   failedRules?: string[];
   killedRules?: string[];
+  erroredRules?: string[];
 }
 
 export type Trigger = "agent-edit" | "git-commit" | "manual" | "daemon" | "audit" | "main audit" | "pack activation";

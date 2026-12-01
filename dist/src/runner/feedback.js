@@ -103,6 +103,9 @@ const nextAction = (failures, set, notes) => {
     if (failures.length > 0) {
         return 'change the code at the lines above to match "Do this". Do not edit .warden/ or generated config; that is recorded as tampering.';
     }
+    const error = notes.errors?.[0];
+    if (error !== undefined)
+        return error.problem.slice(error.problem.indexOf("Next action: ") + "Next action: ".length);
     const killed = notes.killed?.[0];
     if (killed?.recovery !== undefined)
         return killed.recovery;
@@ -149,7 +152,7 @@ export function formatFeedback(failures, set, format, notes = {}) {
     const next = nextAction(failures, set, notes);
     const tampered = notes.tampered ?? [];
     if (format === "json") {
-        return JSON.stringify({ failures: items, tampered, unstaged: notes.unstaged, repeated: notes.repeated, overBudget: notes.overBudget, killed: notes.killed, next });
+        return JSON.stringify({ failures: items, tampered, unstaged: notes.unstaged, repeated: notes.repeated, overBudget: notes.overBudget, killed: notes.killed, errors: notes.errors, next });
     }
     const lines = tampered.map((t) => `TAMPERED ${t.file}  ${t.detail}${t.guardrail === undefined ? "" : ` ${t.guardrail}`}`);
     lines.push(...(notes.unstaged ?? []).map((f) => `UNSTAGED ${f}  the commit tier judges what you stage; this working copy differs from the index`));
@@ -162,6 +165,10 @@ export function formatFeedback(failures, set, format, notes = {}) {
             lines.push(`  Do this:  ${indent(item.doThis)}`);
         if (item.why !== undefined)
             lines.push(`  Why:      ${item.why}`);
+    }
+    for (const { guardrail, problem } of notes.errors ?? []) {
+        lines.push(`COULD NOT RUN  ${ownerOf(set, guardrail)?.practice.id ?? guardrail}`);
+        lines.push(`  Reason:   ${indent(problem)}`);
     }
     for (const item of slow) {
         lines.push(`${item.label}  ${item.practice}`);

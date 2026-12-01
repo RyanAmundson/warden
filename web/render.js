@@ -324,7 +324,7 @@ const check = (state, label, note, time = "", detail) => {
   return { state, html: `<li class="check-${state}">${CHECK_ICON[state]}${name}<span class="wrap ${state === "fail" ? "bad" : "muted"}">${esc(note)}</span><span class="r">${esc(time)}</span></li>` };
 };
 
-const failedRules = (run) => new Set([...(run.failedRules ?? (run.failures ?? []).map((f) => f.guardrail)), ...(run.killedRules ?? [])]);
+const failedRules = (run) => new Set([...(run.failedRules ?? (run.failures ?? []).map((f) => f.guardrail)), ...(run.killedRules ?? []), ...(run.erroredRules ?? [])]);
 
 const alertsChecked = (run) => run.outcome === "empty" || (run.outcome === "ran" && (run.result === "pass" || isAudit(run) || auditMode(run)));
 
@@ -352,9 +352,10 @@ const ruleChecks = (run, details) => {
   }
   return ids.map((id) => {
     const detail = ruleDetail(details, id);
-    const time = timed[id] === undefined ? "cached" : elapsed(timed[id]);
+    const time = run.erroredRules?.includes(id) ? "" : timed[id] === undefined ? "cached" : elapsed(timed[id]);
     if (!failed.has(id)) return check("pass", id, timed[id] === undefined ? "passed, cached result" : "passed", time, detail);
     const shown = (run.failures ?? []).filter((f) => f.guardrail === id).length;
+    if (run.erroredRules?.includes(id)) return check("fail", id, "could not run", time, detail);
     if (run.killedRules?.includes(id)) return check("fail", id, "stopped at its time budget", time, detail);
     return check("fail", id, shown === 0 ? "failed" : `failed · ${plural(shown, "finding")} shown below`, time, detail);
   });

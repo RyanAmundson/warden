@@ -48,7 +48,7 @@ export function applyBaseline(results, baseline, scanned, existing, touched = ()
     failures.push(...parseErrors.filter((v) => scanned.includes(v.file)));
     delete next[PARSE_ERROR];
     for (const r of results) {
-        if (r.status === "killed" || r.guardrail === PARSE_ERROR)
+        if (r.status === "killed" || r.status === "error" || r.guardrail === PARSE_ERROR)
             continue;
         const byFile = new Map(scanned.filter((f) => !unparsed.has(f)).map((f) => [f, []]));
         failures.push(...r.violations.filter((v) => v.file === ""));

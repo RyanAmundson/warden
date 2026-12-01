@@ -4,6 +4,7 @@ import { fsAdapter, graphAdapter, moduleAdapter } from "../adapters/tree.js";
 import { tscAdapter } from "../adapters/tsc.js";
 import { systemOneAdapter } from "../adapters/system-one.js";
 import { toolRegistrationAdapter } from "../adapters/tool-registration.js";
+import { PARSE_ERROR } from "../adapters/types.js";
 import { RecordError } from "../records/load.js";
 import { declaredUnits } from "../records/units.js";
 export const builtInAdapters = [
@@ -36,6 +37,28 @@ export const refuseUnknownAdapters = (set) => {
     if (unknown !== undefined)
         throw new RecordError(unknown.file, `/guardrails/${unknown.record}/implementation`, unknown.message);
 };
+const problemOf = (cause) => {
+    const message = cause instanceof RecordError ? `${cause.file} ${cause.pointer}: ${cause.message}`.trimStart() : cause.message;
+    return message.includes("Next action: ") ? message : `${message.replace(/\.$/, "")}. Next action: fix what stopped the rule, then run the check again.`;
+};
+const runIsolated = async (adapter, group, files, ctx) => {
+    const start = performance.now();
+    try {
+        return await adapter.run(group, files, ctx);
+    }
+    catch (cause) {
+        ctx.signal?.throwIfAborted();
+        const [only] = group;
+        if (group.length === 1 && only !== undefined) {
+            return [{ guardrail: only.id, status: "error", violations: [], ms: performance.now() - start, problem: problemOf(cause) }];
+        }
+        const results = [];
+        for (const g of group)
+            results.push(...await runIsolated(adapter, [g], files, ctx));
+        const parse = results.filter((r) => r.guardrail === PARSE_ERROR);
+        return [...results.filter((r) => r.guardrail !== PARSE_ERROR), ...parse.slice(0, 1)];
+    }
+};
 export async function runGuardrails(set, gs, files, ctx) {
     const known = new Set(set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails)));
     const stray = gs.find((g) => !known.has(g));
@@ -60,14 +83,15 @@ export async function runGuardrails(set, gs, files, ctx) {
     const out = [];
     for (const [prefix, group] of groups) {
         ctx.onGroup?.(prefix, group.map((g) => g.id));
-        const results = await adapters.get(prefix).run(group, files, ctx);
+        const adapter = adapters.get(prefix);
+        const results = ctx.isolate === true ? await runIsolated(adapter, group, files, ctx) : await adapter.run(group, files, ctx);
         const passBudget = group.reduce((n, x) => n + x.budgetMs, 0);
         const found = results.find((r) => r.shared !== undefined)?.shared;
         const shared = found === undefined ? undefined : { ...found, budgetMs: passBudget };
         for (const r of results) {
             const g = group.find((x) => x.id === r.guardrail);
             const budget = shared === undefined ? g?.budgetMs : passBudget;
-            out.push({ ...r, ...(shared === undefined ? {} : { shared }), overBudget: ctx.unbudgeted !== true && r.status !== "killed" && g !== undefined && budget !== undefined && r.ms > budget });
+            out.push({ ...r, ...(shared === undefined ? {} : { shared }), overBudget: ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && r.ms > budget });
         }
     }
     return out;

@@ -20,7 +20,8 @@ export interface SharedPass {
 
 export interface RunResult {
   guardrail: string;
-  status: "pass" | "fail" | "killed";
+  status: "pass" | "fail" | "killed" | "error";
+  problem?: string;
   violations: Violation[];
   ms: number;
   overBudget?: boolean;
@@ -50,6 +51,7 @@ export interface RunContext {
   projectInventory?: { nonRegular: string[]; discoveryMs: number };
   toolCommands?: string[];
   unitStructure?: { units: (Unit & { kindRecord: UnitKind })[]; ignoreCase: boolean; termDefinitions?: Pick<Term, "id" | "definition">[] };
+  isolate?: boolean;
   onGroup?: (adapter: string, guardrails: string[]) => void;
 }
 

@@ -104,9 +104,7 @@ const runCached = async (set, gs, scanned, shas, ctx, project, run) => {
     const trees = gs.filter((g) => wholeTree(g) && g.scope !== "project");
     const full = gs.filter((g) => g.scope === "project");
     const activeFull = full.filter((g) => set.config.units !== undefined || g.unitExample === undefined);
-    if (activeFull.length > 0 && sparseMode(set.root) !== "off") {
-        throw new RecordError("", "/rule", "Project-scoped rules need the complete checkout. Next action: run the same Warden check from a full worktree.");
-    }
+    const sparse = activeFull.length > 0 && sparseMode(set.root) !== "off";
     const keyOf = (f, g) => cacheKey(f, shas.get(f), g, run.lockSha, run.warden);
     const hits = new Map();
     const misses = new Set();
@@ -124,7 +122,7 @@ const runCached = async (set, gs, scanned, shas, ctx, project, run) => {
     const unparsed = new Set(parse.flatMap((r) => r.violations.map((v) => v.file)));
     const results = lint.map((g) => {
         const r = fresh.find((x) => x.guardrail === g.id);
-        if (r?.status === "killed")
+        if (r?.status === "killed" || r?.status === "error")
             return r;
         const judgedFiles = new Map(r?.judgedFiles);
         const violations = scanned.flatMap((f) => {
@@ -149,7 +147,13 @@ const runCached = async (set, gs, scanned, shas, ctx, project, run) => {
         ...(rest.length > 0 ? await sized(set, rest, scanned, ctx) : []),
         ...(trees.length > 0 ? await sized(set, trees, projectFiles(set.root, set.config.packs.flatMap((p) => p.paths), run.tier !== "commit"), ctx) : []),
     ];
-    if (activeFull.length > 0) {
+    if (sparse) {
+        others.push(...activeFull.map((g) => ({
+            guardrail: g.id, status: "error", violations: [], ms: 0,
+            problem: "Project-scoped rules need the complete checkout. Next action: run the same Warden check from a full worktree.",
+        })));
+    }
+    else if (activeFull.length > 0) {
         const start = performance.now();
         const { entries, nonRegular, bytes } = await projectInventory(set.root);
         const results = await runGuardrails(set, activeFull, entries, {
@@ -198,14 +202,15 @@ const judgeBlobs = async (root, set, gs, blobs, ctx) => {
 const mergeResults = (results) => [...new Set(results.map((r) => r.guardrail))].map((id) => {
     const all = results.filter((r) => r.guardrail === id);
     const violations = all.flatMap((r) => r.violations);
-    const status = all.some((r) => r.status === "killed") ? "killed" : violations.length > 0 ? "fail" : "pass";
+    const status = all.some((r) => r.status === "error") ? "error" : all.some((r) => r.status === "killed") ? "killed" : violations.length > 0 ? "fail" : "pass";
     const first = all[0];
     if (all.length === 1)
         return first;
     const judgedFiles = new Map(all.flatMap((r) => r.overBudget === true ? [] : [...(r.judgedFiles ?? [])]));
-    return { ...first, status, violations, judgedFiles, ms: all.reduce((n, r) => n + r.ms, 0) };
+    const problem = all.find((r) => r.problem !== undefined)?.problem;
+    return { ...first, status, ...(problem === undefined ? {} : { problem }), violations, judgedFiles, ms: all.reduce((n, r) => n + r.ms, 0) };
 });
-const failedOf = (failures, notes) => failures.length > 0 || [notes.tampered, notes.killed, notes.unstaged].some((list) => (list ?? []).length > 0);
+const failedOf = (failures, notes) => failures.length > 0 || [notes.tampered, notes.killed, notes.errors, notes.unstaged].some((list) => (list ?? []).length > 0);
 const AUDIT_MODE = "Warden is in audit mode, so it recorded this and does not block.";
 const report = (failures, set, opts, notes, audit = false, advisory = false) => {
     const failed = failedOf(failures, notes);
@@ -224,6 +229,8 @@ const report = (failures, set, opts, notes, audit = false, advisory = false) => 
             process.stdout.write(`${AUDIT_MODE}\n`);
         return 0;
     }
+    if ((notes.errors ?? []).length > 0)
+        return 2;
     const incomplete = [notes.tampered, notes.killed, notes.unstaged, notes.outside].some((list) => (list ?? []).length > 0);
     return (audit ? incomplete : failed) ? 1 : 0;
 };
@@ -285,10 +292,11 @@ const check = async (opts, live, audit) => {
         const commit = headCommit(root);
         const failures = judged?.failures ?? [];
         const feedback = judged === undefined ? undefined : JSON.parse(formatFeedback(failures, judged.set, "json", judged.notes));
+        const erroredRules = (judged?.notes.errors ?? []).map((e) => e.guardrail);
         const recorded = (feedback?.failures ?? []).slice(0, MAX_RECORDED_FAILURES).map(({ file, line, guardrail, practice, doThis }) => ({ file, line, guardrail, practice, ...(doThis === undefined ? {} : { doThis }) }));
         const failedRules = [...new Set(failures.map((v) => v.guardrail))];
         const killedRules = (judged?.notes.killed ?? []).map((k) => k.guardrail);
-        const ruleIds = recordedRuleIds({ ...judged?.extra, failedRules, killedRules });
+        const ruleIds = recordedRuleIds({ ...judged?.extra, failedRules, killedRules, erroredRules });
         appendEvidence(project, {
             at,
             kind: "cost",
@@ -315,6 +323,7 @@ const check = async (opts, live, audit) => {
             ...(feedback?.next == null ? {} : { next: feedback.next.replace(/\.$/, "") }),
             ...(failedRules.length === 0 ? {} : { failedRules }),
             ...(killedRules.length === 0 ? {} : { killedRules }),
+            ...(erroredRules.length === 0 ? {} : { erroredRules }),
             ...(judged === undefined || ruleIds.size === 0 ? {} : { ruleDetails: describeRules(judged.set.packs, ruleIds) }),
             ...(live.advisory === true ? { mode: "audit" } : {}),
             ...judged?.extra,
@@ -484,7 +493,7 @@ const check = async (opts, live, audit) => {
         openStep(live, "rules", { detail: adapter, members: ids, ...scopeOf(files) });
     };
     const ctx = {
-        root, generatedDir: join(root, ".warden/generated"), base, mergeBase: live.base.mergeBase, onGroup: onGroup(scanned),
+        root, generatedDir: join(root, ".warden/generated"), base, mergeBase: live.base.mergeBase, isolate: true, onGroup: onGroup(scanned),
         ...(working === undefined ? {} : {
             lockedTscConfig: {
                 generated: working.generated[GENERATED_TSCONFIG],
@@ -517,6 +526,8 @@ const check = async (opts, live, audit) => {
     const killed = [...perFile, ...wholeProject]
         .filter((r) => r.status === "killed")
         .map((r) => ({ guardrail: r.guardrail, ms: r.ms, command: r.command, ...(r.recovery === undefined ? {} : { recovery: r.recovery }) }));
+    const errors = [...perFile, ...wholeProject].flatMap((r) => (r.status === "error" ? [{ guardrail: r.guardrail, problem: r.problem }] : []));
+    const errored = new Set(errors.map((e) => e.guardrail));
     const changes = await changesSinceMergeBase(root, comparison, indexedLint);
     const touched = (v) => {
         const lines = changes.lines.get(v.file);
@@ -538,7 +549,7 @@ const check = async (opts, live, audit) => {
     const judgedBlobs = new Set(blobPaths);
     const exists = (file) => !missing.has(file) || skipped.has(file) || judgedBlobs.has(file);
     const ratchetFrom = matchesHead(root, BASELINE_PATH) ? "head" : "uncommitted";
-    const blobJudgments = new Map(blobRun.filter((r) => r.status !== "killed" && r.overBudget !== true).map((r) => [r.guardrail, r.judgedFiles]));
+    const blobJudgments = new Map(blobRun.filter((r) => r.status !== "killed" && r.status !== "error" && r.overBudget !== true).map((r) => [r.guardrail, r.judgedFiles]));
     const judgedBlob = (rule, file) => blobJudgments.get(rule)?.get(file) === blobShas.get(file) && blobShas.has(file);
     const sparseCoverage = Object.fromEntries(sparsePaths.map((file) => [
         file,
@@ -573,7 +584,7 @@ const check = async (opts, live, audit) => {
         const size = { run, tier, files: r.files, bytes: r.bytes };
         if (r.shared === undefined || r.shared.guardrails === 1) {
             const pack = packOf.get(r.guardrail);
-            if (r.guardrail !== PARSE_ERROR)
+            if (r.guardrail !== PARSE_ERROR && r.status !== "error")
                 ruleTimes[r.guardrail] = (ruleTimes[r.guardrail] ?? 0) + r.ms;
             appendEvidence(project, { at, kind: "cost", guardrail: r.guardrail, status: r.overBudget === true ? "over-budget" : r.status, ms: r.ms, ...size, ...(pack === undefined ? {} : { pack }), ...(r.judgment === undefined ? {} : { judgment: r.judgment }) });
         }
@@ -609,7 +620,7 @@ const check = async (opts, live, audit) => {
         if (n >= loopBreakerRepeats && (repeated === undefined || n > repeated.n))
             repeated = { guardrail, file, n };
     }
-    const notes = { repeated, overBudget, killed, ...(sparsePaths.length === 0 ? {} : { outside: sparsePaths, sparse: sparseMode(root) }) };
+    const notes = { repeated, overBudget, killed, ...(errors.length === 0 ? {} : { errors }), ...(sparsePaths.length === 0 ? {} : { outside: sparsePaths, sparse: sparseMode(root) }) };
     const failed = failedOf(failures, notes);
     if (!audit)
         closeStep(live, failed ? "fail" : "done");
@@ -627,7 +638,7 @@ const check = async (opts, live, audit) => {
         closeStep(live, failed || code !== 0 ? "fail" : "done");
     const empty = scanned.length === 0 && ran.ran.length === 0 && blobRun.length === 0;
     const outcome = audit && alert !== undefined ? "refused" : empty && (!audit || code === 0) ? "empty" : "ran";
-    finish(project, outcome, scanned, code, { set, failures, notes, extra: { scope, ...(incompleteSparse ? { sparseCoverage, sparseProjectFiles } : {}), ...(alert === undefined ? {} : { alert: alert.detail, next: alert.next }), guardrails: chosen.length, cached: ran.cached, rules: ruleTimes, passes: passTimes, cachedRules: chosen.filter((g) => ruleTimes[g.id] === undefined).map((g) => g.id), ratchet: [baselineTotal(baseline), baselineTotal(wide.next)], ratchetFrom } }, { paths: blobPaths, bytes: blobBytes });
+    finish(project, outcome, scanned, code, { set, failures, notes, extra: { scope, ...(incompleteSparse ? { sparseCoverage, sparseProjectFiles } : {}), ...(alert === undefined ? {} : { alert: alert.detail, next: alert.next }), guardrails: chosen.length, cached: ran.cached, rules: ruleTimes, passes: passTimes, cachedRules: chosen.filter((g) => ruleTimes[g.id] === undefined && !errored.has(g.id)).map((g) => g.id), ratchet: [baselineTotal(baseline), baselineTotal(wide.next)], ratchetFrom } }, { paths: blobPaths, bytes: blobBytes });
     if (scope === "full" && code === 0 && alert === undefined && !failed && beforeCoverage !== undefined &&
         cleanHead(root) === beforeCoverage && sha256(readFileSync(join(root, LOCK_PATH))) === lockSha) {
         const members = wholeProject.filter((r) => coverageRules.has(r.guardrail) && r.status === "pass" &&

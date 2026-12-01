@@ -170,7 +170,7 @@ export function finishPackActivation(entry, wardenRoot, revision, discard, exclu
                         .map(([id]) => id);
                     const checked = new Set([...Object.keys(receipt.rules ?? {}), ...receipt.cachedRules ?? []]);
                     if (receipt.outcome !== "ran" || receipt.exit !== 0 || rules.length !== 4 || checked.size !== rules.length ||
-                        rules.some((id) => !checked.has(id)) || receipt.killedRules?.length) {
+                        rules.some((id) => !checked.has(id)) || receipt.killedRules?.length || receipt.erroredRules?.length) {
                         throw new PackSettingsError(422, receipt.next ?? "Warden could not complete all four Collection Folders rules. Retry the signed change from Checks.");
                     }
                 }

@@ -1219,14 +1219,25 @@ describe("a cmd Guardrail that runs a script in its pack", () => {
     expect(await tampered()).toContainEqual({ file: ".warden/lock.json", detail: "loosened" });
   });
 
-  it("a script that exits 2 stops the check with exit 2 and the script's next action, not a Guardrail failure", async () => {
+  it("a script that exits 2 is reported as a rule that could not run, with its next action, beside every other rule's findings", async () => {
     await write(".warden/packs/legacy/check.sh", "test ! -e broken || exit 1; test ! -e nogit || { echo 'git is not on PATH. Next action: install git so that it is on PATH.'; exit 2; }\n");
     await addLegacy("commit", 'sh "$WARDEN_PACK_DIR/check.sh"', 5000);
     await write("nogit", "x\n");
     const { code, out, err } = await check();
     expect(code).toBe(2);
-    expect(out).toBe("");
-    expect(err).toBe(`${join(root, ".warden/packs/legacy/pack.yaml")} /guardrails/legacy-script/implementation: export WARDEN_PACK_DIR=${join(root, ".warden/packs/legacy")}; sh "$WARDEN_PACK_DIR/check.sh" exited with 2, an error in its environment or usage, not a violation: git is not on PATH. Next action: install git so that it is on PATH.\n`);
+    expect(err).toBe("");
+    expect(out).toContain("COULD NOT RUN  legacy-check\n");
+    expect(out).toContain("exited with 2, an error in its environment or usage, not a violation: git is not on PATH.");
+    expect(out.split("\n").filter((l) => l.startsWith("Next action:"))).toEqual(["Next action: install git so that it is on PATH."]);
+    await write("b.ts", "// hidden\nconst b = 1;\n");
+    const both = await check({ format: "json" });
+    expect(both.code).toBe(2);
+    const report = JSON.parse(both.out) as { failures: { guardrail: string }[]; errors: { guardrail: string }[] };
+    expect(report.failures.map((f) => f.guardrail)).toEqual(["warden-no-comments"]);
+    expect(report.errors.map((e) => e.guardrail)).toEqual(["legacy-script"]);
+    const last = (await evidence()).filter((e) => e.kind === "cost" && e.guardrail === "run").at(-1);
+    expect(last).toMatchObject({ outcome: "ran", exit: 2, failedRules: ["warden-no-comments"], erroredRules: ["legacy-script"] });
+    expect(last?.cachedRules).not.toContain("legacy-script");
   });
 
   it("moving a base-locked cmd Guardrail from lint to runtime, as compile asks, is not tampering", async () => {
@@ -2163,14 +2174,27 @@ describe("performance: run records and input size", () => {
     expect(runs[0]?.result).toBeUndefined();
   });
 
-  it("a check that crashes writes an error record, fails its open step, and reports verdict 2 instead of throwing", async () => {
+  it("an adapter that crashes leaves every rule it owns could-not-run, never passing", async () => {
     vi.spyOn(eslintAdapter, "run").mockRejectedValue(new Error("eslint exploded"));
     await write("b.ts", "const b = 1;\n");
     const crashed = await check({ paths: ["b.ts"] });
     expect(crashed.code).toBe(2);
-    expect(crashed.err).toContain("eslint exploded");
+    expect(crashed.out).toContain("eslint exploded");
+    const [run] = (await costs()).filter((e) => e.guardrail === "run");
+    expect(run).toMatchObject({ outcome: "ran", exit: 2, cachedRules: [] });
+    expect(run?.erroredRules).toEqual(expect.arrayContaining(["warden-no-comments"]));
+    const steps = (await evidence()).filter((e) => e.kind === "step");
+    expect(steps.at(-1)).toMatchObject({ step: "verdict", state: "fail" });
+  });
+
+  it("a check that crashes writes an error record, fails its open step, and reports verdict 2 instead of throwing", async () => {
+    vi.spyOn(eslintAdapter, "run").mockResolvedValue({ find: () => { throw new Error("runner exploded"); } } as never);
+    await write("b.ts", "const b = 1;\n");
+    const crashed = await check({ paths: ["b.ts"] });
+    expect(crashed.code).toBe(2);
+    expect(crashed.err).toContain("runner exploded");
     const runs = (await costs()).filter((e) => e.guardrail === "run");
-    expect(runs).toEqual([expect.objectContaining({ outcome: "error", exit: 2, next: "run warden check again; it stopped with: eslint exploded" })]);
+    expect(runs).toEqual([expect.objectContaining({ outcome: "error", exit: 2, next: "run warden check again; it stopped with: runner exploded" })]);
     const steps = (await evidence()).filter((e) => e.kind === "step");
     expect(steps.at(-1)).toMatchObject({ step: "rules", state: "fail" });
   });

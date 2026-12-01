@@ -17,7 +17,7 @@ const PLUGIN_CHECK_NAMES = new Map([
     ["warden-pq-interop-11", "Contract versions and locks"],
     ["warden-pq-interop-12", "Versioned slot contributions"],
 ]);
-export const recordedRuleIds = (run, findings = []) => new Set([...Object.keys(run.rules ?? {}), ...(run.cachedRules ?? []), ...(run.failedRules ?? []), ...(run.killedRules ?? []), ...findings.map(({ guardrail }) => guardrail)]);
+export const recordedRuleIds = (run, findings = []) => new Set([...Object.keys(run.rules ?? {}), ...(run.cachedRules ?? []), ...(run.failedRules ?? []), ...(run.killedRules ?? []), ...(run.erroredRules ?? []), ...findings.map(({ guardrail }) => guardrail)]);
 export function describeRule(pack, id, statement) {
     const label = id.replace(/^warden-/, "").replace(/[-_.]+/g, " ");
     const name = (pack === "plugin-compliance" ? PLUGIN_CHECK_NAMES.get(id) : undefined)

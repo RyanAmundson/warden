@@ -236,8 +236,9 @@ export async function route(daemon, wardenRoot, url) {
                     continue;
                 const failures = new Set([...(run.failedRules ?? []), ...(run.failures ?? []).map(({ guardrail }) => guardrail)]);
                 const killed = new Set(run.killedRules);
-                for (const id of new Set([...Object.keys(run.rules ?? {}), ...failures, ...killed])) {
-                    const status = killed.has(id) ? "Timed out" : failures.has(id) ? "Findings" : "Passed";
+                const errored = new Set(run.erroredRules);
+                for (const id of new Set([...Object.keys(run.rules ?? {}), ...failures, ...killed, ...errored])) {
+                    const status = errored.has(id) ? "Could not run" : killed.has(id) ? "Timed out" : failures.has(id) ? "Findings" : "Passed";
                     results.set(id, { at: run.at, run: run.run, status });
                 }
             }
