@@ -2,8 +2,13 @@
 
 ## Land changes on main
 
-Don't open pull requests in this repository. Commit on a worktree branch, then
-land the work on `main` with a fast-forward push.
+Don't open pull requests in this repository.
+
+Ryan, December 1, 2026: "We'll do everything on local main from now on here.
+We'll just keep one thread going." Work in one session, in the main checkout
+`/Users/ryan/Code/warden` on `main`. Don't create worktrees, branches, or child
+sessions for Warden work. Commit on `main` and push it to `origin/main`. This
+holds until Ryan says otherwise.
 
 ## Warden never blocks
 
