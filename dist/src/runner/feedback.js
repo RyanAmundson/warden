@@ -170,6 +170,9 @@ export function formatFeedback(failures, set, format, notes = {}) {
         lines.push(`COULD NOT RUN  ${ownerOf(set, guardrail)?.practice.id ?? guardrail}`);
         lines.push(`  Reason:   ${indent(problem)}`);
     }
+    if (format === "text")
+        for (const { guardrail, needs } of notes.waiting ?? [])
+            lines.push(`WAITING  ${ownerOf(set, guardrail)?.practice.id ?? guardrail}  needs ${needs}`);
     for (const item of slow) {
         lines.push(`${item.label}  ${item.practice}`);
         if (item.rule !== undefined)

@@ -46,7 +46,7 @@ const fileGlobs = (pattern, pack, settings) => {
 };
 const named = (globs) => `${globs.some((glob) => /[*?{[]/.test(glob)) ? "a file that matches" : "the file"} ${globs.join(" or ")}`;
 const COMPILE_TYPES = "warden compile, because the lock does not hold tsconfig.json yet";
-export function waitingRules(set, root, mergeBase, lockFile = join(root, LOCK_PATH)) {
+export function waitingRules(set, root, { mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true } = {}) {
     const untyped = existsSync(lockFile) && !locksTypes(readLockFile(lockFile));
     let listed;
     let earlier;
@@ -66,7 +66,7 @@ export function waitingRules(set, root, mergeBase, lockFile = join(root, LOCK_PA
             const found = (files) => globs !== undefined && globs.some((glob) => files.some((file) => matchesPath(file, glob) && (files !== listed || existsSync(join(root, file)))));
             return globs === undefined || found(now()) || found(before()) ? undefined : named(globs);
         };
-        for (const g of pack.practices.flatMap((x) => x.guardrails)) {
+        for (const g of pack.practices.flatMap((x) => x.guardrails).filter(applies)) {
             for (const need of needsOf(g)) {
                 const thing = missing(need);
                 if (thing === undefined)

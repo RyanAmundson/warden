@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -30,13 +30,13 @@ const switchOn = async (...ids: string[]): Promise<string[]> => {
   await savePackSettings(root, "needs", wardenRoot, revision, ids.map((id) => ({ id, enabled: true })));
   return (await loadRecords(root, wardenRoot)).config.packs.map(({ id }) => id);
 };
-const check = async (tier: "commit" | "boundary" = "boundary") => {
+const check = async (format: "json" | "text" = "json", rule?: string) => {
   const chunks: string[] = [];
   const write = (chunk: unknown): boolean => chunks.push(String(chunk)) > 0;
   const out = vi.spyOn(process.stdout, "write").mockImplementation(write);
   const err = vi.spyOn(process.stderr, "write").mockImplementation(write);
   try {
-    const code = await runCheck({ root, wardenRoot, tier, format: "json", base: "main", paths: undefined, rule: undefined, trigger: "manual" } as never);
+    const code = await runCheck({ root, wardenRoot, tier: "boundary", format, base: "main", paths: undefined, rule, trigger: "manual" } as never);
     return { code, out: chunks.join("") };
   } finally {
     out.mockRestore();
@@ -74,7 +74,7 @@ it("a rule whose file is deleted after the merge base still runs", async () => {
   rmSync(join(root, "src/charge.idempotency.mjs"));
   const set = await loadRecords(root, wardenRoot);
   expect(waitingRules(set, root).size).toBe(1);
-  expect(waitingRules(set, root, base).size).toBe(0);
+  expect(waitingRules(set, root, { mergeBase: base }).size).toBe(0);
 });
 
 it("a path the project sets is a claim, so its rule runs and reports when the path is missing", async () => {
@@ -132,8 +132,13 @@ it("a check skips a waiting rule, names what it waits for, records it, and neith
   expect(report.waiting).toEqual([{ guardrail: "warden-idempotent-operations", needs: "a file that matches **/*.idempotency.{js,mjs,ts}" }]);
   expect(report.failures).toEqual([]);
   const run = readEvidence("needs").filter((e) => e.guardrail === "run").at(-1);
-  expect(run).toMatchObject({ outcome: "ran", exit: code, waitingRules: ["warden-idempotent-operations"] });
+  expect(run).toMatchObject({ outcome: "empty", exit: code, waitingRules: ["warden-idempotent-operations"] });
   expect([...Object.keys(run?.rules ?? {}), ...(run?.cachedRules ?? [])]).not.toContain("warden-idempotent-operations");
+  const alone = await check("text", "warden-idempotent-operations");
+  expect(alone.out).toBe("WAITING  idempotent-operations  needs a file that matches **/*.idempotency.{js,mjs,ts}\n");
+  const last = readEvidence("needs").filter((e) => e.guardrail === "run").at(-1);
+  expect(last).toMatchObject({ outcome: "empty", waitingRules: ["warden-idempotent-operations"] });
+  expect(last?.result).toBeUndefined();
 });
 
 it("a local rule that gains a need is loosened, and a bundled rule that gains one in a release is not", async () => {
@@ -141,7 +146,7 @@ it("a local rule that gains a need is loosened, and a bundled rule that gains on
   write(".warden/packs/mine/pack.yaml", local(""));
   write(".warden/config.yaml", config('  - id: mine\n    paths: ["**/*"]\n  - id: idempotency\n    paths: ["**/*"]\n'));
   expect((await compile(root, wardenRoot)).findings).toEqual([]);
-  const lock = JSON.parse(execFileSync("cat", [join(root, ".warden/lock.json")], { encoding: "utf8" })) as { guardrails: Record<string, { needs?: unknown }> };
+  const lock = JSON.parse(readFileSync(join(root, ".warden/lock.json"), "utf8")) as { guardrails: Record<string, { needs?: unknown }> };
   delete (lock.guardrails["warden-idempotent-operations"] as { needs?: unknown }).needs;
   write(".warden/lock.json", `${JSON.stringify(lock, null, 2)}\n`);
   commit();
@@ -163,4 +168,17 @@ it("a TypeScript pack compiles with no tsconfig.json, and its type rules wait fo
   expect((await waiting())["typescript-strict-null"]).toBeUndefined();
   rmSync(join(root, "tsconfig.json"));
   expect((await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", false)).map((t) => t.detail)).toContain("typescript-config-drift");
+});
+
+it("a command that cannot run never reruns a command beside it", async () => {
+  const rule = (id: string, command: string): string => `      - id: ${id}\n        kind: runtime\n        runs: [boundary]\n        budgetMs: 5000\n        version: 1\n        implementation: "cmd:${command}"\n        mustFail: { flag: "x" }\n        mustPass: { other: "x" }\n`;
+  write(".warden/packs/mine/pack.yaml", `id: mine\nlayer: 50\nterms: []\npractices:\n  - id: mine\n    statement: Keep no flag file.\n    terms: []\n    paths: []\n    conflictsWith: []\n    guardrails:\n${rule("mine-broken", "test ! -e flag || exit 1; test ! -e broken || exit 2")}${rule("mine-slow", "test ! -e flag || exit 1; test ! -e broken || { sleep 0.3; echo ran >> ran.log; }")}`);
+  write(".warden/config.yaml", config('  - id: mine\n    paths: ["**/*"]\n'));
+  write(".gitignore", "ran.log\nbroken\n");
+  expect((await compile(root, wardenRoot)).findings).toEqual([]);
+  commit();
+  write("broken", "x");
+  const report = JSON.parse((await check()).out) as { errors: { guardrail: string }[] };
+  expect(report.errors.map((e) => e.guardrail)).toEqual(["mine-broken"]);
+  expect(readFileSync(join(root, "ran.log"), "utf8")).toBe("ran\n");
 });

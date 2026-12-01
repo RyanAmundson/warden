@@ -55,7 +55,13 @@ export type Waiting = ReadonlyMap<string, string>;
 
 const COMPILE_TYPES = "warden compile, because the lock does not hold tsconfig.json yet";
 
-export function waitingRules(set: RecordSet, root: string, mergeBase?: string, lockFile = join(root, LOCK_PATH)): Waiting {
+interface Scope {
+  mergeBase?: string | undefined;
+  lockFile?: string;
+  applies?: (g: Guardrail) => boolean;
+}
+
+export function waitingRules(set: RecordSet, root: string, { mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true }: Scope = {}): Waiting {
   const untyped = existsSync(lockFile) && !locksTypes(readLockFile(lockFile));
   let listed: string[] | undefined;
   let earlier: string[] | undefined;
@@ -72,7 +78,7 @@ export function waitingRules(set: RecordSet, root: string, mergeBase?: string, l
       const found = (files: string[]): boolean => globs !== undefined && globs.some((glob) => files.some((file) => matchesPath(file, glob) && (files !== listed || existsSync(join(root, file)))));
       return globs === undefined || found(now()) || found(before()) ? undefined : named(globs);
     };
-    for (const g of pack.practices.flatMap((x) => x.guardrails)) {
+    for (const g of pack.practices.flatMap((x) => x.guardrails).filter(applies)) {
       for (const need of needsOf(g)) {
         const thing = missing(need);
         if (thing === undefined) continue;

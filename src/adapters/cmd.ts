@@ -173,6 +173,7 @@ const runOne = async (g: Guardrail, ctx: RunContext): Promise<RunResult> => {
 
 export const cmdAdapter: Adapter = {
   id: "cmd",
+  independentRules: true,
   emit: () => ({}),
   run: (gs, _files, ctx) => Promise.all(gs.map((g) => runOne(g, ctx))),
 };

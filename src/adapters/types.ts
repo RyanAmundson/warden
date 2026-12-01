@@ -58,6 +58,7 @@ export interface RunContext {
 export interface Adapter {
   id: string;
   wholeTree?: boolean;
+  independentRules?: true;
   needs?: Need[];
   emit(gs: Guardrail[], set: RecordSet): Record<string, string>;
   run(gs: Guardrail[], files: string[], ctx: RunContext): Promise<RunResult[]>;

@@ -144,6 +144,7 @@ const runOne = async (g, ctx) => {
 };
 export const cmdAdapter = {
     id: "cmd",
+    independentRules: true,
     emit: () => ({}),
     run: (gs, _files, ctx) => Promise.all(gs.map((g) => runOne(g, ctx))),
 };

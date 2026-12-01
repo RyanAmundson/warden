@@ -43,6 +43,8 @@ const problemOf = (cause) => {
 };
 const runIsolated = async (adapter, group, files, ctx) => {
     const start = performance.now();
+    if (adapter.independentRules === true && group.length > 1)
+        return (await Promise.all(group.map((g) => runIsolated(adapter, [g], files, ctx)))).flat();
     try {
         return await adapter.run(group, files, ctx);
     }

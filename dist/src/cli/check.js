@@ -222,7 +222,7 @@ const report = (failures, set, opts, notes, audit = false, advisory = false) => 
     }
     if (audit && opts.format === "text")
         process.stdout.write(`Warden audit reported ${failures.length} findings.\n`);
-    if (failed || opts.format === "json" || (notes.overBudget ?? []).length > 0 || (audit && (notes.outside ?? []).length > 0)) {
+    if (failed || opts.format === "json" || (notes.overBudget ?? []).length > 0 || (opts.format === "text" && (notes.waiting ?? []).length > 0) || (audit && (notes.outside ?? []).length > 0)) {
         process.stdout.write(`${formatFeedback(failures, set, opts.format, notes)}\n`);
     }
     if (advisory) {
@@ -442,7 +442,7 @@ const check = async (opts, live, audit) => {
     }
     const matching = selectGuardrails(pack === undefined ? set : { ...set, packs: [pack] }, opts.rule);
     const due = matching.filter((g) => g.runs.includes(tier));
-    const idle = waitingRules(set, root, live.base.mergeBase);
+    const idle = waitingRules(set, root, { mergeBase: live.base.mergeBase, applies: (g) => g.runs.includes(tier) || cacheableFileLint(g) });
     const chosen = due.filter((g) => !idle.has(g.id));
     const waiting = due.flatMap((g) => (idle.has(g.id) ? [{ guardrail: g.id, needs: idle.get(g.id) }] : []));
     if (audit && opts.rule !== undefined && due.length === 0) {
@@ -642,7 +642,7 @@ const check = async (opts, live, audit) => {
     const code = fails ? reportAlert(alert, opts) : report(failures, set, opts, notes, audit, advisory);
     if (audit)
         closeStep(live, failed || code !== 0 ? "fail" : "done");
-    const empty = scanned.length === 0 && ran.ran.length === 0 && blobRun.length === 0;
+    const empty = (chosen.length === 0 && waiting.length > 0) || scanned.length === 0 && ran.ran.length === 0 && blobRun.length === 0;
     const outcome = audit && alert !== undefined ? "refused" : empty && (!audit || code === 0) ? "empty" : "ran";
     finish(project, outcome, scanned, code, { set, failures, notes, extra: { scope, ...(incompleteSparse ? { sparseCoverage, sparseProjectFiles } : {}), ...(alert === undefined ? {} : { alert: alert.detail, next: alert.next }), guardrails: chosen.length, cached: ran.cached, rules: ruleTimes, passes: passTimes, cachedRules: chosen.filter((g) => ruleTimes[g.id] === undefined && !errored.has(g.id)).map((g) => g.id), ratchet: [baselineTotal(baseline), baselineTotal(wide.next)], ratchetFrom } }, { paths: blobPaths, bytes: blobBytes });
     if (scope === "full" && code === 0 && alert === undefined && !failed && beforeCoverage !== undefined &&

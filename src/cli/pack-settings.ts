@@ -39,7 +39,7 @@ export async function packSettings(root: string, project: string, wardenRoot: st
   const { text, revision } = publishedPolicy === undefined ? readConfig(root, project) : readPolicyConfig(publishedPolicy, project);
   const catalog = await packCatalog(root, wardenRoot, text, publishedPolicy);
   const details = catalog.map(({ pack }) => packDetails(root, pack));
-  const waiting = existsSync(root) ? waitingRules(await loadRecords(root, wardenRoot, text, publishedPolicy), root, undefined, join(publishedPolicy ?? join(root, ".warden"), "lock.json")) : new Map<string, string>();
+  const waiting = existsSync(root) ? waitingRules(await loadRecords(root, wardenRoot, text, publishedPolicy), root, { lockFile: join(publishedPolicy ?? join(root, ".warden"), "lock.json") }) : new Map<string, string>();
   const jevPackIds = details.filter(({ checks }) => checks.some(({ model }) => model?.startsWith("jev-"))).map(({ id }) => id);
   return {
     root,
