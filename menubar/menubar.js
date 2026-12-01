@@ -6,6 +6,7 @@ const TIMEOUT_SECONDS = 30;
 const WIDTH = 1200;
 const HEIGHT = 800;
 const REFUSED = -1004;
+const UTF8 = 4;
 const IMAGE_LEFT = 2;
 const ACCESSORY = 1;
 const AT_DOCUMENT_START = 0;
@@ -17,18 +18,23 @@ const CENTER_X = 9;
 const CENTERED_TEXT = 1;
 
 const PAGE_SCRIPT = `(() => {
+  let asked = 0;
+  let clicked;
+  let refused;
   addEventListener("click", (event) => {
     const link = event.target.closest?.("a[href]");
+    clicked = link?.href;
     if (link && link.origin !== location.origin) link.target = "_blank";
   }, true);
-  let asked = 0;
+  for (const edit of ["input", "change"]) addEventListener(edit, () => { asked = 0; }, true);
   window.confirm = (question) => {
-    if (Date.now() - asked < 8000) { asked = 0; return true; }
+    if (Date.now() - asked < 8000 && clicked === refused) { asked = 0; return true; }
     asked = Date.now();
+    refused = clicked;
     const notice = document.createElement("div");
     notice.setAttribute("role", "alert");
     notice.style.cssText = "position:fixed;inset:auto 12px 12px;z-index:99;padding:10px 14px;background:#1C2A3F;color:#FFF";
-    notice.textContent = question + " To leave, click again within 8 seconds.";
+    notice.textContent = question + " To leave, repeat the same action within 8 seconds.";
     document.body.append(notice);
     setTimeout(() => notice.remove(), 8000);
     return false;
@@ -59,7 +65,7 @@ function run([port]) {
   const rect = (x, y, w, h) => $.NSMakeRect(x, y, w, h);
   let state = { kind: "connecting" };
   let request;
-  let body = "";
+  let body;
   let loaded;
 
   const openInBrowser = (target) => $.NSWorkspace.sharedWorkspace.openURL(target);
@@ -89,7 +95,7 @@ function run([port]) {
   };
   const check = () => {
     if (request !== undefined) return;
-    body = "";
+    body = $.NSMutableData.data;
     request = session.dataTaskWithURL(url(`${base}api/health`));
     request.resume;
   };
@@ -98,7 +104,7 @@ function run([port]) {
     name: "WardenMenuBar",
     protocols: ["WKNavigationDelegate", "WKUIDelegate", "NSURLSessionDataDelegate"],
     methods: {
-      "URLSession:dataTask:didReceiveData:": { types: ["void", ["id", "id", "id"]], implementation: (_, __, data) => { body += $.NSString.alloc.initWithDataEncoding(data, 4).js; } },
+      "URLSession:dataTask:didReceiveData:": { types: ["void", ["id", "id", "id"]], implementation: (_, __, data) => { body.appendData(data); } },
       "URLSession:task:didCompleteWithError:": {
         types: ["void", ["id", "id", "id"]],
         implementation: (_, task, error) => {
@@ -107,7 +113,7 @@ function run([port]) {
             show({ kind: Number(error.code) === REFUSED ? "stopped" : "silent" });
             return;
           }
-          const health = Number(task.response.statusCode) === 200 ? healthOf(body) : undefined;
+          const health = Number(task.response.statusCode) === 200 ? healthOf($.NSString.alloc.initWithDataEncoding(body, UTF8).js) : undefined;
           show(health === undefined ? { kind: "silent" } : { kind: "up", openAlerts: health.openAlerts, version: health.version });
         },
       },

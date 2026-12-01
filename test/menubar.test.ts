@@ -4,7 +4,8 @@ import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 
 interface Shown { symbol: string; title: string; label: string; detail?: string }
-const { healthOf, describe: shown } = runInNewContext(`${readFileSync(resolve(import.meta.dirname, "../menubar/menubar.js"), "utf8")}; ({ healthOf, describe })`, { ObjC: { import: () => {} } }) as {
+const source = readFileSync(resolve(import.meta.dirname, "../menubar/menubar.js"), "utf8");
+const { healthOf, describe: shown } = runInNewContext(`${source}; ({ healthOf, describe })`, { ObjC: { import: () => {} } }) as {
   healthOf: (text: string) => object | undefined;
   describe: (state: { kind: string; openAlerts?: number }) => Shown;
 };
@@ -23,4 +24,21 @@ it("slashes the shield and names the cause when the daemon is stopped or silent"
 it("accepts only a Warden health reply", () => {
   expect(healthOf('{"status":"ok","openAlerts":2,"version":"0.1.25"}')).toMatchObject({ openAlerts: 2 });
   for (const text of ["", "null", "<html>", '{"status":"ok"}', '{"status":"ok","openAlerts":"2","version":"0.1.25"}']) expect(healthOf(text)).toBeUndefined();
+});
+
+it("discards unsaved edits only when the same link is clicked again with no edit between", () => {
+  const { PAGE_SCRIPT: page } = runInNewContext(`${source}; ({ PAGE_SCRIPT })`, { ObjC: { import: () => {} } }) as { PAGE_SCRIPT: string };
+  const listeners: Record<string, (event: unknown) => void> = {};
+  const window: { confirm?: (question: string) => boolean } = {};
+  const element = { setAttribute: () => {}, style: {}, remove: () => {} };
+  runInNewContext(page, { window, location: { origin: "o" }, document: { createElement: () => element, body: { append: () => {} } }, setTimeout: () => {}, addEventListener: (type: string, listener: (event: unknown) => void) => { listeners[type] = listener; } });
+  const leave = (href: string): boolean | undefined => {
+    listeners.click?.({ target: { closest: () => ({ href, origin: "o" }) } });
+    return window.confirm?.("Leave?");
+  };
+  expect([leave("/a"), leave("/a")]).toEqual([false, true]);
+  expect([leave("/a"), leave("/b"), leave("/b")]).toEqual([false, false, true]);
+  expect(leave("/a")).toBe(false);
+  listeners.input?.({});
+  expect([leave("/a"), leave("/a")]).toEqual([false, true]);
 });
