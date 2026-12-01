@@ -19,6 +19,7 @@ import { runDispute, runDisputeRuling } from "./dispute.js";
 import { runExplain } from "./explain.js";
 import { runEnrollCompile, runEnrollMigrate, runEnrollSign } from "./enroll.js";
 import { runDoctor, runInit } from "./init.js";
+import { installMenuBar, uninstallMenuBar } from "./menubar.js";
 import { runMutationReview } from "./mutations.js";
 import { runNewCapability } from "./new-capability.js";
 import { runNewUnit } from "./new-unit.js";
@@ -449,17 +450,32 @@ enroll
     process.exitCode = runEnrollSign(repo, o.ref, o.key, findWardenRoot());
   });
 
+const portOf = (command: string, value: string, lowest: number): number => {
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < lowest || port > 65535) throw new Error(`--port must be an integer from ${lowest} to 65535, not ${value}. Next action: run warden ${command} --port ${DEFAULT_PORT}`);
+  return port;
+};
+
 program
   .command("daemon [action]")
   .description("run the per-machine daemon that watches .warden projects and serves the local API; install or uninstall it as a launchd agent")
   .option("--port <n>", "the 127.0.0.1 port for the API", String(DEFAULT_PORT))
   .action(async (action: string | undefined, o: { port: string }) => {
-    const port = Number(o.port);
-    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`--port must be an integer from 0 to 65535, not ${o.port}. Next action: run warden daemon --port ${DEFAULT_PORT}`);
+    const port = portOf("daemon", o.port, 0);
     const chosen = action === undefined ? "run" : oneOf("daemon", "action", action, ["install", "uninstall"] as const);
     if (chosen === "install") process.exitCode = installDaemon(fileURLToPath(import.meta.url), port);
     else if (chosen === "uninstall") process.exitCode = uninstallDaemon();
     else process.exitCode = await runDaemon(findWardenRoot(), port);
+  });
+
+program
+  .command("menubar <action>")
+  .description("install or uninstall a macOS menu bar item that shows the open alert count and opens the dashboard in a window")
+  .option("--port <n>", "the 127.0.0.1 port of the daemon", String(DEFAULT_PORT))
+  .action((action: string, o: { port: string }) => {
+    const port = portOf("menubar install", o.port, 1);
+    const chosen = oneOf("menubar", "action", action, ["install", "uninstall"] as const);
+    process.exitCode = chosen === "install" ? installMenuBar(findWardenRoot(), port) : uninstallMenuBar();
   });
 
 program

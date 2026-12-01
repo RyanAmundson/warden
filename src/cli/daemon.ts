@@ -1,10 +1,9 @@
-import { execFile, spawnSync } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { promisify } from "node:util";
 import { pipeline } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
-import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
 import { RecordError } from "../records/load.js";
@@ -13,6 +12,7 @@ import { enrollmentPolicyDir } from "../runner/enrollment.js";
 import { isProjectName } from "../runner/watch-settings.js";
 import { type Evidence, readEvidence, wardenHome } from "../runner/evidence.js";
 import { enrollmentReview, signReviewedEnrollment } from "./enrollment-signing.js";
+import { type LaunchAgent, agentPlist, installAgent, uninstallAgent } from "./launch-agent.js";
 import { ACTIVATABLE_PACK, finishPackActivation, packActivation, recoverPackInstallations, stagePackActivation } from "./pack-activation.js";
 import { PackSettingsError, packSettings, savePackSettings, settingsBody } from "./pack-settings.js";
 import { bundledPackCatalog, bundledRuleCatalog } from "./packs.js";
@@ -498,77 +498,16 @@ export async function runDaemon(wardenRoot: string, port: number): Promise<numbe
   return 0;
 }
 
-export const plistFile = (): string => join(homedir(), "Library/LaunchAgents", `${LABEL}.plist`);
-
-const xml = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const daemonAgent: LaunchAgent = { label: LABEL, command: "warden daemon" };
 
 export const plist = (main: string, port: number): string => {
   const env: Record<string, string> = { PATH: process.env.PATH ?? "/usr/bin:/bin", WARDEN_HOME: wardenHome(), ...(process.env.CLAUDE_CONFIG_DIR === undefined ? {} : { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }) };
-  const log = join(wardenHome(), "daemon", "daemon.log");
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
-    '<plist version="1.0">',
-    "<dict>",
-    `  <key>Label</key><string>${LABEL}</string>`,
-    "  <key>ProgramArguments</key>",
-    "  <array>",
-    ...[process.execPath, main, "daemon", "--port", String(port)].map((a) => `    <string>${xml(a)}</string>`),
-    "  </array>",
-    "  <key>EnvironmentVariables</key>",
-    "  <dict>",
-    ...Object.entries(env).map(([k, v]) => `    <key>${k}</key><string>${xml(v)}</string>`),
-    "  </dict>",
-    "  <key>RunAtLoad</key><true/>",
-    "  <key>KeepAlive</key><true/>",
-    `  <key>StandardOutPath</key><string>${xml(log)}</string>`,
-    `  <key>StandardErrorPath</key><string>${xml(log)}</string>`,
-    "</dict>",
-    "</plist>",
-    "",
-  ].join("\n");
+  return agentPlist(LABEL, [process.execPath, main, "daemon", "--port", String(port)], { env, log: join(wardenHome(), "daemon", "daemon.log") });
 };
-
-const domain = (): string => `gui/${userInfo().uid}`;
-
-const launchctl = (...args: string[]): { status: number | null; err: string } => {
-  const r = spawnSync("launchctl", args, { encoding: "utf8" });
-  if (r.error !== undefined) throw r.error;
-  return { status: r.status, err: r.stderr.trim() };
-};
-
-const loaded = (): boolean => launchctl("print", `${domain()}/${LABEL}`).status === 0;
 
 export function installDaemon(main: string, port: number): number {
   mkdirSync(join(wardenHome(), "daemon"), { recursive: true });
-  mkdirSync(dirname(plistFile()), { recursive: true });
-  writeFileSync(plistFile(), plist(main, port));
-  if (loaded()) {
-    const out = launchctl("bootout", `${domain()}/${LABEL}`);
-    if (out.status !== 0) {
-      process.stderr.write(`launchctl bootout failed: ${out.err}. Next action: run launchctl bootout ${domain()}/${LABEL}, then warden daemon install\n`);
-      return 2;
-    }
-  }
-  const out = launchctl("bootstrap", domain(), plistFile());
-  if (out.status !== 0) {
-    process.stderr.write(`launchctl bootstrap failed: ${out.err}. Next action: run launchctl bootstrap ${domain()} ${plistFile()} and fix the error it prints\n`);
-    return 2;
-  }
-  process.stdout.write(`Installed ${plistFile()}; the daemon serves http://127.0.0.1:${port}\n`);
-  return 0;
+  return installAgent(daemonAgent, plist(main, port), `the daemon serves http://127.0.0.1:${port}`);
 }
 
-export function uninstallDaemon(): number {
-  if (loaded()) {
-    const out = launchctl("bootout", `${domain()}/${LABEL}`);
-    if (out.status !== 0) {
-      process.stderr.write(`launchctl bootout failed: ${out.err}. Next action: run launchctl bootout ${domain()}/${LABEL}, then warden daemon uninstall\n`);
-      return 2;
-    }
-  }
-  const had = existsSync(plistFile());
-  rmSync(plistFile(), { force: true });
-  process.stdout.write(had ? `Removed ${plistFile()}\n` : `${plistFile()} was not installed; nothing to remove\n`);
-  return 0;
-}
+export const uninstallDaemon = (): number => uninstallAgent(daemonAgent);

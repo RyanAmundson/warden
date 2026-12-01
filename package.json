@@ -38,6 +38,7 @@
     "dist/schema",
     "packs",
     "web",
+    "menubar",
     "allowed_signers",
     "trust_signers"
   ]

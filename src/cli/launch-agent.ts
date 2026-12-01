@@ -1,0 +1,85 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
+import { dirname, join } from "node:path";
+
+export interface LaunchAgent {
+  label: string;
+  command: string;
+}
+
+const plistFile = (label: string): string => join(homedir(), "Library/LaunchAgents", `${label}.plist`);
+
+const xml = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+export const agentPlist = (label: string, args: string[], { env, log }: { env?: Record<string, string>; log?: string } = {}): string => [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+  '<plist version="1.0">',
+  "<dict>",
+  `  <key>Label</key><string>${label}</string>`,
+  "  <key>ProgramArguments</key>",
+  "  <array>",
+  ...args.map((a) => `    <string>${xml(a)}</string>`),
+  "  </array>",
+  ...(env === undefined ? [] : [
+    "  <key>EnvironmentVariables</key>",
+    "  <dict>",
+    ...Object.entries(env).map(([k, v]) => `    <key>${k}</key><string>${xml(v)}</string>`),
+    "  </dict>",
+  ]),
+  "  <key>RunAtLoad</key><true/>",
+  "  <key>KeepAlive</key><true/>",
+  ...(log === undefined ? [] : [
+    `  <key>StandardOutPath</key><string>${xml(log)}</string>`,
+    `  <key>StandardErrorPath</key><string>${xml(log)}</string>`,
+  ]),
+  "</dict>",
+  "</plist>",
+  "",
+].join("\n");
+
+const domain = (): string => `gui/${userInfo().uid}`;
+
+const launchctl = (...args: string[]): { status: number | null; err: string } => {
+  const r = spawnSync("launchctl", args, { encoding: "utf8" });
+  if (r.error !== undefined) throw r.error;
+  return { status: r.status, err: r.stderr.trim() };
+};
+
+const loaded = (label: string): boolean => launchctl("print", `${domain()}/${label}`).status === 0;
+
+export function installAgent({ label, command }: LaunchAgent, text: string, result: string): number {
+  const file = plistFile(label);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  if (loaded(label)) {
+    const out = launchctl("bootout", `${domain()}/${label}`);
+    if (out.status !== 0) {
+      process.stderr.write(`launchctl bootout failed: ${out.err}. Next action: run launchctl bootout ${domain()}/${label}, then ${command} install\n`);
+      return 2;
+    }
+  }
+  const out = launchctl("bootstrap", domain(), file);
+  if (out.status !== 0) {
+    process.stderr.write(`launchctl bootstrap failed: ${out.err}. Next action: run launchctl bootstrap ${domain()} ${file} and fix the error it prints\n`);
+    return 2;
+  }
+  process.stdout.write(`Installed ${file}; ${result}\n`);
+  return 0;
+}
+
+export function uninstallAgent({ label, command }: LaunchAgent): number {
+  if (loaded(label)) {
+    const out = launchctl("bootout", `${domain()}/${label}`);
+    if (out.status !== 0) {
+      process.stderr.write(`launchctl bootout failed: ${out.err}. Next action: run launchctl bootout ${domain()}/${label}, then ${command} uninstall\n`);
+      return 2;
+    }
+  }
+  const file = plistFile(label);
+  const had = existsSync(file);
+  rmSync(file, { force: true });
+  process.stdout.write(had ? `Removed ${file}\n` : `${file} was not installed; nothing to remove\n`);
+  return 0;
+}

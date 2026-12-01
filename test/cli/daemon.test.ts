@@ -1380,6 +1380,27 @@ it("install writes the launchd plist under HOME and bootstraps it; uninstall rem
   expect(failed.err).toContain(`Next action: run launchctl bootstrap gui/${uid} ${plist} and fix the error it prints`);
 });
 
+it("menubar install writes one self-contained launchd plist and uninstall removes it", async () => {
+  const bin = join(scratch, "bin");
+  const calls = join(scratch, "launchctl.log");
+  await mkdir(bin);
+  await writeFile(join(bin, "launchctl"), `#!/bin/sh\necho "$@" >> '${calls}'\n[ "$1" = print ] && exit 113\nexit 0\n`);
+  await chmod(join(bin, "launchctl"), 0o755);
+  const env = { PATH: `${bin}:${process.env.PATH ?? ""}` };
+  const agents = join(userHome, "Library/LaunchAgents");
+  const plist = join(agents, "warden.menubar.plist");
+  expect(warden(root, env, "menubar", "install", "--port", "7555").code).toBe(0);
+  expect(readdirSync(agents)).toEqual(["warden.menubar.plist"]);
+  const listed = /<array>(.*)<\/array>/s.exec(readFileSync(plist, "utf8"))?.[1] ?? "";
+  const args = [...listed.matchAll(/<string>(.*?)<\/string>/gs)].map(([, text]) => (text as string).replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"));
+  expect(args).toEqual(["/usr/bin/osascript", "-l", "JavaScript", "-e", readFileSync(resolve(import.meta.dirname, "../../menubar/menubar.js"), "utf8"), "7555"]);
+  const uid = String(process.getuid?.());
+  expect(readFileSync(calls, "utf8")).toBe(`print gui/${uid}/warden.menubar\nbootstrap gui/${uid} ${plist}\n`);
+  expect(warden(root, env, "menubar", "uninstall").code).toBe(0);
+  expect(readdirSync(agents)).toEqual([]);
+  expect(warden(root, env, "menubar", "install", "--port", "0").err).toContain("--port must be an integer from 1 to 65535");
+});
+
 it("records a change video only with the change-video pack, keeps it with the checkout's latest run of HEAD, and serves it", async () => {
   expect(warden(root, {}, "check", "--base", "main", "src/a.ts").code).toBe(0);
   const bin = join(scratch, "bin");
