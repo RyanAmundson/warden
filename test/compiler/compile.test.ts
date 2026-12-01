@@ -651,17 +651,18 @@ describe("compile admission bench", () => {
     adapters.delete("fake");
   });
 
-  it("compile rejects a Guardrail whose time grows faster than its files, with one next action, and writes nothing", async () => {
+  it("compile reports a Guardrail whose time grows faster than its files, with one next action, and still writes the lock", async () => {
     await usePack(localPack(fakeGuardrail("quadratic")));
-    const { findings, written } = await compile(root, wardenRoot);
-    expect(written).toEqual([]);
-    expect(findings).toEqual([
-      {
-        code: "superlinear",
-        record: "local-scales",
-        message: expect.stringMatching(/^Guardrail local-scales is superlinear in files \(k=2\.\d\d, measured twice\); points: 25 files 64\.5ms, 50 files 252ms, 100 files 1002ms, 200 files 4002ms; fixed 2\.1ms\. Next action: make local-scales linear in files, then run warden compile\.$/),
-      },
-    ]);
+    const { findings, written, notices } = await compile(root, wardenRoot);
+    expect(findings).toEqual([]);
+    expect(written).toContain(".warden/lock.json");
+    const slow = [
+      expect.stringMatching(/^Guardrail local-scales is superlinear in files \(k=2\.\d\d, measured twice\); points: 25 files 64\.5ms, 50 files 252ms, 100 files 1002ms, 200 files 4002ms; fixed 2\.1ms\. Next action: run warden bench --rule local-scales on an idle machine, and make local-scales linear in files if it agrees\.$/),
+    ];
+    expect(notices).toEqual(slow);
+    benched.length = 0;
+    expect((await compile(root, wardenRoot)).notices).toEqual(slow);
+    expect(benched).toEqual([]);
   });
 
   it("compile benches a new or changed Guardrail once and answers an unchanged one from the cache", async () => {

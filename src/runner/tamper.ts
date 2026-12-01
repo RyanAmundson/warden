@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
 import { expectedOutputs } from "../compiler/compile.js";
-import { LOCK_FORMAT, LOCK_PATH, PROJECT_SOURCE, type Lock, canonicalJson, olderThan, readLock, sha256 } from "../compiler/lock.js";
+import { LOCK_FORMAT, LOCK_PATH, locksTypes, PROJECT_SOURCE, type Lock, canonicalJson, olderThan, readLock, sha256 } from "../compiler/lock.js";
 import { RecordError, readText } from "../records/load.js";
 import { type BenchSettings, type Kind, type RecordSet, kindRank } from "../records/types.js";
 import { BASELINE_PATH, type Baseline, carryRenames, projectWideEntries, readBaseline } from "./baseline.js";
@@ -148,6 +148,7 @@ const loosened = async (set: RecordSet, wardenRoot: string, comparison: BaseRef,
     ? undefined
     : set.packs.find((pack) => pack.file === join(wardenRoot, bundledPrinciples));
   const principlesRules = new Set(principles?.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id)));
+  const localRules = new Set(set.packs.filter((pack) => !pack.file.startsWith(join(wardenRoot, "packs") + sep)).flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id))));
   for (const [id, g] of Object.entries(before.guardrails)) {
     const now = lock.guardrails[id];
     const known = now !== undefined && g.kind !== undefined;
@@ -160,6 +161,7 @@ const loosened = async (set: RecordSet, wardenRoot: string, comparison: BaseRef,
       now.budgetMs > g.budgetMs ||
       !covers(now.runs, g.runs) ||
       (g.scope === "project" && now.scope !== "project") ||
+      (localRules.has(id) && now.needs !== undefined && canonicalJson(now.needs) !== canonicalJson(g.needs ?? null)) ||
       (g.benchmark === undefined && now.benchmark === "fixed-input") ||
       !pathsCover(now.paths, g.paths) ||
       (!stronger && (now.implementation !== g.implementation || canonicalJson(now.options) !== canonicalJson(g.options) || canonicalJson(now.settings ?? null) !== canonicalJson(previousSettings)));
@@ -213,7 +215,7 @@ export async function findTampering(set: RecordSet, wardenRoot: string, base: Ba
   }
   if (lock === undefined) return [...found, { file: LOCK_PATH, detail: "missing-lock" }];
 
-  const expected = await expectedOutputs(set, root, wardenRoot);
+  const expected = await expectedOutputs(set, root, wardenRoot, locksTypes(lock));
   const sources = [...new Set([...Object.keys(lock.sources), ...Object.keys(expected.lock.sources)])].sort();
   const unchanged = (file: string): boolean => file.startsWith(PROJECT_SOURCE) && expected.lock.sources[file] === undefined && existsSync(join(root, file)) && sha256(readFileSync(join(root, file)).toString("latin1")) === lock.sources[file];
   const sourceDrift = sources.filter((file) => lock.sources[file] !== expected.lock.sources[file] && !unchanged(file));

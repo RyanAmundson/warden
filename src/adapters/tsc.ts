@@ -179,4 +179,4 @@ const run = async (gs: Guardrail[], _files: string[], ctx: RunContext): Promise<
   );
 };
 
-export const tscAdapter: Adapter = { id: "tsc", emit, run };
+export const tscAdapter: Adapter = { id: "tsc", needs: [{ file: "tsconfig.json" }], emit, run };

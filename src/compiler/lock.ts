@@ -3,9 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
+import { TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
 import { RecordError } from "../records/load.js";
 import { pathGroups } from "../records/paths.js";
-import { type BenchSettings, type Kind, type ProjectConfig, type RecordSet, type Tier, benchSettings } from "../records/types.js";
+import { type BenchSettings, type Kind, type Need, type ProjectConfig, type RecordSet, type Tier, benchSettings } from "../records/types.js";
 
 export const LOCK_FORMAT = 3;
 
@@ -30,6 +31,7 @@ export interface LockedGuardrail {
   settings?: unknown;
   scope?: "project";
   benchmark?: "fixed-input";
+  needs?: Need[];
 }
 
 export const TOOLS = ["eslint", "typescript-eslint", "typescript"] as const;
@@ -131,6 +133,7 @@ export function computeLock(
             paths: g.scope === "project" ? [] : [...paths].sort(),
             ...(g.scope === undefined ? {} : { scope: g.scope }),
             ...(g.benchmark === undefined ? {} : { benchmark: g.benchmark }),
+            ...(g.needs === undefined ? {} : { needs: g.needs }),
             ...(entry?.settings === undefined ? {} : { settings: entry.settings }),
           },
         ]);
@@ -148,6 +151,8 @@ export function computeLock(
     config: { project, base, tierBudgetMs, loopBreakerRepeats, ...(mode === "audit" ? { mode } : {}), bench: benchSettings(set.config) },
   };
 }
+
+export const locksTypes = (lock: Lock): boolean => Object.keys(lock.sources).some((key) => key.startsWith(TSC_CONFIG_SOURCE));
 
 export const readLock = (root: string): Lock => readLockFile(join(root, LOCK_PATH));
 

@@ -70,6 +70,7 @@ export interface Evidence {
   failedRules?: string[];
   killedRules?: string[];
   erroredRules?: string[];
+  waitingRules?: string[];
 }
 
 export type Trigger = "agent-edit" | "git-commit" | "manual" | "daemon" | "audit" | "main audit" | "pack activation";

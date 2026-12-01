@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { loadRecords, parseConfig } from "../records/load.js";
+import { waitingRules } from "../runner/needs.js";
 import { jevReadiness, packDetails } from "./pack-details.js";
 import { packCatalog } from "./packs.js";
+import { configEntry, withRequired } from "./switch-on.js";
 export class PackSettingsError extends Error {
     status;
     constructor(status, message) {
@@ -35,12 +37,14 @@ export async function packSettings(root, project, wardenRoot, publishedPolicy) {
     const { text, revision } = publishedPolicy === undefined ? readConfig(root, project) : readPolicyConfig(publishedPolicy, project);
     const catalog = await packCatalog(root, wardenRoot, text, publishedPolicy);
     const details = catalog.map(({ pack }) => packDetails(root, pack));
+    const waiting = existsSync(root) ? waitingRules(await loadRecords(root, wardenRoot, text, publishedPolicy), root, undefined, join(publishedPolicy ?? join(root, ".warden"), "lock.json")) : new Map();
     const jevPackIds = details.filter(({ checks }) => checks.some(({ model }) => model?.startsWith("jev-"))).map(({ id }) => id);
     return {
         root,
         revision,
         packs: catalog.map(({ row: { id, on } }) => ({ id, on, required: id === "core" && on })),
         details,
+        waiting: Object.fromEntries(waiting),
         jev: { ...jevReadiness(), packIds: jevPackIds },
     };
 }
@@ -60,20 +64,32 @@ async function editPacks(root, wardenRoot, current, revision, input) {
     if (current.revision !== revision)
         throw new PackSettingsError(409, "The config changed. Reload Checks before saving again.");
     const changes = parseChanges(input);
-    const available = new Map((await packCatalog(root, wardenRoot, current.text, current.folder)).map(({ row }) => [row.id, row]));
+    const available = await packCatalog(root, wardenRoot, current.text, current.folder);
+    const packs = new Map(available.map(({ row, pack }) => [row.id, { row, pack }]));
+    const turnedOff = new Set(changes.filter((change) => !change.enabled).map(({ id }) => id));
+    const turnedOn = withRequired(new Map(available.map(({ pack }) => [pack.id, pack])), changes.filter((change) => change.enabled).map(({ id }) => id));
+    const wanted = new Map([...turnedOn.map((id) => [id, true]), ...[...turnedOff].map((id) => [id, false])]);
+    const on = new Set(available.map(({ row }) => row).filter((row) => row.on).map(({ id }) => id));
+    for (const { pack } of available) {
+        if (!(wanted.get(pack.id) ?? on.has(pack.id)))
+            continue;
+        const required = pack.requires?.find((id) => turnedOff.has(id));
+        if (required !== undefined)
+            throw new PackSettingsError(422, `Pack ${pack.id} uses ${required}. Turn ${pack.id} off first.`);
+    }
     const document = parseDocument(current.text);
     let changed = false;
-    for (const { id, enabled } of changes) {
-        const pack = available.get(id);
-        if (!pack)
+    for (const [id, enabled] of wanted) {
+        const found = packs.get(id);
+        if (!found)
             throw new PackSettingsError(422, `Pack ${id} is unavailable for this project.`);
         if (id === "core" && !enabled)
             throw new PackSettingsError(422, "Core protects the other rules and must stay enabled.");
-        if (pack.on === enabled)
+        if (found.row.on === enabled)
             continue;
         const index = current.config.packs.findIndex((entry) => entry.id === id);
         if (index === -1)
-            document.addIn(["packs"], { id, paths: ["**/*"] });
+            document.addIn(["packs"], configEntry(root, found.pack));
         else if (enabled)
             document.deleteIn(["packs", index, "enabled"]);
         else

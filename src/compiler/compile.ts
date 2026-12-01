@@ -1,11 +1,12 @@
+import { existsSync } from "node:fs";
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { TscConfigError, tscConfigSources } from "../adapters/tsc-config.js";
+import { dirname, join, sep } from "node:path";
+import { PROJECT_TSCONFIG, TscConfigError, tscConfigSources } from "../adapters/tsc-config.js";
 import { targetOf } from "../adapters/pack-code.js";
 import { bundledScript } from "../adapters/cmd.js";
 import type { Adapter } from "../adapters/types.js";
 import { RecordError, loadRecords, readPack, readText } from "../records/load.js";
-import type { Guardrail, RecordSet } from "../records/types.js";
+import type { Guardrail, Pack, RecordSet } from "../records/types.js";
 import { BASELINE_PATH, measureBaseline, readBaseline, writeBaseline } from "../runner/baseline.js";
 import { hasCommit, isRepository } from "../runner/changed.js";
 import { SIGNERS_FILE, readBaseLock } from "../runner/tamper.js";
@@ -18,7 +19,7 @@ import { commandSources } from "./command-sources.js";
 import { LOCK_PATH, type Lock, computeLock, packFiles, scriptsOf, sha256 } from "./lock.js";
 import { checkCommands, commandReplacements, emitSkills, SKILLS_DIR } from "./skills.js";
 
-const sourceFiles = async (set: RecordSet, projectRoot: string, wardenRoot: string): Promise<Record<string, string>> => {
+const sourceFiles = async (set: RecordSet, projectRoot: string, wardenRoot: string, typed: boolean): Promise<Record<string, string>> => {
   const out: Record<string, string> = {};
   const config = await readText(join(projectRoot, ".warden/config.yaml"));
   if (config === undefined) throw new RecordError(join(projectRoot, ".warden/config.yaml"), "", "file not found");
@@ -39,7 +40,7 @@ const sourceFiles = async (set: RecordSet, projectRoot: string, wardenRoot: stri
   }
   const scripts = scriptsOf(projectRoot);
   const guardrails = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails));
-  if (guardrails.some((g) => g.kind !== "instruction" && prefixOf(g) === "tsc")) {
+  if (typed && guardrails.some((g) => g.kind !== "instruction" && prefixOf(g) === "tsc")) {
     try {
       Object.assign(out, await tscConfigSources(projectRoot));
     } catch (cause) {
@@ -105,9 +106,11 @@ export interface Expected {
 export const wardenVersion = async (wardenRoot: string): Promise<string> =>
   (JSON.parse(await readFile(join(wardenRoot, "package.json"), "utf8")) as { version: string }).version;
 
-export async function expectedOutputs(set: RecordSet, projectRoot: string, wardenRoot: string): Promise<Expected> {
+const hasTsConfig = (projectRoot: string): boolean => existsSync(join(projectRoot, PROJECT_TSCONFIG));
+
+export async function expectedOutputs(set: RecordSet, projectRoot: string, wardenRoot: string, typed = true): Promise<Expected> {
   const version = await wardenVersion(wardenRoot);
-  const sources = await sourceFiles(set, projectRoot, wardenRoot);
+  const sources = await sourceFiles(set, projectRoot, wardenRoot, typed && hasTsConfig(projectRoot));
   return buildOutputs(set, version, sources);
 }
 
@@ -181,14 +184,21 @@ export async function practicesElsewhere(set: RecordSet, wardenRoot: string): Pr
   return elsewhere;
 }
 
-export async function compile(projectRoot: string, wardenRoot: string): Promise<{ findings: Finding[]; written: string[] }> {
+export interface Compiled {
+  findings: Finding[];
+  written: string[];
+  notices: string[];
+}
+
+export async function compile(projectRoot: string, wardenRoot: string): Promise<Compiled> {
   const set = await loadRecords(projectRoot, wardenRoot);
-  const sources = await sourceFiles(set, projectRoot, wardenRoot);
-  const findings = [...checkConsistency(set, await practicesElsewhere(set, wardenRoot)), ...(await runExamples(set)), ...(await checkCommands(set, wardenRoot))];
-  if (findings.length > 0) return { findings, written: [] };
+  const sources = await sourceFiles(set, projectRoot, wardenRoot, hasTsConfig(projectRoot));
+  const bundled = (pack: Pack): boolean => pack.file.startsWith(join(wardenRoot, "packs") + sep);
+  const findings = [...checkConsistency(set, await practicesElsewhere(set, wardenRoot)), ...(await runExamples(set, bundled)), ...(await checkCommands(set, wardenRoot))];
+  if (findings.length > 0) return { findings, written: [], notices: [] };
   const version = await wardenVersion(wardenRoot);
-  const slow = await admit(set, version);
-  if (slow.length > 0) return { findings: slow, written: [] };
+  const { findings: slow, notices } = await admit(set, version, bundled);
+  if (slow.length > 0) return { findings: slow, written: [], notices };
 
   const { lock, files: outputs } = buildOutputs(set, version, sources);
 
@@ -198,7 +208,7 @@ export async function compile(projectRoot: string, wardenRoot: string): Promise<
   await retireOutputs(projectRoot, prior, outputs);
   await writeAll(projectRoot, { [LOCK_PATH]: `${JSON.stringify(lock, null, 2)}\n` });
   const written = [...Object.keys(outputs), LOCK_PATH];
-  if (previous === undefined || !isRepository(projectRoot)) return { findings: [], written };
+  if (previous === undefined || !isRepository(projectRoot)) return { findings: [], written, notices };
   const checked = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction")));
   const atBase = hasCommit(projectRoot, set.config.base) ? (readBaseLock(projectRoot, set.config.base)?.guardrails ?? {}) : {};
   const added = new Set(checked.filter((g) => !(g.id in previous) && !(g.id in atBase)).map((g) => g.id));
@@ -208,7 +218,7 @@ export async function compile(projectRoot: string, wardenRoot: string): Promise<
     .filter(([id]) => added.has(id))
     .map(([id, entries]) => [id, Object.fromEntries(Object.entries(entries).filter(([file]) => file !== ""))] as const)
     .filter(([, entries]) => Object.keys(entries).length > 0);
-  if (located.length === 0) return { findings: [], written };
+  if (located.length === 0) return { findings: [], written, notices };
   writeBaseline(projectRoot, { ...readBaseline(projectRoot), ...Object.fromEntries(located) });
-  return { findings: [], written: [...written, BASELINE_PATH] };
+  return { findings: [], written: [...written, BASELINE_PATH], notices };
 }

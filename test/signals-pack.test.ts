@@ -102,16 +102,17 @@ describe("signals pack", () => {
     expect(await consistency(await load([["rxjs-declarative", '["src/**"]'], ["signals", '["lib/sig/**"]']]))).toEqual([]);
   });
 
-  it("a conflicting pack on a file glob is refused, and the next action clears it", async () => {
-    const s = await load([["signals", '["**/*.ts"]']]);
+  it("a conflicting pack on a file glob is refused once the pack it conflicts with is on, and the next action clears it", async () => {
+    const s = await load([["rxjs-declarative", '["src/**"]'], ["signals", '["**/*.ts"]']]);
     expect(await consistency(s)).toEqual([
       {
         code: "conflict-scope",
         record: "signals",
-        message: `Pack signals has path **/*.ts in ${configFile()}, and Practice signals-state-is-signal conflicts with rxjs-state-is-observable, so its paths must be folder scopes. Next action: replace **/*.ts in the paths of pack signals in ${configFile()} with folder scopes such as src/ui/**, then run warden compile.`,
+        message: `Pack signals has path **/*.ts in ${configFile()}, and Practice rxjs-state-is-observable conflicts with signals-state-is-signal, so its paths must be folder scopes. Next action: replace **/*.ts in the paths of pack signals in ${configFile()} with folder scopes such as src/ui/**, then run warden compile.`,
       },
     ]);
-    expect(await consistency(await load([["signals", '["src/**"]']]))).toEqual([]);
+    expect(await consistency(await load([["signals", '["**/*.ts"]']]))).toEqual([]);
+    expect(await consistency(await load([["rxjs-declarative", '["src/**"]'], ["signals", '["lib/**"]']]))).toEqual([]);
   });
 
   it("each form's violation is the other form's compliant code", async () => {

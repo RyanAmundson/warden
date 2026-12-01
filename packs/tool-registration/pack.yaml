@@ -12,6 +12,7 @@ settings:
         type: string
         pattern: '^(?:(?!\.{1,2}/)[A-Za-z0-9_.-]+/)*package\.json$'
       default: [package.json]
+      detect: { file: "**/package.json", value: path }
     scriptFolders:
       type: array
       uniqueItems: true
@@ -36,6 +37,8 @@ practices:
         budgetMs: 5000
         version: 1
         implementation: tool:registration
+        needs:
+          - file: "{manifests}"
         mustPass:
           fixture/package.json: '{"scripts": {}}'
         mustFail:

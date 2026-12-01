@@ -9,6 +9,7 @@ settings:
       type: string
       pattern: '^(?:[A-Za-z0-9_-]+/)*[A-Za-z][A-Za-z0-9_]*$'
       default: Token
+      detect: { file: "**/*.tla", beside: "{stem}.cfg", value: stem }
 practices:
   - id: concurrency-protocol-model
     statement: Verify the declared concurrency protocol with TLC at the boundary.
@@ -23,6 +24,10 @@ practices:
         version: 1
         benchmark: fixed-input
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js"'
+        needs:
+          - file: "{model}.tla"
+          - env: WARDEN_TLC_JAR
+          - command: java
         mustPass:
           Token.tla: |
             ---- MODULE Token ----

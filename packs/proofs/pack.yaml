@@ -9,6 +9,7 @@ settings:
       type: string
       pattern: '^(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+$'
       default: proofs
+      detect: { file: "**/lakefile.{toml,lean}", value: folder }
     runs:
       type: integer
       minimum: 1
@@ -32,6 +33,9 @@ practices:
         version: 1
         benchmark: fixed-input
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js"'
+        needs:
+          - file: "{project}/lakefile.{toml,lean}"
+          - command: lake
         mustPass:
           proofs/lean-toolchain: "leanprover/lean4:v4.36.0\n"
           proofs/lakefile.toml: |
@@ -75,6 +79,8 @@ practices:
         version: 1
         benchmark: fixed-input
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/conformance.js"'
+        needs:
+          - file: "**/*.conformance.{js,mjs,ts}"
         mustPass:
           proofs/model.mjs: |
             import { createInterface } from "node:readline";

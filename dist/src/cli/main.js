@@ -94,7 +94,9 @@ program.command("skill").description("generate agent skills from enabled Warden 
     process.stdout.write(options.path === true ? `${output.path}\n` : output.markdown);
 });
 program.command("compile").description("compile records into tool configs and the lock").action(async () => {
-    const { findings, written } = await compile(root(), findWardenRoot());
+    const { findings, written, notices } = await compile(root(), findWardenRoot());
+    for (const notice of notices)
+        process.stderr.write(`${notice}\n`);
     for (const f of findings)
         process.stderr.write(`${f.code} ${f.record}: ${f.message}\n`);
     if (findings.length === 0)

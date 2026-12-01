@@ -46,6 +46,8 @@ practices:
         budgetMs: 60000
         version: 1
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js" outputs'
+        needs:
+          - setting: generators
         mustPass:
           greeting.txt: "hello\n"
         mustFail:

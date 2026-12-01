@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { PARSE_ERROR } from "../adapters/types.js";
 import { matchesPath } from "../records/paths.js";
 import { listWorktreeEntries } from "./changed.js";
+import { waitingRules } from "./needs.js";
 import { prefixOf, runGuardrails } from "./run.js";
 export const BASELINE_PATH = ".warden/baseline.json";
 export function readBaseline(root) {
@@ -107,7 +108,8 @@ export async function projectInventory(root) {
 }
 export async function measureBaseline(set, guardrails) {
     const files = projectFiles(set.root, set.config.packs.flatMap((p) => p.paths));
-    const measured = guardrails.filter((g) => prefixOf(g) !== "cmd" && g.scope !== "project");
+    const waiting = waitingRules(set, set.root);
+    const measured = guardrails.filter((g) => prefixOf(g) !== "cmd" && g.scope !== "project" && !waiting.has(g.id));
     const results = files.length === 0 || measured.length === 0 ? [] : await runGuardrails(set, measured, files, { root: set.root, generatedDir: join(set.root, ".warden/generated"), unbudgeted: true });
     const unparsed = results.filter((r) => r.guardrail === PARSE_ERROR).flatMap((r) => r.violations.map((v) => `${v.file}:${v.line}`));
     const baseline = {};

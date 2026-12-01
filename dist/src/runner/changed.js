@@ -52,6 +52,10 @@ const must = (root, args, input) => {
         throw new Error(`git ${args.join(" ")} failed: ${r.err.trim()}`);
     return r.out;
 };
+const LIST_BYTES = 1 << 28;
+const fileList = (root, args) => execFileSync("git", args, { cwd: root, env: env(), encoding: "utf8", maxBuffer: LIST_BYTES, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter((file) => file !== "");
+export const treeFiles = (root, at) => fileList(root, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", at]);
+export const worktreeFiles = (root) => fileList(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
 export const isRepository = (root) => git(root, ["rev-parse", "--is-inside-work-tree"]).ok;
 export const checkBaseAction = ({ base, tracking, remote }) => {
     if (tracking !== undefined)

@@ -152,7 +152,7 @@ export function formatFeedback(failures, set, format, notes = {}) {
     const next = nextAction(failures, set, notes);
     const tampered = notes.tampered ?? [];
     if (format === "json") {
-        return JSON.stringify({ failures: items, tampered, unstaged: notes.unstaged, repeated: notes.repeated, overBudget: notes.overBudget, killed: notes.killed, errors: notes.errors, next });
+        return JSON.stringify({ failures: items, tampered, unstaged: notes.unstaged, repeated: notes.repeated, overBudget: notes.overBudget, killed: notes.killed, errors: notes.errors, waiting: notes.waiting, next });
     }
     const lines = tampered.map((t) => `TAMPERED ${t.file}  ${t.detail}${t.guardrail === undefined ? "" : ` ${t.guardrail}`}`);
     lines.push(...(notes.unstaged ?? []).map((f) => `UNSTAGED ${f}  the commit tier judges what you stage; this working copy differs from the index`));

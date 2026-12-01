@@ -13,7 +13,6 @@ const everyPack = [...bundled, "local"].join(",");
 
 let root: string;
 let home: string;
-let benched: string;
 
 const git = (...args: string[]): void => {
   execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
@@ -28,25 +27,13 @@ const wardenIn = (cwd: string, input: string, ...args: string[]): { code: number
   return verdictOf(args, spawnSync("node", [main, ...args], { cwd, input, encoding: "utf8", env: { ...process.env, WARDEN_HOME: home } }));
 };
 
-beforeAll(async () => {
+beforeAll(() => {
   execFileSync("npx", ["tsc"], { cwd: wardenRoot, stdio: "ignore" });
-  benched = await mkdtemp(join(tmpdir(), "warden-home-"));
-  root = await mkdtemp(join(tmpdir(), "warden-cli-"));
-  home = benched;
-  await writeFile(join(root, "a.ts"), "export const a = 1;\n");
-  git("init", "-q", "-b", "main");
-  git("add", "-A");
-  git("commit", "-q", "-m", "seed");
-  expect(warden("init").code).toBe(0);
-  await rm(root, { recursive: true, force: true });
 });
-
-afterAll(() => rm(benched, { recursive: true, force: true }));
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "warden-cli-"));
   home = await mkdtemp(join(tmpdir(), "warden-home-"));
-  await cp(join(benched, "bench"), join(home, "bench"), { recursive: true });
   await mkdir(join(root, "src"));
   await writeFile(join(root, "src/a.ts"), "// old comment\nexport const a = 1;\n");
   git("init", "-q", "-b", "main");

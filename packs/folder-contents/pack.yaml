@@ -4,12 +4,11 @@ terms: []
 settings:
   type: object
   additionalProperties: false
-  required: [folders]
   properties:
     folders:
       description: Repository-relative directories reserved for generated output
       type: array
-      minItems: 1
+      default: []
       uniqueItems: true
       items:
         type: string
@@ -29,6 +28,8 @@ practices:
         budgetMs: 2000
         version: 1
         implementation: 'cmd:node "$WARDEN_PACK_DIR/check.js"'
+        needs:
+          - setting: folders
         mustPass:
           artifacts/run/report.md: "# Generated report"
           tools/generate.sh: "#!/bin/sh"

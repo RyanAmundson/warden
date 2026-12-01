@@ -1,4 +1,4 @@
-import type { Guardrail, RecordSet, Term, UnitKind } from "../records/types.js";
+import type { Guardrail, Need, RecordSet, Term, UnitKind } from "../records/types.js";
 import type { LockedTscConfig } from "./tsc-config.js";
 import type { Unit } from "../records/units.js";
 
@@ -58,6 +58,7 @@ export interface RunContext {
 export interface Adapter {
   id: string;
   wholeTree?: boolean;
+  needs?: Need[];
   emit(gs: Guardrail[], set: RecordSet): Record<string, string>;
   run(gs: Guardrail[], files: string[], ctx: RunContext): Promise<RunResult[]>;
 }

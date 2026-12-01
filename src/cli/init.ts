@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { basename, join } from "node:path";
 import { compile } from "../compiler/compile.js";
 import { RecordError, loadRecords } from "../records/load.js";
-import { initAction, listPacks } from "./packs.js";
+import { initAction, listPacks, packCatalog } from "./packs.js";
+import { configEntry, withRequired } from "./switch-on.js";
+import type { Pack } from "../records/types.js";
 import { measureBaseline, writeBaseline } from "../runner/baseline.js";
 import { verifyBase } from "../runner/changed.js";
 import { appendEvidence } from "../runner/evidence.js";
@@ -11,12 +13,17 @@ import { type SkillHarness, HOOKS_DIR, doctor, formatDoctor, hooksUnused } from 
 
 const CONFIG_PATH = ".warden/config.yaml";
 
-const configText = (project: string, packs: string[], base: string): string =>
+const CORE_PATHS = ["**/*.{ts,tsx,js,mjs}"];
+
+const configText = (project: string, entries: ReturnType<typeof configEntry>[], base: string): string =>
   [
     `project: ${JSON.stringify(project)}`,
     `base: ${JSON.stringify(base)}`,
     "packs:",
-    ...packs.flatMap((id) => [`  - id: ${id}`, '    paths: ["**/*.{ts,tsx,js,mjs}"]']),
+    ...entries.flatMap(({ id, paths, settings }) => [
+      `  - id: ${id}`, `    paths: ${JSON.stringify(id === "core" ? CORE_PATHS : paths)}`,
+      ...(settings === undefined ? [] : [`    settings: ${JSON.stringify(settings)}`]),
+    ]),
     "tierBudgetMs:",
     "  edit: 2000",
     "  commit: 10000",
@@ -58,9 +65,14 @@ export async function runInit(root: string, wardenRoot: string, requested: strin
   return runDoctor(root, wardenRoot);
 }
 
+const entriesFor = async (root: string, wardenRoot: string, requested: string[]): Promise<ReturnType<typeof configEntry>[]> => {
+  const packs = new Map((await packCatalog(root, wardenRoot)).map(({ pack }) => [pack.id, pack]));
+  return withRequired(packs, requested).map((id) => configEntry(root, packs.get(id) as Pack));
+};
+
 async function initialize(root: string, wardenRoot: string, packs: string[], base: string): Promise<void> {
   mkdirSync(join(root, ".warden"), { recursive: true });
-  writeFileSync(join(root, CONFIG_PATH), configText(basename(root), packs, base));
+  writeFileSync(join(root, CONFIG_PATH), configText(basename(root), await entriesFor(root, wardenRoot, packs), base));
 
   const compiled = await compile(root, wardenRoot);
   if (compiled.findings.length > 0) {

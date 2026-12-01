@@ -1,18 +1,8 @@
-import { accessSync, constants, statSync } from "node:fs";
-import { delimiter, isAbsolute, join } from "node:path";
+import { constants } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import { describeRules } from "../runner/rule-details.js";
+import { accessibleFile, onPath } from "../runner/needs.js";
 import { adapters, prefixOf } from "../runner/run.js";
-function accessibleFile(file, mode) {
-    try {
-        accessSync(file, mode);
-        return statSync(file).isFile();
-    }
-    catch {
-        return false;
-    }
-}
-const onPath = (name) => (process.env.PATH ?? "").split(delimiter)
-    .some((dir) => isAbsolute(dir) && accessibleFile(join(dir, name), constants.X_OK));
 export function jevReadiness() {
     if (!adapters.has("system-one"))
         return { status: "Unavailable", setup: "This Warden build lacks the System One adapter." };

@@ -1,5 +1,6 @@
 id: folder-json
 layer: 4
+requires: [collection-folders]
 terms:
   - id: leaf-folder
     definition: A folder with no subfolders, such as a component folder; the only folder below a collection that holds more than one file.

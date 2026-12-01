@@ -178,4 +178,4 @@ const run = async (gs, _files, ctx) => {
         ? { guardrail, status: "killed", violations, ms, command: `npx tsc -p ${project} --pretty false` }
         : { guardrail, status: violations.length > 0 ? "fail" : "pass", violations, ms, ...size });
 };
-export const tscAdapter = { id: "tsc", emit, run };
+export const tscAdapter = { id: "tsc", needs: [{ file: "tsconfig.json" }], emit, run };

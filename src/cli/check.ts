@@ -18,6 +18,7 @@ import { type Evidence, LOOP_TAIL_BYTES, type Outcome, RUN_TOTAL, type RunFailur
 import { type Format, type Notes, type Repeated, formatFeedback } from "../runner/feedback.js";
 import { recordResolutions } from "../runner/resolutions.js";
 import { describeRules, recordedRuleIds } from "../runner/rule-details.js";
+import { waitingRules } from "../runner/needs.js";
 import { runGuardrails, unknownAdapters, wholeTree } from "../runner/run.js";
 import { type Tamper, findTampering, readBaseLock } from "../runner/tamper.js";
 import { verifyCheckBase } from "./base.js";
@@ -332,10 +333,11 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
     const failures = judged?.failures ?? [];
     const feedback = judged === undefined ? undefined : (JSON.parse(formatFeedback(failures, judged.set, "json", judged.notes)) as { failures: RunFailure[]; next: string | null });
     const erroredRules = (judged?.notes.errors ?? []).map((e) => e.guardrail);
+    const waitingRules = (judged?.notes.waiting ?? []).map((w) => w.guardrail);
     const recorded = (feedback?.failures ?? []).slice(0, MAX_RECORDED_FAILURES).map(({ file, line, guardrail, practice, doThis }) => ({ file, line, guardrail, practice, ...(doThis === undefined ? {} : { doThis }) }));
     const failedRules = [...new Set(failures.map((v) => v.guardrail))];
     const killedRules = (judged?.notes.killed ?? []).map((k) => k.guardrail);
-    const ruleIds = recordedRuleIds({ ...judged?.extra, failedRules, killedRules, erroredRules });
+    const ruleIds = recordedRuleIds({ ...judged?.extra, failedRules, killedRules, erroredRules, waitingRules });
     appendEvidence(project, {
       at,
       kind: "cost",
@@ -363,6 +365,7 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
       ...(failedRules.length === 0 ? {} : { failedRules }),
       ...(killedRules.length === 0 ? {} : { killedRules }),
       ...(erroredRules.length === 0 ? {} : { erroredRules }),
+      ...(waitingRules.length === 0 ? {} : { waitingRules }),
       ...(judged === undefined || ruleIds.size === 0 ? {} : { ruleDetails: describeRules(judged.set.packs, ruleIds) }),
       ...(live.advisory === true ? { mode: "audit" as const } : {}),
       ...judged?.extra,
@@ -472,8 +475,11 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
     throw new RecordError("", "/snapshot-pack", "Choose one enabled pack for a full snapshot audit.");
   }
   const matching = selectGuardrails(pack === undefined ? set : { ...set, packs: [pack] }, opts.rule);
-  const chosen = matching.filter((g) => g.runs.includes(tier));
-  if (audit && opts.rule !== undefined && chosen.length === 0) {
+  const due = matching.filter((g) => g.runs.includes(tier));
+  const idle = waitingRules(set, root, live.base.mergeBase);
+  const chosen = due.filter((g) => !idle.has(g.id));
+  const waiting = due.flatMap((g) => (idle.has(g.id) ? [{ guardrail: g.id, needs: idle.get(g.id) as string }] : []));
+  if (audit && opts.rule !== undefined && due.length === 0) {
     const otherTier = tier === "edit" ? "boundary" : "edit";
     const action = matching.some((g) => g.runs.includes(otherTier))
       ? `run warden audit --tier ${otherTier} --rule ${opts.rule}`
@@ -484,7 +490,7 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
   const directives = guardrailsOf(set, "eslint:warden/no-suppressions");
   if (guardrailsOf(set, "eslint:warden/no-comments").some((g) => selected.has(g.id))) for (const g of directives) if (g.runs.includes(tier)) selected.add(g.id);
   const lintChosen = chosen.some(cacheableFileLint);
-  const guardrails = selectGuardrails(set, undefined).filter((g) => (pack === undefined && lintChosen && cacheableFileLint(g)) || selected.has(g.id));
+  const guardrails = selectGuardrails(set, undefined).filter((g) => !idle.has(g.id) && ((pack === undefined && lintChosen && cacheableFileLint(g)) || selected.has(g.id)));
   const inventory = pack === undefined ? undefined : await projectInventory(root);
   const nonRegular = new Set(inventory?.nonRegular);
   const listed = inventory === undefined ? scannedFiles(root, comparison, opts.paths) : inventory.entries.filter((file) => !nonRegular.has(file));
@@ -647,7 +653,7 @@ const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<nu
     const n = prior.filter(same).length + 1;
     if (n >= loopBreakerRepeats && (repeated === undefined || n > repeated.n)) repeated = { guardrail, file, n };
   }
-  const notes = { repeated, overBudget, killed, ...(errors.length === 0 ? {} : { errors }), ...(sparsePaths.length === 0 ? {} : { outside: sparsePaths, sparse: sparseMode(root) }) };
+  const notes = { repeated, overBudget, killed, ...(errors.length === 0 ? {} : { errors }), ...(waiting.length === 0 ? {} : { waiting }), ...(sparsePaths.length === 0 ? {} : { outside: sparsePaths, sparse: sparseMode(root) }) };
   const failed = failedOf(failures, notes);
   if (!audit) closeStep(live, failed ? "fail" : "done");
   const scope = opts.paths === undefined && opts.rule === undefined && pack === undefined && !incompleteSparse ? "full" : "partial";

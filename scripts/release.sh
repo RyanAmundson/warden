@@ -19,6 +19,9 @@ branch=$(git branch --show-current)
 origin=$(git remote get-url origin) || fail "this checkout has no origin remote." "add the GitHub remote as origin, then $again"
 current=$(node -p 'require("./package.json").version') || fail "node cannot read package.json." "install Node.js, then $again"
 
+echo "release: 0/6 admit every bundled pack: its examples and its scaling"
+npx vitest run --project scaling test/bundled-packs.scaling.test.ts || fail "a bundled pack failed admission." "fix the rule the test names, then $again"
+
 echo "release: 1/6 bump the version to $version and commit"
 if [ "$current" != "$version" ]; then
   if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then

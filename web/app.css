@@ -405,6 +405,7 @@ input::placeholder{color:#5E6773}
 .project-alert-list li{padding:10px 0;overflow-wrap:anywhere}
 .project-check-list li+li,.project-alert-list li+li{border-top:1px solid var(--rule)}
 .project-check-list p,.project-alert-list p{margin:3px 0 0}
+.project-check-list .rule-needs{color:var(--amberink)}
 .project-check-result{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}
 .project-check-form,.check-band{display:grid;gap:12px;min-width:0}
 .project-check-form>.muted{margin:0}

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
+import { TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
 import { RecordError } from "../records/load.js";
 import { pathGroups } from "../records/paths.js";
 import { benchSettings } from "../records/types.js";
@@ -86,6 +87,7 @@ export function computeLock(set, generated, sources, warden) {
                 paths: g.scope === "project" ? [] : [...paths].sort(),
                 ...(g.scope === undefined ? {} : { scope: g.scope }),
                 ...(g.benchmark === undefined ? {} : { benchmark: g.benchmark }),
+                ...(g.needs === undefined ? {} : { needs: g.needs }),
                 ...(entry?.settings === undefined ? {} : { settings: entry.settings }),
             },
         ]);
@@ -102,6 +104,7 @@ export function computeLock(set, generated, sources, warden) {
         config: { project, base, tierBudgetMs, loopBreakerRepeats, ...(mode === "audit" ? { mode } : {}), bench: benchSettings(set.config) },
     };
 }
+export const locksTypes = (lock) => Object.keys(lock.sources).some((key) => key.startsWith(TSC_CONFIG_SOURCE));
 export const readLock = (root) => readLockFile(join(root, LOCK_PATH));
 export function readLockFile(file, text = readFileSync(file, "utf8")) {
     const lock = JSON.parse(text);

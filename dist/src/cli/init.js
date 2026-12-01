@@ -3,17 +3,22 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { basename, join } from "node:path";
 import { compile } from "../compiler/compile.js";
 import { RecordError, loadRecords } from "../records/load.js";
-import { initAction, listPacks } from "./packs.js";
+import { initAction, listPacks, packCatalog } from "./packs.js";
+import { configEntry, withRequired } from "./switch-on.js";
 import { measureBaseline, writeBaseline } from "../runner/baseline.js";
 import { verifyBase } from "../runner/changed.js";
 import { appendEvidence } from "../runner/evidence.js";
 import { HOOKS_DIR, doctor, formatDoctor, hooksUnused } from "../runner/doctor.js";
 const CONFIG_PATH = ".warden/config.yaml";
-const configText = (project, packs, base) => [
+const CORE_PATHS = ["**/*.{ts,tsx,js,mjs}"];
+const configText = (project, entries, base) => [
     `project: ${JSON.stringify(project)}`,
     `base: ${JSON.stringify(base)}`,
     "packs:",
-    ...packs.flatMap((id) => [`  - id: ${id}`, '    paths: ["**/*.{ts,tsx,js,mjs}"]']),
+    ...entries.flatMap(({ id, paths, settings }) => [
+        `  - id: ${id}`, `    paths: ${JSON.stringify(id === "core" ? CORE_PATHS : paths)}`,
+        ...(settings === undefined ? [] : [`    settings: ${JSON.stringify(settings)}`]),
+    ]),
     "tierBudgetMs:",
     "  edit: 2000",
     "  commit: 10000",
@@ -64,9 +69,13 @@ export async function runInit(root, wardenRoot, requested = ["core"], base = "ma
     appendEvidence((await loadRecords(root, wardenRoot)).config.project, { at: new Date().toISOString(), kind: "registered", root });
     return runDoctor(root, wardenRoot);
 }
+const entriesFor = async (root, wardenRoot, requested) => {
+    const packs = new Map((await packCatalog(root, wardenRoot)).map(({ pack }) => [pack.id, pack]));
+    return withRequired(packs, requested).map((id) => configEntry(root, packs.get(id)));
+};
 async function initialize(root, wardenRoot, packs, base) {
     mkdirSync(join(root, ".warden"), { recursive: true });
-    writeFileSync(join(root, CONFIG_PATH), configText(basename(root), packs, base));
+    writeFileSync(join(root, CONFIG_PATH), configText(basename(root), await entriesFor(root, wardenRoot, packs), base));
     const compiled = await compile(root, wardenRoot);
     if (compiled.findings.length > 0) {
         throw new RecordError(CONFIG_PATH, "", compiled.findings.map((f) => f.message).join("; "));

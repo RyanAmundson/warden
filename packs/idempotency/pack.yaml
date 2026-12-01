@@ -28,6 +28,8 @@ practices:
         version: 1
         benchmark: fixed-input
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js"'
+        needs:
+          - file: "**/*.idempotency.{js,mjs,ts}"
         mustPass:
           charge.idempotency.mjs: |
             export default {

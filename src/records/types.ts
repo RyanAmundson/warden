@@ -13,6 +13,8 @@ export interface Term {
 
 export type Example = string | Record<string, string>;
 
+export type Need = { file: string } | { env: string } | { command: string } | { setting: string } | { units: true };
+
 export interface Guardrail {
   id: string;
   kind: Kind;
@@ -25,6 +27,7 @@ export interface Guardrail {
   benchmark?: "fixed-input";
   unitExample?: { folder: string; kind: UnitKind; publicEntry?: string };
   sources?: string[];
+  needs?: Need[];
   mustFail?: Example;
   mutations?: Record<string, Example>;
   mustPass?: Example;
@@ -68,6 +71,7 @@ export interface Pack {
   practices: Practice[];
   capabilities: Capability[];
   settings?: Record<string, unknown>;
+  requires?: string[];
 }
 
 export interface UnitDeclaration {

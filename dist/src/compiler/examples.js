@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
+import { missingTools } from "../runner/needs.js";
 import { adapters, runGuardrails, unknownAdapters } from "../runner/run.js";
 import { enabledOn, literalOf, pathGroups } from "../records/paths.js";
 import { RecordError, exampleSet } from "../records/load.js";
@@ -93,11 +94,13 @@ export function withExampleProject(fn) {
         return fn(project, git(project, ["rev-parse", "HEAD"]).trim());
     });
 }
-export async function runExamples(project) {
+export async function runExamples(project, admitted = () => false) {
     const set = exampleSet(project);
     const unknown = unknownAdapters(set).map(({ code, record, message }) => ({ code, record, message }));
     if (unknown.length > 0)
         return unknown;
+    if (set.packs.every(admitted))
+        return [];
     const findings = [];
     await withExampleProject(async (project, base) => {
         const checked = [];
@@ -111,7 +114,10 @@ export async function runExamples(project) {
                     if (g.kind === "instruction")
                         continue;
                     const adapter = adapters.get(g.implementation.slice(0, g.implementation.indexOf(":")));
-                    checked.push({ g, file, groups, packFile: pack.file });
+                    const known = admitted(pack);
+                    checked.push({ g, file, groups, packFile: pack.file, known });
+                    if (known || missingTools(g).length > 0)
+                        continue;
                     const then = `in ${pack.file}, then run warden compile.`;
                     for (const [label, want] of [["mustFail", "fail"], ["mustPass", "pass"]]) {
                         const source = g[label];
@@ -138,11 +144,11 @@ export async function runExamples(project) {
                 }
             }
         }
-        for (const { g, file, packFile } of checked) {
+        for (const { g, file, packFile, known } of checked) {
             if (typeof g.mustPass !== "string")
                 continue;
             for (const other of checked) {
-                if (other.g === g || other.g.implementation.startsWith("cmd:") || other.g.scope === "project" || !enabledOn(file, other.groups))
+                if (other.g === g || (known && other.known) || other.g.implementation.startsWith("cmd:") || other.g.scope === "project" || !enabledOn(file, other.groups))
                     continue;
                 const adapter = adapters.get(other.g.implementation.slice(0, other.g.implementation.indexOf(":")));
                 const status = await runExample(set, other.g, adapter.emit([other.g], set), g.mustPass, file, ctx);

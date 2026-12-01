@@ -345,7 +345,7 @@ const setupChecks = (run, events) => {
 const ruleChecks = (run, details) => {
   const failed = failedRules(run);
   const timed = run.rules ?? {};
-  const ids = [...new Set([...failed, ...Object.keys(timed), ...(run.cachedRules ?? [])])].sort((a, b) => Number(failed.has(b)) - Number(failed.has(a)) || a.localeCompare(b));
+  const ids = [...new Set([...failed, ...Object.keys(timed), ...(run.cachedRules ?? []), ...(run.waitingRules ?? [])])].sort((a, b) => Number(failed.has(b)) - Number(failed.has(a)) || a.localeCompare(b));
   if (ids.length === 0) {
     if (run.steps?.rules === undefined) return [check("skip", "Rules", run.outcome === "ran" || run.outcome === "empty" ? "no per-rule results were recorded" : "did not run, because Warden stopped first")];
     return [check("skip", "Rules", run.guardrails === 0 ? "no rules were selected" : "no per-rule results were recorded")];
@@ -353,6 +353,7 @@ const ruleChecks = (run, details) => {
   return ids.map((id) => {
     const detail = ruleDetail(details, id);
     const time = run.erroredRules?.includes(id) ? "" : timed[id] === undefined ? "cached" : elapsed(timed[id]);
+    if (run.waitingRules?.includes(id)) return check("skip", id, "waiting for what it needs", "", detail);
     if (!failed.has(id)) return check("pass", id, timed[id] === undefined ? "passed, cached result" : "passed", time, detail);
     const shown = (run.failures ?? []).filter((f) => f.guardrail === id).length;
     if (run.erroredRules?.includes(id)) return check("fail", id, "could not run", time, detail);
@@ -920,11 +921,13 @@ const aboutPage = () => `${header("About Warden", "Advisory checks for the proje
 <section><h2>Tamper alerts</h2><p>Warden compares policy files, signatures, and check setup with their expected state. An alert points to what changed and what to inspect.</p></section>
 </article>`;
 
-const projectCheckRow = (rule, result, project) => {
+const waitingNote = (needs) => needs ? `<p class="rule-needs">Needs ${esc(needs)}</p>` : "";
+
+const projectCheckRow = (rule, result, project, needs) => {
   const automated = rule.kind !== "instruction" && rule.runs.length > 0;
-  const text = automated ? result?.status ?? "No run recorded" : rule.kind === "instruction" ? "Written guidance" : "No automated check";
-  const status = !automated || !result ? "idle" : result.status === "Passed" ? "pass" : "err";
-  return `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p></div><div class="project-check-result">${tag({ cls: status, text })}${automated ? `<span class="muted">Runs on ${esc(rule.runs.join(", "))}</span>` : ""}${automated && result?.run ? `<a href="${href("run", { project, run: result.run })}" title="${esc(result.at)}">Last result</a>` : ""}</div></li>`;
+  const text = automated ? needs ? "Waiting" : result?.status ?? "No run recorded" : rule.kind === "instruction" ? "Written guidance" : "No automated check";
+  const status = automated && needs ? "err" : !automated || !result ? "idle" : result.status === "Passed" ? "pass" : "err";
+  return `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p>${automated ? waitingNote(needs) : ""}</div><div class="project-check-result">${tag({ cls: status, text })}${automated ? `<span class="muted">Runs on ${esc(rule.runs.join(", "))}</span>` : ""}${automated && result?.run ? `<a href="${href("run", { project, run: result.run })}" title="${esc(result.at)}">Last result</a>` : ""}</div></li>`;
 };
 
 const projectStatusPanel = ({ data, project }, entry) => {
@@ -932,7 +935,7 @@ const projectStatusPanel = ({ data, project }, entry) => {
   const active = checks?.packs.filter((pack) => pack.on) ?? [];
   const sections = active.map(({ id }) => {
     const details = checks.details.find((entry) => entry.id === id);
-    const rows = details.checks.map((rule) => projectCheckRow(rule, Object.hasOwn(checks.results, rule.id) ? checks.results[rule.id] : undefined, project)).join("");
+    const rows = details.checks.map((rule) => projectCheckRow(rule, Object.hasOwn(checks.results, rule.id) ? checks.results[rule.id] : undefined, project, checks.waiting?.[rule.id])).join("");
     return `<section class="mod" aria-label="${esc(id)}"><div class="modh"><h2 class="h2">${esc(id)}</h2>${tag({ cls: "pass", text: "Enabled" })}</div>${rows ? `<ul class="project-check-list">${rows}</ul>` : '<p class="pad muted">This pack has no checks.</p>'}</section>`;
   }).join("");
   const alerts = data.alerts?.alerts ?? [];
@@ -959,7 +962,10 @@ const projectChecksPanel = (state, project) => {
     const receipt = enabled && checks.activatablePack === pack.id ? data.activation?.receipt : undefined;
     const rows = rules.map((rule) => {
       const result = receipt?.ruleDetails?.[rule.id] ? (receipt.failedRules?.includes(rule.id) ? "Finding" : "Passed") : undefined;
-      return `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p></div><span class="muted">${esc(result ?? (rule.kind !== "instruction" ? rule.runs.join(" · ") : ""))}</span></li>`;
+      const automated = rule.kind !== "instruction";
+      const needs = automated && setting.on ? checks.waiting?.[rule.id] : undefined;
+      const state = !automated ? "" : !setting.on ? tag({ cls: "idle", text: "Off" }) : needs ? tag({ cls: "err", text: "Waiting" }) : tag({ cls: "pass", text: "Active" });
+      return `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p>${waitingNote(needs)}</div><div class="project-check-result">${state}<span class="muted">${esc(result ?? (automated ? rule.runs.join(" · ") : "Written guidance"))}</span></div></li>`;
     }).join("");
     const setup = first ? [pack.setup, ...pack.adapters.filter((adapter) => adapter.status === "Needs setup" || adapter.status === "Unavailable").map((adapter) => adapter.setup)].filter(Boolean) : [];
     const name = checks.activatablePack === pack.id ? "Collection Folders" : esc(pack.id);

@@ -1,0 +1,166 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { runCheck } from "../../src/cli/check.js";
+import { PackSettingsError, packSettings, savePackSettings } from "../../src/cli/pack-settings.js";
+import { compile } from "../../src/compiler/compile.js";
+import { loadRecords } from "../../src/records/load.js";
+import { waitingRules } from "../../src/runner/needs.js";
+import { readEvidence } from "../../src/runner/evidence.js";
+import { findTampering } from "../../src/runner/tamper.js";
+
+const wardenRoot = resolve(import.meta.dirname, "../..");
+let root: string;
+
+const write = (path: string, text: string): void => {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+};
+const git = (...args: string[]): string => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
+const commit = (): void => {
+  git("add", "-A");
+  git("commit", "-qm", "change", "--allow-empty");
+};
+const config = (packs: string): string => `project: needs\nbase: main\npacks:\n  - id: core\n    paths: ["**/*"]\n${packs}tierBudgetMs: { edit: 2000, commit: 10000, boundary: 120000 }\nloopBreakerRepeats: 3\n`;
+const waiting = async (): Promise<Record<string, string>> => Object.fromEntries(waitingRules(await loadRecords(root, wardenRoot), root));
+const switchOn = async (...ids: string[]): Promise<string[]> => {
+  const { revision } = await packSettings(root, "needs", wardenRoot);
+  await savePackSettings(root, "needs", wardenRoot, revision, ids.map((id) => ({ id, enabled: true })));
+  return (await loadRecords(root, wardenRoot)).config.packs.map(({ id }) => id);
+};
+const check = async (tier: "commit" | "boundary" = "boundary") => {
+  const chunks: string[] = [];
+  const write = (chunk: unknown): boolean => chunks.push(String(chunk)) > 0;
+  const out = vi.spyOn(process.stdout, "write").mockImplementation(write);
+  const err = vi.spyOn(process.stderr, "write").mockImplementation(write);
+  try {
+    const code = await runCheck({ root, wardenRoot, tier, format: "json", base: "main", paths: undefined, rule: undefined, trigger: "manual" } as never);
+    return { code, out: chunks.join("") };
+  } finally {
+    out.mockRestore();
+    err.mockRestore();
+  }
+};
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "warden-needs-")));
+  vi.stubEnv("WARDEN_HOME", join(root, "../", `${root.split("/").at(-1)}-home`));
+  vi.stubEnv("WARDEN_DAEMON", "off");
+  git("init", "-qb", "main");
+  write("src/a.ts", "export const a = 1;\n");
+  write(".warden/config.yaml", config(""));
+  commit();
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(`${root}-home`, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
+});
+
+it("a rule waits for the file it needs, and starts when the file appears", async () => {
+  await switchOn("idempotency");
+  expect(await waiting()).toEqual({ "warden-idempotent-operations": "a file that matches **/*.idempotency.{js,mjs,ts}" });
+  write("src/charge.idempotency.mjs", "export default {};\n");
+  expect(await waiting()).toEqual({});
+});
+
+it("a rule whose file is deleted after the merge base still runs", async () => {
+  write("src/charge.idempotency.mjs", "export default {};\n");
+  commit();
+  const base = git("rev-parse", "HEAD").trim();
+  await switchOn("idempotency");
+  rmSync(join(root, "src/charge.idempotency.mjs"));
+  const set = await loadRecords(root, wardenRoot);
+  expect(waitingRules(set, root).size).toBe(1);
+  expect(waitingRules(set, root, base).size).toBe(0);
+});
+
+it("a path the project sets is a claim, so its rule runs and reports when the path is missing", async () => {
+  write(".warden/config.yaml", config('  - id: plugin-compliance\n    paths: ["**/*"]\n    settings: { plugins: [tool] }\n'));
+  expect(await waiting()).toEqual({});
+});
+
+it("a rule waits for a setting, a Unit, a TypeScript config, and a tool", async () => {
+  vi.stubEnv("PATH", "/usr/bin:/bin");
+  vi.stubEnv("WARDEN_TLC_JAR", "");
+  write("Token.tla", "---- MODULE Token ----\n====\n");
+  write(".warden/config.yaml", config(["folder-contents", "generators", "unit-layout", "typescript", "tla"].map((id) => `  - id: ${id}\n    paths: ["**/*"]\n`).join("")));
+  const found = await waiting();
+  expect(found["warden-output-only-folders"]).toBe("a value for the folders setting of pack folder-contents in .warden/config.yaml");
+  expect(found["warden-generator-outputs"]).toBe("a value for the generators setting of pack generators in .warden/config.yaml");
+  expect(found["warden-generated-regions"]).toBeUndefined();
+  expect(found["warden-unit-layout"]).toBe("a Unit under units in .warden/config.yaml");
+  expect(found["warden-tla-model"]).toBe("the environment variable WARDEN_TLC_JAR");
+  expect(new Set(Object.values(found))).toContain("a file that matches tsconfig.json");
+});
+
+it("switching a pack on switches on the pack it requires, which then cannot be switched off first", async () => {
+  expect(await switchOn("folder-json")).toEqual(["core", "collection-folders", "folder-json"]);
+  const { revision } = await packSettings(root, "needs", wardenRoot);
+  await expect(savePackSettings(root, "needs", wardenRoot, revision, [{ id: "collection-folders", enabled: false }])).rejects.toEqual(new PackSettingsError(422, "Pack folder-json uses collection-folders. Turn folder-json off first."));
+});
+
+it("switching a pack on writes the settings the project already answers, and leaves an ambiguous one alone", async () => {
+  write("plugins/one/plugin.ts", "export const plugin = definePlugin({});\n");
+  write("test/fixtures/two/plugin.ts", "export const plugin = definePlugin({});\n");
+  write("package.json", "{}\n");
+  write("plugins/one/package.json", "{}\n");
+  write("specs/Lock.tla", "---- MODULE Lock ----\n====\n");
+  write("specs/Lock.cfg", "INIT Init\n");
+  write("specs/Other.tla", "---- MODULE Other ----\n====\n");
+  write("a/lakefile.toml", "\n");
+  write("b/lakefile.toml", "\n");
+  await switchOn("plugin-compliance", "tool-registration", "tla", "proofs");
+  const { config: saved } = await loadRecords(root, wardenRoot);
+  const settings = Object.fromEntries(saved.packs.map((p) => [p.id, p.settings]));
+  expect(settings["plugin-compliance"]).toMatchObject({ plugins: ["plugins/one"] });
+  expect(settings["tool-registration"]).toMatchObject({ manifests: ["package.json", "plugins/one/package.json"] });
+  expect(settings["tla"]).toMatchObject({ model: "specs/Lock" });
+  expect(settings["proofs"]).toMatchObject({ project: "proofs" });
+});
+
+it("a check skips a waiting rule, names what it waits for, records it, and neither passes nor fails because of it", async () => {
+  await switchOn("idempotency");
+  expect((await compile(root, wardenRoot)).findings).toEqual([]);
+  commit();
+  git("switch", "-qc", "work");
+  write("src/b.ts", "export const b = 1;\n");
+  const { code, out } = await check();
+  const report = JSON.parse(out.slice(out.indexOf("{"))) as { waiting: unknown; failures: unknown[] };
+  expect(report.waiting).toEqual([{ guardrail: "warden-idempotent-operations", needs: "a file that matches **/*.idempotency.{js,mjs,ts}" }]);
+  expect(report.failures).toEqual([]);
+  const run = readEvidence("needs").filter((e) => e.guardrail === "run").at(-1);
+  expect(run).toMatchObject({ outcome: "ran", exit: code, waitingRules: ["warden-idempotent-operations"] });
+  expect([...Object.keys(run?.rules ?? {}), ...(run?.cachedRules ?? [])]).not.toContain("warden-idempotent-operations");
+});
+
+it("a local rule that gains a need is loosened, and a bundled rule that gains one in a release is not", async () => {
+  const local = (needs: string): string => `id: mine\nlayer: 50\nterms: []\npractices:\n  - id: mine\n    statement: Keep no flag file.\n    terms: []\n    paths: []\n    conflictsWith: []\n    guardrails:\n      - id: mine-flag\n        kind: runtime\n        runs: [boundary]\n        budgetMs: 5000\n        version: 1\n        implementation: "cmd:test ! -e flag"\n${needs}        mustFail: { flag: "x" }\n        mustPass: { other: "x" }\n`;
+  write(".warden/packs/mine/pack.yaml", local(""));
+  write(".warden/config.yaml", config('  - id: mine\n    paths: ["**/*"]\n  - id: idempotency\n    paths: ["**/*"]\n'));
+  expect((await compile(root, wardenRoot)).findings).toEqual([]);
+  const lock = JSON.parse(execFileSync("cat", [join(root, ".warden/lock.json")], { encoding: "utf8" })) as { guardrails: Record<string, { needs?: unknown }> };
+  delete (lock.guardrails["warden-idempotent-operations"] as { needs?: unknown }).needs;
+  write(".warden/lock.json", `${JSON.stringify(lock, null, 2)}\n`);
+  commit();
+  write(".warden/packs/mine/pack.yaml", local("        needs: [{ file: never.txt }]\n"));
+  expect((await compile(root, wardenRoot)).findings).toEqual([]);
+  const found = await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", false);
+  expect(found.filter((t) => t.detail === "loosened").map((t) => t.guardrail)).toEqual(["mine-flag"]);
+});
+
+it("a TypeScript pack compiles with no tsconfig.json, and its type rules wait for the file and then for a compile", async () => {
+  await switchOn("typescript");
+  expect((await compile(root, wardenRoot)).findings).toEqual([]);
+  commit();
+  expect((await waiting())["typescript-strict-null"]).toBe("a file that matches tsconfig.json");
+  write("tsconfig.json", '{ "compilerOptions": { "target": "ES2022" }, "include": ["src"] }\n');
+  expect((await waiting())["typescript-strict-null"]).toBe("warden compile, because the lock does not hold tsconfig.json yet");
+  expect((await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", false)).map((t) => t.detail)).not.toContain("typescript-config-drift");
+  expect((await compile(root, wardenRoot)).findings).toEqual([]);
+  expect((await waiting())["typescript-strict-null"]).toBeUndefined();
+  rmSync(join(root, "tsconfig.json"));
+  expect((await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", false)).map((t) => t.detail)).toContain("typescript-config-drift");
+});

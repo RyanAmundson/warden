@@ -20,6 +20,7 @@ settings:
       type: array
       items: { type: string, pattern: '^(?:\.|[^./][^/]*(?:/[^/]+)*)$' }
       default: ["."]
+      detect: { file: "**/plugin.ts", contains: "definePlugin", value: folder }
     sharedCode:
       description: Folders, relative to the project root, that a plugin may import by relative path.
       type: array
@@ -73,6 +74,8 @@ practices:
         budgetMs: 30000
         version: 1
         implementation: "fs:plugin-compliance/declaration"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             import { definePlugin } from "@sdk/core";
@@ -96,6 +99,8 @@ practices:
         budgetMs: 30000
         version: 1
         implementation: "fs:plugin-compliance/isolation"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/main.ts": |
             import { app } from "../host/app.js";
@@ -119,6 +124,8 @@ practices:
         budgetMs: 30000
         version: 1
         implementation: "fs:plugin-compliance/legacy"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/main.test.ts": |
             import { shim } from "@legacy/host";
@@ -141,6 +148,8 @@ practices:
         budgetMs: 30000
         version: 1
         implementation: "fs:plugin-compliance/world"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/main.ts": |
             import { readFileSync } from "node:fs";
@@ -164,6 +173,8 @@ practices:
         budgetMs: 30000
         version: 1
         implementation: "fs:plugin-compliance/polling"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/main.ts": "export const stop = setInterval(() => undefined, 1000);\n"
         mustPass:
@@ -183,6 +194,8 @@ practices:
         budgetMs: 30000
         version: 1
         implementation: "fs:plugin-compliance/git-writes"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/main.ts": "export const run = (exec: (cmd: string, args: string[]) => void) => exec(\"git\", [\"commit\", \"-m\", \"x\"]);\n"
         mustPass:
@@ -199,6 +212,8 @@ practices:
         budgetMs: 30000
         version: 1
         implementation: "fs:plugin-compliance/console"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/main.ts": "console.log(\"started\");\n"
         mustPass:
@@ -215,6 +230,8 @@ practices:
         budgetMs: 30000
         version: 1
         implementation: "fs:plugin-compliance/documents"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/package.json": "{ \"version\": \"1.0.0\" }\n"
           "plugin/README.md": "# P\n"
@@ -236,6 +253,8 @@ practices:
         budgetMs: 120000
         version: 1
         implementation: "module:plugin-compliance/namespaced"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             const definePlugin = <T,>(definition: T): T => definition;
@@ -264,6 +283,8 @@ practices:
         budgetMs: 120000
         version: 1
         implementation: "module:plugin-compliance/presented"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             const definePlugin = <T,>(definition: T): T => definition;
@@ -292,6 +313,8 @@ practices:
         budgetMs: 120000
         version: 1
         implementation: "module:plugin-compliance/peers-listed"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             const definePlugin = <T,>(definition: T): T => definition;
@@ -328,6 +351,8 @@ practices:
         budgetMs: 120000
         version: 1
         implementation: "module:plugin-compliance/peers-absent"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             const definePlugin = <T,>(definition: T): T => definition;
@@ -362,6 +387,8 @@ practices:
         budgetMs: 120000
         version: 1
         implementation: "module:plugin-compliance/commands"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             const definePlugin = <T,>(definition: T): T => definition;
@@ -390,6 +417,8 @@ practices:
         budgetMs: 120000
         version: 1
         implementation: "module:plugin-compliance/keyed"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             const definePlugin = <T,>(definition: T): T => definition;
@@ -418,6 +447,8 @@ practices:
         budgetMs: 120000
         version: 1
         implementation: "module:plugin-compliance/documented"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             const definePlugin = <T,>(definition: T): T => definition;
@@ -456,6 +487,8 @@ practices:
         budgetMs: 120000
         version: 1
         implementation: "module:plugin-compliance/recorded"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             const definePlugin = <T,>(definition: T): T => definition;
@@ -485,6 +518,8 @@ practices:
         budgetMs: 120000
         version: 1
         implementation: "module:plugin-compliance/contributions"
+        needs:
+          - file: "{plugins}/plugin.ts"
         mustFail:
           "plugin/plugin.ts": |
             const definePlugin = <T,>(definition: T): T => definition;

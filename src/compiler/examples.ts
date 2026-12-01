@@ -2,10 +2,11 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
+import { missingTools } from "../runner/needs.js";
 import { adapters, runGuardrails, unknownAdapters } from "../runner/run.js";
 import { enabledOn, literalOf, pathGroups } from "../records/paths.js";
 import { RecordError, exampleSet } from "../records/load.js";
-import type { Example, Guardrail, RecordSet } from "../records/types.js";
+import type { Example, Guardrail, Pack, RecordSet } from "../records/types.js";
 import { type Adapter, PARSE_ERROR } from "../adapters/types.js";
 import type { Finding } from "./consistency.js";
 import { canonicalJson } from "./lock.js";
@@ -116,13 +117,14 @@ export function withExampleProject<T>(fn: (project: string, base: string) => Pro
   });
 }
 
-export async function runExamples(project: RecordSet): Promise<Finding[]> {
+export async function runExamples(project: RecordSet, admitted: (pack: Pack) => boolean = () => false): Promise<Finding[]> {
   const set = exampleSet(project);
   const unknown = unknownAdapters(set).map(({ code, record, message }) => ({ code, record, message }));
   if (unknown.length > 0) return unknown;
+  if (set.packs.every(admitted)) return [];
   const findings: Finding[] = [];
   await withExampleProject(async (project, base) => {
-    const checked: { g: Guardrail; file: string; groups: string[][]; packFile: string }[] = [];
+    const checked: { g: Guardrail; file: string; groups: string[][]; packFile: string; known: boolean }[] = [];
     const ctx = { root: project, generatedDir: join(project, ".warden/generated"), base };
     const owned = emittedOwnership(set);
     for (const pack of set.packs) {
@@ -132,7 +134,9 @@ export async function runExamples(project: RecordSet): Promise<Finding[]> {
         for (const g of practice.guardrails) {
           if (g.kind === "instruction") continue;
           const adapter = adapters.get(g.implementation.slice(0, g.implementation.indexOf(":"))) as Adapter;
-          checked.push({ g, file, groups, packFile: pack.file });
+          const known = admitted(pack);
+          checked.push({ g, file, groups, packFile: pack.file, known });
+          if (known || missingTools(g).length > 0) continue;
           const then = `in ${pack.file}, then run warden compile.`;
           for (const [label, want] of [["mustFail", "fail"], ["mustPass", "pass"]] as const) {
             const source = g[label];
@@ -157,10 +161,10 @@ export async function runExamples(project: RecordSet): Promise<Finding[]> {
         }
       }
     }
-    for (const { g, file, packFile } of checked) {
+    for (const { g, file, packFile, known } of checked) {
       if (typeof g.mustPass !== "string") continue;
       for (const other of checked) {
-        if (other.g === g || other.g.implementation.startsWith("cmd:") || other.g.scope === "project" || !enabledOn(file, other.groups)) continue;
+        if (other.g === g || (known && other.known) || other.g.implementation.startsWith("cmd:") || other.g.scope === "project" || !enabledOn(file, other.groups)) continue;
         const adapter = adapters.get(other.g.implementation.slice(0, other.g.implementation.indexOf(":"))) as Adapter;
         const status = await runExample(set, other.g, adapter.emit([other.g], set), g.mustPass, file, ctx);
         if (status === "fail") {

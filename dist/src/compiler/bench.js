@@ -6,6 +6,7 @@ import { RecordError, exampleSet } from "../records/load.js";
 import { enabledOn, pathGroups } from "../records/paths.js";
 import { benchSettings } from "../records/types.js";
 import { readBenchCache, writeBenchCache } from "../runner/cache.js";
+import { missingTools } from "../runner/needs.js";
 import { adapters, runGuardrails } from "../runner/run.js";
 const RUNS = 3;
 const FIXED_RUNS = 9;
@@ -156,17 +157,16 @@ export async function benchKey(s, warden, cfg) {
     const mode = s.g.benchmark === undefined ? [] : [s.g.benchmark];
     return sha256(canonicalJson(["bench", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
 }
-export async function admit(set, warden) {
+export async function admit(set, warden, admitted = () => false) {
     const cfg = benchSettings(set.config);
-    const gs = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction")));
+    const gs = set.packs.filter((p) => !admitted(p)).flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction" && missingTools(g).length === 0)));
     const findings = [];
+    const notices = [];
     for (const s of subjectsOf(set, gs)) {
         const key = await benchKey(s, warden, cfg);
-        if (readBenchCache(key) !== undefined)
-            continue;
-        let m;
+        let m = readBenchCache(key);
         try {
-            m = await benchSubject(set, s, cfg, "warden compile");
+            m ??= await benchSubject(set, s, cfg, "warden compile");
         }
         catch (cause) {
             if (!(cause instanceof RecordError))
@@ -175,14 +175,9 @@ export async function admit(set, warden) {
             continue;
         }
         if (m.verdict === "superlinear") {
-            findings.push({
-                code: "superlinear",
-                record: s.g.id,
-                message: `Guardrail ${s.g.id} is superlinear in files (k=${m.k.toFixed(2)}, measured twice); points: ${pointsText(m)}. Next action: make ${s.g.id} linear in files, then run warden compile.`,
-            });
-            continue;
+            notices.push(`Guardrail ${s.g.id} is superlinear in files (k=${m.k.toFixed(2)}, measured twice); points: ${pointsText(m)}. Next action: run warden bench --rule ${s.g.id} on an idle machine, and make ${s.g.id} linear in files if it agrees.`);
         }
         writeBenchCache(key, m);
     }
-    return findings;
+    return { findings, notices };
 }

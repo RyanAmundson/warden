@@ -35,6 +35,7 @@ export interface Notes {
   overBudget?: OverBudget[];
   killed?: Killed[];
   errors?: { guardrail: string; problem: string }[];
+  waiting?: { guardrail: string; needs: string }[];
   unstaged?: string[];
   hidden?: string[];
   base?: string;
@@ -189,7 +190,7 @@ export function formatFeedback(failures: Violation[], set: RecordSet, format: Fo
   const next = nextAction(failures, set, notes);
   const tampered = notes.tampered ?? [];
   if (format === "json") {
-    return JSON.stringify({ failures: items, tampered, unstaged: notes.unstaged, repeated: notes.repeated, overBudget: notes.overBudget, killed: notes.killed, errors: notes.errors, next });
+    return JSON.stringify({ failures: items, tampered, unstaged: notes.unstaged, repeated: notes.repeated, overBudget: notes.overBudget, killed: notes.killed, errors: notes.errors, waiting: notes.waiting, next });
   }
 
   const lines: string[] = tampered.map((t) => `TAMPERED ${t.file}  ${t.detail}${t.guardrail === undefined ? "" : ` ${t.guardrail}`}`);

@@ -209,6 +209,7 @@ function parsePack(id, file, text) {
     return pack;
 }
 const settingsAjv = new Ajv({ useDefaults: true });
+settingsAjv.addKeyword("detect");
 export function resolveSettings(pack, value, file, pointer) {
     if (pack.settings === undefined) {
         if (value === undefined)

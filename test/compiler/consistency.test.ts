@@ -191,10 +191,8 @@ describe("checkConsistency", () => {
     expect(checkConsistency(set, noOtherPractices)).toEqual([{ code: "conflict-scope", record: "a", message }]);
     const alone = build([pack("a", 1, [practice("p1", "a", { conflictsWith: ["p2"] })])], { a: [] });
     const elsewhere = new Map([["p2", "b"]]);
-    expect(checkConsistency(alone, elsewhere)).toEqual([{ code: "conflict-scope", record: "a", message }]);
-    alone.config.packs[0]?.paths.push("src/**");
-    set.config.packs[0]?.paths.push("src/**");
     expect(checkConsistency(alone, elsewhere)).toEqual([]);
+    set.config.packs[0]?.paths.push("src/**");
     expect(checkConsistency(set, noOtherPractices)).toEqual([]);
   });
 

@@ -115,7 +115,6 @@ export function checkConsistency(set: RecordSet, elsewhere: ReadonlyMap<string, 
   const seen = new Set<string>();
   for (const p of practices) {
     for (const otherId of p.conflictsWith) {
-      checkScope(p.pack, p.id, otherId);
       const other = byId.get(otherId);
       const key = [p.id, otherId].sort().join("\0");
       if (!other) {
@@ -124,6 +123,7 @@ export function checkConsistency(set: RecordSet, elsewhere: ReadonlyMap<string, 
         add("undefined-conflict", p.id, `Practice ${p.id} conflicts with ${otherId}, which no pack defines. Next action: remove ${otherId} from conflictsWith of Practice ${p.id} in ${file}, then run warden compile.`);
         continue;
       }
+      checkScope(p.pack, p.id, otherId);
       checkScope(other.pack, p.id, otherId);
       if (seen.has(key)) continue;
       seen.add(key);
