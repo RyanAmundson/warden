@@ -1,6 +1,6 @@
 {
   "format": 3,
-  "warden": "0.1.23",
+  "warden": "0.1.24",
   "sources": {
     ".warden/config.yaml": "fe70cb9fd5288fd85b5c96d6b2bc8b0ea22739f2d431eb7094b74326f7905ae3",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
@@ -19,9 +19,9 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "47044272749e6bccedfd22babd48061a1635e44552a294992aca881365c783e0",
-    ".warden/generated/hooks/pre-commit": "48de01e714be475a1cb5f267e5efb11b66bc1489c1299eded36d2058353b3707",
-    ".warden/generated/skills/change-review/SKILL.md": "e98e5969aa33b7e52262ed7aa1e107aa4b7876575ec6657a4f6e497c29df91ab"
+    ".warden/generated/eslint.rules.json": "80eea04fa43f9aed384831a2431132c5baced96558d75db0f46a5f3b93391d30",
+    ".warden/generated/hooks/pre-commit": "4f3d680dfd36adb89642ebf8ef7f3c33a1797dd385688400def69616393e502f",
+    ".warden/generated/skills/change-review/SKILL.md": "c968ab4cdeb66857cca94562fa98fb8df2d03333e506ae475ffc5cfc6592f816"
   },
   "guardrails": {
     "review-gate": {
