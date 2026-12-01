@@ -62,10 +62,8 @@ const itemsShareOneShape = ({ files }) => {
     const count = new Map();
     for (const { entries } of items.values()) count.set(shape(entries), (count.get(shape(entries)) ?? 0) + 1);
     const ranked = [...count].sort((x, y) => y[1] - x[1]);
-    const tied = ranked.length > 1 && ranked[0][1] === ranked[1][1];
+    if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) continue;
     const want = new Set(ranked[0][0].split("/"));
-    const model = [...items].find(([, { entries }]) => shape(entries) === ranked[0][0])[0];
-    const against = tied ? `the shape of ${collection}/${model}` : `the shape most items in ${collection} share`;
     for (const [name, { first, entries }] of items) {
       const lacks = [...want].filter((x) => ![...entries].some(([real, compared]) => real === x || compared === x)).map((x) => x.replace("<item>", name));
       const extra = [...entries].filter(([real, compared]) => !want.has(real) && !want.has(compared)).map(([real]) => real);
@@ -73,7 +71,7 @@ const itemsShareOneShape = ({ files }) => {
       const parts = [lacks.length > 0 ? `lacks [${lacks.join(", ")}]` : "", extra.length > 0 ? `has extra [${extra.join(", ")}]` : ""].filter((x) => x !== "");
       found.push({
         file: first,
-        message: `${collection}/${name} differs from ${against}: ${parts.join(", ")}.`,
+        message: `${collection}/${name} differs from the shape most items in ${collection} share: ${parts.join(", ")}.`,
         doThis: `Give ${collection}/${name} the top-level files and folders its collection expects: ${[...want].map((x) => x.replace("<item>", name)).join(", ")}.`,
       });
     }

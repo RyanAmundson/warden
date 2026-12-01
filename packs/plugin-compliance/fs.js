@@ -156,12 +156,22 @@ const polling = (input) => {
   }));
 };
 
+// Whether text is part of an error's message, which no one runs.
+const isErrorMessage = (ts, node) => {
+  let at = node;
+  while ((ts.isBinaryExpression(at.parent) && at.parent.operatorToken.kind === ts.SyntaxKind.PlusToken) || ts.isParenthesizedExpression(at.parent)
+    || ts.isConditionalExpression(at.parent) || ts.isTemplateSpan(at.parent) || ts.isTemplateExpression(at.parent) || ts.isAsExpression(at.parent)) at = at.parent;
+  const { parent } = at;
+  if ((!ts.isNewExpression(parent) && !ts.isCallExpression(parent)) || parent.expression === at || !ts.isIdentifier(parent.expression)) return false;
+  return (ts.isNewExpression(parent) ? /^(?:[A-Z]\w*)?Error$/ : /^(?:Aggregate|Eval|Range|Reference|Syntax|Type|URI)?Error$/).test(parent.expression.text);
+};
+
 const gitWrites = (input) => {
   const { ts } = input;
   return plugins(input).flatMap((p) => each(ts, p.sources.filter((file) => file.production), (node) => {
     const command = ts.isStringLiteralLike(node) ? node.text
       : ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((span) => `<expr>${span.literal.text}`).join("") : "";
-    if (/^git\s/.test(command) && isGitWrite(command.split(/\s+/).slice(1))) return `runs "${command.slice(0, 40)}"`;
+    if (/^git\s/.test(command) && isGitWrite(command.split(/\s+/).slice(1)) && !isErrorMessage(ts, node)) return `runs "${command.slice(0, 40)}"`;
     if (ts.isCallExpression(node)) {
       const [first, second] = node.arguments;
       if (first && second && ts.isStringLiteralLike(first) && first.text === "git" && ts.isArrayLiteralExpression(second)) {

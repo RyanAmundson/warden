@@ -157,12 +157,9 @@ describe("collection-folders pack", () => {
     expect((await run("warden-collection-items-share-one-shape"))?.status).toBe("pass");
   });
 
-  it("reports a collection whose most common shapes tie against its first item", async () => {
+  it("skips a collection whose most common shapes tie", async () => {
     await write("src/[widgets]/button/index.ts");
     await write("src/[widgets]/card/card.ts");
-    const result = await run("warden-collection-items-share-one-shape");
-    expect(result?.violations.map((v) => `${v.file}: ${v.message}`)).toEqual([
-      "src/[widgets]/card/card.ts: src/[widgets]/card differs from the shape of src/[widgets]/button: lacks [index.ts], has extra [card.ts].",
-    ]);
+    expect((await run("warden-collection-items-share-one-shape"))?.status).toBe("pass");
   });
 });

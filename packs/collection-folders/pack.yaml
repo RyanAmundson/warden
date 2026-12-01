@@ -57,7 +57,7 @@ practices:
           "src/[quality-gates]/lint/index.ts": "export const lint = 1;\n"
           "src/[quality-gates]/test/index.ts": "export const test = 1;\n"
   - id: collection-items-share-one-shape
-    statement: Every item of a collection has the same top-level files and folders as the other items in it, with names that repeat the item name compared as <item>.
+    statement: Every item of a collection has the top-level files and folders of the collection's most common item shape, with names that repeat the item name compared as <item>. A collection whose most common shapes tie is skipped.
     terms: [collection]
     paths: ["**/*"]
     conflictsWith: []
@@ -66,7 +66,7 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 2000
-        version: 3
+        version: 4
         implementation: "fs:collection-folders/items-share-one-shape"
         mustFail:
           "src/[widgets]/button/index.ts": "export const button = 1;\n"

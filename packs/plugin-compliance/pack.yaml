@@ -192,7 +192,7 @@ practices:
         kind: lint
         runs: [boundary]
         budgetMs: 30000
-        version: 2
+        version: 3
         implementation: "fs:plugin-compliance/git-writes"
         needs:
           - file: "{plugins}/plugin.ts"
