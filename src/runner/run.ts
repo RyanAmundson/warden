@@ -49,7 +49,7 @@ export const refuseUnknownAdapters = (set: RecordSet): void => {
 };
 
 const problemOf = (cause: unknown): string => {
-  const message = cause instanceof RecordError ? `${cause.file} ${cause.pointer}: ${cause.message}`.trimStart() : (cause as Error).message;
+  const message = cause instanceof RecordError ? `${cause.file} ${cause.pointer}: ${cause.message}`.trimStart() : cause instanceof Error ? cause.message : String(cause);
   return message.includes("Next action: ") ? message : `${message.replace(/\.$/, "")}. Next action: fix what stopped the rule, then run the check again.`;
 };
 
@@ -71,11 +71,7 @@ const runIsolated = async (adapter: Adapter, group: Guardrail[], files: string[]
   }
 };
 
-export async function runGuardrails(set: RecordSet, gs: Guardrail[], files: string[], ctx: RunContext): Promise<RunResult[]> {
-  const known = new Set(set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails)));
-  const stray = gs.find((g) => !known.has(g));
-  if (stray !== undefined) throw new Error(`runGuardrails got Guardrail ${stray.id}, which is not in the record set`);
-  refuseUnknownAdapters(set);
+function contextFor(set: RecordSet, gs: Guardrail[], ctx: RunContext): RunContext {
   const packOf = new Map(set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.map((g) => [g, p.id] as const))));
   const settingsOf = (g: Guardrail): Record<string, unknown> | undefined => set.config.packs.find((p) => p.id === packOf.get(g))?.settings;
   const units = gs.some((g) => g.scope === "project") ? declaredUnits(set) : undefined;
@@ -88,21 +84,37 @@ export async function runGuardrails(set: RecordSet, gs: Guardrail[], files: stri
   if (gs.some((g) => prefixOf(g) === "tool")) {
     ctx.toolCommands = set.packs.flatMap((pack) => pack.capabilities.filter((c) => c.kind === "tool").flatMap((c) => c.commands));
   }
+  return ctx;
+}
+
+function withBudgets(results: RunResult[], group: Guardrail[], ctx: RunContext): RunResult[] {
+  const out: RunResult[] = [];
+  const passBudget = group.reduce((n, x) => n + x.budgetMs, 0);
+  const found = results.find((r) => r.shared !== undefined)?.shared;
+  const shared = found === undefined ? undefined : { ...found, budgetMs: passBudget };
+  for (const r of results) {
+    const g = group.find((x) => x.id === r.guardrail);
+    const budget = shared === undefined ? g?.budgetMs : passBudget;
+    out.push({ ...r, ...(shared === undefined ? {} : { shared }), overBudget: ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && r.ms > budget });
+  }
+  return out;
+}
+
+export async function runGuardrails(set: RecordSet, gs: Guardrail[], files: string[], ctx: RunContext): Promise<RunResult[]> {
+  const known = new Set(set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails)));
+  const stray = gs.find((g) => !known.has(g));
+  if (stray !== undefined) throw new Error(`runGuardrails got Guardrail ${stray.id}, which is not in the record set`);
+  refuseUnknownAdapters(set);
+  ctx = contextFor(set, gs, ctx);
   const groups = new Map<string, Guardrail[]>();
   for (const g of gs) groups.set(prefixOf(g), [...(groups.get(prefixOf(g)) ?? []), g]);
   const out: RunResult[] = [];
   for (const [prefix, group] of groups) {
     ctx.onGroup?.(prefix, group.map((g) => g.id));
-    const adapter = adapters.get(prefix) as Adapter;
+    const adapter = adapters.get(prefix);
+    if (adapter === undefined) throw new Error(`Adapter ${prefix} is not registered`);
     const results = ctx.isolate === true ? await runIsolated(adapter, group, files, ctx) : await adapter.run(group, files, ctx);
-    const passBudget = group.reduce((n, x) => n + x.budgetMs, 0);
-    const found = results.find((r) => r.shared !== undefined)?.shared;
-    const shared = found === undefined ? undefined : { ...found, budgetMs: passBudget };
-    for (const r of results) {
-      const g = group.find((x) => x.id === r.guardrail);
-      const budget = shared === undefined ? g?.budgetMs : passBudget;
-      out.push({ ...r, ...(shared === undefined ? {} : { shared }), overBudget: ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && r.ms > budget });
-    }
+    out.push(...withBudgets(results, group, ctx));
   }
   return out;
 }

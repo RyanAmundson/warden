@@ -19,13 +19,13 @@ export interface Repeated {
   n: number;
 }
 
-export interface OverBudget {
+interface OverBudget {
   guardrail: string;
   ms: number;
   budgetMs?: number;
 }
 
-export interface Killed extends OverBudget {
+interface Killed extends OverBudget {
   command?: string;
   recovery?: string;
 }
@@ -125,8 +125,8 @@ const nextAction = (failures: Violation[], set: RecordSet, notes: Notes): string
   const located = failures.filter((v) => v.file !== "");
   const legacy = failures.find((v) => v.file === "" && ownerOf(set, v.guardrail)?.guardrail.implementation.startsWith("cmd:") === true);
   if (located.length === 0 && legacy !== undefined) {
-    const { guardrail } = ownerOf(set, legacy.guardrail) as { guardrail: Guardrail };
-    return runIt(guardrail);
+    const owner = ownerOf(set, legacy.guardrail);
+    if (owner !== undefined) return runIt(owner.guardrail);
   }
   if (located.length === 0 && failures.length === 1 && failures[0]?.doThis !== undefined) return failures[0].doThis;
   if (located.length === 0 && failures.some((failure) => failure.doThis !== undefined)) return 'follow "Do this" for the project findings above.';

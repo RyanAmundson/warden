@@ -127,7 +127,7 @@ const sizeOf = (file: string): number => {
   try {
     return statSync(file).size;
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return 0;
     throw cause;
   }
 };
@@ -136,7 +136,7 @@ const rotate = (project: string): void => {
   try {
     renameSync(evidenceFile(project), previousEvidenceFile(project));
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
+    if (!(cause instanceof Error && "code" in cause && cause.code === "ENOENT")) throw cause;
   }
 };
 
@@ -165,7 +165,7 @@ export function evidenceProjects(): string[] {
       .filter((f) => f.endsWith(".jsonl") && !f.endsWith(".1.jsonl"))
       .map((f) => f.slice(0, -".jsonl".length));
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return [];
     throw cause;
   }
 }
@@ -175,7 +175,7 @@ const tailOf = (file: string, bytes: number): Buffer => {
   try {
     fd = openSync(file, "r");
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return Buffer.alloc(0);
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return Buffer.alloc(0);
     throw cause;
   }
   try {

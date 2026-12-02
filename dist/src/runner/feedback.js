@@ -85,8 +85,9 @@ const nextAction = (failures, set, notes) => {
     const located = failures.filter((v) => v.file !== "");
     const legacy = failures.find((v) => v.file === "" && ownerOf(set, v.guardrail)?.guardrail.implementation.startsWith("cmd:") === true);
     if (located.length === 0 && legacy !== undefined) {
-        const { guardrail } = ownerOf(set, legacy.guardrail);
-        return runIt(guardrail);
+        const owner = ownerOf(set, legacy.guardrail);
+        if (owner !== undefined)
+            return runIt(owner.guardrail);
     }
     if (located.length === 0 && failures.length === 1 && failures[0]?.doThis !== undefined)
         return failures[0].doThis;

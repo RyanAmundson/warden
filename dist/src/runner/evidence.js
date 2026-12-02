@@ -19,7 +19,7 @@ const sizeOf = (file) => {
         return statSync(file).size;
     }
     catch (cause) {
-        if (cause.code === "ENOENT")
+        if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
             return 0;
         throw cause;
     }
@@ -29,7 +29,7 @@ const rotate = (project) => {
         renameSync(evidenceFile(project), previousEvidenceFile(project));
     }
     catch (cause) {
-        if (cause.code !== "ENOENT")
+        if (!(cause instanceof Error && "code" in cause && cause.code === "ENOENT"))
             throw cause;
     }
 };
@@ -59,7 +59,7 @@ export function evidenceProjects() {
             .map((f) => f.slice(0, -".jsonl".length));
     }
     catch (cause) {
-        if (cause.code === "ENOENT")
+        if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
             return [];
         throw cause;
     }
@@ -70,7 +70,7 @@ const tailOf = (file, bytes) => {
         fd = openSync(file, "r");
     }
     catch (cause) {
-        if (cause.code === "ENOENT")
+        if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
             return Buffer.alloc(0);
         throw cause;
     }

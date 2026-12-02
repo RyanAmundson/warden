@@ -13,7 +13,7 @@ import type { RecordSet } from "../records/types.js";
 
 export { SKILL_HARNESSES, type SkillHarness } from "../compiler/skills.js";
 
-export interface DoctorResult {
+interface DoctorResult {
   lines: string[];
   next: string | undefined;
 }
@@ -91,13 +91,13 @@ const toolItem = async (name: string, load: () => unknown): Promise<Item> => {
     await load();
     return { name: `tool ${name}` };
   } catch (cause) {
-    return { name: `tool ${name}`, problem: firstLine((cause as Error).message), fix: `reinstall Warden so its bundled ${name} loads` };
+    return { name: `tool ${name}`, problem: firstLine((cause instanceof Error ? cause.message : String(cause))), fix: `reinstall Warden so its bundled ${name} loads` };
   }
 };
 
 const PLUGIN = "warden@warden";
 
-export const PLUGIN_SETUP = `run claude plugin marketplace add RyanAmundson/warden, then claude plugin install ${PLUGIN}`;
+const PLUGIN_SETUP = `run claude plugin marketplace add RyanAmundson/warden, then claude plugin install ${PLUGIN}`;
 
 export const claudeDir = (): string => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
 
@@ -111,7 +111,7 @@ const settingsOf = (file: string): Record<string, unknown> | undefined => {
   try {
     return JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
   } catch (cause) {
-    throw new RecordError(file, "", `is not valid JSON (${(cause as Error).message}). Next action: fix the JSON in ${file}`);
+    throw new RecordError(file, "", `is not valid JSON (${(cause instanceof Error ? cause.message : String(cause))}). Next action: fix the JSON in ${file}`);
   }
 };
 
@@ -147,7 +147,7 @@ const pluginVersionItem = (root: string, plugin: PluginState): Item => {
     installed = JSON.parse(result.stdout) as InstalledPlugin[];
     if (!Array.isArray(installed)) throw new Error("expected a JSON array");
   } catch (cause) {
-    return { name, problem: `Claude Code returned an unreadable plugin list (${(cause as Error).message})`, fix: "update Claude Code to a version that supports claude plugin list --json" };
+    return { name, problem: `Claude Code returned an unreadable plugin list (${(cause instanceof Error ? cause.message : String(cause))})`, fix: "update Claude Code to a version that supports claude plugin list --json" };
   }
   const actual = installed
     .filter((entry) => entry?.id === PLUGIN && entry.enabled === true && (typeof entry.projectPath !== "string" || real(entry.projectPath) === real(root)))
@@ -173,7 +173,7 @@ const hooksPath = (root: string): string | undefined => {
 
 export const HOOKS_DIR = dirname(COMMIT_HOOK);
 
-export const hooksDir = (root: string): string => resolve(root, execFileSync("git", ["rev-parse", "--git-path", "hooks"], { cwd: root, encoding: "utf8" }).trim());
+const hooksDir = (root: string): string => resolve(root, execFileSync("git", ["rev-parse", "--git-path", "hooks"], { cwd: root, encoding: "utf8" }).trim());
 
 export const hooksUnused = (root: string): boolean =>
   hooksPath(root) === undefined && (!existsSync(hooksDir(root)) || readdirSync(hooksDir(root)).every((f) => f.endsWith(".sample")));
@@ -210,7 +210,7 @@ export async function doctor(set: RecordSet, explicit = false, harness: SkillHar
   const failed = items.find((i) => i.fix !== undefined);
   return {
     lines: [...items.map((i) => (i.problem === undefined ? `ok    ${i.name}` : `FAIL  ${i.name}  ${i.problem}`)), ...note],
-    next: failed === undefined ? undefined : `${failed.fix as string}, then run warden doctor${harness === "claude" ? "" : ` --harness ${harness}`}`,
+    next: failed?.fix === undefined ? undefined : `${failed.fix}, then run warden doctor${harness === "claude" ? "" : ` --harness ${harness}`}`,
   };
 }
 

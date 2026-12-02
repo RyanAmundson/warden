@@ -12,12 +12,12 @@ export function readBaseline(root) {
         return JSON.parse(readFileSync(join(root, BASELINE_PATH), "utf8"));
     }
     catch (cause) {
-        if (cause.code === "ENOENT")
+        if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
             return {};
         throw cause;
     }
 }
-export const projectWideEntries = (b) => Object.keys(b).filter((g) => "" in b[g]);
+export const projectWideEntries = (b) => Object.entries(b).filter(([, entries]) => "" in entries).map(([g]) => g);
 export function writeBaseline(root, b) {
     const projectWide = projectWideEntries(b);
     if (projectWide.length > 0)
@@ -38,6 +38,25 @@ export function carryRenames(b, renames) {
     }
     return out;
 }
+function applyRuleBaseline(r, entries, files, options) {
+    const byFile = new Map(files.map((f) => [f, []]));
+    const failures = r.violations.filter((v) => v.file === "");
+    for (const v of r.violations)
+        byFile.get(v.file)?.push(v);
+    for (const [file, all] of byFile) {
+        failures.push(...all.filter(options.touched));
+        const vs = all.filter((v) => !options.touched(v));
+        if (vs.length > (entries[file] ?? 0))
+            failures.push(...vs);
+        else if (options.canRatchet(r, file)) {
+            if (vs.length === 0)
+                delete entries[file];
+            else
+                entries[file] = vs.length;
+        }
+    }
+    return failures;
+}
 export function applyBaseline(results, baseline, scanned, existing, touched = () => false, canRatchet = () => true) {
     const next = {};
     for (const [g, entries] of Object.entries(baseline)) {
@@ -48,26 +67,12 @@ export function applyBaseline(results, baseline, scanned, existing, touched = ()
     const unparsed = new Set(parseErrors.map((v) => v.file));
     failures.push(...parseErrors.filter((v) => scanned.includes(v.file)));
     delete next[PARSE_ERROR];
+    const files = scanned.filter((f) => !unparsed.has(f));
     for (const r of results) {
         if (r.status === "killed" || r.status === "error" || r.guardrail === PARSE_ERROR)
             continue;
-        const byFile = new Map(scanned.filter((f) => !unparsed.has(f)).map((f) => [f, []]));
-        failures.push(...r.violations.filter((v) => v.file === ""));
-        for (const v of r.violations)
-            byFile.get(v.file)?.push(v);
         const entries = next[r.guardrail] ?? {};
-        for (const [file, all] of byFile) {
-            failures.push(...all.filter(touched));
-            const vs = all.filter((v) => !touched(v));
-            if (vs.length > (entries[file] ?? 0))
-                failures.push(...vs);
-            else if (canRatchet(r, file)) {
-                if (vs.length === 0)
-                    delete entries[file];
-                else
-                    entries[file] = vs.length;
-            }
-        }
+        failures.push(...applyRuleBaseline(r, entries, files, { touched, canRatchet }));
         next[r.guardrail] = entries;
     }
     for (const [g, entries] of Object.entries(next))

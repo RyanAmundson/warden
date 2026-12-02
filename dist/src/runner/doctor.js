@@ -79,11 +79,11 @@ const toolItem = async (name, load) => {
         return { name: `tool ${name}` };
     }
     catch (cause) {
-        return { name: `tool ${name}`, problem: firstLine(cause.message), fix: `reinstall Warden so its bundled ${name} loads` };
+        return { name: `tool ${name}`, problem: firstLine((cause instanceof Error ? cause.message : String(cause))), fix: `reinstall Warden so its bundled ${name} loads` };
     }
 };
 const PLUGIN = "warden@warden";
-export const PLUGIN_SETUP = `run claude plugin marketplace add RyanAmundson/warden, then claude plugin install ${PLUGIN}`;
+const PLUGIN_SETUP = `run claude plugin marketplace add RyanAmundson/warden, then claude plugin install ${PLUGIN}`;
 export const claudeDir = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
 const settingsOf = (file) => {
     if (!existsSync(file))
@@ -92,7 +92,7 @@ const settingsOf = (file) => {
         return JSON.parse(readFileSync(file, "utf8"));
     }
     catch (cause) {
-        throw new RecordError(file, "", `is not valid JSON (${cause.message}). Next action: fix the JSON in ${file}`);
+        throw new RecordError(file, "", `is not valid JSON (${(cause instanceof Error ? cause.message : String(cause))}). Next action: fix the JSON in ${file}`);
     }
 };
 export const pluginAction = (p) => (p.state === "disabled" ? `set enabledPlugins "${PLUGIN}" to true in ${p.file}` : PLUGIN_SETUP);
@@ -119,7 +119,7 @@ const pluginVersionItem = (root, plugin) => {
             throw new Error("expected a JSON array");
     }
     catch (cause) {
-        return { name, problem: `Claude Code returned an unreadable plugin list (${cause.message})`, fix: "update Claude Code to a version that supports claude plugin list --json" };
+        return { name, problem: `Claude Code returned an unreadable plugin list (${(cause instanceof Error ? cause.message : String(cause))})`, fix: "update Claude Code to a version that supports claude plugin list --json" };
     }
     const actual = installed
         .filter((entry) => entry?.id === PLUGIN && entry.enabled === true && (typeof entry.projectPath !== "string" || real(entry.projectPath) === real(root)))
@@ -144,7 +144,7 @@ const hooksPath = (root) => {
     return r.status === 0 ? r.stdout.trim() : undefined;
 };
 export const HOOKS_DIR = dirname(COMMIT_HOOK);
-export const hooksDir = (root) => resolve(root, execFileSync("git", ["rev-parse", "--git-path", "hooks"], { cwd: root, encoding: "utf8" }).trim());
+const hooksDir = (root) => resolve(root, execFileSync("git", ["rev-parse", "--git-path", "hooks"], { cwd: root, encoding: "utf8" }).trim());
 export const hooksUnused = (root) => hooksPath(root) === undefined && (!existsSync(hooksDir(root)) || readdirSync(hooksDir(root)).every((f) => f.endsWith(".sample")));
 export const commitHookItem = (root) => {
     const name = `git pre-commit hook: ${COMMIT_HOOK}`;
@@ -184,7 +184,7 @@ export async function doctor(set, explicit = false, harness = "claude") {
     const failed = items.find((i) => i.fix !== undefined);
     return {
         lines: [...items.map((i) => (i.problem === undefined ? `ok    ${i.name}` : `FAIL  ${i.name}  ${i.problem}`)), ...note],
-        next: failed === undefined ? undefined : `${failed.fix}, then run warden doctor${harness === "claude" ? "" : ` --harness ${harness}`}`,
+        next: failed?.fix === undefined ? undefined : `${failed.fix}, then run warden doctor${harness === "claude" ? "" : ` --harness ${harness}`}`,
     };
 }
 export const formatDoctor = ({ lines, next }) => [...lines, ...(next === undefined ? [] : [`Next action: ${next}`])].join("\n");
