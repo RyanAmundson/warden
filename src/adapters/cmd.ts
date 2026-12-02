@@ -29,6 +29,14 @@ interface Outcome extends Pick<Spawned, "output" | "code" | "killed" | "ms"> {
 
 const codeOf = (cause: unknown): unknown => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
 
+const commandEnvironment = (overrides: SpawnOptions["env"]): NodeJS.ProcessEnv => {
+  const env = { ...process.env };
+  delete env.WARDEN_BASE;
+  delete env.WARDEN_PACK_DIR;
+  delete env.WARDEN_SETTINGS;
+  return { ...env, ...overrides };
+};
+
 const killGroup = (pid: number | undefined): void => {
   if (pid === undefined) return;
   try {
@@ -41,7 +49,7 @@ const killGroup = (pid: number | undefined): void => {
 const spawnBudgeted = (file: string, args: string[], shell: boolean, options: SpawnOptions): Promise<Spawned> =>
   new Promise((resolve, reject) => {
     const start = performance.now();
-    const child = spawn(file, args, { cwd: options.cwd, shell, env: { ...process.env, ...options.env }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(file, args, { cwd: options.cwd, shell, env: commandEnvironment(options.env), detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let output = "";
@@ -88,7 +96,7 @@ export const runInProcess = (words: string[], options: SpawnOptions): Promise<Pi
     const start = performance.now();
     const script = words[0];
     const argv = words.slice(1);
-    const w = new Worker(BOOT, { eval: true, argv, env: { ...process.env, ...options.env }, stdout: true, stderr: true, workerData: { script, cwd: options.cwd } });
+    const w = new Worker(BOOT, { eval: true, argv, env: commandEnvironment(options.env), stdout: true, stderr: true, workerData: { script, cwd: options.cwd } });
     let output = "";
     let killed = false;
     const collect = (chunk: Buffer): void => {

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bundledScript, cmdAdapter, runInProcess, runIt } from "../../src/adapters/cmd.js";
 import { findWardenRoot } from "../../src/records/load.js";
 import { runGuardrails } from "../../src/runner/run.js";
@@ -168,10 +168,16 @@ describe("cmd adapter", () => {
     expect(r?.status).toBe("pass");
   });
 
-  it("WARDEN_BASE is unset when the run has no base", async () => {
-    const g = legacy(`cmd:test -z "\${WARDEN_BASE+set}" && test "$WARDEN_SETTINGS" = "{}"`);
-    const [r] = await runGuardrails(setOf(g), [g], [], ctx);
-    expect(r?.status).toBe("pass");
+  it("starts a nested command without its parent’s base or pack when the run supplies neither", async () => {
+    vi.stubEnv("WARDEN_BASE", "parent-base");
+    vi.stubEnv("WARDEN_PACK_DIR", "/parent-pack");
+    try {
+      const g = legacy(`cmd:test -z "\${WARDEN_BASE+set}" && test -z "\${WARDEN_PACK_DIR+set}" && test "$WARDEN_SETTINGS" = "{}"`);
+      const [result] = await runGuardrails(setOf(g), [g], [], ctx);
+      expect(result?.status).toBe("pass");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("emits nothing", () => {

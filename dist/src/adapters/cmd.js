@@ -4,6 +4,13 @@ import { Worker } from "node:worker_threads";
 import { RecordError, findWardenRoot } from "../records/load.js";
 import { targetOf } from "./pack-code.js";
 const codeOf = (cause) => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
+const commandEnvironment = (overrides) => {
+    const env = { ...process.env };
+    delete env.WARDEN_BASE;
+    delete env.WARDEN_PACK_DIR;
+    delete env.WARDEN_SETTINGS;
+    return { ...env, ...overrides };
+};
 const killGroup = (pid) => {
     if (pid === undefined)
         return;
@@ -17,7 +24,7 @@ const killGroup = (pid) => {
 };
 const spawnBudgeted = (file, args, shell, options) => new Promise((resolve, reject) => {
     const start = performance.now();
-    const child = spawn(file, args, { cwd: options.cwd, shell, env: { ...process.env, ...options.env }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(file, args, { cwd: options.cwd, shell, env: commandEnvironment(options.env), detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let output = "";
@@ -60,7 +67,7 @@ export const runInProcess = (words, options) => new Promise((resolve, reject) =>
     const start = performance.now();
     const script = words[0];
     const argv = words.slice(1);
-    const w = new Worker(BOOT, { eval: true, argv, env: { ...process.env, ...options.env }, stdout: true, stderr: true, workerData: { script, cwd: options.cwd } });
+    const w = new Worker(BOOT, { eval: true, argv, env: commandEnvironment(options.env), stdout: true, stderr: true, workerData: { script, cwd: options.cwd } });
     let output = "";
     let killed = false;
     const collect = (chunk) => {
