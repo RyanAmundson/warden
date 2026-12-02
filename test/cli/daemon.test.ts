@@ -101,10 +101,9 @@ beforeEach(async () => {
   const template = join(suite, "seed");
   if (seedRoot !== undefined) {
     await cp(template, scratch, { recursive: true, verbatimSymlinks: true });
-    // Init records the absolute checkout path in the project evidence.
-    const events = readEvidence(PROJECT);
+    const initializationEvents = readEvidence(PROJECT);
     await rm(evidenceFile(PROJECT), { force: true });
-    for (const event of events) appendEvidence(PROJECT, event.root === seedRoot ? { ...event, root } : event);
+    for (const event of initializationEvents) appendEvidence(PROJECT, event.root === seedRoot ? { ...event, root } : event);
     return;
   }
   await mkdir(userHome, { recursive: true });
