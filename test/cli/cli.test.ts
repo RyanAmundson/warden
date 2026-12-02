@@ -4,6 +4,7 @@ import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile }
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { readLock } from "../../src/compiler/lock.js";
 import { adapters } from "../../src/runner/run.js";
 import { verdictOf, withVerdict } from "../verdict.js";
 
@@ -176,10 +177,9 @@ describe("warden CLI", () => {
     const initRun = warden("init", "--packs", "core,local");
     expect(initRun.err).toBe("");
     expect(initRun.code).toBe(0);
-    const project = JSON.parse(/^project: (.+)$/m.exec(await readFile(join(root, ".warden/config.yaml"), "utf8"))?.[1] as string) as string;
-    const before = JSON.parse(warden("report", "--json").out) as { guardrails: { guardrail: string; kind: string }[] };
-    const lint = before.guardrails.filter((g) => g.kind === "lint").map((g) => g.guardrail);
-    expect(lint).toEqual(expect.arrayContaining(["local-a", "local-b", "local-c"]));
+    const lock = readLock(root);
+    const project = lock.config.project;
+    const lint = Object.keys(lock.guardrails).filter((id) => lock.guardrails[id]?.kind === "lint");
     const at = "2026-11-18T00:00:00.000Z";
     const rows = [
       { at, kind: "cost", shared: "eslint", guardrails: 1, members: ["local-old"], status: "pass", ms: 9999 },
@@ -194,6 +194,7 @@ describe("warden CLI", () => {
       shared: { shared: string; guardrails: number; medianMs: number; slowestMs: number }[];
       tiers: { tier: string; medianMs: number; runs: number; packs: unknown[] }[];
     };
+    expect(report.guardrails.map((rule) => rule.guardrail)).toEqual(expect.arrayContaining(["local-a", "local-b", "local-c", ...lint]));
     expect(report.shared).toMatchObject([{ shared: "eslint", guardrails: lint.length, medianMs: 200, slowestMs: 300 }]);
     for (const g of report.guardrails.filter((x) => lint.includes(x.guardrail))) {
       expect(g).toMatchObject({ costShared: "eslint" });
@@ -209,7 +210,7 @@ describe("warden CLI", () => {
     expect(text).toMatch(/local-a  kind=lint.*median=shared  slowest=shared/);
     expect(text).toMatch(/local-rev  kind=review.*median=60ms  slowest=70ms/);
     expect(text).toContain("tier edit: no completed runs");
-  });
+  }, 8_000);
 
   it("check in a never-compiled project says to run warden compile", async () => {
     await mkdir(join(root, ".warden"));

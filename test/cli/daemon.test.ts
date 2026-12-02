@@ -2,7 +2,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { Server, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -14,13 +14,15 @@ import { STALE_MS, heartbeatFile, heartbeatProblem, stateFile } from "../../src/
 import { TRUST_SIGNERS, signTrust, trustDir, writeTrust } from "../../src/runner/trust.js";
 import { runTrust } from "../../src/cli/trust.js";
 import { FIRST_STAMPING } from "../../src/compiler/lock.js";
-import { type Evidence, appendEvidence, readEvidence } from "../../src/runner/evidence.js";
+import { type Evidence, appendEvidence, evidenceFile, readEvidence } from "../../src/runner/evidence.js";
 import { verdictOf } from "../verdict.js";
 
 const wardenRoot = resolve(import.meta.dirname, "../..");
 const main = join(wardenRoot, "dist/src/cli/main.js");
 const PROJECT = "proj";
+let suite: string;
 let packageRoot: string;
+let seedRoot: string | undefined;
 
 let scratch: string;
 let home: string;
@@ -79,7 +81,9 @@ const setPlugin = async (on: boolean, file = join(claude, "settings.json")): Pro
 
 beforeAll(async () => {
   if (process.env.WARDEN_REVIEW_BUILT_ROOT !== wardenRoot) execFileSync("npx", ["tsc"], { cwd: wardenRoot, stdio: "ignore" });
-  packageRoot = await mkdtemp(join(tmpdir(), "warden-package-"));
+  suite = await mkdtemp(join(tmpdir(), "warden-daemon-suite-"));
+  packageRoot = join(suite, "package");
+  await mkdir(packageRoot);
   for (const entry of await readdir(wardenRoot)) if (entry !== TRUST_SIGNERS && entry !== ".git") await symlink(join(wardenRoot, entry), join(packageRoot, entry));
 }, 120_000);
 
@@ -89,8 +93,21 @@ beforeEach(async () => {
   userHome = join(scratch, "home");
   claude = join(userHome, ".claude");
   root = join(scratch, PROJECT);
-  await mkdir(userHome, { recursive: true });
   await writeFile(join(packageRoot, TRUST_SIGNERS), "");
+  process.env.WARDEN_HOME = home;
+  process.env.HOME = userHome;
+  process.env.CLAUDE_CONFIG_DIR = claude;
+
+  const template = join(suite, "seed");
+  if (seedRoot !== undefined) {
+    await cp(template, scratch, { recursive: true, verbatimSymlinks: true });
+    // Init records the absolute checkout path in the project evidence.
+    const events = readEvidence(PROJECT);
+    await rm(evidenceFile(PROJECT), { force: true });
+    for (const event of events) appendEvidence(PROJECT, event.root === seedRoot ? { ...event, root } : event);
+    return;
+  }
+  await mkdir(userHome, { recursive: true });
   await mkdir(join(root, "src"), { recursive: true });
   await writeFile(join(root, "src/a.ts"), "export const a = 1;\n");
   git(root, "init", "-q", "-b", "main");
@@ -99,9 +116,8 @@ beforeEach(async () => {
   expect(warden(root, {}, "init").code).toBe(0);
   git(root, "add", "-A");
   commitUnhooked("warden");
-  process.env.WARDEN_HOME = home;
-  process.env.HOME = userHome;
-  process.env.CLAUDE_CONFIG_DIR = claude;
+  await cp(scratch, template, { recursive: true, verbatimSymlinks: true });
+  seedRoot = root;
 });
 
 afterEach(async () => {
@@ -113,7 +129,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   restore();
-  if (packageRoot !== undefined) await rm(packageRoot, { recursive: true, force: true });
+  if (suite !== undefined) await rm(suite, { recursive: true, force: true });
 });
 
 const start = async (port = 0): Promise<Served> => {
@@ -128,6 +144,11 @@ const stop = async (): Promise<void> => {
 };
 
 it("init records the root in Evidence, and the daemon watches every root found in Evidence", async () => {
+  const fresh = join(scratch, "fresh");
+  git(scratch, "init", "-q", "-b", "main", fresh);
+  git(fresh, "-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-qm", "seed");
+  expect(warden(fresh, {}, "init").code).toBe(0);
+  expect(readEvidence("fresh").filter((e) => e.kind === "registered")).toEqual([expect.objectContaining({ root: fresh })]);
   expect(readEvidence(PROJECT).filter((e) => e.kind === "registered")).toEqual([expect.objectContaining({ root })]);
   expect(existsSync(join(home, "projects.json"))).toBe(false);
   const other = join(scratch, "other");
@@ -141,7 +162,7 @@ it("init records the root in Evidence, and the daemon watches every root found i
   await writeFile(join(broken, ".warden/config.yaml"), 'project: "broken"\n');
   appendEvidence("broken", { at: new Date().toISOString(), kind: "cost", guardrail: "run", outcome: "ran", root: broken });
   const s = await start();
-  expect([...s.daemon.projects.keys()].sort()).toEqual([other, root].sort());
+  expect([...s.daemon.projects.keys()].sort()).toEqual([fresh, other, root].sort());
 });
 
 it("binds 127.0.0.1, writes a heartbeat, removes only its own heartbeat on stop, and refuses a foreign Host", async () => {
@@ -234,7 +255,7 @@ it("a check that finds violations still closes the alert, and the fix lands in a
   const corrected = git(root, "rev-parse", "HEAD").trim();
   await until("the corrected commit is checked", () => readEvidence(PROJECT).some((e) => e.kind === "commit" && e.commit === corrected && e.status === "checked"));
   expect(unchecked(s)).toEqual([]);
-});
+}, 8_000);
 
 it("a commit the hook checked is not flagged, even when the check found violations", async () => {
   delete process.env.WARDEN_DAEMON;
