@@ -28,9 +28,9 @@ if [ "$current" != "$version" ]; then
     fail "tag $tag already exists, and package.json says $current." "choose a version that has no tag, then run npm run release -- <that version>"
   fi
   npm version --no-git-tag-version "$version" >/dev/null || fail "npm version $version failed." "fix what npm names, then $again"
-  node -e 'const fs = require("fs"); for (const p of [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) { const m = JSON.parse(fs.readFileSync(p, "utf8")); m.version = process.argv[1]; fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n"); }' "$version" || fail "node could not write the version into the plugin manifests." "fix what node names, then $again"
-  if ! git commit -q -m "Warden $version" package.json package-lock.json .claude-plugin/plugin.json .codex-plugin/plugin.json; then
-    git checkout -- package.json package-lock.json .claude-plugin/plugin.json .codex-plugin/plugin.json
+  node -e 'const fs = require("fs"); for (const p of [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) { const m = JSON.parse(fs.readFileSync(p, "utf8")); m.version = process.argv[1]; fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n"); } const readme = fs.readFileSync("README.md", "utf8"); const pinned = readme.replace(/(RyanAmundson\/warden\.git#)v\d+\.\d+\.\d+/, `$1v${process.argv[1]}`); if (pinned === readme && !readme.includes(`warden.git#v${process.argv[1]}`)) throw new Error("README.md has no install command pinned to a release tag"); fs.writeFileSync("README.md", pinned);' "$version" || fail "node could not write the version into the plugin manifests and README.md." "fix what node names, then $again"
+  if ! git commit -q -m "Warden $version" package.json package-lock.json .claude-plugin/plugin.json .codex-plugin/plugin.json README.md; then
+    git checkout -- package.json package-lock.json .claude-plugin/plugin.json .codex-plugin/plugin.json README.md
     fail "the pre-commit hook refused the version commit." "fix what the hook names, then $again"
   fi
 fi
