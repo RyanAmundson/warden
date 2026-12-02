@@ -4,8 +4,7 @@ import { dirname, join, sep } from "node:path";
 import { PROJECT_TSCONFIG, TscConfigError, tscConfigSources } from "../adapters/tsc-config.js";
 import { targetOf } from "../adapters/pack-code.js";
 import { bundledScript } from "../adapters/cmd.js";
-import type { Adapter } from "../adapters/types.js";
-import { RecordError, loadRecords, readPack, readText } from "../records/load.js";
+import { isFields, RecordError, loadRecords, readPack, readText } from "../records/load.js";
 import type { Guardrail, Pack, RecordSet } from "../records/types.js";
 import { BASELINE_PATH, measureBaseline, readBaseline, writeBaseline } from "../runner/baseline.js";
 import { hasCommit, isRepository } from "../runner/changed.js";
@@ -15,51 +14,89 @@ import { admit } from "./bench.js";
 import { checkConsistency, type Finding } from "./consistency.js";
 import { COMMAND_REPLACEMENTS, COMMIT_HOOK, commitHook, stamp } from "./emit.js";
 import { runExamples } from "./examples.js";
+import { type SourceOwner } from "./command-files.js";
 import { commandSources } from "./command-sources.js";
-import { LOCK_PATH, type Lock, computeLock, packFiles, scriptsOf, sha256 } from "./lock.js";
+import { LOCK_PATH, type Lock, type PackageScripts, computeLock, packFiles, packageVersion, scriptsOf, sha256 } from "./lock.js";
 import { checkCommands, commandReplacements, emitSkills, SKILLS_DIR } from "./skills.js";
 
-const sourceFiles = async (set: RecordSet, projectRoot: string, wardenRoot: string, typed: boolean): Promise<Record<string, string>> => {
-  const out: Record<string, string> = {};
-  const config = await readText(join(projectRoot, ".warden/config.yaml"));
-  if (config === undefined) throw new RecordError(join(projectRoot, ".warden/config.yaml"), "", "file not found");
-  out[".warden/config.yaml"] = config;
-  const signers = await readText(join(wardenRoot, SIGNERS_FILE));
-  if (signers !== undefined) out[SIGNERS_FILE] = signers;
-  const packSources = new Map<string, Map<string, string>>();
+interface PackSources {
+  files: Record<string, string>;
+  byDir: Map<string, Map<string, string>>;
+}
+
+const readSource = async (file: string): Promise<string> => {
+  const source = await readText(file);
+  if (source === undefined) throw new RecordError(file, "", "file not found");
+  return source;
+};
+
+const packSourceFiles = async (set: RecordSet, projectRoot: string, wardenRoot: string): Promise<PackSources> => {
+  const out: PackSources = { files: {}, byDir: new Map() };
   for (const { id } of set.config.packs) {
     for (const [dir, base] of [[`packs/${id}`, wardenRoot], [`.warden/packs/${id}`, projectRoot]] as const) {
       const relativeSources = new Map<string, string>();
-      packSources.set(join(base, dir), relativeSources);
+      out.byDir.set(join(base, dir), relativeSources);
       for (const key of await packFiles(base, dir)) {
-        const source = (await readText(join(base, key))) as string;
-        out[key] = source;
+        const source = await readSource(join(base, key));
+        out.files[key] = source;
         relativeSources.set(key.slice(dir.length + 1), source);
       }
     }
   }
-  const scripts = scriptsOf(projectRoot);
-  const guardrails = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails));
-  if (typed && guardrails.some((g) => g.kind !== "instruction" && prefixOf(g) === "tsc")) {
-    try {
-      Object.assign(out, await tscConfigSources(projectRoot));
-    } catch (cause) {
-      if (!(cause instanceof TscConfigError)) throw cause;
-      throw new RecordError(cause.file, "", cause.message);
-    }
+  return out;
+};
+
+const typedSources = async (projectRoot: string, guardrails: Guardrail[], typed: boolean): Promise<Record<string, string>> => {
+  if (!(typed && guardrails.some((g) => g.kind !== "instruction" && prefixOf(g) === "tsc"))) return {};
+  try {
+    return await tscConfigSources(projectRoot);
+  } catch (cause) {
+    if (!(cause instanceof TscConfigError)) throw cause;
+    throw new RecordError(cause.file, "", cause.message);
   }
+};
+
+const ownerOf = (g: Guardrail, packSources: Map<string, Map<string, string>>): SourceOwner => {
+  const dir = g.packDir;
+  const sources = dir === undefined ? undefined : packSources.get(dir);
+  const command = targetOf(g);
+  return {
+    file: dir === undefined ? "" : join(dir, "pack.yaml"), id: g.id,
+    ...(sources === undefined ? {} : { packSources: sources }),
+    exactNodeEntry: bundledScript(command, dir) !== undefined,
+  };
+};
+
+interface CommandQuery {
+  guardrails: Guardrail[];
+  projectRoot: string;
+  scripts: PackageScripts;
+  packSources: Map<string, Map<string, string>>;
+}
+
+const commandSourceFiles = (query: CommandQuery): Record<string, string> => {
+  const out: Record<string, string> = {};
+  const { guardrails, projectRoot, scripts, packSources } = query;
   for (const g of guardrails) {
     if (!g.implementation.startsWith("cmd:")) continue;
-    const dir = g.packDir;
-    const sources = dir === undefined ? undefined : packSources.get(dir);
-    const command = targetOf(g);
-    const owner = {
-      file: dir === undefined ? "" : join(dir, "pack.yaml"), id: g.id,
-      ...(sources === undefined ? {} : { packSources: sources }),
-      exactNodeEntry: bundledScript(command, dir) !== undefined,
-    };
-    Object.assign(out, commandSources(projectRoot, command, g.sources ?? [], scripts, owner));
+    Object.assign(out, commandSources(projectRoot, targetOf(g), g.sources ?? [], { scripts, owner: ownerOf(g, packSources) }));
   }
+  return out;
+};
+
+const sourceFiles = async (set: RecordSet, projectRoot: string, wardenRoot: string, typed: boolean): Promise<Record<string, string>> => {
+  const configFile = join(projectRoot, ".warden/config.yaml");
+  const config = await readText(configFile);
+  if (config === undefined) throw new RecordError(configFile, "", "file not found");
+  const out: Record<string, string> = { ".warden/config.yaml": config };
+  const signers = await readText(join(wardenRoot, SIGNERS_FILE));
+  if (signers !== undefined) out[SIGNERS_FILE] = signers;
+  const packed = await packSourceFiles(set, projectRoot, wardenRoot);
+  Object.assign(out, packed.files);
+  const guardrails = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails));
+  const scripts = scriptsOf(projectRoot);
+  Object.assign(out, await typedSources(projectRoot, guardrails, typed));
+  Object.assign(out, commandSourceFiles({ guardrails, projectRoot, scripts, packSources: packed.byDir }));
   return out;
 };
 
@@ -72,8 +109,9 @@ const emitAll = (set: RecordSet): Record<string, string> => {
     groups.set(prefix, [...(groups.get(prefix) ?? []), g]);
   }
   const emitted: Record<string, string> = {};
-  const pairs: [Adapter, Guardrail[]][] = [...groups].map(([prefix, gs]) => [adapters.get(prefix) as Adapter, gs]);
-  for (const [adapter, gs] of pairs) {
+  for (const [prefix, gs] of groups) {
+    const adapter = adapters.get(prefix);
+    if (adapter === undefined) throw new Error(`Adapter ${prefix} is not registered`);
     for (const [path, content] of Object.entries(adapter.emit(gs, set))) {
       if (path in emitted) throw new Error(`more than one adapter emits ${path}`);
       emitted[path] = content;
@@ -98,13 +136,17 @@ const writeAll = async (root: string, outputs: Record<string, string>): Promise<
   }
 };
 
-export interface Expected {
+interface Expected {
   lock: Lock;
   files: Record<string, string>;
 }
 
-export const wardenVersion = async (wardenRoot: string): Promise<string> =>
-  (JSON.parse(await readFile(join(wardenRoot, "package.json"), "utf8")) as { version: string }).version;
+export const wardenVersion = async (wardenRoot: string): Promise<string> => {
+  const file = join(wardenRoot, "package.json");
+  const version = packageVersion(file, JSON.parse(await readFile(file, "utf8")));
+  if (typeof version !== "string") throw new Error(`${file} declares no version`);
+  return version;
+};
 
 const hasTsConfig = (projectRoot: string): boolean => existsSync(join(projectRoot, PROJECT_TSCONFIG));
 
@@ -133,30 +175,49 @@ function buildOutputs(set: RecordSet, version: string, sources: Record<string, s
   return { lock: computeLock(set, files, sources, version), files };
 }
 
-const previousLock = (text: string | undefined): Lock | undefined => {
+interface PriorLock {
+  guardrails: unknown;
+  generated: Record<string, unknown> | undefined;
+}
+
+const previousLock = (text: string | undefined): PriorLock | undefined => {
   if (text === undefined) return undefined;
   try {
-    return JSON.parse(text) as Lock;
+    const value: unknown = JSON.parse(text);
+    if (!isFields(value)) return undefined;
+    const { guardrails, generated } = value;
+    return { guardrails, generated: isFields(generated) ? generated : undefined };
   } catch {
     return undefined;
   }
 };
 
-const retireOutputs = async (root: string, previous: Lock | undefined, outputs: Record<string, string>): Promise<void> => {
+const isSkillPath = (file: string): boolean => {
+  const [id, name, extra] = file.slice(SKILLS_DIR.length + 1).split("/");
+  return file.startsWith(`${SKILLS_DIR}/`) && /^[a-z0-9][a-z0-9-]*$/.test(id ?? "") && name === "SKILL.md" && extra === undefined;
+};
+
+const isDirectory = async (directory: string): Promise<boolean> => {
+  const entry = await lstat(directory).catch((cause: NodeJS.ErrnoException) => {
+    if (cause.code === "ENOENT") return undefined;
+    throw cause;
+  });
+  return entry?.isDirectory() === true;
+};
+
+const removeRetired = async (root: string, file: string): Promise<void> => {
+  let directory = root;
+  for (const segment of dirname(file).split("/")) {
+    directory = join(directory, segment);
+    if (!(await isDirectory(directory))) break;
+    if (directory === join(root, dirname(file))) await rm(join(root, file), { force: true });
+  }
+};
+
+const retireOutputs = async (root: string, previous: PriorLock | undefined, outputs: Record<string, string>): Promise<void> => {
   for (const file of Object.keys(previous?.generated ?? {})) {
-    const [id, name, extra] = file.slice(SKILLS_DIR.length + 1).split("/");
-    const skill = file.startsWith(`${SKILLS_DIR}/`) && /^[a-z0-9][a-z0-9-]*$/.test(id ?? "") && name === "SKILL.md" && extra === undefined;
-    if ((!skill && file !== COMMAND_REPLACEMENTS) || file in outputs) continue;
-    let directory = root;
-    for (const segment of dirname(file).split("/")) {
-      directory = join(directory, segment);
-      const entry = await lstat(directory).catch((cause: NodeJS.ErrnoException) => {
-        if (cause.code === "ENOENT") return undefined;
-        throw cause;
-      });
-      if (entry?.isDirectory() !== true) break;
-      if (directory === join(root, dirname(file))) await rm(join(root, file), { force: true });
-    }
+    const retired = isSkillPath(file) || file === COMMAND_REPLACEMENTS;
+    if (retired && !(file in outputs)) await removeRetired(root, file);
   }
 };
 
@@ -178,17 +239,40 @@ export async function practicesElsewhere(set: RecordSet, wardenRoot: string): Pr
   for (const id of new Set(ids)) {
     if (on.has(id)) continue;
     if ((await readText(join(wardenRoot, "packs", id, "pack.yaml"))) === undefined && (await readText(join(set.root, ".warden", "packs", id, "pack.yaml"))) === undefined) continue;
-    const { pack } = await readPack(set.root, wardenRoot, id, configFile);
+    const { pack } = await readPack(join(set.root, ".warden"), wardenRoot, id, configFile);
     for (const practice of pack.practices) elsewhere.set(practice.id, pack.id);
   }
   return elsewhere;
 }
 
-export interface Compiled {
+interface Compiled {
   findings: Finding[];
   written: string[];
   notices: string[];
 }
+
+const guardrailsAtBase = (root: string, base: string): Record<string, unknown> =>
+  hasCommit(root, base) ? (readBaseLock(root, base)?.guardrails ?? {}) : {};
+
+const baselineNew = async (projectRoot: string, set: RecordSet, prior: PriorLock, done: Compiled): Promise<Compiled> => {
+  const previous = prior.guardrails;
+  if (previous === undefined || !isRepository(projectRoot)) return done;
+  if (previous === null || typeof previous !== "object") {
+    throw new RecordError(join(projectRoot, LOCK_PATH), "/guardrails", "is not a map of Guardrails, so Warden cannot tell which Guardrails the previous compile locked, and it wrote no baseline for new Guardrails. Next action: restore .warden/lock.json from version control, then run warden compile.");
+  }
+  const checked = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction")));
+  const atBase = guardrailsAtBase(projectRoot, set.config.base);
+  const added = new Set(checked.filter((g) => !(g.id in previous) && !(g.id in atBase)).map((g) => g.id));
+  const prefixes = new Set(checked.filter((g) => added.has(g.id)).map(prefixOf));
+  const { baseline } = await measureBaseline(set, checked.filter((g) => prefixes.has(prefixOf(g))));
+  const located = Object.entries(baseline)
+    .filter(([id]) => added.has(id))
+    .map(([id, entries]) => [id, Object.fromEntries(Object.entries(entries).filter(([file]) => file !== ""))] as const)
+    .filter(([, entries]) => Object.keys(entries).length > 0);
+  if (located.length === 0) return done;
+  writeBaseline(projectRoot, { ...readBaseline(projectRoot), ...Object.fromEntries(located) });
+  return { ...done, written: [...done.written, BASELINE_PATH] };
+};
 
 export async function compile(projectRoot: string, wardenRoot: string): Promise<Compiled> {
   const set = await loadRecords(projectRoot, wardenRoot);
@@ -203,22 +287,10 @@ export async function compile(projectRoot: string, wardenRoot: string): Promise<
   const { lock, files: outputs } = buildOutputs(set, version, sources);
 
   const prior = previousLock(await readText(join(projectRoot, LOCK_PATH)));
-  const previous = prior?.guardrails;
   await writeAll(projectRoot, outputs);
   await retireOutputs(projectRoot, prior, outputs);
   await writeAll(projectRoot, { [LOCK_PATH]: `${JSON.stringify(lock, null, 2)}\n` });
-  const written = [...Object.keys(outputs), LOCK_PATH];
-  if (previous === undefined || !isRepository(projectRoot)) return { findings: [], written, notices };
-  const checked = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction")));
-  const atBase = hasCommit(projectRoot, set.config.base) ? (readBaseLock(projectRoot, set.config.base)?.guardrails ?? {}) : {};
-  const added = new Set(checked.filter((g) => !(g.id in previous) && !(g.id in atBase)).map((g) => g.id));
-  const prefixes = new Set(checked.filter((g) => added.has(g.id)).map(prefixOf));
-  const { baseline } = await measureBaseline(set, checked.filter((g) => prefixes.has(prefixOf(g))));
-  const located = Object.entries(baseline)
-    .filter(([id]) => added.has(id))
-    .map(([id, entries]) => [id, Object.fromEntries(Object.entries(entries).filter(([file]) => file !== ""))] as const)
-    .filter(([, entries]) => Object.keys(entries).length > 0);
-  if (located.length === 0) return { findings: [], written, notices };
-  writeBaseline(projectRoot, { ...readBaseline(projectRoot), ...Object.fromEntries(located) });
-  return { findings: [], written: [...written, BASELINE_PATH], notices };
+  const done: Compiled = { findings: [], written: [...Object.keys(outputs), LOCK_PATH], notices };
+  if (prior === undefined) return done;
+  return baselineNew(projectRoot, set, prior, done);
 }

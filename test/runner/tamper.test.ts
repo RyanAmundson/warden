@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { widens } from "../../src/runner/tamper.js";
+import { widens } from "../../src/runner/tamper-lock.js";
 
 describe("path widening", () => {
   it("adding a brace member widens a glob", () => {

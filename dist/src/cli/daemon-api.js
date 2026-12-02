@@ -1,6 +1,7 @@
 import { wardenVersion } from "../compiler/compile.js";
-import { HEARTBEAT_MS, STALE_MS, UNWIRED, heartbeatFile, readHeartbeat } from "../runner/daemon.js";
-import { enrollmentPolicyDir } from "../runner/enrollment.js";
+import { HEARTBEAT_MS, STALE_MS, heartbeatFile, readHeartbeat } from "../runner/daemon-state.js";
+import { UNWIRED } from "../runner/daemon-alerts.js";
+import { enrollmentPolicyDir } from "../runner/enrollment-record.js";
 import { readEvidence } from "../runner/evidence.js";
 import { HttpError } from "./daemon-http.js";
 import { projectCheckout, projectEvidence, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
@@ -27,7 +28,7 @@ const openAlerts = (daemon, project, repo) => [...daemon.projects.values()]
     .filter((w) => (project === undefined || w.project === project) && (repo === undefined || w.repo === repo))
     .flatMap((w) => [...w.open.values()]);
 const health = async ({ daemon, wardenRoot, projects }) => {
-    const beat = readHeartbeat();
+    const beat = await readHeartbeat();
     return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: openAlerts(daemon).length };
 };
 const runSummary = (run) => {

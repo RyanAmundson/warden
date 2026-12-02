@@ -33,7 +33,7 @@ const judge = async (s: Ready): Promise<number> => {
 
 const check = async (opts: CheckOptions, live: Live, audit: boolean): Promise<number> => {
   const root = resolve(opts.root);
-  live.advisory = !audit && auditMode(root, opts);
+  live.advisory = !audit && await auditMode(root, opts);
   const advisory = live.advisory === true;
   refuseSymlink(root);
   const attempt: Attempt = { opts, live, audit, advisory, root };

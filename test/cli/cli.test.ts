@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -28,14 +28,26 @@ const wardenIn = (cwd: string, input: string, ...args: string[]): { code: number
   return verdictOf(args, spawnSync("node", [main, ...args], { cwd, input, encoding: "utf8", env: { ...process.env, WARDEN_HOME: home } }));
 };
 
-beforeAll(() => {
-  execFileSync("npx", ["tsc"], { cwd: wardenRoot, stdio: "ignore" });
+let fixture: string;
+let testDir: string;
+
+beforeAll(async () => {
+  if (process.env.WARDEN_REVIEW_BUILT_ROOT !== realpathSync(wardenRoot)) {
+    execFileSync("npx", ["tsc"], { cwd: wardenRoot, stdio: "ignore" });
+  }
+  fixture = await mkdtemp(join(tmpdir(), "warden-cli-fixture-"));
+});
+
+afterAll(async () => {
+  if (fixture !== undefined) await rm(fixture, { recursive: true, force: true });
 });
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "warden-cli-"));
-  home = await mkdtemp(join(tmpdir(), "warden-home-"));
-  await mkdir(join(root, "src"));
+  testDir = await mkdtemp(join(tmpdir(), "warden-cli-"));
+  root = join(testDir, "project");
+  home = join(testDir, "home");
+  await mkdir(home);
+  await mkdir(join(root, "src"), { recursive: true });
   await writeFile(join(root, "src/a.ts"), "// old comment\nexport const a = 1;\n");
   git("init", "-q", "-b", "main");
   git("add", "-A");
@@ -43,12 +55,29 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
-  await rm(home, { recursive: true, force: true });
+  await rm(testDir, { recursive: true, force: true });
 });
 
+const initialize = (): void => {
+  const result = warden("init");
+  expect(result.code, result.err).toBe(0);
+};
+
 const init = (): void => {
-  expect(warden("init").code).toBe(0);
+  const policy = join(fixture, ".warden");
+  const evidence = join(home, "evidence/project.jsonl");
+  if (!existsSync(policy)) {
+    initialize();
+    cpSync(join(root, ".warden"), policy, { recursive: true, verbatimSymlinks: true });
+    cpSync(join(root, ".git/config"), join(fixture, "git-config"));
+    cpSync(evidence, join(fixture, "registration.jsonl"));
+    return;
+  }
+  cpSync(policy, join(root, ".warden"), { recursive: true, verbatimSymlinks: true });
+  cpSync(join(fixture, "git-config"), join(root, ".git/config"));
+  const registration = JSON.parse(readFileSync(join(fixture, "registration.jsonl"), "utf8"));
+  mkdirSync(join(home, "evidence"), { recursive: true });
+  writeFileSync(evidence, JSON.stringify({ ...registration, root: realpathSync(root) }) + "\n");
 };
 
 describe("warden CLI", () => {
@@ -306,7 +335,7 @@ describe("warden CLI", () => {
     await writeFile(join(root, "package.json"), '{"name":"p","scripts":{}}\n');
     git("add", "-A");
     git("commit", "-q", "-m", "settings");
-    init();
+    initialize();
     expect(warden("compile").code).toBe(0);
     expect(await readFile(join(root, ".claude/settings.json"), "utf8")).toBe('{"model":"x"}\n');
     expect(await readFile(join(root, "package.json"), "utf8")).toBe('{"name":"p","scripts":{}}\n');
@@ -845,7 +874,7 @@ describe("the commit-tier git hook", () => {
   afterEach(() => rm(bin, { recursive: true, force: true }));
 
   it("init points git at the locked, executable pre-commit hook under .warden", async () => {
-    init();
+    initialize();
     expect(execFileSync("git", ["config", "core.hooksPath"], { cwd: root, encoding: "utf8" }).trim()).toBe(".warden/generated/hooks");
     const lock = JSON.parse(await readFile(join(root, ".warden/lock.json"), "utf8")) as { generated: Record<string, string> };
     expect(Object.keys(lock.generated)).toContain(".warden/generated/hooks/pre-commit");

@@ -11,7 +11,7 @@ const NON_PRODUCTION = [
   /(?:^|\/)(?:__tests__|__fixtures__|testing|e2e|scripts)\//,
 ];
 
-const under = (path, folder) => folder === "." ? path !== ".." && !path.startsWith("../") : path === folder || path.startsWith(`${folder}/`);
+export const under = (path, folder) => folder === "." ? path !== ".." && !path.startsWith("../") : path === folder || path.startsWith(`${folder}/`);
 
 // The plugin folder that holds `file`: the most specific match of the `plugins` setting.
 // An entry ending in "/*" names each folder directly inside it.
@@ -66,19 +66,22 @@ export function plugins({ files, read, ts, settings }) {
 
 export const lineOf = (file, node) => file.source.getLineAndCharacterOfPosition(node.getStart(file.source)).line + 1;
 
-// Whether an import or export loads no value: `import type`, or only `type` names.
-const typeOnly = (ts, node) => {
-  if (ts.isExportDeclaration(node)) {
-    return node.isTypeOnly || (!!node.exportClause && ts.isNamedExports(node.exportClause)
-      && node.exportClause.elements.length > 0 && node.exportClause.elements.every((element) => element.isTypeOnly));
-  }
-  const clause = node.importClause;
-  if (!clause) return false;
+const onlyTypes = (list) => list.elements.length > 0 && list.elements.every((element) => element.isTypeOnly);
+
+const exportTypesOnly = (ts, node) => node.isTypeOnly
+  || (node.exportClause !== undefined && ts.isNamedExports(node.exportClause) && onlyTypes(node.exportClause));
+
+const importTypesOnly = (ts, clause) => {
   if (clause.isTypeOnly) return true;
   const bindings = clause.namedBindings;
-  return !clause.name && !!bindings && ts.isNamedImports(bindings)
-    && bindings.elements.length > 0 && bindings.elements.every((element) => element.isTypeOnly);
+  return !clause.name && bindings !== undefined && ts.isNamedImports(bindings) && onlyTypes(bindings);
 };
+
+// Whether an import or export loads no value: `import type`, or only `type` names.
+const typeOnly = (ts, node) => ts.isExportDeclaration(node) ? exportTypesOnly(ts, node) : node.importClause ? importTypesOnly(ts, node.importClause) : false;
+
+const loadsByCall = (ts, node) => ts.isCallExpression(node) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])
+  && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"));
 
 // Every module specifier a file names: imports, re-exports, `import()`, and `require()`.
 export function specifiers(ts, file) {
@@ -86,8 +89,7 @@ export function specifiers(ts, file) {
   const visit = (node) => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       found.push({ specifier: node.moduleSpecifier.text, line: lineOf(file, node), typeOnly: typeOnly(ts, node) });
-    } else if (ts.isCallExpression(node) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])
-      && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
+    } else if (loadsByCall(ts, node)) {
       found.push({ specifier: node.arguments[0].text, line: lineOf(file, node), typeOnly: false });
     }
     ts.forEachChild(node, visit);
@@ -112,31 +114,36 @@ export function each(ts, files, match, doThis) {
 
 export const relativeTarget = (file, specifier) => posix.normalize(posix.join(posix.dirname(file), specifier));
 
-export const inside = under;
-
 // A module and its subpaths: `fs` covers `fs/promises`.
 export const namesModule = (specifier, names) => names.some((name) => specifier === name || specifier.startsWith(`${name}/`));
 
 const bindsName = (ts, binding, name) => ts.isIdentifier(binding) ? binding.text === name
   : binding.elements.some((element) => ts.isBindingElement(element) && bindsName(ts, element.name, name));
 
+const importsName = (ts, clause, name) => clause.name?.text === name
+  || (clause.namedBindings !== undefined && (ts.isNamespaceImport(clause.namedBindings) ? clause.namedBindings.name.text === name : clause.namedBindings.elements.some((element) => element.name.text === name)));
+
 const declares = (ts, statement, name) => {
   if (ts.isVariableStatement(statement)) return statement.declarationList.declarations.some((d) => bindsName(ts, d.name, name));
   if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement)) return statement.name?.text === name;
   const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
-  if (!clause) return false;
-  if (clause.name?.text === name) return true;
-  const bindings = clause.namedBindings;
-  return !!bindings && (ts.isNamespaceImport(bindings) ? bindings.name.text === name : bindings.elements.some((element) => element.name.text === name));
+  return clause !== undefined && importsName(ts, clause, name);
 };
+
+const bindsParameter = (ts, at, name) => at.parameters.some((p) => bindsName(ts, p.name, name))
+  || (ts.isFunctionExpression(at) && at.name?.text === name);
+
+const declaresInBody = (ts, at, name) => (ts.isBlock(at) || ts.isSourceFile(at) || ts.isModuleBlock(at) || ts.isCaseOrDefaultClause(at)) && at.statements.some((s) => declares(ts, s, name));
+
+const declaresInFor = (ts, at, name) => (ts.isForStatement(at) || ts.isForOfStatement(at) || ts.isForInStatement(at)) && at.initializer
+  && ts.isVariableDeclarationList(at.initializer) && at.initializer.declarations.some((d) => bindsName(ts, d.name, name));
+
+const declaresInCatch = (ts, at, name) => ts.isCatchClause(at) && at.variableDeclaration && bindsName(ts, at.variableDeclaration.name, name);
 
 const isLocal = (ts, id) => {
   for (let at = id.parent; at; at = at.parent) {
-    if (ts.isFunctionLike(at) && (at.parameters.some((p) => bindsName(ts, p.name, id.text)) || (ts.isFunctionExpression(at) && at.name?.text === id.text))) return true;
-    if ((ts.isBlock(at) || ts.isSourceFile(at) || ts.isModuleBlock(at) || ts.isCaseOrDefaultClause(at)) && at.statements.some((s) => declares(ts, s, id.text))) return true;
-    if ((ts.isForStatement(at) || ts.isForOfStatement(at) || ts.isForInStatement(at)) && at.initializer && ts.isVariableDeclarationList(at.initializer)
-      && at.initializer.declarations.some((d) => bindsName(ts, d.name, id.text))) return true;
-    if (ts.isCatchClause(at) && at.variableDeclaration && bindsName(ts, at.variableDeclaration.name, id.text)) return true;
+    if (ts.isFunctionLike(at) && bindsParameter(ts, at, id.text)) return true;
+    if (declaresInBody(ts, at, id.text) || declaresInFor(ts, at, id.text) || declaresInCatch(ts, at, id.text)) return true;
   }
   return false;
 };

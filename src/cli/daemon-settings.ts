@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import type { IncomingMessage } from "node:http";
 import { promisify } from "node:util";
-import type { Daemon } from "../runner/daemon.js";
+import { type Daemon } from "../runner/daemon-runtime.js";
 import { isProjectName } from "../runner/watch-settings.js";
 import { HttpError } from "./daemon-http.js";
 import { projectCheckout, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
@@ -44,7 +44,7 @@ export const changeProjectPacks = async ({ daemon, wardenRoot, url }: Settings, 
     return stagePackActivation(entry.auditOnly, wardenRoot, revision, changes);
   }
   const root = await (url.searchParams.has("root") ? projectCheckout(daemon, entry, url) : projectPolicyRoot(daemon, entry));
-  return savePackSettings(root, entry.project, wardenRoot, revision, changes);
+  return savePackSettings(root, entry.project, wardenRoot, { revision, input: changes });
 };
 
 const chosenWatch = async (daemon: Daemon, body: Record<string, unknown>): Promise<unknown> => {
@@ -93,6 +93,5 @@ export const applyPackChange = async ({ daemon, wardenRoot, url }: Settings, req
     throw new PackSettingsError(400, "Send the reviewed pack revision.");
   }
   const entry = signingEntry(daemon, url);
-  return finishPackActivation(entry, wardenRoot, revision, discard === true,
-    (action) => daemon.withEnrollmentAudit(entry.project, action));
+  return finishPackActivation(entry, wardenRoot, { revision, discard: discard === true }, (action) => daemon.withEnrollmentAudit(entry.project, action));
 };

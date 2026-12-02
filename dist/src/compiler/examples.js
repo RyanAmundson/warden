@@ -3,11 +3,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { missingTools } from "../runner/needs.js";
-import { adapters, runGuardrails, unknownAdapters } from "../runner/run.js";
+import { adapters, prefixOf, runGuardrails, unknownAdapters } from "../runner/run.js";
 import { enabledOn, literalOf, pathGroups } from "../records/paths.js";
-import { RecordError, exampleSet } from "../records/load.js";
+import { exampleSet, isFields } from "../records/load.js";
 import { PARSE_ERROR } from "../adapters/types.js";
-import { canonicalJson } from "./lock.js";
 const TSCONFIG = JSON.stringify({ compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", skipLibCheck: true }, include: ["**/*.ts"] });
 export function withExampleUnits(set, guardrail, folders) {
     const fixture = guardrail.unitExample;
@@ -23,8 +22,8 @@ export function withExampleUnits(set, guardrail, folders) {
         } };
 }
 export const examplePrefix = (group) => (group ?? []).map(literalOf).reduce((a, b) => (b.length > a.length ? b : a), "");
-const exampleFile = (group) => `${examplePrefix(group)}warden-example.ts`;
-const exampleTree = (source, file) => typeof source === "string" ? { [posix.normalize(file)]: source } :
+export const exampleFile = (group) => `${examplePrefix(group)}warden-example.ts`;
+export const exampleTree = (source, file) => typeof source === "string" ? { [posix.normalize(file)]: source } :
     Object.fromEntries(Object.entries(source).map(([path, content]) => [posix.normalize(path), content]));
 const SCAFFOLD = ["package.json", "tsconfig.json"];
 const ownedBy = (owned) => (key) => {
@@ -32,21 +31,33 @@ const ownedBy = (owned) => (key) => {
     const first = path.split("/")[0];
     return first === "node_modules" || first === ".warden" || [...owned].some((o) => path === o || path.startsWith(`${o}/`));
 };
-const emittedOwnership = (set) => {
+const adapterOf = (g) => {
+    const adapter = adapters.get(prefixOf(g));
+    if (adapter === undefined)
+        throw new Error(`Adapter ${prefixOf(g)} is not registered`);
+    return adapter;
+};
+export const emittedOwnership = (set) => {
     const emitted = set.packs
         .flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails))
         .flatMap((guardrail) => {
-        const adapter = guardrail.kind === "instruction" ? undefined : adapters.get(guardrail.implementation.split(":", 1)[0]);
+        const adapter = guardrail.kind === "instruction" ? undefined : adapters.get(guardrail.implementation.split(":", 1)[0] ?? "");
         return adapter === undefined ? [] : Object.keys(adapter.emit([guardrail], set));
     });
     return ownedBy(new Set([...SCAFFOLD, ...emitted].map((path) => path.toLowerCase())));
+};
+const isUnremoved = (value) => isFields(value) && typeof value.project === "string" && typeof value.cause === "string";
+const removalFailure = (reason) => {
+    if (isUnremoved(reason))
+        return reason;
+    throw new Error(`Warden could not remove an example project: ${reason instanceof Error ? reason.message : String(reason)}. Next action: delete the folder warden-examples-* in ${tmpdir()}, then run the command again.`);
 };
 const unremoved = (failures) => new Error(`Warden could not remove ${failures.length === 1 ? "its example project" : `${failures.length} example projects:`} ${failures.map((f) => `${f.project} (${f.cause})`).join(", ")}. Next action: delete ${failures.map((f) => f.project).join(" and ")}, then run the command again.`);
 const removals = new Set();
 export const exampleProjectsRemoved = async () => {
     const pending = [...removals];
     removals.clear();
-    const failures = (await Promise.allSettled(pending)).flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+    const failures = (await Promise.allSettled(pending)).flatMap((r) => (r.status === "rejected" ? [removalFailure(r.reason)] : []));
     if (failures.length > 0)
         throw unremoved(failures);
 };
@@ -94,6 +105,76 @@ export function withExampleProject(fn) {
         return fn(project, git(project, ["rev-parse", "HEAD"]).trim());
     });
 }
+const LABELS = [["mustFail", "fail"], ["mustPass", "pass"]];
+const missingExample = (g, label, then) => ({
+    code: "example-failed", record: g.id,
+    message: `Guardrail ${g.id} has no ${label} example. Next action: add ${label} to Guardrail ${g.id} ${then}`,
+});
+const unsafeExample = (g, label, path, then) => ({
+    code: "example-unsafe", record: g.id,
+    message: `Guardrail ${g.id} ${label} example writes ${path}, which Warden's example project owns (node_modules, .warden, package.json, tsconfig.json, and emitted configs). Next action: move ${path} to another path in the ${label} example of Guardrail ${g.id} ${then}`,
+});
+const outcomeFinding = (check, label, want, status) => {
+    const { g, packFile } = check.checked;
+    const message = status === "parse-error"
+        ? `Guardrail ${g.id} ${label} example does not parse. Next action: fix the syntax of the ${label} example of Guardrail ${g.id} ${check.then}`
+        : status === "over-budget"
+            ? `Guardrail ${g.id} ran longer than its ${g.budgetMs} ms budget on its ${label} example. Next action: make the ${label} example of Guardrail ${g.id} finish within ${g.budgetMs} ms ${check.then}`
+            : `Guardrail ${g.id} ${label} example did not ${want}. Next action: change the ${label} example of Guardrail ${g.id} in ${packFile} so ${g.implementation} ${want === "pass" ? "passes" : "fails"} on it, then run warden compile.`;
+    return { code: status === "over-budget" ? "over-budget" : "example-failed", record: g.id, message };
+};
+const checkLabel = async (check, [label, want]) => {
+    const { g, file } = check.checked;
+    const source = g[label];
+    if (source === undefined)
+        return [missingExample(g, label, check.then)];
+    const unsafe = typeof source === "string" ? undefined : Object.keys(source).find(check.audit.owned);
+    if (unsafe !== undefined)
+        return [unsafeExample(g, label, unsafe, check.then)];
+    const { set, ctx } = check.audit;
+    const status = await runExample({ set, g, emitted: check.adapter.emit([g], set), source, file, ctx });
+    return status === want ? [] : [outcomeFinding(check, label, want, status)];
+};
+const checkGuardrail = async (audit, checked, then) => {
+    audit.checked.push(checked);
+    if (checked.known || missingTools(checked.g).length > 0)
+        return;
+    const check = { audit, checked, adapter: adapterOf(checked.g), then };
+    for (const labelled of LABELS)
+        audit.findings.push(...(await checkLabel(check, labelled)));
+};
+const checkPractice = async (audit, pack, practice) => {
+    const groups = pathGroups(practice.paths, audit.set.config.packs.find((p) => p.id === pack.id)?.paths ?? []);
+    const file = exampleFile(groups[0]);
+    for (const g of practice.guardrails) {
+        if (g.kind === "instruction")
+            continue;
+        await checkGuardrail(audit, { g, file, groups, packFile: pack.file, known: audit.admitted(pack) }, `in ${pack.file}, then run warden compile.`);
+    }
+};
+const checkPacks = async (audit) => {
+    for (const pack of audit.set.packs)
+        for (const practice of pack.practices)
+            await checkPractice(audit, pack, practice);
+};
+const conflictsWith = (first, other) => other.g !== first.g && !(first.known && other.known) && !other.g.implementation.startsWith("cmd:") && other.g.scope !== "project" && enabledOn(first.file, other.groups);
+const crossFindings = async (set, checked, ctx) => {
+    const findings = [];
+    for (const first of checked) {
+        const source = first.g.mustPass;
+        if (typeof source !== "string")
+            continue;
+        for (const other of checked) {
+            if (!conflictsWith(first, other))
+                continue;
+            const adapter = adapterOf(other.g);
+            const status = await runExample({ set, g: other.g, emitted: adapter.emit([other.g], set), source, file: first.file, ctx });
+            if (status === "fail")
+                findings.push({ code: "example-conflict", record: first.g.id, message: `Guardrail ${first.g.id} mustPass example fails Guardrail ${other.g.id}. Next action: change the mustPass example of Guardrail ${first.g.id} in ${first.packFile} so it also passes ${other.g.id}, then run warden compile.` });
+        }
+    }
+    return findings;
+};
 export async function runExamples(project, admitted = () => false) {
     const set = exampleSet(project);
     const unknown = unknownAdapters(set).map(({ code, record, message }) => ({ code, record, message }));
@@ -102,140 +183,49 @@ export async function runExamples(project, admitted = () => false) {
     if (set.packs.every(admitted))
         return [];
     const findings = [];
-    await withExampleProject(async (project, base) => {
-        const checked = [];
-        const ctx = { root: project, generatedDir: join(project, ".warden/generated"), base };
-        const owned = emittedOwnership(set);
-        for (const pack of set.packs) {
-            for (const practice of pack.practices) {
-                const groups = pathGroups(practice.paths, set.config.packs.find((p) => p.id === pack.id)?.paths ?? []);
-                const file = exampleFile(groups[0]);
-                for (const g of practice.guardrails) {
-                    if (g.kind === "instruction")
-                        continue;
-                    const adapter = adapters.get(g.implementation.slice(0, g.implementation.indexOf(":")));
-                    const known = admitted(pack);
-                    checked.push({ g, file, groups, packFile: pack.file, known });
-                    if (known || missingTools(g).length > 0)
-                        continue;
-                    const then = `in ${pack.file}, then run warden compile.`;
-                    for (const [label, want] of [["mustFail", "fail"], ["mustPass", "pass"]]) {
-                        const source = g[label];
-                        if (source === undefined) {
-                            findings.push({ code: "example-failed", record: g.id, message: `Guardrail ${g.id} has no ${label} example. Next action: add ${label} to Guardrail ${g.id} ${then}` });
-                            continue;
-                        }
-                        const unsafe = typeof source === "string" ? undefined : Object.keys(source).find(owned);
-                        if (unsafe !== undefined) {
-                            findings.push({ code: "example-unsafe", record: g.id, message: `Guardrail ${g.id} ${label} example writes ${unsafe}, which Warden's example project owns (node_modules, .warden, package.json, tsconfig.json, and emitted configs). Next action: move ${unsafe} to another path in the ${label} example of Guardrail ${g.id} ${then}` });
-                            continue;
-                        }
-                        const status = await runExample(set, g, adapter.emit([g], set), source, file, ctx);
-                        if (status === "parse-error") {
-                            findings.push({ code: "example-failed", record: g.id, message: `Guardrail ${g.id} ${label} example does not parse. Next action: fix the syntax of the ${label} example of Guardrail ${g.id} ${then}` });
-                        }
-                        else if (status === "over-budget") {
-                            findings.push({ code: "over-budget", record: g.id, message: `Guardrail ${g.id} ran longer than its ${g.budgetMs} ms budget on its ${label} example. Next action: make the ${label} example of Guardrail ${g.id} finish within ${g.budgetMs} ms ${then}` });
-                        }
-                        else if (status !== want) {
-                            findings.push({ code: "example-failed", record: g.id, message: `Guardrail ${g.id} ${label} example did not ${want}. Next action: change the ${label} example of Guardrail ${g.id} in ${pack.file} so ${g.implementation} ${want === "pass" ? "passes" : "fails"} on it, then run warden compile.` });
-                        }
-                    }
-                }
-            }
-        }
-        for (const { g, file, packFile, known } of checked) {
-            if (typeof g.mustPass !== "string")
-                continue;
-            for (const other of checked) {
-                if (other.g === g || (known && other.known) || other.g.implementation.startsWith("cmd:") || other.g.scope === "project" || !enabledOn(file, other.groups))
-                    continue;
-                const adapter = adapters.get(other.g.implementation.slice(0, other.g.implementation.indexOf(":")));
-                const status = await runExample(set, other.g, adapter.emit([other.g], set), g.mustPass, file, ctx);
-                if (status === "fail") {
-                    findings.push({ code: "example-conflict", record: g.id, message: `Guardrail ${g.id} mustPass example fails Guardrail ${other.g.id}. Next action: change the mustPass example of Guardrail ${g.id} in ${packFile} so it also passes ${other.g.id}, then run warden compile.` });
-                }
-            }
-        }
+    await withExampleProject(async (root, base) => {
+        const audit = { set, admitted, owned: emittedOwnership(set), ctx: { root, generatedDir: join(root, ".warden/generated"), base }, findings, checked: [] };
+        await checkPacks(audit);
+        findings.push(...(await crossFindings(set, audit.checked, audit.ctx)));
     });
     return findings;
 }
-export async function runMutations(project, selected) {
-    const set = exampleSet(project);
-    const selectedRules = set.packs.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails.filter((g) => g.kind !== "instruction" && (selected === undefined || [practice.id, g.id].includes(selected)))
-        .map((g) => ({ pack, practice, g }))));
-    const subjects = selectedRules.filter(({ g }) => g.mutations !== undefined);
-    if (selected !== undefined && subjects.length === 0) {
-        throw new RecordError("", "/rule", `No selected Guardrail declares mutations for "${selected}". Next action: declare named must-fail variants in the owning pack and compile it.`);
+const writeExample = async (root, emitted, tree, made) => {
+    for (const [path, content] of Object.entries(emitted)) {
+        await mkdir(dirname(join(root, path)), { recursive: true });
+        await writeFile(join(root, path), content);
     }
-    if (subjects.length === 0)
-        return [];
-    const owned = emittedOwnership(set);
-    const measured = [];
-    for (const { pack, practice, g } of subjects) {
-        const groups = pathGroups(practice.paths, set.config.packs.find((p) => p.id === pack.id)?.paths ?? []);
-        const file = exampleFile(groups[0]);
-        const adapter = adapters.get(g.implementation.split(":", 1)[0]);
-        if (adapter === undefined)
-            throw new RecordError(pack.file, "/implementation", `Unknown adapter for Guardrail ${g.id}. Next action: run warden compile.`);
-        const samples = Object.entries(g.mutations ?? {});
-        const control = g.mustFail;
-        const identity = (source) => canonicalJson(exampleTree(source, file));
-        const seen = new Set([identity(control), identity(g.mustPass)]);
-        const row = { pack: pack.id, guardrail: g.id, caught: [], missed: [] };
-        const emitted = adapter.emit([g], set);
-        const pointer = `/guardrails/${g.id}/mutations`;
-        const run = (label, variant) => {
-            const reserved = typeof variant === "string" ? undefined : Object.keys(variant).find(owned);
-            if (reserved !== undefined)
-                throw new RecordError(pack.file, pointer, `Example ${label} writes Warden-owned ${reserved}. Next action: move the example to another path.`);
-            return withExampleProject((root, base) => runExample(set, g, emitted, variant, file, { root, generatedDir: join(root, ".warden/generated"), base }));
-        };
-        const status = await run("mustFail", control);
-        if (status !== "fail")
-            throw new RecordError(pack.file, pointer, `The mustFail control returned ${status}. Next action: repair the control before measuring mutations.`);
-        for (const [id, variant] of samples) {
-            const content = identity(variant);
-            if (seen.has(content))
-                throw new RecordError(pack.file, `${pointer}/${id}`, "The mutation duplicates an admission example or another variant. Next action: supply a distinct example of the same violation.");
-            seen.add(content);
-            const result = await run(id, variant);
-            if (result !== "pass" && result !== "fail")
-                throw new RecordError(pack.file, `${pointer}/${id}`, `The mutation returned ${result}. Next action: make the variant valid and within budget before measuring it.`);
-            (result === "fail" ? row.caught : row.missed).push(id);
-        }
-        measured.push(row);
+    for (const [path, content] of Object.entries(tree)) {
+        const dir = await mkdir(dirname(join(root, path)), { recursive: true });
+        if (dir !== undefined)
+            made.push(dir);
+        await writeFile(join(root, path), content);
     }
-    return measured;
-}
-async function runExample(set, g, emitted, source, file, ctx) {
+};
+const removeExample = async (root, tree, made) => {
+    for (const path of Object.keys(tree))
+        await rm(join(root, path), { force: true });
+    for (const dir of made)
+        await rm(dir, { recursive: true, force: true });
+};
+const statusOf = (g, own) => {
+    if (own === undefined)
+        throw new Error(`no result for guardrail ${g.id}`);
+    if (own.status === "killed" || own.overBudget === true || (own.judgment?.liveMs ?? 0) > g.budgetMs)
+        return "over-budget";
+    return own.judgment?.verdict === "needs-review" ? "needs-review" : own.status;
+};
+export async function runExample({ set, g, emitted, source, file, ctx }) {
     const tree = exampleTree(source, file);
     const made = [];
     try {
-        for (const [path, content] of Object.entries(emitted)) {
-            await mkdir(dirname(join(ctx.root, path)), { recursive: true });
-            await writeFile(join(ctx.root, path), content);
-        }
-        for (const [path, content] of Object.entries(tree)) {
-            const dir = await mkdir(dirname(join(ctx.root, path)), { recursive: true });
-            if (dir !== undefined)
-                made.push(dir);
-            await writeFile(join(ctx.root, path), content);
-        }
+        await writeExample(ctx.root, emitted, tree, made);
         const results = await runGuardrails(withExampleUnits(set, g, [""]), [g], Object.keys(tree), ctx);
         if (results.some((r) => r.guardrail === PARSE_ERROR && r.status === "fail"))
             return "parse-error";
-        const own = results.find((r) => r.guardrail === g.id);
-        if (own === undefined)
-            throw new Error(`no result for guardrail ${g.id}`);
-        if (own.status === "killed" || own.overBudget === true || (own.judgment?.liveMs ?? 0) > g.budgetMs)
-            return "over-budget";
-        return own.judgment?.verdict === "needs-review" ? "needs-review" : own.status;
+        return statusOf(g, results.find((r) => r.guardrail === g.id));
     }
     finally {
-        for (const path of Object.keys(tree))
-            await rm(join(ctx.root, path), { force: true });
-        for (const dir of made)
-            await rm(dir, { recursive: true, force: true });
+        await removeExample(ctx.root, tree, made);
     }
 }

@@ -1,8 +1,24 @@
-import { findSpecs, inputsOf, loadSpec, main, same, settingsOf, show } from "./cases.js";
+import cases from "./cases.js";
+
+const { findSpecs, inputsOf, loadSpec, main, same, settingsOf, show } = cases;
 
 const SUFFIX = [".idempotency.js", ".idempotency.mjs", ".idempotency.ts"];
 
 class Crash extends Error {}
+
+async function attempt(spec, world, input, crashAt) {
+  let count = 0;
+  const step = () => {
+    count += 1;
+    if (count === crashAt) throw new Crash();
+  };
+  try {
+    await spec.run(world, input, step);
+  } catch (error) {
+    if (!(error instanceof Crash)) throw error;
+  }
+  return count;
+}
 
 // Runs the operation once per plan entry against one fresh world. A nonzero entry throws
 // from the operation's k-th step() call, standing in for a process crash at that point.
@@ -10,19 +26,7 @@ async function outcome(spec, input, plan) {
   const world = await spec.setup();
   try {
     let steps = 0;
-    for (const crashAt of plan) {
-      let count = 0;
-      const step = () => {
-        count += 1;
-        if (count === crashAt) throw new Crash();
-      };
-      try {
-        await spec.run(world, input, step);
-      } catch (error) {
-        if (!(error instanceof Crash)) throw error;
-      }
-      steps = Math.max(steps, count);
-    }
+    for (const crashAt of plan) steps = Math.max(steps, await attempt(spec, world, input, crashAt));
     return { state: await spec.snapshot(world), steps };
   } finally {
     await spec.teardown?.(world);

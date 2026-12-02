@@ -19,7 +19,7 @@ export interface ReviewScope {
   component?: { name: string; root: string };
   resolveCommit?: (abbreviation: string) => string;
 }
-export type Invocation =
+type Invocation =
   | { tool: "Agent"; input: { description: string; subagent_type: string; model: string; prompt: string } }
   | { tool: "Workflow"; input: { scriptPath: string; args: { component: string; repoPath: string } }; scope: Pick<ReviewScope, "base" | "head" | "requirements" | "upholds">; instructions: string[] };
 export interface Normalized {

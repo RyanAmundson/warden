@@ -5,75 +5,85 @@ const ROOT_DOCS = new Set(["README.md", "AGENTS.md"]);
 const CONTROL = new Set([".git", ".warden", ".claude", ".agents"]);
 const MARKDOWN = /\.(?:md|markdown|mdown|mkdn)$/i;
 
+const keyIn = ({ ignoreCase }) => (path) => (ignoreCase ? path.normalize("NFC").toLowerCase() : path);
+
 const documentPaths = (units, key) => new Set([...ROOT_DOCS, ...units.map((unit) => unit.document)].map(key));
+
+const underControlFolder = (unit, file) => {
+  const top = file.split("/", 1)[0].toLowerCase();
+  return CONTROL.has(top) && unit?.folder.split("/", 1)[0].toLowerCase() !== top;
+};
+
+const isUnitDocument = (key, file, unit) => unit !== undefined && key(file) === key(unit.document);
+
+const documentFindings = ({ markdownSections, read }, file, unit, nonRegularEntries) => {
+  if (nonRegularEntries.has(file)) {
+    return [{ file, message: `Unit ${unit.id} needs a regular Markdown document at ${file}.`, doThis: `Replace ${file} with a regular Markdown document.` }];
+  }
+  const actual = markdownSections(read(file));
+  const required = unit.kindRecord.sections;
+  if (actual.length !== required.length || required.some((heading, i) => actual[i] !== heading)) {
+    return [{ file, message: `Unit ${unit.id} needs these level-two sections in order: ${required.join(", ")}.`, doThis: `Set the level-two headings in ${file} to ${required.join(", ")} in that order. Use deeper headings within a section.` }];
+  }
+  return [];
+};
+
+const isRootDoc = (file, nonRegularEntries) => posix.dirname(file) === "." && ROOT_DOCS.has(file) && !nonRegularEntries.has(file);
+
+const strayDocumentFinding = (file, unit) => ({
+  file,
+  message: unit === undefined ? `${file} has no owning Unit.` : `Unit ${unit.id} already has a document at ${unit.document}.`,
+  doThis: unit === undefined ? `Declare an owning Unit for ${posix.dirname(file)} and move the documentation into its declared document.` : `Move the documentation into ${unit.document} and remove ${file}.`,
+});
+
+const unownedFindings = (key, file, nonRegularEntries, missing) => {
+  const unowned = nonRegularEntries.has(file) ? file : posix.dirname(file);
+  if (unowned === "." || missing.has(key(unowned))) return [];
+  missing.add(key(unowned));
+  return [{ file, message: `${unowned} has no owning Unit.`, doThis: `Declare an owning Unit or move ${file} into the Unit that owns it.` }];
+};
+
+const layoutFindings = (key, file, unit) => {
+  const layout = unit.kindRecord.layout;
+  const relative = posix.relative(key(unit.folder), key(file));
+  if (layout === undefined || layout.some((glob) => matchesGlob(relative, key(glob)))) return [];
+  return [{ file, message: `${file} is outside the layout for Unit kind ${unit.kind}.`, doThis: `Move ${file} to a path allowed by the layout of ${unit.kind}, or have the project owner amend the layout and run warden compile.` }];
+};
+
+const missingDocumentFindings = (units, documents) => units.filter((unit) => !documents.has(unit.id)).map((unit) => ({
+  file: "", message: `Unit ${unit.id} is missing its document at ${unit.document}.`,
+  doThis: `Create ${unit.document} with the required level-two headings: ${unit.kindRecord.sections.join(", ")}.`,
+}));
 
 const unitLayout = ({ files, nonRegular = [], read, markdownSections, unitStructure }) => {
   if (unitStructure === undefined) return [];
-  const { units, ignoreCase, owners } = unitStructure;
-  const key = (path) => ignoreCase ? path.normalize("NFC").toLowerCase() : path;
-  const found = [];
+  const { units, owners } = unitStructure;
+  const key = keyIn(unitStructure);
   const byId = new Map(units.map((unit) => [unit.id, unit]));
+  const found = [];
   const documents = new Set();
   const nonRegularEntries = new Set(nonRegular);
   const missing = new Set();
   for (const file of files) {
-    const folder = posix.dirname(file);
     const unit = byId.get(owners[file]);
-    const top = file.split("/", 1)[0].toLowerCase();
-    if (CONTROL.has(top) && unit?.folder.split("/", 1)[0].toLowerCase() !== top) continue;
-    const doc = unit !== undefined && key(file) === key(unit.document);
-    if (doc) {
+    if (underControlFolder(unit, file)) continue;
+    if (isUnitDocument(key, file, unit)) {
       documents.add(unit.id);
-      if (nonRegularEntries.has(file)) {
-        found.push({
-          file, message: `Unit ${unit.id} needs a regular Markdown document at ${file}.`,
-          doThis: `Replace ${file} with a regular Markdown document.`,
-        });
-        continue;
-      }
-      const actual = markdownSections(read(file));
-      const required = unit.kindRecord.sections;
-      if (actual.length !== required.length || required.some((heading, i) => actual[i] !== heading)) {
-        found.push({
-          file, message: `Unit ${unit.id} needs these level-two sections in order: ${required.join(", ")}.`,
-          doThis: `Set the level-two headings in ${file} to ${required.join(", ")} in that order. Use deeper headings within a section.`,
-        });
-      }
+      found.push(...documentFindings({ markdownSections, read }, file, unit, nonRegularEntries));
       continue;
     }
-    if (folder === "." && ROOT_DOCS.has(file) && !nonRegularEntries.has(file)) continue;
+    if (isRootDoc(file, nonRegularEntries)) continue;
     if (MARKDOWN.test(file)) {
-      found.push({
-        file,
-        message: unit === undefined ? `${file} has no owning Unit.` : `Unit ${unit.id} already has a document at ${unit.document}.`,
-        doThis: unit === undefined ? `Declare an owning Unit for ${folder} and move the documentation into its declared document.` : `Move the documentation into ${unit.document} and remove ${file}.`,
-      });
+      found.push(strayDocumentFinding(file, unit));
       continue;
     }
     if (unit === undefined) {
-      const unowned = nonRegularEntries.has(file) ? file : folder;
-      if (unowned !== "." && !missing.has(key(unowned))) {
-        missing.add(key(unowned));
-        found.push({ file, message: `${unowned} has no owning Unit.`, doThis: `Declare an owning Unit or move ${file} into the Unit that owns it.` });
-      }
+      found.push(...unownedFindings(key, file, nonRegularEntries, missing));
       continue;
     }
-    const layout = unit.kindRecord.layout;
-    const relative = posix.relative(key(unit.folder), key(file));
-    if (layout !== undefined && !layout.some((glob) => matchesGlob(relative, key(glob)))) {
-      found.push({
-        file, message: `${file} is outside the layout for Unit kind ${unit.kind}.`,
-        doThis: `Move ${file} to a path allowed by the layout of ${unit.kind}, or have the project owner amend the layout and run warden compile.`,
-      });
-    }
+    found.push(...layoutFindings(key, file, unit));
   }
-  for (const unit of units) {
-    if (documents.has(unit.id)) continue;
-    found.push({
-      file: "", message: `Unit ${unit.id} is missing its document at ${unit.document}.`,
-      doThis: `Create ${unit.document} with the required level-two headings: ${unit.kindRecord.sections.join(", ")}.`,
-    });
-  }
+  found.push(...missingDocumentFindings(units, documents));
   return found;
 };
 
@@ -100,19 +110,61 @@ const termTarget = (href) => {
   }
 };
 
-const documentLinks = ({ files, nonRegular = [], read, markdownLinks, markdownAnchors, terms, unitStructure }) => {
-  if (unitStructure === undefined) return [];
-  const { units, ignoreCase } = unitStructure;
-  const key = (path) => ignoreCase ? path.normalize("NFC").toLowerCase() : path;
-  const documents = documentPaths(units, key);
-  const termIds = new Set(terms.map(({ id }) => id));
-  const nonRegularEntries = new Set(nonRegular);
-  const regularFiles = new Map(files.filter((file) => !nonRegularEntries.has(file)).map((file) => [key(file), file]));
+const foldersIn = (files, key) => {
   const folders = new Set(["."]);
   for (const file of files) {
     for (let folder = posix.dirname(key(file)); !folders.has(folder); folder = posix.dirname(folder)) folders.add(folder);
   }
-  const found = [];
+  return folders;
+};
+
+const regularFilesIn = (files, nonRegularEntries, key) => new Map(files.filter((file) => !nonRegularEntries.has(file)).map((file) => [key(file), file]));
+
+const repositoryFinding = (file, href) => ({
+  file,
+  message: `The link ${href} in ${file} does not name a regular file or folder in the repository.`,
+  doThis: `In ${file}, update ${href} to point to the intended file or folder.`,
+});
+
+const anchorFinding = (file, href, destination) => ({
+  file,
+  message: `The link ${href} in ${file} does not name a heading or anchor in ${destination}.`,
+  doThis: `In ${file}, update ${href} to point to the intended heading or anchor.`,
+});
+
+const termFinding = (file, href) => ({
+  file,
+  message: `The link ${href} does not name a configured Term.`,
+  doThis: `In ${file}, point ${href} to the exact Term ID from a configured pack. Percent-encode spaces and special characters.`,
+});
+
+const lacksAnchor = (hasAnchor, destination, href) => {
+  const hash = href.indexOf("#");
+  const fragment = hash < 0 ? "" : href.slice(hash + 1);
+  return fragment !== "" && MARKDOWN.test(destination) && !hasAnchor(destination, fragment);
+};
+
+const localLinkFindings = (context, file, href) => {
+  const target = localTarget(file, href);
+  if (target === undefined) return [repositoryFinding(file, href)];
+  const path = context.key(target.path);
+  if (context.folders.has(path)) return [];
+  const destination = target.directory ? undefined : context.regularFiles.get(path);
+  if (destination === undefined) return [repositoryFinding(file, href)];
+  return lacksAnchor(context.hasAnchor, destination, href) ? [anchorFinding(file, href, destination)] : [];
+};
+
+const linkFindings = (context, file, href) => {
+  if (/^term:/i.test(href)) return context.termIds.has(termTarget(href)) ? [] : [termFinding(file, href)];
+  if (isExternal(href)) return [];
+  return localLinkFindings(context, file, href);
+};
+
+const documentLinks = ({ files, nonRegular = [], read, markdownLinks, markdownAnchors, terms, unitStructure }) => {
+  if (unitStructure === undefined) return [];
+  const key = keyIn(unitStructure);
+  const documents = documentPaths(unitStructure.units, key);
+  const nonRegularEntries = new Set(nonRegular);
   const texts = new Map();
   const anchors = new Map();
   const readOnce = (file) => {
@@ -129,42 +181,11 @@ const documentLinks = ({ files, nonRegular = [], read, markdownLinks, markdownAn
     if (!anchors.has(file)) anchors.set(file, new Set(markdownAnchors(readOnce(file))));
     return anchors.get(file).has(decoded);
   };
+  const context = { key, termIds: new Set(terms.map(({ id }) => id)), folders: foldersIn(files, key), regularFiles: regularFilesIn(files, nonRegularEntries, key), hasAnchor };
+  const found = [];
   for (const file of files) {
     if (!documents.has(key(file)) || nonRegularEntries.has(file)) continue;
-    for (const href of new Set(markdownLinks(readOnce(file)))) {
-      if (/^term:/i.test(href)) {
-        if (termIds.has(termTarget(href))) continue;
-        found.push({
-          file,
-          message: `The link ${href} does not name a configured Term.`,
-          doThis: `In ${file}, point ${href} to the exact Term ID from a configured pack. Percent-encode spaces and special characters.`,
-        });
-        continue;
-      }
-      if (isExternal(href)) continue;
-      const target = localTarget(file, href);
-      if (target !== undefined) {
-        const path = key(target.path);
-        if (folders.has(path)) continue;
-        const destination = target.directory ? undefined : regularFiles.get(path);
-        if (destination !== undefined) {
-          const hash = href.indexOf("#");
-          const fragment = hash < 0 ? "" : href.slice(hash + 1);
-          if (fragment === "" || !MARKDOWN.test(destination) || hasAnchor(destination, fragment)) continue;
-          found.push({
-            file,
-            message: `The link ${href} in ${file} does not name a heading or anchor in ${destination}.`,
-            doThis: `In ${file}, update ${href} to point to the intended heading or anchor.`,
-          });
-          continue;
-        }
-      }
-      found.push({
-        file,
-        message: `The link ${href} in ${file} does not name a regular file or folder in the repository.`,
-        doThis: `In ${file}, update ${href} to point to the intended file or folder.`,
-      });
-    }
+    for (const href of new Set(markdownLinks(readOnce(file)))) found.push(...linkFindings(context, file, href));
   }
   return found;
 };
@@ -173,16 +194,11 @@ const normalizeProse = (text) => text.normalize("NFC").replace(/\s+/gu, " ").tri
 const sentenceParts = (text) => normalizeProse(text).split(/(?<=[.!?]) /);
 const definitionKey = (text) => text.replace(/[.!?]+$/, "");
 
-const termDefinitions = ({ files, nonRegular = [], read, markdownProse, unitStructure }) => {
-  if (unitStructure === undefined) return [];
-  const { units, ignoreCase, termDefinitions } = unitStructure;
-  const key = (path) => ignoreCase ? path.normalize("NFC").toLowerCase() : path;
-  const documents = documentPaths(units, key);
-  const nonRegularEntries = new Set(nonRegular);
+const definitionIndex = (markdownProse, configured) => {
   const definitions = new Map();
   const labels = new Set();
   let maxSentences = 0;
-  for (const { id, definition } of termDefinitions) {
+  for (const { id, definition } of configured) {
     const sentences = sentenceParts(markdownProse(definition, true).join(" "));
     const normalized = definitionKey(sentences.join(" "));
     if (normalized === "") continue;
@@ -192,31 +208,47 @@ const termDefinitions = ({ files, nonRegular = [], read, markdownProse, unitStru
     definitions.set(normalized, ids);
     maxSentences = Math.max(maxSentences, sentences.length);
   }
+  return { definitions, labels, maxSentences };
+};
+
+const definedTerms = (text, known) => {
+  const normalized = definitionKey(text);
+  const whole = known.definitions.get(normalized) ?? [];
+  const afterLabel = [...normalized.matchAll(/: /g)].filter(({ index }) => known.labels.has(normalized.slice(0, index))).flatMap(({ index }) => known.definitions.get(normalized.slice(index + 2)) ?? []);
+  return [...whole, ...afterLabel];
+};
+
+const spansOf = (parts, maxSentences, take) => {
+  for (let start = 0; start < parts.length; start++) {
+    let text = "";
+    for (let end = start; end < Math.min(parts.length, start + maxSentences); end++) {
+      text = end === start ? parts[end] : `${text} ${parts[end]}`;
+      take(text);
+    }
+  }
+};
+
+const duplicatedTerms = (blocks, known) => {
+  const duplicates = new Set();
+  for (const block of blocks) {
+    spansOf(sentenceParts(block), known.maxSentences, (text) => {
+      for (const id of definedTerms(text, known)) duplicates.add(id);
+    });
+  }
+  return duplicates;
+};
+
+const termDefinitions = ({ files, nonRegular = [], read, markdownProse, unitStructure }) => {
+  if (unitStructure === undefined) return [];
+  const key = keyIn(unitStructure);
+  const documents = documentPaths(unitStructure.units, key);
+  const nonRegularEntries = new Set(nonRegular);
+  const known = definitionIndex(markdownProse, unitStructure.termDefinitions);
   const found = [];
   for (const file of files) {
     if (!documents.has(key(file)) || nonRegularEntries.has(file)) continue;
-    const duplicates = new Set();
-    for (const block of markdownProse(read(file))) {
-      const parts = sentenceParts(block);
-      for (let start = 0; start < parts.length; start++) {
-        let text = "";
-        for (let end = start; end < Math.min(parts.length, start + maxSentences); end++) {
-          text = end === start ? parts[end] : `${text} ${parts[end]}`;
-          const normalized = definitionKey(text);
-          for (const id of definitions.get(normalized) ?? []) duplicates.add(id);
-          for (const { index } of normalized.matchAll(/: /g)) {
-            if (!labels.has(normalized.slice(0, index))) continue;
-            for (const id of definitions.get(normalized.slice(index + 2)) ?? []) duplicates.add(id);
-          }
-        }
-      }
-    }
-    for (const id of duplicates) {
-      found.push({
-        file,
-        message: `${file} duplicates the definition of Term ${id}.`,
-        doThis: `In ${file}, replace the repeated definition with a link to term:${encodeURIComponent(id)}.`,
-      });
+    for (const id of duplicatedTerms(markdownProse(read(file)), known)) {
+      found.push({ file, message: `${file} duplicates the definition of Term ${id}.`, doThis: `In ${file}, replace the repeated definition with a link to term:${encodeURIComponent(id)}.` });
     }
   }
   return found;

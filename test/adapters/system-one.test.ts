@@ -119,10 +119,10 @@ it("requires a conclusive result to prove the model's must-fail example", async 
     const { file: _file, ...packRecord } = pack;
     const practices = pack.practices.map(({ pack: _pack, ...practice }) => practice);
     await writeFile(join(dir, "pack.yaml"), stringify({ ...packRecord, practices }));
-    expect(await readPack(root, root, pack.id, "config.yaml")).toMatchObject({ pack: { id: pack.id }, source: "local" });
+    expect(await readPack(join(root, ".warden"), root, pack.id, "config.yaml")).toMatchObject({ pack: { id: pack.id }, source: "local" });
 
     const [subject] = subjectsOf(set, [rule]);
-    const measurement = await benchSubject(set, subject!, benchSettings(set.config), "warden bench");
+    const measurement = await benchSubject(set, subject!, benchSettings(set.config), { rerun: "warden bench" });
     expect(measurement).toMatchObject({ verdict: "fixed-input", timing: "live-model", points: [[1, expect.any(Number)]] });
     expect(measurement.f).toBeGreaterThan(20);
     expect(request).toHaveBeenCalledTimes(2);

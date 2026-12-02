@@ -4,7 +4,7 @@ import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
-import { RecordError } from "../records/load.js";
+import { isFields, RecordError } from "../records/load.js";
 import { pathGroups } from "../records/paths.js";
 import { type BenchSettings, type Kind, type Need, type ProjectConfig, type RecordSet, type Tier, benchSettings } from "../records/types.js";
 
@@ -28,7 +28,7 @@ export interface LockedGuardrail {
   options: unknown;
   runs: Tier[];
   paths: string[];
-  settings?: unknown;
+  settings?: Record<string, unknown>;
   scope?: "project";
   benchmark?: "fixed-input";
   needs?: Need[];
@@ -38,13 +38,21 @@ export const TOOLS = ["eslint", "typescript-eslint", "typescript"] as const;
 
 const wardenRequire = createRequire(import.meta.url);
 
-export const firstLine = (text: string): string => text.split("\n")[0] as string;
+export const firstLine = (text: string): string => text.split("\n")[0] ?? "";
+
+export function packageVersion(file: string, manifest: unknown): unknown {
+  if (manifest === null) throw new Error(`${file} is null, so it declares no version`);
+  return isFields(manifest) ? manifest.version : undefined;
+}
 
 const versionOf = (name: string): string => {
+  const file = `${name}/package.json`;
   try {
-    return (wardenRequire(`${name}/package.json`) as { version: string }).version;
+    const version = packageVersion(file, wardenRequire(file));
+    if (typeof version !== "string") throw new Error(`${file} declares no version`);
+    return version;
   } catch (cause) {
-    throw new RecordError("", "/tools", `Warden's bundled ${name} does not load: ${firstLine((cause as Error).message)}. Next action: reinstall Warden so its bundled ${name} loads, then run warden doctor.`);
+    throw new RecordError("", "/tools", `Warden's bundled ${name} does not load: ${firstLine(cause instanceof Error ? cause.message : String(cause))}. Next action: reinstall Warden so its bundled ${name} loads, then run warden doctor.`);
   }
 };
 
@@ -64,18 +72,27 @@ export const packFiles = async (base: string, dir: string): Promise<string[]> =>
     }
     return entries.filter((e) => e.isFile() && !isOsJunk(e.name)).map((e) => relative(base, join(e.parentPath, e.name)).split(sep).join("/"));
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return [];
     throw cause;
   }
 };
 
-export const scriptsOf = (root: string): Record<string, unknown> => {
+export type PackageScripts = object | string | number | boolean;
+
+const isScriptValue = (value: unknown): value is PackageScripts => value !== null && value !== undefined;
+
+const scriptsIn = (manifest: unknown): PackageScripts => {
+  const scripts = isFields(manifest) ? manifest.scripts : undefined;
+  return isScriptValue(scripts) ? scripts : {};
+};
+
+export const scriptsOf = (root: string): PackageScripts => {
   const file = join(root, "package.json");
   if (!existsSync(file)) return {};
   try {
-    return (JSON.parse(readFileSync(file, "utf8")) as { scripts?: Record<string, unknown> } | null)?.scripts ?? {};
+    return scriptsIn(JSON.parse(readFileSync(file, "utf8")));
   } catch (cause) {
-    throw new RecordError("package.json", "", `is not valid JSON: ${(cause as Error).message}. Next action: fix the JSON in package.json, then run warden compile.`);
+    throw new RecordError("package.json", "", `is not valid JSON: ${cause instanceof Error ? cause.message : String(cause)}. Next action: fix the JSON in package.json, then run warden compile.`);
   }
 };
 
@@ -85,10 +102,13 @@ export const LOCK_PATH = ".warden/lock.json";
 
 export const FIRST_STAMPING = "0.1.11";
 
+const partsOf = (version: string): number[] => version.split(".").map(Number);
+
 export const olderThan = (a: string, b: string): boolean => {
-  const [x, y] = [a, b].map((v) => v.split(".").map(Number)) as [number[], number[]];
+  const x = partsOf(a);
+  const y = partsOf(b);
   const i = x.findIndex((n, j) => n !== y[j]);
-  return i !== -1 && (x[i] as number) < (y[i] ?? 0);
+  return i !== -1 && (x[i] ?? 0) < (y[i] ?? 0);
 };
 
 
@@ -156,10 +176,21 @@ export const locksTypes = (lock: Lock): boolean => Object.keys(lock.sources).som
 
 export const readLock = (root: string): Lock => readLockFile(join(root, LOCK_PATH));
 
-export function readLockFile(file: string, text = readFileSync(file, "utf8")): Lock {
-  const lock = JSON.parse(text) as Lock;
-  if ((lock.format ?? 0) > LOCK_FORMAT) {
-    throw new RecordError(file, "/format", `has format ${lock.format}; this Warden reads formats up to ${LOCK_FORMAT}. Next action: install Warden ${lock.warden}, the release that wrote the lock.`);
+const isLock = (value: unknown): value is Lock => {
+  if (!isFields(value)) return false;
+  const { sources, generated } = value;
+  return sources !== undefined && sources !== null && generated !== undefined && generated !== null;
+};
+
+const unreadable = (file: string): RecordError => new RecordError(file, "", "is not a lock Warden can read. Next action: restore it from version control, or run warden compile to write a new lock.");
+
+export function readLockFile(file: string, text = readFileSync(file, "utf8"), base?: string): Lock {
+  const value: unknown = JSON.parse(text);
+  if (isFields(value) && Number(value.format) > LOCK_FORMAT) {
+    const location = base === undefined ? "" : `the lock at the merge base with ${base} `;
+    const next = base === undefined ? "" : ` on ${base}, then run warden check --base ${base} again`;
+    throw new RecordError(file, "/format", `${location}has format ${value.format}; this Warden reads formats up to ${LOCK_FORMAT}. Next action: install Warden ${value.warden}, the release that wrote the lock${next}.`);
   }
-  return lock;
+  if (isLock(value)) return value;
+  throw unreadable(file);
 }

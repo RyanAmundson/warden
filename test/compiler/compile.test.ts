@@ -749,7 +749,7 @@ describe("commandSources", () => {
         await mkdir(join(dir, file, ".."), { recursive: true });
         await writeFile(join(dir, file), content);
       }
-      const keys = (command: string): string[] => Object.keys(commandSources(dir, command, [], {})).sort();
+      const keys = (command: string): string[] => Object.keys(commandSources(dir, command, [], { scripts: {} })).sort();
       const sh = ["./scripts/c.sh"];
       for (const command of [
         "sh -e scripts/c.sh",
@@ -790,7 +790,7 @@ describe("commandSources", () => {
       for (const command of ["php scripts/a.php", "chronic ./scripts/c.sh", "eval 'sh scripts/c.sh'", "sh -o pipefail scripts/c.sh", "node --frob x scripts/c.js", '"$TOOL" scripts/c.sh', "python -m scripts.c", "case x in x) sh scripts/c.sh;; esac", "sh", 'test "$(( $(sh scripts/c.sh; echo $?) ))" = 0', "echo $(( $(sh scripts/c.sh) + 1 ))", "find . -exec sh scripts/c.sh ;", "xargs -Z ./scripts/c.sh", "nice --frob ./scripts/c.sh"]) {
         let thrown: unknown;
         try {
-          commandSources(dir, command, [], {}, { file: "/p/pack.yaml", id: "g" });
+          commandSources(dir, command, [], { scripts: {}, owner: { file: "/p/pack.yaml", id: "g" } });
         } catch (cause) {
           thrown = cause;
         }
@@ -807,7 +807,7 @@ describe("commandSources", () => {
     try {
       await mkdir(join(dir, "scripts"));
       for (const f of ["a.php", "b.php", "data.txt"]) await writeFile(join(dir, "scripts", f), `${f}\n`);
-      const run = (sources: string[]): Record<string, string> => commandSources(dir, "php scripts/a.php && php scripts/b.php", sources, {}, { file: "/p/pack.yaml", id: "g" });
+      const run = (sources: string[]): Record<string, string> => commandSources(dir, "php scripts/a.php && php scripts/b.php", sources, { scripts: {}, owner: { file: "/p/pack.yaml", id: "g" } });
       expect(() => run(["scripts/data.txt"])).toThrow(expect.objectContaining({ pointer: "/guardrails/g/implementation" }));
       expect(() => run(["scripts/a.php"])).toThrow(expect.objectContaining({ pointer: "/guardrails/g/implementation" }));
       expect(Object.keys(run(["scripts/a.php", "scripts/b.php", "scripts/data.txt"])).sort()).toEqual(["./scripts/a.php", "./scripts/b.php", "./scripts/data.txt"]);
@@ -821,7 +821,7 @@ describe("commandSources", () => {
     try {
       await mkdir(join(dir, "scripts"));
       for (const f of ["c.sh", "c.pl", "c.rb", "c.awk", "data.txt", "n.sh"]) await writeFile(join(dir, "scripts", f), f === "n.sh" ? "npm run bad\n" : `${f}\n`);
-      const keys = (command: string): string[] => Object.keys(commandSources(dir, command, [], { bad: "php scripts/c.pl" }, { file: "/p/pack.yaml", id: "g" })).sort();
+      const keys = (command: string): string[] => Object.keys(commandSources(dir, command, [], { scripts: { bad: "php scripts/c.pl" }, owner: { file: "/p/pack.yaml", id: "g" } })).sort();
       const sh = ["./scripts/c.sh"];
       for (const command of ["nice ./scripts/c.sh", "nice -n 5 sh scripts/c.sh", "timeout 5 ./scripts/c.sh", "timeout -s KILL 5 sh scripts/c.sh", "xargs ./scripts/c.sh", "xargs -n 1 sh scripts/c.sh", "nohup ./scripts/c.sh", "env -- sh scripts/c.sh", "cd scripts && test \"$(sh c.sh; echo $?)\" = 0", "(cd scripts && x=$((1))); sh scripts/c.sh", "{ (cd scripts && x=$((1))); sh scripts/c.sh; }"]) {
         expect([command, keys(command)]).toEqual([command, sh]);
@@ -848,7 +848,7 @@ describe("commandSources", () => {
       await writeFile(join(dir, "tools/linked.js"), "l\n", { mode: 0o755 });
       await symlink(join(dir, "tools/linked.js"), join(dir, "node_modules/.bin/linked"));
       vi.stubEnv("PATH", `${join(dir, "bin")}:${process.env.PATH ?? ""}`);
-      expect(Object.keys(commandSources(dir, "check-docs && linked && test -e x && sh -c true", [], {})).sort()).toEqual(["./bin/check-docs", "./tools/linked.js"]);
+      expect(Object.keys(commandSources(dir, "check-docs && linked && test -e x && sh -c true", [], { scripts: {} })).sort()).toEqual(["./bin/check-docs", "./tools/linked.js"]);
     } finally {
       vi.unstubAllEnvs();
       await rm(dir, { recursive: true, force: true });
@@ -874,7 +874,7 @@ describe("commandSources", () => {
       await writeFile(join(dir, "scripts/lib.sh"), "l\n");
       await writeFile(join(dir, "scripts/deep.js"), "d\n");
       await writeFile(join(dir, "scripts/skipped.sh"), "s\n");
-      expect(Object.keys(commandSources(dir, "sh scripts/c.sh", [], {}, { file: "/p/pack.yaml", id: "g" })).sort()).toEqual(["./scripts/c.sh", "./scripts/deep.js", "./scripts/inner.sh", "./scripts/lib.sh"]);
+      expect(Object.keys(commandSources(dir, "sh scripts/c.sh", [], { scripts: {}, owner: { file: "/p/pack.yaml", id: "g" } })).sort()).toEqual(["./scripts/c.sh", "./scripts/deep.js", "./scripts/inner.sh", "./scripts/lib.sh"]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

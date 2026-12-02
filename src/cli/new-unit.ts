@@ -2,7 +2,8 @@ import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rm
 import { join, posix } from "node:path";
 import { parseDocument } from "yaml";
 import { RecordError, loadRecords, parseConfig, validateUnits } from "../records/load.js";
-import type { UnitDeclaration } from "../records/types.js";
+import type { UnitDeclaration, UnitKind } from "../records/types.js";
+import { errnoCode } from "./type-guards.js";
 
 const requireDirectory = (dir: string): void => {
   if (!lstatSync(dir).isDirectory()) throw new Error(`${dir} must be a real directory to scaffold a Unit.`);
@@ -12,7 +13,7 @@ function takeLock(lock: string): number {
   try {
     return openSync(lock, "wx");
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+    if (errnoCode(cause) !== "EEXIST") throw cause;
     const owner = readFileSync(lock, "utf8").trim();
     const processInfo = /^\d+$/.test(owner) ? `process ${owner}` : "the previous scaffold process";
     throw new Error(`A Unit scaffold already holds ${lock}. Next action: wait for ${processInfo} to exit. If it already exited, remove its leftover lock and rerun warden new unit.`);
@@ -23,7 +24,7 @@ function createDocument(doc: string): number {
   try {
     return openSync(doc, "wx");
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+    if (errnoCode(cause) !== "EEXIST") throw cause;
     throw new Error(`A document already exists at ${doc}. Next action: declare this Unit in .warden/config.yaml to keep the existing document.`);
   }
 }
@@ -36,9 +37,64 @@ function makeFolders(root: string, folder: string, created: string[]): void {
       mkdirSync(dir);
       created.push(dir);
     } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+      if (errnoCode(cause) !== "EEXIST") throw cause;
       requireDirectory(dir);
     }
+  }
+}
+
+interface UnitPlan {
+  mode: number;
+  source: string;
+  output: string;
+  kind: UnitKind;
+}
+
+async function planUnit(root: string, wardenRoot: string, unit: UnitDeclaration, signal: AbortSignal): Promise<UnitPlan> {
+  const config = join(root, ".warden", "config.yaml");
+  const mode = lstatSync(config);
+  if (!mode.isFile() || mode.nlink !== 1) throw new RecordError(config, "", "Use a regular project-owned config file.");
+  const source = readFileSync(config, "utf8");
+  const { config: records, packs, unitIgnoreCase } = await loadRecords(root, wardenRoot);
+  signal.throwIfAborted();
+  if (records.units === undefined) {
+    throw new RecordError(config, "/units", "Declare the project Units in .warden/config.yaml before scaffolding. Add units: [] for a new project.");
+  }
+  const amended = parseDocument(source);
+  amended.addIn(["units"], unit);
+  const output = String(amended);
+  const next = parseConfig(config, output);
+  validateUnits(config, next, packs, unitIgnoreCase === true);
+  const kind = next.unitKinds?.[unit.kind];
+  if (kind === undefined) throw new RecordError(config, "/unitKinds", `Define Unit kind ${unit.kind} under unitKinds in ${config}.`);
+  return { mode: mode.mode & 0o777, source, output, kind };
+}
+
+const writeAndClose = (fd: number, text: string): void => {
+  try {
+    writeFileSync(fd, text);
+  } finally {
+    closeSync(fd);
+  }
+};
+
+function undo(folders: string[], written: string | undefined): void {
+  if (written !== undefined) unlinkSync(written);
+  for (const folder of folders.reverse()) {
+    try {
+      rmdirSync(folder);
+    } catch (cause) {
+      if (errnoCode(cause) !== "ENOTEMPTY") throw cause;
+    }
+  }
+}
+
+function finish(stop: () => void, lockFd: number | undefined, lock: string): void {
+  process.off("SIGINT", stop);
+  process.off("SIGTERM", stop);
+  if (lockFd !== undefined) {
+    closeSync(lockFd);
+    unlinkSync(lock);
   }
 }
 
@@ -60,64 +116,31 @@ export async function runNewUnit(root: string, wardenRoot: string, unit: UnitDec
   try {
     lockFd = takeLock(lock);
     writeFileSync(lockFd, `${process.pid}\n`);
-    const mode = lstatSync(config);
-    if (!mode.isFile() || mode.nlink !== 1) throw new RecordError(config, "", "Use a regular project-owned config file.");
-    const source = readFileSync(config, "utf8");
-    const { config: records, packs, unitIgnoreCase } = await loadRecords(root, wardenRoot);
-    cancelled.signal.throwIfAborted();
-    if (records.units === undefined) {
-      throw new RecordError(config, "/units", "Declare the project Units in .warden/config.yaml before scaffolding. Add units: [] for a new project.");
-    }
-    const amended = parseDocument(source);
-    amended.addIn(["units"], unit);
-    const output = String(amended);
-    const next = parseConfig(config, output);
-    validateUnits(config, next, packs, unitIgnoreCase === true);
-    const kind = next.unitKinds![unit.kind]!;
-    documentPath = posix.join(unit.folder, kind.document);
+    const plan = await planUnit(root, wardenRoot, unit, cancelled.signal);
+    documentPath = posix.join(unit.folder, plan.kind.document);
     const doc = join(root, documentPath);
 
     makeFolders(root, unit.folder, folders);
-    const stageFd = openSync(temp, "wx", mode.mode & 0o777);
+    const stageFd = openSync(temp, "wx", plan.mode);
     stagedConfig = true;
-    try {
-      writeFileSync(stageFd, output);
-    } finally {
-      closeSync(stageFd);
-    }
+    writeAndClose(stageFd, plan.output);
 
     const docFd = createDocument(doc);
     writtenDocument = doc;
-    try {
-      writeFileSync(docFd, [`# ${unit.id}`, ...kind.sections.map((section) => `## ${section}`), ""].join("\n\n"));
-    } finally {
-      closeSync(docFd);
-    }
-    if (readFileSync(config, "utf8") !== source) {
+    writeAndClose(docFd, [`# ${unit.id}`, ...plan.kind.sections.map((section) => `## ${section}`), ""].join("\n\n"));
+    if (readFileSync(config, "utf8") !== plan.source) {
       throw new RecordError(config, "", "The config changed during scaffolding. Run the command again.");
     }
     renameSync(temp, config);
     stagedConfig = false;
   } catch (cause) {
-    if (writtenDocument !== undefined) unlinkSync(writtenDocument);
-    for (const folder of folders.reverse()) {
-      try {
-        rmdirSync(folder);
-      } catch (cleanupError) {
-        if ((cleanupError as NodeJS.ErrnoException).code !== "ENOTEMPTY") throw cleanupError;
-      }
-    }
+    undo(folders, writtenDocument);
     throw cause;
   } finally {
     try {
       if (stagedConfig) unlinkSync(temp);
     } finally {
-      process.off("SIGINT", stop);
-      process.off("SIGTERM", stop);
-      if (lockFd !== undefined) {
-        closeSync(lockFd);
-        unlinkSync(lock);
-      }
+      finish(stop, lockFd, lock);
     }
   }
   process.stdout.write(`${unit.id}\t${documentPath}\n`);

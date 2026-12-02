@@ -2,16 +2,73 @@
   "format": 3,
   "warden": "0.1.25",
   "sources": {
-    ".warden/config.yaml": "fe70cb9fd5288fd85b5c96d6b2bc8b0ea22739f2d431eb7094b74326f7905ae3",
+    ".warden/config.yaml": "9b03c391fd180d53248dc7f1df7e2c22d152b72c125eafde1a28ea8bdef7cb94",
+    ".warden/packs/warden-maintenance/pack.yaml": "e3dc49efa9ad6b6cb8d7feef82629e6ece66bf39525c081ca3aaaaa2070dfab7",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
+    "packs/architecture/eslint.js": "4fdfe1fb039c39af113f68945246707d75cb5a178c6d7bcd3e9f11944839c3ab",
+    "packs/architecture/fs.js": "b48a42bce0365f172f9850eab37583a7f1fe4001e860afa28b51bda08e2cad18",
+    "packs/architecture/graph.js": "f4df22069df4667d9e41b000918ac082baeecb504e4acc5ee400d01de25bc2b9",
+    "packs/architecture/groups.js": "627eb4330a01ab5fa505201cffa752d35d5c8a254a56c01b02fffe47206e65e3",
+    "packs/architecture/pack.yaml": "0fe9cc49b0231eaaf528e741a1e110e20ee07f4822735a7709c69a8ec3c37ec7",
+    "packs/architecture/syntax.js": "360729e55f87351f7c44a983376a918070ecd5e8ab2b761c7581ed96b5b95712",
+    "packs/change-video/README.md": "8d0d66aeaf9c907b66f3abdaad21e741dfd4ca42f282b0ac1072e40f90fba347",
+    "packs/change-video/pack.yaml": "b12c90a2bc74c2ecbe8191367bdfefc8c3bfa497434444ed0870a8994c12e764",
+    "packs/change-video/record.sh": "8eaed5b97c4d980e3b40dab8cf16ad479be1fdcfda54ea5764d403237151873a",
+    "packs/collection-folders/fs.js": "cab3edb87036efae9f7e0bffc569f3dfc6f65f81b69e9340394fdf56d02f1738",
+    "packs/collection-folders/pack.yaml": "ffd114d01a71a7a8ce74479591a5b4b200bb4fd780bacb2d63a0b2711ba24c71",
     "packs/core/fixtures/clean-pass.ts": "037ecd1db38c230c248787e60fd7bfc0cb0101b187b59535b6e7483be762d350",
     "packs/core/fixtures/comment-fail.ts": "26caf9e7681674ea2c01a7c7762d2856907b53385a361624f0f6396dfacb3ddc",
     "packs/core/fixtures/directive-pass.ts": "ad7a012e75ab4f267ebcfd2e371026389088071f8f387e67e39a84cb568d3bf1",
     "packs/core/fixtures/skip-fail.test.ts": "ba0d6052b5430ccba1be91aca70f3ee276d2909da5857e0fb508af9494ad370d",
     "packs/core/fixtures/suppression-fail.ts": "9898b90158d301da945ac358c8d846d559fc9fea4dcfab5401bbb180e070039e",
     "packs/core/pack.yaml": "0549826a521623ac0bb0ac890e361048df6c7c8c5060ed9a21dcc3edaa3dae91",
-    "packs/review/gate.js": "90d57edda49a892c8146d550006d1a7a1f0e0d1761b31354eed672ab0ad4fa4d",
-    "packs/review/pack.yaml": "9a2a05a84b9fca1d3a9800f37125ad0febff32ede520ada2f2b3a63ee6c54275"
+    "packs/declarative-ui/eslint.js": "146c8c39443e6d40794ba3f0709b6fcca4825920a7ad802775b213f694032a20",
+    "packs/declarative-ui/pack.yaml": "e152d8e6d3490120e70b4982492b53f83384244a6dd8e6ef2f1793f71f14a3c7",
+    "packs/folder-contents/check.js": "d98cb737fb37833aec49cef15e3a18eb0326d83c9216cd286f68e9bc20c2f2cd",
+    "packs/folder-contents/pack.yaml": "f680e54a70fb2a3b19e07cc750eb059a45be85ef09e7157f4e8d71644536f886",
+    "packs/folder-json/pack.yaml": "1059db468e367565320fc0382e6c58a26225c9b3aa46c40c303178f49d87281c",
+    "packs/generators/README.md": "959bf637a9ba16f516ae1ccf01ad778d0aa69e5a86d5efbcc53f7ad86c662b75",
+    "packs/generators/check.js": "a4b5cb525482cec11e94f965172d227d680a71419fa89faaf80ee22526df1611",
+    "packs/generators/pack.yaml": "f109d242a93c023d11991c1c0d94d3a1bd8d8990ae9e51b7ff998d7b179ccdde",
+    "packs/idempotency/README.md": "b77e437123a667ece148e6ebdd74334da019cfd5b9a63403a0a713fa776cd13e",
+    "packs/idempotency/cases.js": "68bbda3ddf4312af3790a995cc7da141d77fe178f8c6b802c3477cfd9d1f38fc",
+    "packs/idempotency/check.js": "dbeceb01f92f3946caf92e8e7d27cb055ed53e73d011eff63be5095cb2b27137",
+    "packs/idempotency/pack.yaml": "cd27f2dbd1b7e539ea6af7cc9f490d74520f1b770b9c4b3294d729198f6e7ac3",
+    "packs/machines/README.md": "7ba132f46e80e06ec06e282b6681731fecbb10bfea79788e21cafc37f8064f1c",
+    "packs/machines/fs.js": "2e32eb05c0837a10dcfb972a7bcd146faa741713043359bbeff6d8af9d0fdb52",
+    "packs/machines/pack.yaml": "a8f0e80a25d7440153e9d4a28aee510ea1c79956d185af2ab976ccc489761ee4",
+    "packs/performance/eslint.js": "41f2c396869403b695732e45e7eb4b6f37c909288f96c4a6a77cecfda9230461",
+    "packs/performance/pack.yaml": "867e57b386bb907e6ea65dde7eee1483b5e211dab91c49128e0e526bf0fccb03",
+    "packs/plugin-compliance/fs.js": "7528debd1ad073bb4c90ec6515bddbb4addf41496d5f0601eb467ea60b7a7571",
+    "packs/plugin-compliance/module.js": "c71aaaf44a28879fa679f4b27bcf572c97e9feaf607a51630c2db96614b0f50b",
+    "packs/plugin-compliance/pack.yaml": "808e4c651981c8575cb3ed76e4a772bce9aa27ea4619d29b7f23f7f9a9f5b5d1",
+    "packs/plugin-compliance/rules.js": "23d59fa88ad86a25372aae709f3a40de32e1a14350c90b0e120b97d15a194940",
+    "packs/principles/code.js": "7517eb7c52be7ba3ecf30fa4f99a8bb1b1a85b7105990270a44837d36103d597",
+    "packs/principles/eslint.js": "74703982660f4cda7d097673874657f5dbd99a606a55a2c80f18e05aea60ca75",
+    "packs/principles/fs.js": "6a2a41551644896e98d168aeba35d345a5f8861c2914bbaa2b71985eb87e546c",
+    "packs/principles/graph.js": "52e6376c217fed7e157f3ad682de48688bb5b59ab6fc1fc80a7110bc18810229",
+    "packs/principles/pack.yaml": "e68aed61329d912cfdf6ee260e025b67469c584cd755c8d8ccb7ad92d1439b1b",
+    "packs/proofs/README.md": "a8cfd744df2ccd05433081eb3b2768baa6060f01d72509253bb53a144abb27c4",
+    "packs/proofs/cases.js": "68bbda3ddf4312af3790a995cc7da141d77fe178f8c6b802c3477cfd9d1f38fc",
+    "packs/proofs/check.js": "487aeb65dd0bfe7ac075cffffb087567f74d6fcd3bd4f11c26981d862d154005",
+    "packs/proofs/conformance.js": "2fc46fa75689ea43f07e523eba388a612a673606fbdd87612913a7fa61965373",
+    "packs/proofs/pack.yaml": "9bb4cee132aac9c570063fa2189183a41fcf02e902b556d398d08cebfbe862cd",
+    "packs/review/gate.js": "35be70d05077f36d6d92cc17f9e4f8f82e2dc86196899624028152fc59afeb64",
+    "packs/review/pack.yaml": "de225aaeccf09a99ef591b1c0dadd55b011ed203278ecc6226e5c2bc54e116e0",
+    "packs/review/vitest-result.js": "8a726d94aead813356eb8156a43f00b6d7c25c19ea785094f09e3994941836d1",
+    "packs/rxjs-declarative/eslint.js": "f82f0d6f9cb7c6b63aecc17d5ea0ef6a736298057ccd7130d07e6bf26154e3b5",
+    "packs/rxjs-declarative/pack.yaml": "59834fbf18b8a3a066d941cd893a8784d828a955a00b236a7b883aa5645d3b29",
+    "packs/signals/eslint.js": "4ce5b6439d662e85be147897cd163713ed7d0e73ecc018e16015f8c36eee396c",
+    "packs/signals/pack.yaml": "273e7c424902d06d4a3c3fee656521b2fd155bfc8fc2b468366a356732249a6f",
+    "packs/tla/README.md": "91bdb7f57e547e9c5c646dab160dbf571867066658d8e906e601092204dca8fc",
+    "packs/tla/check.js": "826a6a6a624979ee20b16172bd55153a6391abac1be7bc8e12188ccb3914949c",
+    "packs/tla/pack.yaml": "ca9864c45fd3871700750aeab45935979060c96073be3d78335d3e369253220c",
+    "packs/tool-registration/pack.yaml": "91af044af3d7f7f526fd6845339b22b7cac20327d5126da696a8a16bda1cacfc",
+    "packs/typescript/pack.yaml": "9b019ab580885a74b2be2b1b0a2ae7692565aa828641434fe01d27f59c7d7a70",
+    "packs/unit-layout/fs.js": "22ce5f267bb52aaa2a01d4a14d3f08fd1f0c2f44b1aa1746a102385297443f9c",
+    "packs/unit-layout/pack.yaml": "1a6a8c0ae6af2cd6c769b466c8ed949e89043b5a1f6aa18fc6d4d3cefa62a2e5",
+    "packs/unit-layout/public-interfaces.js": "e66962538ea8958fb34b9acc058719702d598c0662cb676d8c981aee96bc88dc",
+    "tsconfig:tsconfig.json": "1b728a97d4ffe408591dc5b4bb0d793c5ce2fbde47d0932c0c4f3f5565f66d14"
   },
   "tools": {
     "eslint": "9.39.5",
@@ -19,15 +76,1194 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "d3466852524d4d272784ff61126096254891202976322170a6c353011b68a355",
-    ".warden/generated/hooks/pre-commit": "33954f106baa37884e61b0c537a7d2cc3002da608be73cb971a8c32c1b0a98e3",
-    ".warden/generated/skills/change-review/SKILL.md": "e218edcf44a9c4869a563c5d8f87b657b0e3837887dff91ab4cc7c046a2ecb7d"
+    ".warden/generated/eslint.rules.json": "fda44b82b133ee155e2c75b6a010b573870031075d98df6bf933de5ffd040cf3",
+    ".warden/generated/fs.rules.json": "7ad357d7aea35cd5f6b252e78903d0b08d70a3356a79cdae213a3a98b9626873",
+    ".warden/generated/graph.rules.json": "f6ad169585cd81ac62f46111ff1fe460eaddb6afb62aff1ec06bd55c18a702c2",
+    ".warden/generated/hooks/pre-commit": "c13003a05cb2cce2ffb8ddb8a70f53b9685e809120929c2ffaf35a01a685136d",
+    ".warden/generated/module.rules.json": "1455c7ba594705a77e4a050b6fdb673c190329dbb734d1afd8bb95d8ba4ce9d6",
+    ".warden/generated/skills/change-review/SKILL.md": "f244997d60e81d92e3a77f2446f589bc06e3915297e1522690f374845c03c416",
+    ".warden/generated/skills/change-video/SKILL.md": "e0a704a4ff32db8841d0e0a1f731ce5aafbbb21fb1feb16e3ababe69d6e77dd4",
+    ".warden/generated/tsconfig.json": "d56a609d421413654194d17998e81876eac2bd9f4e6b80ba0c9a0c4b19821224"
   },
   "guardrails": {
+    "architecture-acyclic-groups": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "graph:architecture/acyclic-groups",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-adapter-isolation": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:architecture/adapter-isolation",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/adapters/*/** & bin/**/*.js",
+        "**/adapters/*/** & eslint-plugin/**/*.ts",
+        "**/adapters/*/** & hooks/**/*",
+        "**/adapters/*/** & menubar/**/*",
+        "**/adapters/*/** & packs/*/*.js",
+        "**/adapters/*/** & packs/*/*.mjs",
+        "**/adapters/*/** & scripts/**/*",
+        "**/adapters/*/** & src/**/*.ts",
+        "**/adapters/*/** & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-conformance-present": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:architecture/conformance-present",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-group-boundaries": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:architecture/group-boundaries",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-group-named-by-term": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:architecture/group-named-by-term",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-implements-port": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:architecture/implements-port",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-port-shape": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:architecture/port-shape",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-runs-conformance": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "graph:architecture/runs-conformance",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-shared-by-two-groups": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "graph:architecture/shared-by-two-groups",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-sink-imports-no-source": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:architecture/sink-imports-no-source",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/sinks/** & bin/**/*.js",
+        "**/sinks/** & eslint-plugin/**/*.ts",
+        "**/sinks/** & hooks/**/*",
+        "**/sinks/** & menubar/**/*",
+        "**/sinks/** & packs/*/*.js",
+        "**/sinks/** & packs/*/*.mjs",
+        "**/sinks/** & scripts/**/*",
+        "**/sinks/** & src/**/*.ts",
+        "**/sinks/** & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-source-shape": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:architecture/source-shape",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/sources/** & bin/**/*.js",
+        "**/sources/** & eslint-plugin/**/*.ts",
+        "**/sources/** & hooks/**/*",
+        "**/sources/** & menubar/**/*",
+        "**/sources/** & packs/*/*.js",
+        "**/sources/** & packs/*/*.mjs",
+        "**/sources/** & scripts/**/*",
+        "**/sources/** & src/**/*.ts",
+        "**/sources/** & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-store-writes": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:architecture/store-writes-only-in-sinks",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & bin/**/*.js",
+        "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & eslint-plugin/**/*.ts",
+        "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & hooks/**/*",
+        "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & menubar/**/*",
+        "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & packs/*/*.js",
+        "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & packs/*/*.mjs",
+        "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & scripts/**/*",
+        "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & src/**/*.ts",
+        "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-world-globals": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:architecture/world-globals",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & bin/**/*.js",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & eslint-plugin/**/*.ts",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & hooks/**/*",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & menubar/**/*",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & packs/*/*.js",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & packs/*/*.mjs",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & scripts/**/*",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & src/**/*.ts",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "architecture-world-modules": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:architecture/world-modules",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & bin/**/*.js",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & eslint-plugin/**/*.ts",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & hooks/**/*",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & menubar/**/*",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & packs/*/*.js",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & packs/*/*.mjs",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & scripts/**/*",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & src/**/*.ts",
+        "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & web/**/*.js"
+      ],
+      "settings": {
+        "groupCollections": [],
+        "technicalCollections": [],
+        "compositionRoots": [],
+        "world": [
+          "fs",
+          "fs/promises",
+          "child_process",
+          "net",
+          "http",
+          "https",
+          "http2",
+          "dgram",
+          "dns",
+          "dns/promises",
+          "tls",
+          "worker_threads",
+          "timers",
+          "timers/promises"
+        ],
+        "sinkModules": []
+      }
+    },
+    "declarative-ui-dom-writes": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:declarative-ui/dom-writes",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+      ]
+    },
+    "declarative-ui-set-in-effect": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:declarative-ui/set-in-effect",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+      ]
+    },
+    "declarative-ui-subscribe-in-effect": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:no-restricted-syntax",
+      "options": [
+        {
+          "selector": "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/]) CallExpression[callee.property.name='subscribe']",
+          "message": "A react-effect never subscribes. Read the observable with a bridge-hook such as useObservableState."
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
+        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+      ]
+    },
+    "no-unregistered-tools": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "tool:registration",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [],
+      "scope": "project",
+      "needs": [
+        {
+          "file": "{manifests}"
+        }
+      ],
+      "settings": {
+        "manifests": [
+          "package.json"
+        ],
+        "scriptFolders": [
+          "scripts"
+        ]
+      }
+    },
+    "performance-blocking-node-calls": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:performance/blocking-node-calls",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,__fixtures__/**,e2e/**} & src/cli/daemon*.ts",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,__fixtures__/**,e2e/**} & src/runner/daemon*.ts"
+      ]
+    },
+    "principles-complexity": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:complexity",
+      "options": [
+        {
+          "max": 10
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-duplicate-blocks": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "fs:principles/duplicate-blocks",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-duplicate-exports": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:principles/duplicate-exports",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-file-length": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:max-lines",
+      "options": [
+        {
+          "max": 300,
+          "skipBlankLines": true,
+          "skipComments": true
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-function-length": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:max-lines-per-function",
+      "options": [
+        {
+          "max": 50,
+          "skipBlankLines": true,
+          "skipComments": true
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-nesting-depth": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:max-depth",
+      "options": [
+        {
+          "max": 3
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-one-class-per-file": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:max-classes-per-file",
+      "options": [
+        1
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-parameter-count": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:max-params",
+      "options": [
+        {
+          "max": 4
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-single-implementation": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "fs:principles/single-implementation",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-unused-exports": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 3,
+      "implementation": "graph:principles/unused-exports",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-unused-locals": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:no-unused-vars",
+      "options": [
+        {
+          "args": "none",
+          "ignoreRestSiblings": true
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-unused-parameters": {
+      "kind": "type",
+      "budgetMs": 60000,
+      "version": 1,
+      "implementation": "tsc:noUnusedParameters",
+      "options": null,
+      "runs": [
+        "commit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-unused-private-members": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:no-unused-private-class-members",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-unused-private-typescript": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:principles/unused-private",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
+    "principles-useless-constructor": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:no-useless-constructor",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & bin/**/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & eslint-plugin/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & hooks/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & menubar/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.js",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & packs/*/*.mjs",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
+        "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "settings": {
+        "generatedPaths": [
+          "packs/proofs/cases.js"
+        ],
+        "contractExports": []
+      }
+    },
     "review-gate": {
       "kind": "runtime",
       "budgetMs": 120000,
-      "version": 2,
+      "version": 3,
       "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/gate.js\"",
       "options": null,
       "runs": [
@@ -46,6 +1282,543 @@
         ],
         "test": "npx vitest run --maxWorkers=2"
       }
+    },
+    "rxjs-kept-subscriptions": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:no-restricted-syntax",
+      "options": [
+        {
+          "selector": "ExpressionStatement > CallExpression[callee.property.name='subscribe']",
+          "message": "Every subscription is kept. Assign the result of subscribe, and call unsubscribe when its owner ends."
+        },
+        {
+          "selector": "ExpressionStatement > UnaryExpression[operator='void'] > CallExpression[callee.property.name='subscribe']",
+          "message": "Every subscription is kept. Assign the result of subscribe, and call unsubscribe when its owner ends."
+        },
+        {
+          "selector": "ExpressionStatement > ChainExpression > CallExpression[callee.property.name='subscribe']",
+          "message": "Every subscription is kept. Assign the result of subscribe, and call unsubscribe when its owner ends."
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/runner/**"
+      ]
+    },
+    "rxjs-nested-subscribe": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:no-restricted-syntax",
+      "options": [
+        {
+          "selector": "CallExpression[callee.property.name='subscribe'] > :function CallExpression[callee.property.name='subscribe']",
+          "message": "Code never subscribes inside a subscribe callback. Replace the inner subscribe with switchMap, mergeMap, or concatMap in the outer pipe."
+        },
+        {
+          "selector": "CallExpression[callee.property.name='subscribe'] > ObjectExpression > Property > :function CallExpression[callee.property.name='subscribe']",
+          "message": "Code never subscribes inside a subscribe callback. Replace the inner subscribe with switchMap, mergeMap, or concatMap in the outer pipe."
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/runner/**"
+      ]
+    },
+    "rxjs-no-exposed-subjects": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:rxjs-declarative/no-exposed-subjects",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/runner/**"
+      ]
+    },
+    "rxjs-no-signal-imports": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:rxjs-declarative/no-signal-imports",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/runner/**"
+      ]
+    },
+    "rxjs-relay": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:rxjs-declarative/no-relay",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/runner/**"
+      ]
+    },
+    "signals-no-subjects": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:signals/no-subjects",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**"
+      ]
+    },
+    "typescript-exact-optional": {
+      "kind": "type",
+      "budgetMs": 60000,
+      "version": 1,
+      "implementation": "tsc:exactOptionalPropertyTypes",
+      "options": null,
+      "runs": [
+        "commit"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
+      ]
+    },
+    "typescript-implicit-override": {
+      "kind": "type",
+      "budgetMs": 60000,
+      "version": 1,
+      "implementation": "tsc:noImplicitOverride",
+      "options": null,
+      "runs": [
+        "commit"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
+      ]
+    },
+    "typescript-implicit-returns": {
+      "kind": "type",
+      "budgetMs": 60000,
+      "version": 1,
+      "implementation": "tsc:noImplicitReturns",
+      "options": null,
+      "runs": [
+        "commit"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
+      ]
+    },
+    "typescript-no-any": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:no-restricted-syntax",
+      "options": [
+        {
+          "selector": "TSAnyKeyword",
+          "message": "Code uses no escape-hatch. Replace any with the precise type, or with unknown and a check that narrows it."
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+      ]
+    },
+    "typescript-no-assertion": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 2,
+      "implementation": "eslint:no-restricted-syntax",
+      "options": [
+        {
+          "selector": "TSAsExpression:not([typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='const'])",
+          "message": "Code uses no escape-hatch. Remove the assertion and narrow the value with a check, or write as const or satisfies."
+        },
+        {
+          "selector": "TSTypeAssertion:not([typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='const'])",
+          "message": "Code uses no escape-hatch. Remove the assertion and narrow the value with a check, or write as const or satisfies."
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+      ]
+    },
+    "typescript-no-implicit-any": {
+      "kind": "type",
+      "budgetMs": 60000,
+      "version": 2,
+      "implementation": "tsc:noImplicitAny",
+      "options": null,
+      "runs": [
+        "commit"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
+      ]
+    },
+    "typescript-no-non-null": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "eslint:no-restricted-syntax",
+      "options": [
+        {
+          "selector": "TSNonNullExpression",
+          "message": "Code uses no escape-hatch. Remove the ! and handle the missing value with a check or a default."
+        }
+      ],
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
+        "!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+      ]
+    },
+    "typescript-strict-null": {
+      "kind": "type",
+      "budgetMs": 60000,
+      "version": 2,
+      "implementation": "tsc:strictNullChecks",
+      "options": null,
+      "runs": [
+        "commit"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
+      ]
+    },
+    "warden-collection-holds-only-folders": {
+      "kind": "lint",
+      "budgetMs": 2000,
+      "version": 2,
+      "implementation": "fs:collection-folders/holds-only-folders",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ]
+    },
+    "warden-collection-items-share-one-shape": {
+      "kind": "lint",
+      "budgetMs": 2000,
+      "version": 4,
+      "implementation": "fs:collection-folders/items-share-one-shape",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ]
+    },
+    "warden-collection-names-are-plural-kebab-case": {
+      "kind": "lint",
+      "budgetMs": 2000,
+      "version": 3,
+      "implementation": "fs:collection-folders/plural-kebab-case",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ]
+    },
+    "warden-collections-do-not-nest": {
+      "kind": "lint",
+      "budgetMs": 2000,
+      "version": 2,
+      "implementation": "fs:collection-folders/do-not-nest",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ]
+    },
+    "warden-folders-hold-one-file-until-the-leaf": {
+      "kind": "runtime",
+      "budgetMs": 2000,
+      "version": 1,
+      "implementation": "cmd:node -e ' const cp=require(\"node:child_process\"),fs=require(\"node:fs\"); const git=cp.spawnSync(\"git\",[\"rev-parse\",\"--is-inside-work-tree\"],{encoding:\"utf8\"}).stdout.trim()===\"true\"; const files=git?new Set(cp.execFileSync(\"git\",[\"ls-files\",\"-z\",\"--cached\",\"--others\",\"--exclude-standard\"],{encoding:\"utf8\",maxBuffer:1<<28}).split(\"\\0\").filter(Boolean)):fs.readdirSync(\".\",{recursive:true}).filter(f=>!f.split(\"/\").some(s=>s===\"node_modules\"||s===\".git\")&&fs.lstatSync(f).isFile()); const b=s=>/^\\[.*\\]$/.test(s); const held=new Map(),subs=new Map(); const add=(map,key,file)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(file)}; for(const f of files){\n  const dirs=f.split(\"/\"),name=dirs.pop(),collection=dirs.findIndex(b);\n  if(collection<0)continue;\n  for(let i=collection+2;i<dirs.length;i++)add(subs,dirs.slice(0,i).join(\"/\"),f);\n  if(collection===dirs.length-1||b(dirs[dirs.length-1]))continue;\n  add(held,dirs.join(\"/\"),name);\n} const bad=[]; for(const [dir,names] of held){\n  const descendants=subs.get(dir);\n  if(names.length<2||!descendants)continue;\n  const present=git?names.filter(name=>fs.existsSync(`${dir}/${name}`)):names;\n  if(present.length>1&&(!git||descendants.some(file=>fs.existsSync(file))))bad.push([dir,present]);\n} if(bad.length>0){console.log(bad.map(([d,n])=>`${d} has subfolders and ${n.length} files, where at most one is allowed: ${n.sort().join(\", \")}`).join(\"\\n\"));console.log(`${bad.length} folder(s) with subfolders hold more than one file. Next action: in each listed folder, keep at most one file and move the others into a subfolder that has no subfolders of its own.`);process.exitCode=1} '",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ]
+    },
+    "warden-generated-regions": {
+      "kind": "runtime",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" regions",
+      "options": null,
+      "runs": [
+        "commit",
+        "edit"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
+      ],
+      "settings": {
+        "generators": [
+          {
+            "name": "property-cases",
+            "paths": [
+              "packs/idempotency/cases.js",
+              "packs/proofs/cases.js"
+            ],
+            "check": "cmp packs/idempotency/cases.js packs/proofs/cases.js",
+            "fix": "cp packs/idempotency/cases.js packs/proofs/cases.js"
+          }
+        ]
+      }
+    },
+    "warden-generator-outputs": {
+      "kind": "runtime",
+      "budgetMs": 60000,
+      "version": 1,
+      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" outputs",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
+      ],
+      "needs": [
+        {
+          "setting": "generators"
+        }
+      ],
+      "settings": {
+        "generators": [
+          {
+            "name": "property-cases",
+            "paths": [
+              "packs/idempotency/cases.js",
+              "packs/proofs/cases.js"
+            ],
+            "check": "cmp packs/idempotency/cases.js packs/proofs/cases.js",
+            "fix": "cp packs/idempotency/cases.js packs/proofs/cases.js"
+          }
+        ]
+      }
+    },
+    "warden-idempotent-operations": {
+      "kind": "model",
+      "budgetMs": 20000,
+      "version": 1,
+      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/check.js\"",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "test/properties/**",
+        "web/**/*.js"
+      ],
+      "benchmark": "fixed-input",
+      "needs": [
+        {
+          "file": "**/*.idempotency.{js,mjs,ts}"
+        }
+      ],
+      "settings": {
+        "runs": 50,
+        "seed": 1
+      }
+    },
+    "warden-machine-tables": {
+      "kind": "model",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:machines/tables",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [],
+      "scope": "project"
+    },
+    "warden-machine-traces": {
+      "kind": "runtime",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:machines/traces",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [],
+      "scope": "project"
     },
     "warden-no-comments": {
       "kind": "lint",
@@ -92,6 +1865,856 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & test/runner/*.ts",
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & vitest.config.ts"
       ]
+    },
+    "warden-output-only-folders": {
+      "kind": "lint",
+      "budgetMs": 2000,
+      "version": 1,
+      "implementation": "cmd:node \"$WARDEN_PACK_DIR/check.js\"",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
+      ],
+      "needs": [
+        {
+          "setting": "folders"
+        }
+      ],
+      "settings": {
+        "folders": [
+          "dist/schema",
+          ".warden/generated/skills"
+        ]
+      }
+    },
+    "warden-pq-docs-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 1,
+      "implementation": "fs:plugin-compliance/documents",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-effects-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 3,
+      "implementation": "fs:plugin-compliance/git-writes",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-interop-1": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/namespaced",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-interop-11": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/recorded",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-interop-12": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/contributions",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-interop-2": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/presented",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-interop-3": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 2,
+      "implementation": "module:plugin-compliance/peers-listed",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-interop-4": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/peers-absent",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-interop-5": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/commands",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-interop-8": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/keyed",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-interop-9": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/documented",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-logs-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 2,
+      "implementation": "fs:plugin-compliance/console",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-sdk-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 2,
+      "implementation": "fs:plugin-compliance/declaration",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-sdk-2": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 1,
+      "implementation": "fs:plugin-compliance/isolation",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-sdk-3": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 1,
+      "implementation": "fs:plugin-compliance/legacy",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-world-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 2,
+      "implementation": "fs:plugin-compliance/world",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-pq-world-2": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 2,
+      "implementation": "fs:plugin-compliance/polling",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & bin/**/*.js",
+        "**/* & eslint-plugin/**/*.ts",
+        "**/* & hooks/**/*",
+        "**/* & menubar/**/*",
+        "**/* & packs/*/*.js",
+        "**/* & packs/*/*.mjs",
+        "**/* & scripts/**/*",
+        "**/* & src/**/*.ts",
+        "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json"
+      }
+    },
+    "warden-proof-conformance": {
+      "kind": "model",
+      "budgetMs": 20000,
+      "version": 2,
+      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/conformance.js\"",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "proofs/**",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "test/properties/**",
+        "web/**/*.js"
+      ],
+      "benchmark": "fixed-input",
+      "needs": [
+        {
+          "file": "**/*.conformance.{js,mjs,ts}"
+        }
+      ],
+      "settings": {
+        "project": "proofs",
+        "runs": 200,
+        "seed": 1
+      }
+    },
+    "warden-proofs-check": {
+      "kind": "model",
+      "budgetMs": 60000,
+      "version": 1,
+      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/check.js\"",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "proofs/**",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "test/properties/**",
+        "web/**/*.js"
+      ],
+      "benchmark": "fixed-input",
+      "needs": [
+        {
+          "file": "{project}/lakefile.{toml,lean}"
+        },
+        {
+          "command": "lake"
+        }
+      ],
+      "settings": {
+        "project": "proofs",
+        "runs": 200,
+        "seed": 1
+      }
+    },
+    "warden-tla-model": {
+      "kind": "model",
+      "budgetMs": 25000,
+      "version": 1,
+      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/check.js\"",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
+      ],
+      "benchmark": "fixed-input",
+      "needs": [
+        {
+          "file": "{model}.tla"
+        },
+        {
+          "env": "WARDEN_TLC_JAR"
+        },
+        {
+          "command": "java"
+        }
+      ],
+      "settings": {
+        "model": "Token"
+      }
+    },
+    "warden-unit-document-links": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 3,
+      "implementation": "fs:unit-layout/document-links",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [],
+      "scope": "project"
+    },
+    "warden-unit-layout": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:unit-layout/unit-layout",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [],
+      "scope": "project"
+    },
+    "warden-unit-public-interfaces": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:unit-layout/public-interfaces",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [],
+      "scope": "project"
+    },
+    "warden-unit-term-definitions": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:unit-layout/term-definitions",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [],
+      "scope": "project"
     }
   },
   "config": {

@@ -170,7 +170,7 @@ export async function runTriage(root, wardenRoot, o) {
     const round = previousHead === undefined ? 1 : 2;
     const retry = briefLine(o, scope.base, { head: scope.head, previousHead, previousReport: o.previousReport });
     const afterFix = briefLine(o, scope.base, { head: "HEAD", previousHead: scope.head, previousReport: o.report });
-    const result = triage(normalized.findings, touched, round, retry, afterFix);
+    const result = triage(normalized.findings, touched, round, { rerun: retry, rerunAfterFix: afterFix });
     if (result.verdict !== "pass" && o.requirements.length === 0)
         throw new Error("the rerun command needs the requirements. Next action: run warden review triage again with --requirements <paths...>");
     if (o.format === "json")
@@ -237,7 +237,7 @@ export async function runReviewRecord(root, wardenRoot, o, options) {
     const report = utf8(reportPath, bytes);
     const normalized = adapter.normalize(report, scope);
     const touched = touchedSince(root, scope, scope.previousHead ?? scope.base, "commits");
-    const result = triage(normalized.findings, touched, number, "rerun warden review record with the completed report");
+    const result = triage(normalized.findings, touched, number, { rerun: "rerun warden review record with the completed report" });
     if (result.verdict === "operational") {
         printRecord(result);
         return 2;

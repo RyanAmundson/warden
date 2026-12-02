@@ -31,7 +31,7 @@ export const literalOf = (glob: string): string => {
     if (glob.startsWith("[[]", i)) {
       out += "[";
       i += 2;
-    } else if ("*?{[!".includes(glob[i] as string)) return out;
+    } else if ("*?{[!".includes(glob[i] ?? "")) return out;
     else out += glob[i];
   }
   return out;
@@ -51,7 +51,7 @@ export function ignoresPathCase(root: string): boolean {
   try {
     return execFileSync("git", ["config", "--bool", "--get", "core.ignorecase"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim() === "true";
   } catch (cause) {
-    if ((cause as { status?: number }).status === 1) return false;
+    if (cause instanceof Error && "status" in cause && cause.status === 1) return false;
     throw cause;
   }
 }

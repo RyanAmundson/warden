@@ -1,13 +1,23 @@
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
-import { compileEnrollment, enrollmentDir, enrollmentTampering, migrateEnrollment, signEnrollment } from "../runner/enrollment.js";
+import { enrollmentDir, enrollmentTampering, signEnrollment } from "../runner/enrollment-record.js";
+import { compileEnrollment, migrateEnrollment } from "../runner/enrollment-migration.js";
 import { TRUST_SIGNERS } from "../runner/trust.js";
 import { requireOwnerKey } from "./trust.js";
 
 const sign = (repo: string, ref: string): string => `warden enroll sign ${repo} --ref ${ref} --key <your trust key>`;
 
-export async function runEnrollMigrate(repo: string, ref: string, from: string | undefined, wardenRoot: string, data: string[], links: string[], initialBase?: string): Promise<number> {
-  const m = await migrateEnrollment(repo, ref, from ?? ref, wardenRoot, data, links, initialBase);
+interface MigrationOptions {
+  wardenRoot: string;
+  data: string[];
+  links: string[];
+  from?: string;
+  initialBase?: string;
+}
+
+export async function runEnrollMigrate(repo: string, ref: string, options: MigrationOptions): Promise<number> {
+  const { data, links, wardenRoot, from, initialBase } = options;
+  const m = await migrateEnrollment(repo, { ref, from: from ?? ref, data, links, initialBase }, wardenRoot);
   process.stdout.write(`Enrolled ${m.project} in ${m.dir}. Its baseline holds ${m.gaps} gaps, the same as the repository's .warden/baseline.json. Next action: review the enrollment, then run ${sign(realpathSync(repo), ref)} in a terminal.\n`);
   return 0;
 }

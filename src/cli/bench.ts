@@ -1,4 +1,5 @@
-import { type Subject, RANK, benchSubject, pointsText, prefixOf, subjectsOf } from "../compiler/bench.js";
+import { prefixOf } from "../runner/run.js";
+import { type Subject, RANK, benchSubject, pointsText, subjectsOf } from "../compiler/bench.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
@@ -50,7 +51,7 @@ const benchPack = async (pack: Pack, subjects: Subject[], { set, cfg, signal, re
   const measured: Measured[] = [];
   const inner: Row[] = [];
   for (const s of own) {
-    const m = await benchSubject(set, s, cfg, "warden bench", signal);
+    const m = await benchSubject(set, s, cfg, { rerun: "warden bench", signal });
     record({ guardrail: s.id }, m);
     measured.push(m);
     inner.push({ indent: "    ", label: s.id, m, id: s.id });
@@ -63,7 +64,7 @@ const benchPack = async (pack: Pack, subjects: Subject[], { set, cfg, signal, re
 const benchLint = async (subjects: Subject[], { set, cfg, signal, record }: BenchContext): Promise<Row | undefined> => {
   const lint = subjects.find((s) => prefixOf(s.g) === "eslint");
   if (lint === undefined) return undefined;
-  const m = await benchSubject(set, { ...lint, id: ESLINT_PASS, time: (r) => r.ms - (r.ruleMs ?? 0) } satisfies Subject, cfg, "warden bench", signal);
+  const m = await benchSubject(set, { ...lint, id: ESLINT_PASS, time: (r) => r.ms - (r.ruleMs ?? 0) } satisfies Subject, cfg, { rerun: "warden bench", signal });
   record({ guardrail: ESLINT_PASS }, m);
   return { indent: "  ", label: ESLINT_PASS, m, id: ESLINT_PASS };
 };

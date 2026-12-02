@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
 import { linkRecord, wardenHome } from "../runner/evidence.js";
+const exists = (cause) => typeof cause === "object" && cause !== null && "code" in cause && cause.code === "EEXIST";
 export function recordProposals(scope, proposals) {
     return proposals.map((proposal) => {
         const content = JSON.parse(JSON.stringify({ scope, proposal }));
@@ -13,7 +14,7 @@ export function recordProposals(scope, proposals) {
             return record;
         }
         catch (cause) {
-            if (cause.code !== "EEXIST")
+            if (!exists(cause))
                 throw cause;
             try {
                 const existing = JSON.parse(readFileSync(path, "utf8"));

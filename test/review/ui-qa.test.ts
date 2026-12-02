@@ -27,7 +27,7 @@ it("normalizes a complete gate and blocks a failed checklist item outside the di
       evidence: ["shots/runs-narrow.png"],
     }],
   });
-  expect(triage(uiQaReview.normalize(report, scope).findings, {}, 1, "rerun").verdict).toBe("fail");
+  expect(triage(uiQaReview.normalize(report, scope).findings, {}, 1, { rerun: "rerun" }).verdict).toBe("fail");
   expect(uiQaReview.normalize(`${clean}\nChecked the Runs page at 390, 1280, and 1920 px.\n`, scope)).toEqual({ verdict: "pass", reviewedHead: head, findings: [] });
 });
 
@@ -41,7 +41,7 @@ it("preserves distinct failures for the same check on different screens", () => 
     { n: 1, title: "Runs · Overflow and clipping", line: 44, evidence: ["shots/runs-narrow.png"] },
     { n: 2, title: "Run detail · Overflow and clipping", line: 51, evidence: ["shots/run-narrow.png"] },
   ]);
-  expect(triage(both.findings, {}, 2, "rerun").findings.map((finding) => finding.blocks)).toEqual([true, true]);
+  expect(triage(both.findings, {}, 2, { rerun: "rerun" }).findings.map((finding) => finding.blocks)).toEqual([true, true]);
   const incomplete = uiQaReview.normalize(report + standalone.replace(/^\| Run detail \| Data shown.*\n/m, ""), scope);
   expect(incomplete.findings).toEqual([expect.objectContaining({ severity: "environment", title: expect.stringContaining("Run detail · Data shown") })]);
 });
@@ -69,6 +69,6 @@ it("reports incomplete, malformed, stale, and unavailable checks as operational"
   ]) {
     const parsed = uiQaReview.normalize(input, scope);
     expect(parsed.findings).toEqual([expect.objectContaining({ severity: "environment" })]);
-    expect(triage(parsed.findings, {}, 1, "rerun").verdict).toBe("operational");
+    expect(triage(parsed.findings, {}, 1, { rerun: "rerun" }).verdict).toBe("operational");
   }
 });

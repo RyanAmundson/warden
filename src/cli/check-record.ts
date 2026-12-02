@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { agentNote } from "../adapters/claude.js";
 import type { Violation } from "../adapters/types.js";
 import { headCommit, indexTree } from "../runner/changed.js";
-import type { Detection } from "../runner/daemon.js";
+import { type Detection } from "../runner/daemon-state.js";
 import { type Evidence, type Outcome, RUN_TOTAL, type RunFailure, type Step, type Trigger, appendEvidence } from "../runner/evidence.js";
 import { type Notes, formatFeedback } from "../runner/feedback.js";
 import { describeRules, recordedRuleIds } from "../runner/rule-details.js";

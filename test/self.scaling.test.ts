@@ -74,7 +74,7 @@ it("the self-test bench catches a rule whose time grows with every pair of files
   vi.spyOn(performance, "now").mockImplementation(() => realNow() + Number(skew) / 1e6);
   const rules = plugin.rules as Record<string, Rule.RuleModule>;
   rules[STAND_IN] = {
-    meta: plugin.rules["no-comments"].meta,
+    ...plugin.rules["no-comments"],
     create: (context) => ({
       Program() {
         skew += BigInt(/-(\d+)\.ts$/.exec(context.filename)?.[1] ?? "0") * 100_000n;

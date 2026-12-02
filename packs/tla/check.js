@@ -18,20 +18,26 @@ const firstLine = (text) => text?.trim().split(/\r?\n/, 1)[0];
 
 const diagnostics = (output) => [...output.matchAll(/^@!@!@STARTMSG (\d+):[12] @!@!@\r?\n([^\r\n]+)/gm)];
 
+const counterexampleTrace = (model, output, counterexample) => {
+  const states = [...output.matchAll(/^@!@!@STARTMSG \d+:4 @!@!@\r?\n([\s\S]*?)\r?\n@!@!@ENDMSG \d+ @!@!@/gm)];
+  const trace = states.slice(-2).map(([, state]) => state);
+  return { code: 1, message: [...trace, `${model}.tla: ${counterexample[2]}`].join("\n") };
+};
+
+const stoppedDetail = (result, messages) => {
+  const parser = result.stdout.match(/\*\*\*Parse Error\*\*\*\r?\n([^\r\n]+)(?:\r?\n(Encountered [^\r\n]+))?/);
+  const semantic = result.stdout.match(/^\*\*\* Errors: \d+\r?\n([\s\S]*?)(?=^@!@!@STARTMSG)/m)?.[1];
+  const semanticDetail = semantic?.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 3).join(" ");
+  return parser ? parser.slice(1).filter(Boolean).join(" ") : semanticDetail || (messages[0]?.[2] ?? firstLine(result.stderr));
+};
+
 export function interpretTlc(model, result) {
   if (result.error) throw new Error(`${model}.tla: ${result.error.message}`);
   if (result.status === 0) return { code: 0 };
   const messages = diagnostics(result.stdout);
   const counterexample = messages.find(([, code]) => TLC_VIOLATIONS.get(result.status)?.includes(Number(code)));
-  if (counterexample) {
-    const states = [...result.stdout.matchAll(/^@!@!@STARTMSG \d+:4 @!@!@\r?\n([\s\S]*?)\r?\n@!@!@ENDMSG \d+ @!@!@/gm)];
-    const trace = states.slice(-2).map(([, state]) => state);
-    return { code: 1, message: [...trace, `${model}.tla: ${counterexample[2]}`].join("\n") };
-  }
-  const parser = result.stdout.match(/\*\*\*Parse Error\*\*\*\r?\n([^\r\n]+)(?:\r?\n(Encountered [^\r\n]+))?/);
-  const semantic = result.stdout.match(/^\*\*\* Errors: \d+\r?\n([\s\S]*?)(?=^@!@!@STARTMSG)/m)?.[1];
-  const semanticDetail = semantic?.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 3).join(" ");
-  const detail = parser ? parser.slice(1).filter(Boolean).join(" ") : semanticDetail || (messages[0]?.[2] ?? firstLine(result.stderr));
+  if (counterexample) return counterexampleTrace(model, result.stdout, counterexample);
+  const detail = stoppedDetail(result, messages);
   const reason = detail?.trim() || `TLC exited with status ${result.status ?? result.signal}`;
   throw new Error(`${model}.tla: TLC stopped without a model verdict. ${reason.slice(0, 600)}`);
 }
@@ -41,23 +47,38 @@ const regularBytes = (file) => {
   return readFileSync(file);
 };
 
-function run() {
+function modelPath() {
   const { model } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
   if (typeof model !== "string" || !/^(?:[\w-]+\/)*[A-Za-z][A-Za-z0-9_]*$/.test(model)) {
     throw new Error("Set the tla pack's model to a project-relative module path without the .tla extension");
   }
+  return model;
+}
+
+function pinnedJarBytes() {
   const jar = process.env.WARDEN_TLC_JAR;
   if (!jar || !isAbsolute(jar)) throw new Error("Set WARDEN_TLC_JAR to the absolute path of the official TLC 1.7.4 JAR");
   const jarBytes = regularBytes(realpathSync(jar));
   if (createHash("sha256").update(jarBytes).digest("hex") !== TLC_SHA256) {
     throw new Error("The JAR at WARDEN_TLC_JAR does not match the pinned official TLC 1.7.4 release");
   }
-  const root = realpathSync(process.cwd());
+  return jarBytes;
+}
+
+function modelDirectory(root, model) {
   const directory = realpathSync(resolve(root, dirname(model)));
   const parent = relative(root, directory);
   if (parent === ".." || parent.startsWith(`..${sep}`) || isAbsolute(parent)) {
     throw new Error("Keep the model directory inside the project");
   }
+  return directory;
+}
+
+function run() {
+  const model = modelPath();
+  const jarBytes = pinnedJarBytes();
+  const root = realpathSync(process.cwd());
+  const directory = modelDirectory(root, model);
   const module = basename(model);
   const modules = readdirSync(directory).filter((file) => file.endsWith(".tla"));
   if (!modules.includes(`${module}.tla`)) throw new Error(`Add the selected module at ${model}.tla`);

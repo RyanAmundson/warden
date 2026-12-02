@@ -1,5 +1,5 @@
 // The eight rows a plugin's own source files decide.
-import { each, inside, lineOf, namesModule, plugins, readsGlobal, relativeTarget, specifiers } from "./rules.js";
+import { each, lineOf, namesModule, plugins, readsGlobal, relativeTarget, specifiers, under } from "./rules.js";
 
 const WORLD_MODULES = ["fs", "child_process", "net", "http", "https", "http2", "dgram", "dns", "tls", "os", "worker_threads", "cluster"];
 const GLOBAL_OBJECTS = new Set(["window", "globalThis", "self"]);
@@ -44,13 +44,15 @@ const imports = (ts, files, decide, doThis) => files.flatMap((file) => specifier
   return what ? [{ file: file.file, line: found.line, message: `${file.rel}: ${what}`, doThis }] : [];
 }));
 
+const importedAliases = (ts, file) => file.source.statements.flatMap((statement) => {
+  const bindings = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : undefined;
+  if (!bindings || !ts.isNamedImports(bindings)) return [];
+  return bindings.elements.filter((element) => element.propertyName?.text === "definePlugin").map((element) => element.name.text);
+});
+
 // Calls of definePlugin in a file, under its own name, an import alias, or a namespace.
 const definitions = (ts, file) => {
-  const names = new Set(["definePlugin"]);
-  for (const statement of file.source.statements) {
-    const bindings = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : undefined;
-    if (bindings && ts.isNamedImports(bindings)) for (const element of bindings.elements) if (element.propertyName?.text === "definePlugin") names.add(element.name.text);
-  }
+  const names = new Set(["definePlugin", ...importedAliases(ts, file)]);
   const calls = [];
   const visit = (node) => {
     if (ts.isCallExpression(node) && (ts.isIdentifier(node.expression) ? names.has(node.expression.text) : calleeName(ts, node) === "definePlugin")) calls.push(node);
@@ -82,7 +84,7 @@ const isolation = (input) => {
   return plugins(input).flatMap((p) => imports(ts, p.sources, ({ specifier }, file) => {
     if (specifier.startsWith(".")) {
       const target = relativeTarget(file.file, specifier);
-      return inside(target, p.folder) || settings.sharedCode.some((folder) => inside(target, folder)) ? undefined : `imports ${specifier}, outside the plugin and its shared code`;
+      return under(target, p.folder) || settings.sharedCode.some((folder) => under(target, folder)) ? undefined : `imports ${specifier}, outside the plugin and its shared code`;
     }
     return host.some((re) => re.test(specifier)) ? `imports ${specifier}, which is host code or another plugin` : undefined;
   }, "Import the SDK, an npm package, shared library code, or the plugin's own files instead."));
@@ -92,6 +94,17 @@ const legacy = (input) => {
   const bridges = input.settings.legacyImports.map((source) => new RegExp(source));
   return plugins(input).flatMap((p) => imports(input.ts, p.sources, ({ specifier }) =>
     bridges.some((re) => re.test(specifier)) ? `imports the legacy bridge ${specifier}` : undefined, "Reach the host through the SDK's own exports instead of this bridge."));
+};
+
+const readsEnv = (node) => node.expression.text === "process" && node.name.text === "env";
+const readsGlobalObject = (node) => GLOBAL_OBJECTS.has(node.expression.text) && WORLD_GLOBALS.has(node.name.text);
+
+const worldUse = (ts, node) => {
+  if (ts.isIdentifier(node) && WORLD_GLOBALS.has(node.text) && readsGlobal(ts, node)) return `uses ${node.text}`;
+  if (!ts.isPropertyAccessExpression(node) || !ts.isIdentifier(node.expression)) return undefined;
+  if (readsEnv(node)) return "reads process.env";
+  if (readsGlobalObject(node)) return `uses ${node.expression.text}.${node.name.text}`;
+  return undefined;
 };
 
 const world = (input) => {
@@ -104,13 +117,7 @@ const world = (input) => {
       // A type-only import loads nothing.
       ...imports(ts, production, ({ specifier, typeOnly }) =>
         !typeOnly && namesModule(specifier.replace(/^node:/, ""), modules) ? `imports ${specifier}` : undefined, doThis),
-      ...each(ts, production, (node) => {
-        if (ts.isIdentifier(node) && WORLD_GLOBALS.has(node.text) && readsGlobal(ts, node)) return `uses ${node.text}`;
-        if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "process" && node.name.text === "env") return "reads process.env";
-        if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && GLOBAL_OBJECTS.has(node.expression.text)
-          && WORLD_GLOBALS.has(node.name.text)) return `uses ${node.expression.text}.${node.name.text}`;
-        return undefined;
-      }, doThis),
+      ...each(ts, production, (node) => worldUse(ts, node), doThis),
     ];
   });
 };
@@ -140,6 +147,12 @@ const reschedules = (ts, call) => {
   return visit(callback.body) === true;
 };
 
+const pollsRxjs = (ts, rx, node) => {
+  if (!ts.isIdentifier(node.expression) || !rx.has(node.expression.text)) return false;
+  const { text } = node.expression;
+  return text === "interval" || (text === "timer" && node.arguments.length > 1);
+};
+
 const polling = (input) => {
   const { ts } = input;
   return plugins(input).flatMap((p) => p.sources.filter((file) => file.production).flatMap((file) => {
@@ -149,39 +162,62 @@ const polling = (input) => {
       const name = calleeName(ts, node);
       if (name === "setInterval" || name === "createPoller") return `polls with ${name}`;
       if (name === "setTimeout" && reschedules(ts, node)) return "polls with a setTimeout that schedules itself";
-      if (ts.isIdentifier(node.expression) && rx.has(node.expression.text)
-        && (node.expression.text === "interval" || (node.expression.text === "timer" && node.arguments.length > 1))) return `polls with rxjs ${node.expression.text}`;
+      if (pollsRxjs(ts, rx, node)) return `polls with rxjs ${node.expression.text}`;
       return undefined;
     }, "Declare a source with a trigger and let the host refresh it.");
   }));
 };
 
+const partOfMessage = (ts, at) => (ts.isBinaryExpression(at.parent) && at.parent.operatorToken.kind === ts.SyntaxKind.PlusToken) || ts.isParenthesizedExpression(at.parent)
+  || ts.isConditionalExpression(at.parent) || ts.isTemplateSpan(at.parent) || ts.isTemplateExpression(at.parent) || ts.isAsExpression(at.parent);
+
+const CONSTRUCTED_ERROR = /^(?:[A-Z]\w*)?Error$/;
+const THROWN_ERROR = /^(?:Aggregate|Eval|Range|Reference|Syntax|Type|URI)?Error$/;
+
 // Whether text is part of an error's message, which no one runs.
 const isErrorMessage = (ts, node) => {
   let at = node;
-  while ((ts.isBinaryExpression(at.parent) && at.parent.operatorToken.kind === ts.SyntaxKind.PlusToken) || ts.isParenthesizedExpression(at.parent)
-    || ts.isConditionalExpression(at.parent) || ts.isTemplateSpan(at.parent) || ts.isTemplateExpression(at.parent) || ts.isAsExpression(at.parent)) at = at.parent;
+  while (partOfMessage(ts, at)) at = at.parent;
   const { parent } = at;
   if ((!ts.isNewExpression(parent) && !ts.isCallExpression(parent)) || parent.expression === at || !ts.isIdentifier(parent.expression)) return false;
-  return (ts.isNewExpression(parent) ? /^(?:[A-Z]\w*)?Error$/ : /^(?:Aggregate|Eval|Range|Reference|Syntax|Type|URI)?Error$/).test(parent.expression.text);
+  return (ts.isNewExpression(parent) ? CONSTRUCTED_ERROR : THROWN_ERROR).test(parent.expression.text);
+};
+
+const gitCommand = (ts, node) => {
+  if (ts.isStringLiteralLike(node)) return node.text;
+  if (!ts.isTemplateExpression(node)) return "";
+  return node.head.text + node.templateSpans.map((span) => `<expr>${span.literal.text}`).join("");
+};
+
+const gitArguments = (ts, node) => {
+  if (!ts.isCallExpression(node)) return undefined;
+  const [first, second] = node.arguments;
+  if (!first || !second || !ts.isStringLiteralLike(first) || first.text !== "git" || !ts.isArrayLiteralExpression(second)) return undefined;
+  // A non-literal element, such as the directory after -C, reads as a placeholder.
+  return second.elements.map((element) => (ts.isStringLiteralLike(element) ? element.text : "<expr>"));
 };
 
 const gitWrites = (input) => {
   const { ts } = input;
   return plugins(input).flatMap((p) => each(ts, p.sources.filter((file) => file.production), (node) => {
-    const command = ts.isStringLiteralLike(node) ? node.text
-      : ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((span) => `<expr>${span.literal.text}`).join("") : "";
+    const command = gitCommand(ts, node);
     if (/^git\s/.test(command) && isGitWrite(command.split(/\s+/).slice(1)) && !isErrorMessage(ts, node)) return `runs "${command.slice(0, 40)}"`;
-    if (ts.isCallExpression(node)) {
-      const [first, second] = node.arguments;
-      if (first && second && ts.isStringLiteralLike(first) && first.text === "git" && ts.isArrayLiteralExpression(second)) {
-        // A non-literal element, such as the directory after -C, reads as a placeholder.
-        const args = second.elements.map((element) => (ts.isStringLiteralLike(element) ? element.text : "<expr>"));
-        if (isGitWrite(args)) return `runs git ${(args[0] === "-C" ? args[2] : args[0]) ?? ""}`;
-      }
-    }
+    const args = gitArguments(ts, node);
+    if (args !== undefined && isGitWrite(args)) return `runs git ${(args[0] === "-C" ? args[2] : args[0]) ?? ""}`;
     return undefined;
   }, "Call the host's checkout service for this git write."));
+};
+
+const onGlobalObject = (ts, node) => ts.isPropertyAccessExpression(node.parent) && node.parent.name === node
+  && ts.isIdentifier(node.parent.expression) && GLOBAL_OBJECTS.has(node.parent.expression.text);
+
+const isTypeOf = (ts, use) => ts.isTypeOfExpression(use)
+  || ((ts.isPropertyAccessExpression(use) || ts.isElementAccessExpression(use)) && ts.isTypeOfExpression(use.parent));
+
+const consoleUse = (ts, use) => {
+  if (ts.isPropertyAccessExpression(use)) return `console.${use.name.text}`;
+  if (!ts.isElementAccessExpression(use) || !ts.isStringLiteralLike(use.argumentExpression)) return "console";
+  return `console.${use.argumentExpression.text}`;
 };
 
 const consoleOutput = (input) => {
@@ -189,12 +225,11 @@ const consoleOutput = (input) => {
   const allowed = new Set(settings.consoleFolders);
   return plugins(input).flatMap((p) => each(ts, p.sources.filter((file) => file.production && !file.rel.split("/").slice(0, -1).some((dir) => allowed.has(dir))), (node) => {
     if (!ts.isIdentifier(node) || node.text !== "console") return undefined;
-    const onGlobal = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node && ts.isIdentifier(node.parent.expression) && GLOBAL_OBJECTS.has(node.parent.expression.text);
+    const onGlobal = onGlobalObject(ts, node);
     if (!onGlobal && !readsGlobal(ts, node)) return undefined;
     const use = onGlobal ? node.parent.parent : node.parent;
-    if (ts.isTypeOfExpression(use) || ((ts.isPropertyAccessExpression(use) || ts.isElementAccessExpression(use)) && ts.isTypeOfExpression(use.parent))) return undefined;
-    if (ts.isPropertyAccessExpression(use)) return `console.${use.name.text}`;
-    return ts.isElementAccessExpression(use) && ts.isStringLiteralLike(use.argumentExpression) ? `console.${use.argumentExpression.text}` : "console";
+    if (isTypeOf(ts, use)) return undefined;
+    return consoleUse(ts, use);
   }, "Publish through the host's log, notice, or error feed."));
 };
 

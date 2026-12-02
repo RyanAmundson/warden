@@ -1,0 +1,65 @@
+id: warden-maintenance
+layer: 100
+terms:
+  - id: warden-release
+    definition: A distributable build of Warden and the checks used to prepare it.
+    bans: []
+  - id: origin-boundary
+    definition: The commit and boundary checks for a candidate revision.
+    bans: []
+  - id: development-hooks
+    definition: Git hooks used to check Warden while developing it.
+    bans: []
+  - id: release-publication
+    definition: The process for publishing a Warden version.
+    bans: []
+  - id: release-self-check
+    definition: Verification of staged files using the previous release.
+    bans: []
+practices: []
+capabilities:
+  - upholds: []
+    replaces: []
+    serves: warden-release
+    purpose: Compile the Warden distribution.
+    when: Building the CLI or its bundled adapters.
+    id: build-warden
+    kind: tool
+    commands:
+      - npm run build:dist
+  - upholds: []
+    replaces: []
+    serves: origin-boundary
+    purpose: Run commit and boundary checks on a candidate revision.
+    when: Checking a candidate against its exact base.
+    id: check-warden-origin
+    kind: tool
+    commands:
+      - sh ./scripts/check-origin-boundary.sh
+  - upholds: []
+    replaces: []
+    serves: development-hooks
+    purpose: Install the release self-check in Git.
+    when: Preparing a Warden development checkout.
+    id: install-warden-hooks
+    kind: tool
+    commands:
+      - ./scripts/install-hooks.sh
+  - upholds: []
+    replaces: []
+    serves: release-publication
+    purpose: Prepare and publish a Warden release.
+    when: Releasing a new version.
+    id: release-warden
+    kind: tool
+    commands:
+      - ./scripts/release.sh
+  - upholds: []
+    replaces: []
+    serves: release-self-check
+    purpose: Check staged source against the previous Warden release.
+    when: Checking a release candidate.
+    id: check-warden-release
+    kind: tool
+    commands:
+      - ./scripts/self-check.sh

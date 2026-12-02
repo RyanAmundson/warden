@@ -4,18 +4,21 @@ import { join } from "node:path";
 import { readESLintReport } from "../adapters/eslint-report.js";
 import { readExternalReport } from "../adapters/external-report.js";
 import { sha256 } from "../compiler/lock.js";
-import { enrollmentTampering, readEnrollments } from "../runner/enrollment.js";
+import { type EnrolledProject, enrollmentTampering, readEnrollments } from "../runner/enrollment-record.js";
 import { type Evidence, RUN_TOTAL, appendEvidence, readEvidence } from "../runner/evidence.js";
 import { TRUST_SIGNERS } from "../runner/trust.js";
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync("git", ["--no-optional-locks", ...args], { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 
-export function publishESLint(project: string, report: string, snapshot: string, wardenRoot: string): Evidence {
-  return publishReport("eslint", "eslint", project, report, snapshot, wardenRoot);
+interface Publication {
+  project: string;
+  report: string;
+  snapshot: string;
+  wardenRoot: string;
 }
 
-export function publishReport(format: "eslint" | "json", adapter: string, project: string, report: string, snapshot: string, wardenRoot: string): Evidence {
+function enrolledFor(project: string, wardenRoot: string, format: "eslint" | "json", adapter: string): EnrolledProject {
   const enrolled = readEnrollments().get(project);
   if (enrolled === undefined) throw new Error(`Warden has no published ref enrolled for ${project}.`);
   const invalid = enrollmentTampering(enrolled.dir, join(wardenRoot, TRUST_SIGNERS))[0];
@@ -23,6 +26,12 @@ export function publishReport(format: "eslint" | "json", adapter: string, projec
   if (format === "eslint" ? adapter !== "eslint" : !enrolled.reportAdapters?.includes(adapter)) {
     throw new Error(`Report adapter ${adapter} is not registered for ${project} in format ${format}.`);
   }
+  return enrolled;
+}
+
+export function publishReport(format: "eslint" | "json", adapter: string, publication: Publication): Evidence {
+  const { project, report, snapshot, wardenRoot } = publication;
+  const enrolled = enrolledFor(project, wardenRoot, format, adapter);
 
   const root = realpathSync(git(snapshot, "rev-parse", "--show-toplevel").trim());
   const commit = git(root, "rev-parse", "--verify", "HEAD^{commit}").trim();

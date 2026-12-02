@@ -5,7 +5,7 @@ import { LOCK_PATH, canonicalJson, sha256 } from "../compiler/lock.js";
 import type { Kind } from "../records/types.js";
 import { BASELINE_PATH, applyBaseline, carryRenames, readBaseline, writeBaseline, type Baseline } from "../runner/baseline.js";
 import { type Changes, changesSinceMergeBase, cleanHead, commitsOf, covers, indexTree, matchesHead, skippedIndexPaths, sparseMode, stageFile } from "../runner/changed.js";
-import type { Detection } from "../runner/daemon.js";
+import { type Detection } from "../runner/daemon-state.js";
 import { type Evidence, type Outcome, appendEvidence } from "../runner/evidence.js";
 import type { Killed, Notes, OverBudget } from "../runner/feedback.js";
 import { recordResolutions } from "../runner/resolutions.js";
@@ -101,9 +101,9 @@ const appliedOf = async (s: Ready, plan: Plan, run: Executed, judged: JudgedRun)
   const judgedBlobs = new Set(run.blobPaths);
   const exists = (file: string): boolean => !sparse.missing.has(file) || sparse.skipped.has(file) || judgedBlobs.has(file);
   const judgedBlob = blobJudgeOf(run);
-  const narrow = applyBaseline(judged.perFile, carried, [...run.scope.scanned, ...run.blobPaths], exists, (v) => touched(changes, v), (r, file) => !judgedBlobs.has(file) || judgedBlob(r.guardrail, file));
+  const narrow = applyBaseline(judged.perFile, carried, [...run.scope.scanned, ...run.blobPaths], { existing: exists, touched: (v) => touched(changes, v), canRatchet: (r, file) => !judgedBlobs.has(file) || judgedBlob(r.guardrail, file) });
   const files = judgedFilesOf(s, run, judged.wholeProject, { next: narrow.next, sparse });
-  const wide = applyBaseline(judged.wholeProject, narrow.next, files, exists, (v) => touched(changes, v));
+  const wide = applyBaseline(judged.wholeProject, narrow.next, files, { existing: exists, touched: (v) => touched(changes, v) });
   return { failures: [...narrow.failures, ...wide.failures], previous, next: wide.next, ratchetFrom, sparse, sparseCoverage: sparseCoverageOf(run, plan, judgedBlob) };
 };
 

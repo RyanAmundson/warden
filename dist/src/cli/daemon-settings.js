@@ -39,7 +39,7 @@ export const changeProjectPacks = async ({ daemon, wardenRoot, url }, request) =
         return stagePackActivation(entry.auditOnly, wardenRoot, revision, changes);
     }
     const root = await (url.searchParams.has("root") ? projectCheckout(daemon, entry, url) : projectPolicyRoot(daemon, entry));
-    return savePackSettings(root, entry.project, wardenRoot, revision, changes);
+    return savePackSettings(root, entry.project, wardenRoot, { revision, input: changes });
 };
 const chosenWatch = async (daemon, body) => {
     if (body.choose === true && Object.keys(body).length === 1) {
@@ -85,5 +85,5 @@ export const applyPackChange = async ({ daemon, wardenRoot, url }, request) => {
         throw new PackSettingsError(400, "Send the reviewed pack revision.");
     }
     const entry = signingEntry(daemon, url);
-    return finishPackActivation(entry, wardenRoot, revision, discard === true, (action) => daemon.withEnrollmentAudit(entry.project, action));
+    return finishPackActivation(entry, wardenRoot, { revision, discard: discard === true }, (action) => daemon.withEnrollmentAudit(entry.project, action));
 };

@@ -1,4 +1,6 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
@@ -178,4 +180,76 @@ const cases: [pack: string, id: string, want: "fail" | "pass", files: Record<str
 
 it.each(cases)("%s %s: %s %j", async (pack, id, want, files) => {
   expect(await status(pack, id, files)).toBe(want);
+}, 60_000);
+
+it("accepts only executed Vitest assertions as review-gate regression evidence", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "warden-vitest-gate-")));
+  const git = (...args: string[]): void => {
+    execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], { cwd: root });
+  };
+  const put = (file: string, source: string): Promise<void> => writeFile(join(root, file), source);
+  const marker = join(root, "later-base-test");
+  const run = (test = "node node_modules/vitest/vitest.mjs run --maxWorkers=1") => spawnSync(process.execPath, [join(wardenRoot, "packs/review/gate.js")], {
+    cwd: root, encoding: "utf8", env: { ...process.env, WARDEN_FIXTURE_MARKER: marker, WARDEN_BASE: "main",
+      WARDEN_SETTINGS: JSON.stringify({ tests: ["*.test.js"], test, vitestResults: true }) },
+  });
+  const fixture = 'import { it, expect, describe, beforeAll, beforeEach, afterEach, aroundEach, onTestFinished } from "vitest"; import { value } from "./lib.js";\n';
+  try {
+    git("init", "-q", "-b", "main");
+    await put(".gitignore", "node_modules\nlater-base-test\n");
+    await put("package.json", '{"type":"module"}');
+    await symlink(join(wardenRoot, "node_modules"), join(root, "node_modules"), "dir");
+    await put("vitest.config.js", `export default { test: { projects: [
+      { test: { name: "witness", include: ["control.test.js"], sequence: { groupOrder: 0 } } },
+      { test: { name: "later", include: ["later.test.js"], sequence: { groupOrder: 1 } } }
+    ] } };`);
+    await put("lib.js", "export const value = 1;");
+    const green = 'it("reads the value", () => expect(value).toBeGreaterThan(0));';
+    await put("control.test.js", fixture + green);
+    await put("later.test.js", fixture + green);
+    git("add", ".");
+    git("commit", "-qm", "Base");
+    await put("lib.js", "export const value = 2;");
+    await put("later.test.js", fixture + 'import {writeFileSync} from "node:fs"; it("checks the later file", () => { if (value === 1) writeFileSync(process.env.WARDEN_FIXTURE_MARKER, "ran"); expect(value).toBeGreaterThan(0); });');
+    await put("control.test.js", fixture + 'it("checks the changed behavior", () => expect(value).toBe(2));');
+    const regression = run();
+    expect(regression.status, regression.stdout + regression.stderr).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+
+    const lifecycleCases = [
+      ...["beforeAll", "beforeEach", "afterEach"].map((hook) => `${hook}(() => { expect(value).toBe(2); }); ${green}`),
+      `aroundEach(async (runTest) => { await runTest(); expect(value).toBe(2); }); ${green}`,
+      `beforeEach(() => () => expect(value).toBe(2)); ${green}`,
+      'it("registers cleanup", () => { onTestFinished(() => expect(value).toBe(2)); });',
+      'const extended = it.extend({ data: async ({}, use) => { expect(value).toBe(2); await use(value); } }); extended("uses a fixture", ({ data }) => expect(data).toBeGreaterThan(0));',
+    ];
+    await put("control.test.js", fixture + lifecycleCases.map((body, index) => `describe("lifecycle ${index}", () => { ${body} });`).join("\n"));
+    const setupOnly = run();
+    expect(setupOnly.status, setupOnly.stdout + setupOnly.stderr).toBe(2);
+    expect(setupOnly.stderr).toContain("executed assertion failure");
+    await put("control.test.js", fixture + 'it("fails on the change", async () => expect(await Promise.resolve(value)).toBe(3));');
+    const red = run();
+    expect(red.status, red.stdout + red.stderr).toBe(1);
+    expect(red.stderr).toContain("tests failed on the change");
+    await put("feature.js", "export const feature = true;");
+    await put("control.test.js", fixture + 'import "./feature.js";\n' + green);
+    const missingOnBase = run();
+    expect(missingOnBase.status, missingOnBase.stdout + missingOnBase.stderr).toBe(2);
+    await put("control.test.js", fixture + 'it.skip("never runs", () => expect(value).toBe(2));');
+    const empty = run();
+    expect(empty.status, empty.stdout + empty.stderr).toBe(2);
+    await put("control.test.js", fixture + green + "\n");
+    const hollow = run();
+    expect(hollow.status, hollow.stdout + hollow.stderr).toBe(1);
+    expect(hollow.stderr).toContain("all pass on the base");
+    await put("no-report.cjs", "process.exitCode = 0;");
+    const noReport = run("node no-report.cjs");
+    expect(noReport.status, noReport.stdout + noReport.stderr).toBe(2);
+    await put("bad-report.cjs", 'require("node:fs").writeFileSync(process.env.WARDEN_VITEST_RESULT, "{}");');
+    const malformed = run("node bad-report.cjs");
+    expect(malformed.status, malformed.stdout + malformed.stderr).toBe(2);
+    expect(malformed.stderr).toContain("invalid review report");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }, 60_000);

@@ -2,7 +2,8 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { RecordError } from "../records/load.js";
-import { HEARTBEAT_MS, readHeartbeat, startWatching } from "../runner/daemon.js";
+import { HEARTBEAT_MS, readHeartbeat } from "../runner/daemon-state.js";
+import { startWatching } from "../runner/daemon.js";
 import { wardenHome } from "../runner/evidence.js";
 import { route } from "./daemon-api.js";
 import { sendError, sendJson } from "./daemon-http.js";
@@ -64,8 +65,7 @@ const answer = (x) => {
     }
     reply(x, write);
 };
-const listen = async (port) => {
-    const server = createServer();
+const listen = async (server, port) => {
     await new Promise((resolve, reject) => {
         server.once("error", reject);
         server.listen(port, "127.0.0.1", () => {
@@ -76,17 +76,14 @@ const listen = async (port) => {
     const address = server.address();
     if (address === null || typeof address === "string")
         throw new Error("The daemon server is not listening on a port.");
-    return { server, port: address.port };
+    return address.port;
 };
-const startDaemon = async (server, { wardenRoot, bound, opts, send }) => {
-    try {
-        recoverPackInstallations();
-        return startWatching({ wardenRoot, port: bound, ...opts, onDetection: (d) => send("tamper", d), onEvidence: (project) => send("evidence", { project }) });
-    }
-    catch (cause) {
-        await new Promise((resolve) => server.close(() => resolve()));
-        throw cause;
-    }
+const closeServer = (server) => new Promise((resolve) => server.close(() => resolve()));
+const startDaemon = async (server, { wardenRoot, port, opts, send }) => {
+    const bound = await listen(server, port);
+    recoverPackInstallations();
+    const daemon = await startWatching({ wardenRoot, port: bound, ...opts, onDetection: (d) => send("tamper", d), onEvidence: (project) => send("evidence", { project }) });
+    return { daemon, bound };
 };
 export async function serve(wardenRoot, port, opts = {}) {
     const clients = new Set();
@@ -94,21 +91,36 @@ export async function serve(wardenRoot, port, opts = {}) {
         for (const res of clients)
             res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
-    const { server, port: bound } = await listen(port);
-    const daemon = await startDaemon(server, { wardenRoot, bound, opts, send });
-    const beat = setInterval(() => send("heartbeat", readHeartbeat() ?? null), opts.intervalMs ?? HEARTBEAT_MS);
-    server.on("request", (req, res) => answer({ req, res, daemon, wardenRoot, url: new URL(req.url ?? "/", `http://127.0.0.1:${bound}`), bound, clients }));
+    const server = createServer((req, res) => {
+        void ready.then(({ daemon, bound }) => {
+            if (res.destroyed)
+                return;
+            if (!server.listening) {
+                res.setHeader("connection", "close");
+                return sendJson(res, 503, { error: "The daemon is stopping.", next: "retry after the daemon restarts" });
+            }
+            answer({ req, res, daemon, wardenRoot, url: new URL(req.url ?? "/", `http://127.0.0.1:${bound}`), bound, clients });
+        }, () => sendJson(res, 503, { error: "The daemon could not start.", next: "check the daemon log and retry" }));
+    });
+    const ready = startDaemon(server, { wardenRoot, port, opts, send });
+    const { daemon, bound } = await ready.catch(async (cause) => {
+        await closeServer(server);
+        throw cause;
+    });
+    const beat = setInterval(() => {
+        void readHeartbeat().then((beat) => send("heartbeat", beat ?? null)).catch((cause) => process.stderr.write(`${String(cause)}\n`));
+    }, opts.intervalMs ?? HEARTBEAT_MS);
     return {
         server,
         daemon,
         port: bound,
         close: async () => {
+            const closed = closeServer(server);
             clearInterval(beat);
             for (const res of clients)
                 res.end();
             clients.clear();
-            await daemon.stop();
-            await new Promise((resolve) => server.close(() => resolve()));
+            await Promise.all([closed, daemon.stop()]);
         },
     };
 }

@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { RecordError, loadRecords } from "../records/load.js";
-import { getRound, listRepositoryEscapeRounds, listRounds, recordEscape, recordReviewerError, reviewHistoryState, reviewRepository, reviewSignals, } from "../review/history.js";
+import { getRound, listRepositoryEscapeRounds, listRounds, reviewHistoryState, reviewSignals, } from "../review/history.js";
+import { recordEscape, recordReviewerError, reviewRepository } from "../review/series.js";
 import { learningEditProposals, learningRemovalProposals, recurringReviewProposals } from "../review/learning.js";
 import { recordProposals } from "../review/proposals.js";
 export function seriesKey(root, o) {

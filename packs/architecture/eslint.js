@@ -1,19 +1,12 @@
 import { relative, sep } from "node:path";
-import { groupOf, inside, isCompositionRoot, resolveFrom, sameModule, stem } from "./groups.js";
+import { allTypes, aliasComplaint, clockReadOf, inValueType, listed, localFunctions, namedTypeOf, propertyName, reachOf, returnsObservable, shapeComplaint, staticText } from "./syntax.js";
+import { groupOf, isCompositionRoot, resolveFrom, sameModule, stem } from "./groups.js";
 
 const meta = (messages) => ({ type: "problem", schema: [{ type: "object" }], messages });
 
 const fileOf = (context) => relative(context.cwd, context.filename).split(sep).join("/");
 
 const settingsOf = (context) => context.options[0].settings;
-
-const staticText = (node) => {
-  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
-  if (node?.type === "TemplateLiteral" && node.expressions.length === 0) return node.quasis[0].value.cooked;
-  return undefined;
-};
-
-const allTypes = (specifiers, key) => specifiers.length > 0 && specifiers.every((s) => s[key] === "type");
 
 const references = (visit) => ({
   ImportDeclaration(node) {
@@ -39,8 +32,6 @@ const references = (visit) => ({
   },
 });
 
-const listed = (specifier, names) => names.some((name) => [name, `node:${name}`].some((n) => specifier === n || specifier.startsWith(`${n}/`)));
-
 const SINK = /(^|\/)sinks(\/|$)/;
 const SOURCE = /(^|\/)sources(\/|$)/;
 
@@ -53,21 +44,6 @@ const worldModules = {
       if (!typeOnly && listed(specifier, settings.world)) context.report({ node, messageId: "world", data: { name: specifier } });
     });
   },
-};
-
-const REACHES = new Map([["setTimeout", "clock"], ["setInterval", "clock"], ["setImmediate", "clock"], ["fetch", "network"], ["XMLHttpRequest", "network"], ["WebSocket", "network"]]);
-const HOSTS = new Set(["globalThis", "window", "self", "global"]);
-const CLOCK_READERS = new Map([["Date", "now"], ["performance", "now"]]);
-
-const inTypePosition = (node) => {
-  for (let at = node.parent; at !== undefined && at !== null; at = at.parent) if (at.type === "TSTypeQuery") return true;
-  return false;
-};
-
-const propertyName = (member) => {
-  if (member.type !== "MemberExpression") return undefined;
-  if (!member.computed && member.property.type === "Identifier") return member.property.name;
-  return staticText(member.property);
 };
 
 const worldGlobals = {
@@ -84,47 +60,14 @@ const worldGlobals = {
         const implicit = scope.variables.filter((v) => v.defs.length === 0).flatMap((v) => v.references);
         for (const reference of [...scope.through, ...implicit]) {
           const id = reference.identifier;
-          if (reference.isTypeReference || inTypePosition(id)) continue;
-          if (id.parent.type === "BinaryExpression" && id.parent.operator === "instanceof" && id.parent.right === id) continue;
-          const parent = id.parent;
-          const member = parent.type === "MemberExpression" && parent.object === id ? propertyName(parent) : undefined;
-          if (REACHES.has(id.name)) report(id, id.name, REACHES.get(id.name));
-          else if (HOSTS.has(id.name) && REACHES.has(member)) report(parent, `${id.name}.${member}`, REACHES.get(member));
-          else if (CLOCK_READERS.has(id.name) && member === CLOCK_READERS.get(id.name)) report(parent, `${id.name}.${member}`);
-          else if (id.name === "Date" && parent.type === "NewExpression" && parent.callee === id && parent.arguments.length === 0) report(parent, "new Date()");
-          else if (id.name === "Date" && parent.type === "CallExpression" && parent.callee === id) report(parent, "Date()");
+          if (inValueType(reference)) continue;
+          const member = id.parent.type === "MemberExpression" && id.parent.object === id ? propertyName(id.parent) : undefined;
+          const reach = reachOf(id, member) ?? clockReadOf(id, member);
+          if (reach !== undefined) report(reach.node, reach.name, reach.kind);
         }
       },
     };
   },
-};
-
-const returnsObservable = (fn) => {
-  const type = fn.returnType?.typeAnnotation;
-  if (type?.type !== "TSTypeReference") return false;
-  return type.typeName.type === "Identifier" ? type.typeName.name === "Observable" : type.typeName.right?.name === "Observable";
-};
-
-const FUNCTIONS = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
-
-const isData = (node) => {
-  if (node.type === "Literal") return true;
-  if (node.type === "TemplateLiteral") return node.expressions.length === 0;
-  if (node.type === "UnaryExpression") return isData(node.argument);
-  if (node.type === "ArrayExpression") return node.elements.every((e) => e !== null && isData(e));
-  if (node.type === "ObjectExpression") return node.properties.every((p) => p.type === "Property" && !p.computed && isData(p.value));
-  return ["TSAsExpression", "TSSatisfiesExpression"].includes(node.type) && isData(node.expression);
-};
-
-const localFunctions = (program) => {
-  const found = new Map();
-  for (const statement of program.body) {
-    const declaration = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
-    if (declaration?.type === "FunctionDeclaration" && declaration.id !== null) found.set(declaration.id.name, declaration);
-    if (declaration?.type !== "VariableDeclaration") continue;
-    for (const d of declaration.declarations) if (d.id.type === "Identifier" && d.init !== null && FUNCTIONS.has(d.init.type)) found.set(d.id.name, d.init);
-  }
-  return found;
 };
 
 const sourceShape = {
@@ -142,19 +85,26 @@ const sourceShape = {
     const settings = settingsOf(context);
     const exported = (node, value) => {
       if (value === null || value === undefined) return;
-      if (FUNCTIONS.has(value.type)) {
-        if (!returnsObservable(value)) context.report({ node: value, messageId: "returns" });
-      } else if (value.type === "ClassDeclaration" || value.type === "ClassExpression") {
-        context.report({ node, messageId: "class" });
-      } else if (value.type === "TSEnumDeclaration" && value.declare !== true) {
-        context.report({ node, messageId: "enum" });
-      } else if (value.type === "Identifier" || value.type === "MemberExpression") {
-        context.report({ node, messageId: "alias" });
-      } else if ((value.type === "ObjectExpression" || value.type === "ArrayExpression") && !isData(value)) {
-        context.report({ node, messageId: "object" });
-      }
+      const found = shapeComplaint(node, value) ?? aliasComplaint(node, value);
+      if (found !== undefined) context.report(found);
     };
     let functions = new Map();
+    const exportedDeclaration = (node) => {
+      if (node.declaration?.type === "VariableDeclaration") {
+        for (const d of node.declaration.declarations) exported(node, d.init);
+        return;
+      }
+      if (node.declaration !== null && node.declaration.type !== "TSTypeAliasDeclaration" && node.declaration.type !== "TSInterfaceDeclaration") exported(node, node.declaration);
+    };
+    const exportedSpecifiers = (node) => {
+      if (node.source !== null || node.exportKind === "type") return;
+      for (const s of node.specifiers) {
+        if (s.exportKind === "type") continue;
+        const fn = functions.get(s.local.name);
+        if (fn === undefined) context.report({ node: s, messageId: "list" });
+        else if (!returnsObservable(fn)) context.report({ node: s, messageId: "returns" });
+      }
+    };
     return {
       Program(program) {
         functions = localFunctions(program);
@@ -165,15 +115,8 @@ const sourceShape = {
         else if ((node.type === "ExportAllDeclaration" || node.type === "ExportNamedDeclaration") && listed(specifier, settings.world)) context.report({ node, messageId: "world" });
       }),
       "ExportNamedDeclaration:exit"(node) {
-        if (node.declaration?.type === "VariableDeclaration") for (const d of node.declaration.declarations) exported(node, d.init);
-        else if (node.declaration !== null && node.declaration.type !== "TSTypeAliasDeclaration" && node.declaration.type !== "TSInterfaceDeclaration") exported(node, node.declaration);
-        if (node.source !== null || node.exportKind === "type") return;
-        for (const s of node.specifiers) {
-          if (s.exportKind === "type") continue;
-          const fn = functions.get(s.local.name);
-          if (fn === undefined) context.report({ node: s, messageId: "list" });
-          else if (!returnsObservable(fn)) context.report({ node: s, messageId: "returns" });
-        }
+        exportedDeclaration(node);
+        exportedSpecifiers(node);
       },
       ExportDefaultDeclaration(node) {
         exported(node, node.declaration);
@@ -263,10 +206,8 @@ const implementsPort = {
       },
       "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator"(node) {
         if (node.id.type !== "Identifier" || node.id.name !== "create") return;
-        const type = node.id.typeAnnotation?.typeAnnotation ?? (node.init?.type === "TSSatisfiesExpression" ? node.init.typeAnnotation : undefined);
-        if (type?.type !== "TSTypeReference") return;
-        const name = type.typeName.type === "Identifier" ? type.typeName.name : type.typeName.left?.name;
-        typed = portTypes.has(name);
+        const named = namedTypeOf(node);
+        if (named !== undefined) typed = portTypes.has(named.name);
       },
       "Program:exit"(program) {
         if (!typed) context.report({ node: program, loc: { line: 1, column: 0 }, messageId: "factory", data: { port: group.port } });

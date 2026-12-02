@@ -4,9 +4,11 @@ import { dirname, join } from "node:path";
 import type { Kind, Tier } from "../records/types.js";
 import type { RunResult } from "../adapters/types.js";
 
+const eventKinds = ["disputed", "fired", "resolved", "cost", "tampered", "stalled", "scaling", "step", "registered", "plugin", "commit", "change", "gate-off", "mutation", "hollow", "coverage"] as const;
+
 export interface Evidence {
   at: string;
-  kind: "disputed" | "fired" | "resolved" | "cost" | "tampered" | "stalled" | "scaling" | "step" | "registered" | "plugin" | "commit" | "change" | "gate-off" | "mutation" | "hollow" | "coverage";
+  kind: typeof eventKinds[number];
   guardrail?: string;
   file?: string;
   status?: string;
@@ -154,9 +156,13 @@ export function linkRecord(path: string, value: object): void {
 }
 
 export function appendEvidence(project: string, e: Evidence): void {
+  appendEvidenceJson(project, e);
+}
+
+export function appendEvidenceJson(project: string, value: unknown): void {
   mkdirSync(join(wardenHome(), "evidence"), { recursive: true });
   if (sizeOf(evidenceFile(project)) >= ROTATE_BYTES) rotate(project);
-  appendFileSync(evidenceFile(project), `${JSON.stringify(e)}\n`);
+  appendFileSync(evidenceFile(project), `${JSON.stringify(value)}\n`);
 }
 
 export function evidenceProjects(): string[] {
@@ -189,10 +195,16 @@ const tailOf = (file: string, bytes: number): Buffer => {
   }
 };
 
+const isEvent = (value: unknown): value is Evidence =>
+  typeof value === "object" && value !== null && "at" in value && typeof value.at === "string" &&
+  "kind" in value && eventKinds.some((kind) => kind === value.kind);
+
 const parse = (text: string, include?: (line: string) => boolean): Evidence[] =>
   text.split("\n").flatMap((l) => {
     try {
-      return l === "" || include?.(l) === false ? [] : [JSON.parse(l) as Evidence];
+      if (l === "" || include?.(l) === false) return [];
+      const value: unknown = JSON.parse(l);
+      return isEvent(value) ? [value] : [];
     } catch {
       return [];
     }

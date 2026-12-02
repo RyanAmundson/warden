@@ -97,7 +97,8 @@ describe("dashboard evidence", () => {
 
   it("reports separate audit findings and latest run problems for watched checkouts", () => {
     const audit = { trigger: "main audit", ref: "refs/remotes/origin/main" } as const;
-    const error = receipt("error", { outcome: "error", result: undefined, at: at(25), trigger: "manual" });
+    const error = receipt("error", { outcome: "error", at: at(25), trigger: "manual" });
+    delete error.result;
     const evidence = [
       fired("old-audit", "fixed.ts"), receipt("old-audit", audit),
       receipt("new-audit", { ...audit, at: at(23), result: "pass" }),
@@ -116,8 +117,9 @@ describe("dashboard evidence", () => {
   });
 
   it("labels findings without resolution tracking and clears them on project coverage", () => {
+    const { policy: _policy, ...untracked } = fired("whole-project", "src/module.ts");
     const evidence = [
-      { ...fired("whole-project", "src/module.ts"), policy: undefined },
+      untracked,
       receipt("whole-project", { tier: "boundary" }),
     ];
     const report = projectFailures(evidence, ["/p/ex"]);
@@ -1005,13 +1007,35 @@ loopBreakerRepeats: 3
 
   it.each([
     ["/app.css", "text/css; charset=utf-8", ".tag{"],
-    ["/app.js", "text/javascript; charset=utf-8", 'from "/render.js"'],
+    ["/app.js", "text/javascript; charset=utf-8", 'from "./render.js"'],
     ["/render.js", "text/javascript; charset=utf-8", "export const renderApp"],
   ])("serves %s with its content type", async (path, type, text) => {
     const res = await get(path);
     expect(res.status).toBe(200);
     expect(res.type).toBe(type);
     expect(res.body).toContain(text);
+  });
+
+  it("serves every module imported by the dashboard entry point", async () => {
+    const pending = new Set(["/app.js"]);
+    for (const path of pending) {
+      const module = await get(path);
+      expect(module.status, path).toBe(200);
+      expect(module.type, path).toBe("text/javascript; charset=utf-8");
+      for (const [, specifier] of module.body.matchAll(/^(?:import|export) .+ from "([^"]+)";$/gm)) {
+        if (specifier) pending.add(new URL(specifier, `http://localhost${path}`).pathname);
+      }
+    }
+    expect(pending).toContain("/bridges/dashboard.js");
+    const renderer = await import(pathToFileURL(join(wardenRoot, "web/render.js")).href);
+    const previousExports = [
+      "PAGES", "STEPS", "apiError", "beatText", "checklist", "checkoutPageUnavailable", "clock", "determinismPage",
+      "durationBar", "emptyState", "esc", "failuresPage", "filterRuns", "frozenHtml", "lostBanner", "mainHtml",
+      "notPassing", "outcome", "overviewPage", "packsPage", "pageTitle", "passed", "projectStatus", "renderApp",
+      "ruleStrengthPage", "runPage", "runsPage", "share", "stoppedAt", "streakOf", "tamperPage", "unwiredBanner",
+      "violationsPage", "weakest",
+    ];
+    expect(Object.keys(renderer)).toEqual(expect.arrayContaining(previousExports));
   });
 
   it("loads both dashboard fonts from the daemon", async () => {

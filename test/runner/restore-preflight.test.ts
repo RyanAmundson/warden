@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import type { RecordSet } from "../../src/records/types.js";
-import { changeSignatures } from "../../src/runner/changed.js";
+import { changeSignatures } from "../../src/runner/changed-signatures.js";
 import { formatFeedback } from "../../src/runner/feedback.js";
 
 it("checks for unrelated tracked edits before a Warden recovery commits the index", () => {
@@ -58,7 +58,7 @@ it("checks for unrelated tracked edits before a Warden recovery commits the inde
     git("switch", "-qc", "rename");
     git("mv", "-f", restored, ".warden/example.yaml");
     git("commit", "-qm", "Rename the sample using lower case");
-    const actual = changeSignatures(root, base, ".warden", join(import.meta.dirname, "../../allowed_signers"), false, []).restore;
+    const actual = changeSignatures(root, base, { dir: ".warden", allowedSignersFile: join(import.meta.dirname, "../../allowed_signers"), staged: false, alongside: [] }).restore;
     const nextJson = formatFeedback([], set, "json", { tampered: [{ file: restored, detail: "unsigned", restore: actual }] });
     const native = (JSON.parse(nextJson) as { next: string }).next;
     const command = native.slice("run ".length, native.indexOf(" to restore the .warden/"));

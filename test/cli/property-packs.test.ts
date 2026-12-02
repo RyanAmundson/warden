@@ -18,7 +18,7 @@ const proofs = async () => await import(join(packs, "proofs/check.js")) as {
   interpretBuild: (project: string, result: { status: number; stdout: string; stderr: string; error?: Error }) => string[];
 };
 const conformance = async () => await import(join(packs, "proofs/conformance.js")) as {
-  checkSpec: (file: string, spec: object, root: string, settings: { project: string; runs: number; seed: number }) => Promise<string[]>;
+  checkConformance: (file: string, spec: object, root: string, settings: { project: string; runs: number; seed: number }) => Promise<string[]>;
 };
 
 const charge = (run: (world: World, request: Request, step: Step) => Promise<void>) => ({
@@ -149,11 +149,11 @@ describe("conformance", () => {
   };
 
   it("passes an implementation that agrees with the model and reports one that does not", async () => {
-    const { checkSpec } = await conformance();
+    const { checkConformance } = await conformance();
     await inProject(async (root) => {
       const spec = (implementation: (c: { lo: number; hi: number; x: number }) => number) => ({ model: ["node", "model.mjs"], implementation, inputs });
-      expect(await checkSpec("clamp.conformance.mjs", spec(({ lo, hi, x }) => (x < lo ? lo : x > hi ? hi : x)), root, settings)).toEqual([]);
-      const findings = await checkSpec("clamp.conformance.mjs", spec(({ lo, hi, x }) => (x < lo ? lo : x >= hi ? hi - 1 : x)), root, settings);
+      expect(await checkConformance("clamp.conformance.mjs", spec(({ lo, hi, x }) => (x < lo ? lo : x > hi ? hi : x)), root, settings)).toEqual([]);
+      const findings = await checkConformance("clamp.conformance.mjs", spec(({ lo, hi, x }) => (x < lo ? lo : x >= hi ? hi - 1 : x)), root, settings);
       expect(findings).toHaveLength(4);
       expect(findings[0]).toMatch(/the implementation returned \d+, but the proved model returns \d+ \(generated case \d+ of seed 1/);
       expect(findings[3]).toMatch(/^clamp\.conformance\.mjs: \d+ more cases differ from the proved model$/);
@@ -161,19 +161,19 @@ describe("conformance", () => {
   });
 
   it("reports an implementation that throws as a difference from the model", async () => {
-    const { checkSpec } = await conformance();
+    const { checkConformance } = await conformance();
     await inProject(async (root) => {
       const spec = { model: ["node", "model.mjs"], implementation: () => { throw new Error("no"); }, inputs };
-      const findings = await checkSpec("clamp.conformance.mjs", spec, root, settings);
+      const findings = await checkConformance("clamp.conformance.mjs", spec, root, settings);
       expect(findings[0]).toMatch(/the implementation threw no, but the proved model returns \d+/);
     });
   });
 
   it("refuses a model that answers a different number of cases", async () => {
-    const { checkSpec } = await conformance();
+    const { checkConformance } = await conformance();
     await inProject(async (root) => {
       const spec = { model: ["node", "-e", "process.stdin.resume(); process.stdin.on('end', () => console.log(1))"], implementation: () => 1, inputs: [1, 2] };
-      await expect(checkSpec("short.conformance.mjs", spec, root, settings)).rejects.toThrow("the model printed 1 results for 2 cases");
+      await expect(checkConformance("short.conformance.mjs", spec, root, settings)).rejects.toThrow("the model printed 1 results for 2 cases");
     });
   });
 });

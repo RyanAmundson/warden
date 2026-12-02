@@ -1,5 +1,4 @@
-import { anchorOf, groupsIn } from "./fs.js";
-import { conformanceOf, groupOf, inside, isCompositionRoot, isTest, sameModule, stem } from "./groups.js";
+import { conformanceOf, groupOf, groupsIn, inside, isCompositionRoot, isTest, sameModule, stem } from "./groups.js";
 
 const importsOf = (imports, file) => imports.get(file) ?? [];
 
@@ -36,12 +35,16 @@ const itemOf = (file, collections) => {
   return undefined;
 };
 
-const sharedByTwoGroups = ({ files, all, imports, settings }) => {
+const itemsIn = (files, settings) => {
   const items = new Map();
   for (const file of [...files].sort()) {
     const item = itemOf(file, settings.technicalCollections);
     if (item !== undefined && !items.has(item)) items.set(item, file);
   }
+  return items;
+};
+
+const groupsUsing = (items, { all, imports, settings }) => {
   const users = new Map([...items.keys()].map((item) => [item, new Set()]));
   for (const importer of all) {
     const group = groupOf(importer, settings);
@@ -51,6 +54,12 @@ const sharedByTwoGroups = ({ files, all, imports, settings }) => {
       if (item !== undefined && !inside(importer, item)) users.get(item)?.add(group.dir);
     }
   }
+  return users;
+};
+
+const sharedByTwoGroups = ({ files, all, imports, settings }) => {
+  const items = itemsIn(files, settings);
+  const users = groupsUsing(items, { all, imports, settings });
   return [...items].flatMap(([item, file]) => {
     const n = users.get(item).size;
     if (n >= 2) return [];
@@ -74,15 +83,23 @@ const cycles = (edges) => {
     onStack.add(node);
     return { node, targets: (edges.get(node)?.keys() ?? [])[Symbol.iterator]() };
   };
+  const componentOf = (node) => {
+    const members = [];
+    for (;;) {
+      const member = stack.pop();
+      onStack.delete(member);
+      members.push(member);
+      if (member === node) return members;
+    }
+  };
   const visit = (root) => {
     const work = [enter(root)];
     while (work.length > 0) {
       const frame = work[work.length - 1];
       const step = frame.targets.next();
       if (!step.done) {
-        const to = step.value;
-        if (!index.has(to)) work.push(enter(to));
-        else if (onStack.has(to)) low.set(frame.node, Math.min(low.get(frame.node), index.get(to)));
+        if (!index.has(step.value)) work.push(enter(step.value));
+        else if (onStack.has(step.value)) low.set(frame.node, Math.min(low.get(frame.node), index.get(step.value)));
         continue;
       }
       work.pop();
@@ -90,13 +107,7 @@ const cycles = (edges) => {
       const parent = work[work.length - 1];
       if (parent !== undefined) low.set(parent.node, Math.min(low.get(parent.node), low.get(node)));
       if (low.get(node) !== index.get(node)) continue;
-      const members = [];
-      for (;;) {
-        const member = stack.pop();
-        onStack.delete(member);
-        members.push(member);
-        if (member === node) break;
-      }
+      const members = componentOf(node);
       if (members.length > 1) for (const member of members) component.set(member, node);
     }
   };

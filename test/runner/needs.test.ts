@@ -27,7 +27,7 @@ const config = (packs: string): string => `project: needs\nbase: main\npacks:\n 
 const waiting = async (): Promise<Record<string, string>> => Object.fromEntries(waitingRules(await loadRecords(root, wardenRoot), root));
 const switchOn = async (...ids: string[]): Promise<string[]> => {
   const { revision } = await packSettings(root, "needs", wardenRoot);
-  await savePackSettings(root, "needs", wardenRoot, revision, ids.map((id) => ({ id, enabled: true })));
+  await savePackSettings(root, "needs", wardenRoot, { revision, input: ids.map((id) => ({ id, enabled: true })) });
   return (await loadRecords(root, wardenRoot)).config.packs.map(({ id }) => id);
 };
 const check = async (format: "json" | "text" = "json", rule?: string) => {
@@ -102,7 +102,7 @@ it("a rule waits for a setting, a Unit, a TypeScript config, and a tool", async 
 it("switching a pack on switches on the pack it requires, which then cannot be switched off first", async () => {
   expect(await switchOn("folder-json")).toEqual(["core", "collection-folders", "folder-json"]);
   const { revision } = await packSettings(root, "needs", wardenRoot);
-  await expect(savePackSettings(root, "needs", wardenRoot, revision, [{ id: "collection-folders", enabled: false }])).rejects.toEqual(new PackSettingsError(422, "Pack folder-json uses collection-folders. Turn folder-json off first."));
+  await expect(savePackSettings(root, "needs", wardenRoot, { revision, input: [{ id: "collection-folders", enabled: false }] })).rejects.toEqual(new PackSettingsError(422, "Pack folder-json uses collection-folders. Turn folder-json off first."));
 });
 
 it("switching a pack on writes the settings the project already answers, and leaves an ambiguous one alone", async () => {
@@ -155,7 +155,7 @@ it("a local rule that gains a need is loosened, and a bundled rule that gains on
   commit();
   write(".warden/packs/mine/pack.yaml", local("        needs: [{ file: never.txt }]\n"));
   expect((await compile(root, wardenRoot)).findings).toEqual([]);
-  const found = await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", false);
+  const found = await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", { staged: false });
   expect(found.filter((t) => t.detail === "loosened").map((t) => t.guardrail)).toEqual(["mine-flag"]);
 });
 
@@ -166,11 +166,11 @@ it("a TypeScript pack compiles with no tsconfig.json, and its type rules wait fo
   expect((await waiting())["typescript-strict-null"]).toBe("the file tsconfig.json");
   write("tsconfig.json", '{ "compilerOptions": { "target": "ES2022" }, "include": ["src"] }\n');
   expect((await waiting())["typescript-strict-null"]).toBe("warden compile, because the lock does not hold tsconfig.json yet");
-  expect((await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", false)).map((t) => t.detail)).not.toContain("typescript-config-drift");
+  expect((await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", { staged: false })).map((t) => t.detail)).not.toContain("typescript-config-drift");
   expect((await compile(root, wardenRoot)).findings).toEqual([]);
   expect((await waiting())["typescript-strict-null"]).toBeUndefined();
   rmSync(join(root, "tsconfig.json"));
-  expect((await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", false)).map((t) => t.detail)).toContain("typescript-config-drift");
+  expect((await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", { staged: false })).map((t) => t.detail)).toContain("typescript-config-drift");
 });
 
 it("a command that cannot run never reruns a command beside it", async () => {

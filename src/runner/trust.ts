@@ -11,7 +11,7 @@ export const TRUST_SIGNERS = "trust_signers";
 
 export const trustDir = (): string => join(wardenHome(), "daemon", "trust");
 
-export interface Trust {
+interface Trust {
   repo: string;
   commit: string;
   reason: string;
@@ -19,7 +19,7 @@ export interface Trust {
   signature: string;
 }
 
-export interface TrustFile {
+interface TrustFile {
   file: string;
   text: string;
   record?: Trust;
@@ -77,10 +77,10 @@ export const writeTrust = (t: Trust): string => {
   return file;
 };
 
-const isTrust = (v: unknown): v is Trust => {
-  const t = v as Partial<Trust> | null;
-  return typeof t === "object" && t !== null && [t.repo, t.commit, t.reason, t.at, t.signature].every((f) => typeof f === "string");
-};
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+const isTrust = (v: unknown): v is Trust =>
+  isRecord(v) && [v.repo, v.commit, v.reason, v.at, v.signature].every((f) => typeof f === "string");
 
 export function readTrustFiles(): TrustFile[] {
   const dir = trustDir();

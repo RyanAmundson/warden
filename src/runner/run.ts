@@ -87,6 +87,9 @@ function contextFor(set: RecordSet, gs: Guardrail[], ctx: RunContext): RunContex
   return ctx;
 }
 
+const exceedsBudget = (r: RunResult, g: Guardrail | undefined, budget: number | undefined, ctx: RunContext): boolean =>
+  ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && r.ms > budget;
+
 function withBudgets(results: RunResult[], group: Guardrail[], ctx: RunContext): RunResult[] {
   const out: RunResult[] = [];
   const passBudget = group.reduce((n, x) => n + x.budgetMs, 0);
@@ -95,7 +98,7 @@ function withBudgets(results: RunResult[], group: Guardrail[], ctx: RunContext):
   for (const r of results) {
     const g = group.find((x) => x.id === r.guardrail);
     const budget = shared === undefined ? g?.budgetMs : passBudget;
-    out.push({ ...r, ...(shared === undefined ? {} : { shared }), overBudget: ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && r.ms > budget });
+    out.push({ ...r, ...(shared === undefined ? {} : { shared }), overBudget: exceedsBudget(r, g, budget, ctx) });
   }
   return out;
 }

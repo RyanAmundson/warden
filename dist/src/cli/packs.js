@@ -16,7 +16,7 @@ export async function packCatalog(root, wardenRoot, source, policyDir = join(roo
     const all = [...new Set([...ids(join(wardenRoot, "packs")), ...ids(join(policyDir, "packs"))])];
     const rows = [];
     for (const id of all) {
-        const { pack, source } = await readPack(root, wardenRoot, id, configFile, policyDir);
+        const { pack, source } = await readPack(policyDir, wardenRoot, id, configFile);
         const all = pack.practices.flatMap((x) => x.guardrails);
         const kinds = Object.fromEntries(KIND_LADDER.flat().flatMap((k) => (all.some((g) => g.kind === k) ? [[k, all.filter((g) => g.kind === k).length]] : [])));
         rows.push({ pack, row: { id, source, practices: pack.practices.length, kinds, on: configured.has(id), paths: configured.get(id) ?? [] } });

@@ -3,6 +3,7 @@ import { basename, dirname, extname, join } from "node:path";
 import { canonicalJson } from "../compiler/lock.js";
 import { matchesPath } from "../records/paths.js";
 import { isRepository, worktreeFiles } from "../runner/changed.js";
+import { isRecord } from "./type-guards.js";
 const NOT_SOURCE = /(?:^|\/)(?:node_modules|dist|build|coverage|fixtures|__fixtures__|tests?|__tests__)\//;
 export function withRequired(packs, ids) {
     const ordered = new Set();
@@ -33,15 +34,22 @@ function detected(root, files, setting, detect) {
         return undefined;
     return canonicalJson(found) === canonicalJson(setting.default ?? null) ? undefined : found;
 }
+const settingOf = (pack, [key, value]) => {
+    if (value === null || value === undefined) {
+        throw new Error(`setting ${key} of pack ${pack.id} in ${pack.file} is ${value}. Next action: declare a schema for setting ${key} in ${pack.file}, then try again.`);
+    }
+    return isRecord(value) ? value : {};
+};
 export function configEntry(root, pack) {
-    const properties = Object.entries((pack.settings?.properties ?? {}));
+    const properties = Object.entries(pack.settings?.properties ?? {});
     const entry = { id: pack.id, paths: ["**/*"] };
-    if (!properties.some(([, setting]) => setting.detect !== undefined) || !isRepository(root))
+    if (!properties.some((property) => settingOf(pack, property).detect !== undefined) || !isRepository(root))
         return entry;
     const files = worktreeFiles(root).filter((file) => existsSync(join(root, file)));
-    const settings = Object.fromEntries(properties.flatMap(([key, setting]) => {
+    const settings = Object.fromEntries(properties.flatMap((property) => {
+        const setting = settingOf(pack, property);
         const value = setting.detect === undefined ? undefined : detected(root, files, setting, setting.detect);
-        return value === undefined ? [] : [[key, value]];
+        return value === undefined ? [] : [[property[0], value]];
     }));
     return Object.keys(settings).length === 0 ? entry : { ...entry, settings };
 }

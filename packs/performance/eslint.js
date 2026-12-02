@@ -17,27 +17,39 @@ function requiredModule(node, sourceCode) {
   return node.arguments[0]?.value;
 }
 
-function bindingOf(node, sourceCode) {
-  if (node.type !== "Identifier") return { module: requiredModule(node, sourceCode) };
-  const definition = definitionOf(node, sourceCode);
-  if (definition?.type === "ImportBinding") {
-    const declaration = definition.node;
-    const parent = definition.parent;
-    if (declaration.importKind === "type" || parent?.importKind === "type") return {};
-    if (declaration.type === "TSImportEqualsDeclaration") {
-      const reference = declaration.moduleReference;
-      return { module: reference.type === "TSExternalModuleReference" ? reference.expression.value : undefined };
-    }
-    const member = staticName(declaration.imported);
-    return { module: parent?.source?.value, member: member === "default" ? undefined : member };
+function importedBinding(definition) {
+  const declaration = definition.node;
+  const parent = definition.parent;
+  if (declaration.importKind === "type" || parent?.importKind === "type") return {};
+  if (declaration.type === "TSImportEqualsDeclaration") {
+    const reference = declaration.moduleReference;
+    return { module: reference.type === "TSExternalModuleReference" ? reference.expression.value : undefined };
   }
-  if (definition?.type !== "Variable" || definition.parent.kind !== "const") return {};
+  const member = staticName(declaration.imported);
+  return { module: parent?.source?.value, member: member === "default" ? undefined : member };
+}
+
+function constBinding(definition, sourceCode) {
   const { id, init } = definition.node;
   const module = requiredModule(init, sourceCode);
   if (id.type !== "ObjectPattern") return { module };
   const property = id.properties.find((entry) => entry.type === "Property" && entry.value === definition.name);
   return { module, member: property?.computed ? property.key.value : staticName(property?.key) };
 }
+
+function bindingOf(node, sourceCode) {
+  if (node.type !== "Identifier") return { module: requiredModule(node, sourceCode) };
+  const definition = definitionOf(node, sourceCode);
+  if (definition?.type === "ImportBinding") return importedBinding(definition);
+  if (definition?.type !== "Variable" || definition.parent.kind !== "const") return {};
+  return constBinding(definition, sourceCode);
+}
+
+const blocking = (module, name) => {
+  if (module === "child_process" && SYNC_SUBPROCESS.has(name)) return "subprocess";
+  if (module === "fs" && name.endsWith("Sync")) return "filesystem";
+  return undefined;
+};
 
 const blockingNodeCalls = {
   meta: {
@@ -59,11 +71,8 @@ const blockingNodeCalls = {
         const module = binding.module.replace(/^node:/, "");
         const name = isMember ? propertyName(callee) : binding.member;
         if (typeof name !== "string" || (isMember && binding.member !== undefined)) return;
-        if (module === "child_process" && SYNC_SUBPROCESS.has(name)) {
-          context.report({ node, messageId: "subprocess", data: { name } });
-        } else if (module === "fs" && name.endsWith("Sync")) {
-          context.report({ node, messageId: "filesystem", data: { name } });
-        }
+        const messageId = blocking(module, name);
+        if (messageId !== undefined) context.report({ node, messageId, data: { name } });
       },
     };
   },

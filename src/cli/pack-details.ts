@@ -4,6 +4,7 @@ import { type Pack } from "../records/types.js";
 import { describeRules } from "../runner/rule-details.js";
 import { accessibleFile, onPath } from "../runner/needs.js";
 import { adapters, prefixOf } from "../runner/run.js";
+import { isRecord } from "./type-guards.js";
 
 type Readiness = { status: "Ready" | "Needs setup" | "Verify in runner" | "Unavailable"; setup: string };
 
@@ -22,6 +23,37 @@ export function jevReadiness(): Readiness {
   };
 }
 
+const tlaReadiness = (): Readiness => {
+  const jar = process.env.WARDEN_TLC_JAR;
+  const java = onPath("java");
+  const jarReadable = jar !== undefined && isAbsolute(jar) && accessibleFile(jar, constants.R_OK);
+  return {
+    status: java && jarReadable ? "Verify in runner" : "Needs setup",
+    setup: `Java on PATH: ${java ? "found" : "missing"}. WARDEN_TLC_JAR: ${jarReadable ? "readable" : "missing or unreadable"}. Use the pinned TLC JAR and a project model and TLC config. Run the check to verify the pin and model.`,
+  };
+};
+
+const reviewReadiness = (): Readiness => ({
+  status: "Verify in runner",
+  setup: `Install the project dependencies and verify the configured test command and optional build. Claude on the dashboard PATH: ${onPath("claude") ? "found" : "missing"}. Native Claude review requires an authenticated harness with the selected review plugin.`,
+});
+
+const proofsReadiness = (): Readiness => {
+  const lake = onPath("lake");
+  return {
+    status: lake ? "Verify in runner" : "Needs setup",
+    setup: `Lake on PATH: ${lake ? "found" : "missing"}. Install Lean with elan, pin the version in the Lean project's lean-toolchain, and give each conformance spec a model command. Run the checks to verify the proofs build.`,
+  };
+};
+
+function commandReadiness(pack: Pack): Readiness {
+  if (pack.id === "tla") return tlaReadiness();
+  if (pack.id === "review") return reviewReadiness();
+  if (pack.id === "proofs") return proofsReadiness();
+  if (pack.id === "folder-json") return { status: "Ready", setup: "Uses Node and Git from the standard Warden setup." };
+  return { status: "Verify in runner", setup: "Install the executables and dependencies used by this pack's commands. The dashboard does not run pack commands." };
+}
+
 function adapterReadiness(root: string, pack: Pack, id: string): Readiness {
   if (!adapters.has(id)) return { status: "Unavailable", setup: "This Warden build does not register the adapter." };
   switch (id) {
@@ -33,32 +65,7 @@ function adapterReadiness(root: string, pack: Pack, id: string): Readiness {
         setup: "Warden bundles TypeScript. Add a readable tsconfig.json and install the project's dependencies. Run the checks to verify compilation.",
       };
     }
-    case "cmd": {
-      if (pack.id === "tla") {
-        const jar = process.env.WARDEN_TLC_JAR;
-        const java = onPath("java");
-        const jarReadable = jar !== undefined && isAbsolute(jar) && accessibleFile(jar, constants.R_OK);
-        return {
-          status: java && jarReadable ? "Verify in runner" : "Needs setup",
-          setup: `Java on PATH: ${java ? "found" : "missing"}. WARDEN_TLC_JAR: ${jarReadable ? "readable" : "missing or unreadable"}. Use the pinned TLC JAR and a project model and TLC config. Run the check to verify the pin and model.`,
-        };
-      }
-      if (pack.id === "review") {
-        return {
-          status: "Verify in runner",
-          setup: `Install the project dependencies and verify the configured test command and optional build. Claude on the dashboard PATH: ${onPath("claude") ? "found" : "missing"}. Native Claude review requires an authenticated harness with the selected review plugin.`,
-        };
-      }
-      if (pack.id === "proofs") {
-        const lake = onPath("lake");
-        return {
-          status: lake ? "Verify in runner" : "Needs setup",
-          setup: `Lake on PATH: ${lake ? "found" : "missing"}. Install Lean with elan, pin the version in the Lean project's lean-toolchain, and give each conformance spec a model command. Run the checks to verify the proofs build.`,
-        };
-      }
-      if (pack.id === "folder-json") return { status: "Ready", setup: "Uses Node and Git from the standard Warden setup." };
-      return { status: "Verify in runner", setup: "Install the executables and dependencies used by this pack's commands. The dashboard does not run pack commands." };
-    }
+    case "cmd": return commandReadiness(pack);
     case "module": return { status: "Verify in runner", setup: "Warden loads each module with its bundled TypeScript, which runs the module's code. Install the project's dependencies so its imports resolve. Run the checks to verify each module loads." };
     case "tool": return { status: "Ready", setup: "Built into Warden. Set the project's manifest and script paths if they differ from the pack defaults." };
     default: return { status: "Ready", setup: "Bundled with Warden. No separate adapter installation." };
@@ -78,7 +85,8 @@ export function packDetails(root: string, pack: Pack) {
   const names = describeRules([pack], new Set(pack.practices.flatMap(({ guardrails }) => guardrails.map(({ id }) => id))));
   const checks = pack.practices.flatMap(({ statement, guardrails }) => guardrails.map((g) => {
     const adapter = g.kind === "instruction" ? null : prefixOf(g);
-    const model = adapter === "system-one" ? (g.options as { model?: unknown } | undefined)?.model : undefined;
+    const options = g.options;
+    const model = adapter === "system-one" && isRecord(options) ? options.model : undefined;
     return { id: g.id, name: names[g.id]?.name ?? g.id, kind: g.kind, statement, adapter, runs: g.runs, ...(typeof model === "string" && /^(?:jev|laya)-\d+\.\d+\.\d+$/.test(model) ? { model } : {}) };
   }));
   const required = new Set(checks.flatMap(({ adapter }) => adapter === null ? [] : [adapter]));

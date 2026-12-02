@@ -29,7 +29,7 @@ const shaOf = (shas, file) => {
         throw new Error(`Warden hashed no content for ${file}.`);
     return sha;
 };
-const lintKey = ({ shas, lockSha, warden }, file, g) => cacheKey(file, shaOf(shas, file), g, lockSha, warden);
+const lintKey = ({ shas, lockSha, warden }, file, g) => cacheKey(file, shaOf(shas, file), g, { lockSha, warden });
 const lookups = (run, lint) => {
     const hits = new Map();
     const misses = new Set();

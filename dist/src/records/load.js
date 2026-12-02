@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Ajv } from "ajv";
 import { parse } from "yaml";
-import schema from "../../schema/records.schema.json" with { type: "json" };
+import { recordValidator } from "./guards.js";
 import { backslashFix, ignoresPathCase, pathCaseKey } from "./paths.js";
 export const findWardenRoot = () => {
     let dir = dirname(fileURLToPath(import.meta.url));
@@ -28,14 +28,22 @@ export class RecordError extends Error {
         this.name = "RecordError";
     }
 }
-const ajv = new Ajv();
-ajv.addSchema(schema);
-const validateConfig = ajv.getSchema("records#/$defs/config");
-const validatePack = ajv.getSchema("records#/$defs/pack");
-const validateCapability = ajv.getSchema("records#/$defs/capability");
+const codeOf = (cause) => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
+const messageOf = (cause) => (cause instanceof Error ? cause.message : String(cause));
+export const isFields = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+export function fieldOf(value, key) {
+    if (typeof value !== "object" || value === null || !(key in value))
+        return undefined;
+    const field = Reflect.get(value, key);
+    return field;
+}
+function textOf(params, key) {
+    const value = params[key];
+    return typeof value === "string" ? value : undefined;
+}
+const leafOf = (pointer) => pointer.split("/").at(-1) ?? "";
 function pointerOf(error) {
-    const params = error.params;
-    const leaf = params.additionalProperty ?? params.missingProperty;
+    const leaf = textOf(error.params, "additionalProperty") ?? textOf(error.params, "missingProperty");
     return leaf === undefined ? error.instancePath : `${error.instancePath}/${leaf}`;
 }
 export async function readText(file) {
@@ -43,7 +51,7 @@ export async function readText(file) {
         return await readFile(file, "utf8");
     }
     catch (cause) {
-        if (cause.code === "ENOENT")
+        if (codeOf(cause) === "ENOENT")
             return undefined;
         throw cause;
     }
@@ -53,7 +61,7 @@ function parseYaml(file, text) {
         return parse(text);
     }
     catch (cause) {
-        throw new RecordError(file, "", cause.message);
+        throw new RecordError(file, "", messageOf(cause));
     }
 }
 const SHAPES = {
@@ -63,21 +71,19 @@ const SHAPES = {
     implementation: "an implementation is <adapter>:<target>, such as eslint:no-var",
     command: "a command replacement uses a single line of unquoted command words and arguments",
 };
-function check(file, validate, value) {
-    if (validate(value))
-        return;
-    const shaped = (validate.errors ?? []).find((e) => ["anyOf", "pattern"].includes(e.keyword) && SHAPES[e.instancePath.split("/").at(-1)] !== undefined);
+function invalid(file, validate) {
+    const shaped = (validate.errors ?? []).find((e) => ["anyOf", "pattern"].includes(e.keyword) && SHAPES[leafOf(e.instancePath)] !== undefined);
     if (shaped !== undefined) {
-        const leaf = shaped.instancePath.split("/").at(-1);
+        const leaf = leafOf(shaped.instancePath);
         const parent = shaped.instancePath.slice(0, -leaf.length - 1);
-        throw new RecordError(file, shaped.instancePath, `${SHAPES[leaf]}. Next action: fix ${leaf} at ${parent} in ${file}, then run warden compile.`);
+        return new RecordError(file, shaped.instancePath, `${SHAPES[leaf]}. Next action: fix ${leaf} at ${parent} in ${file}, then run warden compile.`);
     }
     const error = (validate.errors ?? []).find((e) => e.keyword !== "if");
     if (error === undefined)
-        throw new RecordError(file, "", "record failed validation");
-    const { missingProperty } = error.params;
+        return new RecordError(file, "", "record failed validation");
+    const missingProperty = textOf(error.params, "missingProperty");
     const next = missingProperty === undefined ? "" : `. Next action: add ${missingProperty} at ${error.instancePath} in ${file}, then run warden compile.`;
-    throw new RecordError(file, pointerOf(error), `${error.message ?? "invalid"}${next}`);
+    return new RecordError(file, pointerOf(error), `${error.message ?? "invalid"}${next}`);
 }
 function refuseBackslashes(file, pointer, paths) {
     paths.forEach((glob, i) => {
@@ -106,44 +112,57 @@ const validatePublicEntry = (file, pointer, entry, kind) => {
         throw new RecordError(file, pointer, "Add Interfaces to the Unit kind's required sections to declare a public entry.");
     }
 };
+export const declaredKind = (kinds, kind) => kinds !== undefined && Object.hasOwn(kinds, kind) ? kinds[kind] : undefined;
+function checkUnitPlacement(file, pointer, unit, index) {
+    if (index.ids.has(unit.id)) {
+        throw new RecordError(file, `${pointer}/id`, `Unit ${unit.id} is declared more than once.`);
+    }
+    index.ids.add(unit.id);
+    const folder = unit.folder;
+    if (!validUnitFolder(folder)) {
+        throw new RecordError(file, `${pointer}/folder`, "Use a project-relative folder with forward slashes, or . for the project root.");
+    }
+    const key = pathCaseKey(folder, index.ignoreCase);
+    if (index.folders.has(key))
+        throw new RecordError(file, `${pointer}/folder`, `Folder ${folder} already has a Unit.`);
+    index.folders.add(key);
+}
+function checkUnitKind(file, pointer, unit, index) {
+    const kind = declaredKind(index.kinds, unit.kind);
+    if (kind === undefined) {
+        throw new RecordError(file, `${pointer}/kind`, `Define Unit kind ${unit.kind} under unitKinds in ${file}.`);
+    }
+    validatePublicEntry(file, `${pointer}/publicEntry`, unit.publicEntry, kind);
+    if (unit.term !== undefined && !index.terms.has(unit.term)) {
+        throw new RecordError(file, `${pointer}/term`, `Unit ${unit.id} names undeclared Term ${unit.term}.`);
+    }
+}
 export function validateUnits(file, config, packs, ignoreCase) {
     const terms = new Set(packs.flatMap((pack) => pack.terms.map((term) => term.id)));
-    for (const [kind, definition] of Object.entries(config.unitKinds ?? {}))
+    const kinds = config.unitKinds ?? {};
+    for (const [kind, definition] of Object.entries(kinds))
         validateUnitLayout(file, `/unitKinds/${kind}/layout`, definition.layout);
-    const ids = new Set();
-    const folders = new Set();
+    const index = { kinds, terms, ids: new Set(), folders: new Set(), ignoreCase };
     for (const [i, unit] of (config.units ?? []).entries()) {
         const pointer = `/units/${i}`;
-        if (ids.has(unit.id))
-            throw new RecordError(file, `${pointer}/id`, `Unit ${unit.id} is declared more than once.`);
-        ids.add(unit.id);
-        const folder = unit.folder;
-        if (!validUnitFolder(folder)) {
-            throw new RecordError(file, `${pointer}/folder`, "Use a project-relative folder with forward slashes, or . for the project root.");
-        }
-        const key = pathCaseKey(folder, ignoreCase);
-        if (folders.has(key))
-            throw new RecordError(file, `${pointer}/folder`, `Folder ${folder} already has a Unit.`);
-        folders.add(key);
-        if (!Object.hasOwn(config.unitKinds ?? {}, unit.kind)) {
-            throw new RecordError(file, `${pointer}/kind`, `Define Unit kind ${unit.kind} under unitKinds in ${file}.`);
-        }
-        validatePublicEntry(file, `${pointer}/publicEntry`, unit.publicEntry, config.unitKinds[unit.kind]);
-        if (unit.term !== undefined && !terms.has(unit.term)) {
-            throw new RecordError(file, `${pointer}/term`, `Unit ${unit.id} names undeclared Term ${unit.term}.`);
-        }
+        checkUnitPlacement(file, pointer, unit, index);
+        checkUnitKind(file, pointer, unit, index);
     }
 }
 export function parseConfig(file, text) {
-    const value = parseYaml(file, text);
-    check(file, validateConfig, value);
-    value.packs.forEach((entry, i) => refuseBackslashes(file, `/packs/${i}/paths`, entry.paths));
-    return value;
+    const config = parseYaml(file, text);
+    const validate = recordValidator("config");
+    if (!validate(config))
+        throw invalid(file, validate);
+    config.packs.forEach((entry, i) => refuseBackslashes(file, `/packs/${i}/paths`, entry.paths));
+    return config;
 }
 export function checkCapability(file, value) {
-    check(file, validateCapability, value);
+    const validate = recordValidator("capability");
+    if (!validate(value))
+        throw invalid(file, validate);
 }
-export async function readPack(projectRoot, wardenRoot, id, configFile, policyDir = join(projectRoot, ".warden")) {
+export async function readPack(policyDir, wardenRoot, id, configFile) {
     const bundled = join(wardenRoot, "packs", id, "pack.yaml");
     const local = join(policyDir, "packs", id, "pack.yaml");
     const [inBundled, inLocal] = await Promise.all([readText(bundled), readText(local)]);
@@ -165,73 +184,92 @@ export async function readBundledPacks(wardenRoot) {
         return parsePack(name, file, await readFile(file, "utf8"));
     }));
 }
-function parsePack(id, file, text) {
-    const value = parseYaml(file, text);
-    check(file, validatePack, value);
-    const pack = value;
+const runsAtBoundaryOnly = (guardrail) => guardrail.runs.length === 1 && guardrail.runs[0] === "boundary";
+function checkBenchmark(file, pointer, guardrail) {
+    if (guardrail.benchmark !== "fixed-input")
+        return;
+    const { implementation } = guardrail;
+    if (guardrail.kind === "model" && (implementation === "system-one:noul" || implementation.startsWith("cmd:")) && runsAtBoundaryOnly(guardrail))
+        return;
+    throw new RecordError(file, pointer, "Fixed-input benchmarking requires a model Guardrail that uses the cmd or System One adapter and runs at the boundary.");
+}
+function checkScope(file, pointer, guardrail) {
+    if (guardrail.scope !== "project")
+        return;
+    const { implementation } = guardrail;
+    const capable = implementation.startsWith("fs:") || implementation === "system-one:noul" || implementation === "tool:registration";
+    if (capable && runsAtBoundaryOnly(guardrail))
+        return;
+    throw new RecordError(file, pointer, "Project scope requires the fs, System One, or tool adapter and runs: [boundary].");
+}
+function checkUnitExample(file, pointer, guardrail) {
+    if (guardrail.unitExample === undefined)
+        return;
+    const { kind, folder, publicEntry } = guardrail.unitExample;
+    if (guardrail.scope !== "project" || !guardrail.implementation.startsWith("fs:") || folder === "." || !validUnitFolder(folder)) {
+        throw new RecordError(file, pointer, "Use a project-scoped fs Guardrail and a non-root example Unit folder.");
+    }
+    validateUnitLayout(file, `${pointer}/kind/layout`, kind.layout);
+    validatePublicEntry(file, `${pointer}/publicEntry`, publicEntry, kind);
+}
+function checkGuardrails(file, pack) {
     for (const [practiceIndex, practice] of pack.practices.entries()) {
         for (const [guardrailIndex, guardrail] of practice.guardrails.entries()) {
             const pointer = `/practices/${practiceIndex}/guardrails/${guardrailIndex}`;
-            const systemOne = guardrail.implementation === "system-one:noul";
-            const boundaryOnly = guardrail.runs.length === 1 && guardrail.runs[0] === "boundary";
-            if (guardrail.benchmark === "fixed-input" && (guardrail.kind !== "model" ||
-                !(systemOne || guardrail.implementation.startsWith("cmd:")) || !boundaryOnly)) {
-                throw new RecordError(file, `${pointer}/benchmark`, "Fixed-input benchmarking requires a model Guardrail that uses the cmd or System One adapter and runs at the boundary.");
-            }
-            const toolRegistration = guardrail.implementation === "tool:registration";
-            const filesystem = guardrail.implementation.startsWith("fs:");
-            if (guardrail.scope === "project" && (!(filesystem || systemOne || toolRegistration) || !boundaryOnly)) {
-                throw new RecordError(file, `${pointer}/scope`, "Project scope requires the fs, System One, or tool adapter and runs: [boundary].");
-            }
-            if (guardrail.unitExample === undefined)
-                continue;
-            const { kind, folder, publicEntry } = guardrail.unitExample;
-            if (guardrail.scope !== "project" || !filesystem || folder === "." || !validUnitFolder(folder)) {
-                throw new RecordError(file, `${pointer}/unitExample`, "Use a project-scoped fs Guardrail and a non-root example Unit folder.");
-            }
-            validateUnitLayout(file, `${pointer}/unitExample/kind/layout`, kind.layout);
-            validatePublicEntry(file, `${pointer}/unitExample/publicEntry`, publicEntry, kind);
+            checkBenchmark(file, `${pointer}/benchmark`, guardrail);
+            checkScope(file, `${pointer}/scope`, guardrail);
+            checkUnitExample(file, `${pointer}/unitExample`, guardrail);
         }
     }
+}
+const packed = (file, pack) => ({
+    ...pack, file,
+    practices: pack.practices.map((practice) => ({ ...practice, pack: pack.id, guardrails: practice.guardrails.map((g) => ({ ...g, packDir: resolve(dirname(file)) })) })),
+    capabilities: (pack.capabilities ?? []).map((capability) => ({ ...capability, pack: pack.id })),
+});
+function parsePack(id, file, text) {
+    const pack = parseYaml(file, text);
+    const validate = recordValidator("pack");
+    if (!validate(pack))
+        throw invalid(file, validate);
+    checkGuardrails(file, pack);
     if (pack.id !== id) {
         throw new RecordError(file, "/id", `pack id ${pack.id} does not match directory ${id}`);
     }
-    pack.file = file;
     pack.practices.forEach((practice, i) => refuseBackslashes(file, `/practices/${i}/paths`, practice.paths));
-    for (const practice of pack.practices) {
-        practice.pack = pack.id;
-        for (const g of practice.guardrails)
-            g.packDir = resolve(dirname(file));
-    }
-    pack.capabilities ??= [];
-    for (const capability of pack.capabilities)
-        capability.pack = pack.id;
-    return pack;
+    return packed(file, pack);
 }
-const settingsAjv = new Ajv({ useDefaults: true });
-settingsAjv.addKeyword("detect");
-export function resolveSettings(pack, value, file, pointer) {
+let settingsAjv;
+function settingsValidator(file, settings) {
+    try {
+        settingsAjv ??= new Ajv({ useDefaults: true }).addKeyword("detect");
+        return settingsAjv.compile(settings);
+    }
+    catch (cause) {
+        throw new RecordError(file, "/settings", `is not a valid JSON Schema: ${messageOf(cause)}. Next action: fix settings in ${file}, then run warden compile.`);
+    }
+}
+function settingsError(file, pointer, pack, error) {
+    const at = error?.instancePath ?? "";
+    const extra = error?.keyword === "additionalProperties" ? textOf(error.params, "additionalProperty") : undefined;
+    if (extra !== undefined) {
+        return new RecordError(file, `${pointer}${at}/${extra}`, `${extra} is not a setting of pack ${pack.id}. Next action: remove or rename ${extra} in the settings${at} of pack ${pack.id} in ${file} to a setting the schema in ${pack.file} declares, then run warden compile.`);
+    }
+    return new RecordError(file, `${pointer}${at}`, `${error?.message ?? "invalid"} for pack ${pack.id}. Next action: fix settings${at} of pack ${pack.id} in ${file} to match the settings schema in ${pack.file}, then run warden compile.`);
+}
+function resolveSettings(pack, value, file, pointer) {
     if (pack.settings === undefined) {
         if (value === undefined)
             return undefined;
         throw new RecordError(file, pointer, `pack ${pack.id} declares no settings. Next action: remove settings from pack ${pack.id} in ${file}, then run warden compile.`);
     }
-    let validate;
-    try {
-        validate = settingsAjv.compile(pack.settings);
-    }
-    catch (cause) {
-        throw new RecordError(pack.file, "/settings", `is not a valid JSON Schema: ${cause.message}. Next action: fix settings in ${pack.file}, then run warden compile.`);
-    }
+    const validate = settingsValidator(pack.file, pack.settings);
     const resolved = structuredClone(value ?? {});
-    if (validate(resolved))
-        return resolved;
-    const error = validate.errors?.[0];
-    const extra = error?.keyword === "additionalProperties" ? error.params.additionalProperty : undefined;
-    if (extra !== undefined) {
-        throw new RecordError(file, `${pointer}${error?.instancePath ?? ""}/${extra}`, `${extra} is not a setting of pack ${pack.id}. Next action: remove or rename ${extra} in the settings${error?.instancePath ?? ""} of pack ${pack.id} in ${file} to a setting the schema in ${pack.file} declares, then run warden compile.`);
-    }
-    throw new RecordError(file, `${pointer}${error?.instancePath ?? ""}`, `${error?.message ?? "invalid"} for pack ${pack.id}. Next action: fix settings${error?.instancePath ?? ""} of pack ${pack.id} in ${file} to match the settings schema in ${pack.file}, then run warden compile.`);
+    if (!validate(resolved))
+        throw settingsError(file, pointer, pack, validate.errors?.[0]);
+    if (!isFields(resolved))
+        throw new RecordError(file, pointer, `must be a map for pack ${pack.id}. Next action: write settings of pack ${pack.id} in ${file} as a map, then run warden compile.`);
+    return resolved;
 }
 export const exampleSet = (set) => ({
     ...set,
@@ -242,7 +280,9 @@ export const exampleSet = (set) => ({
             if (pack?.settings === undefined)
                 return entry;
             const examples = pack.settings.examples;
-            return { ...entry, settings: resolveSettings(pack, examples?.[0], pack.file, "/settings/examples/0") };
+            const example = Array.isArray(examples) ? examples[0] : undefined;
+            const settings = resolveSettings(pack, example, pack.file, "/settings/examples/0");
+            return settings === undefined ? entry : { ...entry, settings };
         }),
     },
 });
@@ -261,7 +301,7 @@ export async function loadRecords(projectRoot, wardenRoot, source, policyDir = j
         seen.add(entry.id);
         if (entry.enabled === false)
             continue;
-        const { pack } = await readPack(projectRoot, wardenRoot, entry.id, configFile, policyDir);
+        const { pack } = await readPack(policyDir, wardenRoot, entry.id, configFile);
         const settings = resolveSettings(pack, entry.settings, configFile, `/packs/${index}/settings`);
         if (settings !== undefined)
             entry.settings = settings;

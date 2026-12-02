@@ -1,0 +1,7 @@
+name = "warden-baseline"
+version = "0.1.0"
+defaultTargets = ["baseline"]
+
+[[lean_exe]]
+name = "baseline"
+root = "Baseline"

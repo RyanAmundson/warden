@@ -144,6 +144,18 @@ it("refuses stale generated output until the rebuild is staged", () => {
   expect(rebuilt.status, rebuilt.stderr).toBe(0);
 });
 
+it("builds the unchanged base before overlaying source tests and reuses only successful builds", () => {
+  put("build.mjs", "import { existsSync } from 'node:fs'; if (process.env.WARDEN_REVIEW_BUILT_ROOT || existsSync('test/a.test.mjs') && !existsSync('new.mjs')) process.exit(1);");
+  git("add", "build.mjs");
+  git("commit", "-qm", "build validates current sources");
+  change();
+  put("new.mjs", "");
+  put("test/a.test.mjs", `import { cwd } from 'node:process'; if (process.env.WARDEN_REVIEW_BUILT_ROOT !== cwd()) process.exit(2);\n${regression}`);
+  const build = { command: "node build.mjs", output: "dist", beforeTestOverlay: true };
+  const result = run("main", { build });
+  expect(result.status, result.stderr).toBe(0);
+});
+
 it("refuses a missing base, then passes with a valid ref", () => {
   change();
   refusal(run("missing"), 2, "git fetch origin missing");

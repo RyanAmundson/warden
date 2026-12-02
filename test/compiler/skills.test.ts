@@ -332,7 +332,7 @@ describe("skill capabilities", () => {
     const file = skillPath("review-gate");
     expect(readLock(root).generated[file]).toMatch(/^[0-9a-f]{64}$/);
     await writeFile(join(root, file), `${await readFile(join(root, file), "utf8")}extra\n`);
-    const drift = async () => (await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", false)).filter((t) => t.detail === "generated-drift");
+    const drift = async () => (await findTampering(await loadRecords(root, wardenRoot), wardenRoot, "main", { staged: false })).filter((t) => t.detail === "generated-drift");
     expect(await drift()).toEqual([{ file, detail: "generated-drift" }]);
     execFileSync(process.execPath, [join(wardenRoot, "bin/warden.js"), "compile"], { cwd: root, env: { ...process.env, WARDEN_HOME: home }, stdio: "ignore" });
     expect(await drift()).toEqual([]);

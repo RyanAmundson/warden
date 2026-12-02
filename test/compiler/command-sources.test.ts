@@ -9,14 +9,14 @@ it("requires a resolvable program even when the command names no files", async (
   const root = await mkdtemp(join(tmpdir(), "warden-unresolved-command-"));
   const owner = { file: ".warden/packs/local/pack.yaml", id: "format-check" };
   try {
-    expect(() => commandSources(root, "warden-fixture-format-check", [], {}, owner)).toThrow(expect.objectContaining({
+    expect(() => commandSources(root, "warden-fixture-format-check", [], { scripts: {}, owner })).toThrow(expect.objectContaining({
       file: owner.file,
       pointer: "/guardrails/format-check/implementation",
       message: expect.stringContaining("an unrecognized program"),
     }));
     const script = "printf 'checked\\n'\n";
     await writeFile(join(root, "format-check.sh"), script);
-    expect(commandSources(root, "sh format-check.sh", [], {}, owner)).toEqual({ "./format-check.sh": script });
+    expect(commandSources(root, "sh format-check.sh", [], { scripts: {}, owner })).toEqual({ "./format-check.sh": script });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -181,16 +181,16 @@ it("accepts entry files from the current pack's source inventory", async () => {
   ]);
   const owner = { file: ".warden/packs/local/pack.yaml", id: "format-check", packSources };
   try {
-    expect(commandSources(root, 'sh "$WARDEN_PACK_DIR/bin/verify.sh"', [], {}, owner)).toEqual({});
-    expect(commandSources(root, 'node -r "$WARDEN_PACK_DIR/bin/preload.js" "${WARDEN_PACK_DIR}/bin/verify"', [], {}, owner)).toEqual({});
-    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/checks"', [], {}, owner)).toEqual({});
-    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/."', [], {}, owner)).toEqual({});
-    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/"', [], {}, owner)).toEqual({});
-    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/formatter"', [], {}, owner)).toEqual({});
+    expect(commandSources(root, 'sh "$WARDEN_PACK_DIR/bin/verify.sh"', [], { scripts: {}, owner })).toEqual({});
+    expect(commandSources(root, 'node -r "$WARDEN_PACK_DIR/bin/preload.js" "${WARDEN_PACK_DIR}/bin/verify"', [], { scripts: {}, owner })).toEqual({});
+    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/checks"', [], { scripts: {}, owner })).toEqual({});
+    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/."', [], { scripts: {}, owner })).toEqual({});
+    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/"', [], { scripts: {}, owner })).toEqual({});
+    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/formatter"', [], { scripts: {}, owner })).toEqual({});
     const worker = { ...owner, exactNodeEntry: true };
-    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/bin/verify.js"', [], {}, worker)).toEqual({});
-    expect(() => commandSources(root, 'node "$WARDEN_PACK_DIR/."', [], {}, worker)).toThrow("does not resolve to a file");
-    expect(() => commandSources(root, 'sh "$WARDEN_PACK_DIR/bin/missing.sh"', [], {}, owner)).toThrow(expect.objectContaining({
+    expect(commandSources(root, 'node "$WARDEN_PACK_DIR/bin/verify.js"', [], { scripts: {}, owner: worker })).toEqual({});
+    expect(() => commandSources(root, 'node "$WARDEN_PACK_DIR/."', [], { scripts: {}, owner: worker })).toThrow("does not resolve to a file");
+    expect(() => commandSources(root, 'sh "$WARDEN_PACK_DIR/bin/missing.sh"', [], { scripts: {}, owner })).toThrow(expect.objectContaining({
       file: owner.file,
       pointer: "/guardrails/format-check/implementation",
       message: expect.stringContaining("does not resolve to a file in its signed pack sources"),

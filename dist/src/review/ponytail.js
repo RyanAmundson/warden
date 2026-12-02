@@ -5,53 +5,84 @@ const SHAPE = `Reviewed head: <full commit id>
 net: -<N> lines possible.`;
 const INSTRUCTIONS = "Use the ponytail:ponytail-review skill to review only unnecessary complexity. Include a repository-relative file even for a single-file change. For a finding still open from the previous round, append [earlier N] to the end of its line. If there are no findings, replace the finding and net lines with Lean already. Ship.";
 const FINDING = /^(.+):L([1-9]\d*)(?:-([1-9]\d*))?: (delete|stdlib|native|yagni|shrink): (.+?)\. (.+)$/;
+const HEAD = /^Reviewed head: (\S+)$/;
+const EARLIER = /^ \[earlier ([1-9]\d*)\]$/;
+const NET = /^net: -\d+ lines possible\.$/;
+const LEAN = "Lean already. Ship.";
+const MARKER = " [earlier";
+const RERUN = "the report uses the Ponytail finding and net lines from the review brief.";
+const earlierIn = (row, marker) => (marker === -1 ? undefined : Number(EARLIER.exec(row.slice(marker))?.[1]));
+const parsedRow = (row) => {
+    const marker = row.indexOf(MARKER);
+    const match = FINDING.exec(marker === -1 ? row : row.slice(0, marker));
+    if (match === null)
+        return undefined;
+    const [, file, first, last, tag, title, correction] = match;
+    if (file === undefined || first === undefined || tag === undefined || title === undefined || correction === undefined)
+        return undefined;
+    return { file: posix.normalize(file), first, last, tag, title, correction, earlier: earlierIn(row, marker) };
+};
+const outside = (file) => file === "." || file === ".." || file.startsWith("../") || posix.isAbsolute(file);
+const inRange = (first, last) => {
+    const line = Number(first);
+    const endLine = last === undefined ? undefined : Number(last);
+    return Number.isSafeInteger(line) && (endLine === undefined || (Number.isSafeInteger(endLine) && endLine >= line));
+};
+const knownEarlier = (earlier, scope) => earlier === undefined || (Number.isSafeInteger(earlier) && scope.previousHead !== undefined &&
+    (scope.previous === undefined || scope.previous.some((finding) => finding.n === earlier)));
+const rejectionOf = (parsed, scope) => {
+    if (outside(parsed.file))
+        return "The Ponytail report has a finding outside the repository";
+    if (!inRange(parsed.first, parsed.last))
+        return "The Ponytail report has an invalid line range";
+    if (!knownEarlier(parsed.earlier, scope))
+        return "The Ponytail report refers to an unknown previous finding";
+    return undefined;
+};
+const rawFinding = (parsed, n) => ({
+    n,
+    severity: "minor",
+    title: `${parsed.tag}: ${parsed.title}`,
+    file: parsed.file,
+    line: Number(parsed.first),
+    ...(parsed.last === undefined ? {} : { endLine: Number(parsed.last) }),
+    reproducesOn: parsed.earlier === undefined ? ["head"] : ["head", "previous"],
+    spec: false,
+    ...(parsed.earlier === undefined ? {} : { earlier: parsed.earlier }),
+    flaky: false,
+    correction: parsed.correction,
+});
+const findingOf = (row, scope, n) => {
+    const parsed = parsedRow(row);
+    if (parsed === undefined)
+        return "The Ponytail report has an unreadable finding";
+    const rejection = rejectionOf(parsed, scope);
+    return rejection === undefined ? rawFinding(parsed, n) : rejection;
+};
+const findingsOf = (rows, scope) => {
+    const findings = [];
+    for (const row of rows) {
+        const finding = findingOf(row, scope, findings.length + 1);
+        if (typeof finding === "string")
+            return finding;
+        findings.push(finding);
+    }
+    return findings;
+};
+const invalid = (reviewedHead, title) => reviewError(reviewedHead, title, RERUN);
+const stated = (rows) => NET.test(rows.pop() ?? "") && rows.length > 0;
 const normalize = (report, scope) => {
     const rows = report.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    const reviewedHead = /^Reviewed head: (\S+)$/.exec(rows.shift() ?? "")?.[1] ?? "";
+    const reviewedHead = HEAD.exec(rows.shift() ?? "")?.[1] ?? "";
     if (reviewedHead !== scope.head) {
         return reviewError(reviewedHead, "The Ponytail report does not name the requested head", `the reviewer reviews ${scope.head} and starts its report with Reviewed head: ${scope.head}.`);
     }
-    if (rows.length === 1 && rows[0] === "Lean already. Ship.")
+    if (rows.length === 1 && rows[0] === LEAN)
         return { verdict: "pass", reviewedHead, findings: [] };
-    const invalid = (title) => reviewError(reviewedHead, title, "the report uses the Ponytail finding and net lines from the review brief.");
-    if (!/^net: -\d+ lines possible\.$/.test(rows.pop() ?? "") || rows.length === 0) {
-        return invalid("The Ponytail report has no complete findings or clean verdict");
-    }
-    const findings = [];
-    for (const row of rows) {
-        const marker = row.indexOf(" [earlier");
-        const match = FINDING.exec(marker === -1 ? row : row.slice(0, marker));
-        if (match === null)
-            return invalid("The Ponytail report has an unreadable finding");
-        const [, file, first, last, tag, title, correction] = match;
-        const normalized = posix.normalize(file);
-        if (normalized === "." || normalized === ".." || normalized.startsWith("../") || posix.isAbsolute(normalized)) {
-            return invalid("The Ponytail report has a finding outside the repository");
-        }
-        const line = Number(first);
-        const endLine = last === undefined ? undefined : Number(last);
-        if (!Number.isSafeInteger(line) || (endLine !== undefined && (!Number.isSafeInteger(endLine) || endLine < line))) {
-            return invalid("The Ponytail report has an invalid line range");
-        }
-        const earlier = marker === -1 ? undefined : Number(/^ \[earlier ([1-9]\d*)\]$/.exec(row.slice(marker))?.[1]);
-        if (earlier !== undefined && (!Number.isSafeInteger(earlier) || scope.previousHead === undefined || (scope.previous !== undefined && !scope.previous.some((finding) => finding.n === earlier)))) {
-            return invalid("The Ponytail report refers to an unknown previous finding");
-        }
-        findings.push({
-            n: findings.length + 1,
-            severity: "minor",
-            title: `${tag}: ${title}`,
-            file: normalized,
-            line,
-            ...(endLine === undefined ? {} : { endLine }),
-            reproducesOn: earlier === undefined ? ["head"] : ["head", "previous"],
-            spec: false,
-            ...(earlier === undefined ? {} : { earlier }),
-            flaky: false,
-            correction: correction,
-        });
-    }
-    return { verdict: "fail", reviewedHead, findings };
+    if (!stated(rows))
+        return invalid(reviewedHead, "The Ponytail report has no complete findings or clean verdict");
+    const findings = findingsOf(rows, scope);
+    return typeof findings === "string" ? invalid(reviewedHead, findings) : { verdict: "fail", reviewedHead, findings };
 };
 export const ponytailReview = {
     id: "ponytail-review",

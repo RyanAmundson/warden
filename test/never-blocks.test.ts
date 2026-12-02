@@ -60,8 +60,9 @@ describe("source never asks a harness to block", () => {
   });
 
   it("no daemon next action asks to reset, delete, or rewrite history", () => {
-    const daemon = readFileSync(join(warden, "src/runner/daemon.ts"), "utf8");
-    expect(daemon).not.toMatch(/every ref|resetting or deleting|remove commit/);
+    const parts = files(join(warden, "src/runner")).filter((path) => /\/daemon[^/]*\.ts$/.test(path));
+    expect(parts.length).toBeGreaterThan(0);
+    for (const part of parts) expect(readFileSync(part, "utf8"), part).not.toMatch(/every ref|resetting or deleting|remove commit/);
   });
 });
 

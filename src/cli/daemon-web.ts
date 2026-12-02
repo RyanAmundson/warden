@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { pipeline } from "node:stream";
-import type { Daemon } from "../runner/daemon.js";
+import { type Daemon } from "../runner/daemon-runtime.js";
 import { HttpError, sendJson } from "./daemon-http.js";
 import { projectsOf } from "./daemon-projects.js";
 import { SAFE_NAME, VIDEO_FILE, videosRoot } from "./video.js";
@@ -17,8 +17,26 @@ const PAGES = new Set(["/", "/runs", "/run", "/failures", "/configuration", "/pr
 
 const ASSETS: Record<string, string> = {
   "/app.css": "text/css; charset=utf-8",
+  "/about.js": "text/javascript; charset=utf-8",
   "/app.js": "text/javascript; charset=utf-8",
+  "/bridges/dashboard.js": "text/javascript; charset=utf-8",
+  "/dashboard-controls.js": "text/javascript; charset=utf-8",
+  "/dashboard-data.js": "text/javascript; charset=utf-8",
+  "/dashboard-format.js": "text/javascript; charset=utf-8",
+  "/dashboard-shell.js": "text/javascript; charset=utf-8",
+  "/pack-catalog.js": "text/javascript; charset=utf-8",
+  "/pack-settings.js": "text/javascript; charset=utf-8",
+  "/policy-results.js": "text/javascript; charset=utf-8",
+  "/project-checks.js": "text/javascript; charset=utf-8",
+  "/render-mode.js": "text/javascript; charset=utf-8",
   "/render.js": "text/javascript; charset=utf-8",
+  "/rule-catalog.js": "text/javascript; charset=utf-8",
+  "/run-checks.js": "text/javascript; charset=utf-8",
+  "/run-detail.js": "text/javascript; charset=utf-8",
+  "/run-findings.js": "text/javascript; charset=utf-8",
+  "/run-list.js": "text/javascript; charset=utf-8",
+  "/run-outcome.js": "text/javascript; charset=utf-8",
+  "/settings-actions.js": "text/javascript; charset=utf-8",
   "/fonts/Archivo.woff2": "font/woff2",
   "/fonts/JetBrainsMono.woff2": "font/woff2",
 };

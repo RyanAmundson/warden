@@ -1,15 +1,17 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
 import { linkRecord, wardenHome } from "../runner/evidence.js";
-export function reviewRepository(root) {
-    const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trimEnd();
-    return realpathSync(common);
-}
+import { escapeDirectory, failedWith, listEscapes, readRuling, readSeriesOwner, recordSeriesOwner, seriesPath } from "./series.js";
 const roundId = (number, entry) => `${number}:${sha256(canonicalJson(JSON.parse(JSON.stringify(entry))))}`;
-const seriesPath = (key) => join(wardenHome(), "review", sha256(canonicalJson([key.repository, key.series, key.target, key.capability])));
 const roundPath = (directory, number) => join(directory, `round-${number}.json`);
+const ofRepository = (round, directory, repository) => {
+    if (typeof round.input?.repository !== "string" || seriesPath(round.input) !== directory)
+        throw new Error("invalid series");
+    return round.input.repository === repository;
+};
+const complete = (round, number) => round.schema === 1 && round.number === number && round.input !== undefined && round.result !== undefined &&
+    round.id === roundId(number, { input: round.input, result: round.result });
 const readRound = (directory, number, repository) => {
     const path = roundPath(directory, number);
     let text;
@@ -17,7 +19,7 @@ const readRound = (directory, number, repository) => {
         text = readFileSync(path, "utf8");
     }
     catch (cause) {
-        if (cause.code !== "ENOENT")
+        if (!failedWith(cause, "ENOENT"))
             throw cause;
         if (repository === undefined)
             return undefined;
@@ -25,17 +27,11 @@ const readRound = (directory, number, repository) => {
     }
     try {
         const round = JSON.parse(text);
-        if (repository !== undefined) {
-            if (typeof round.input?.repository !== "string" || seriesPath(round.input) !== directory)
-                throw new Error("invalid series");
-            if (round.input.repository !== repository)
-                return undefined;
-        }
-        if (round.schema !== 1 || round.number !== number || round.input === undefined ||
-            round.result === undefined || round.id !== roundId(number, { input: round.input, result: round.result })) {
-            throw new Error("invalid round");
-        }
-        return round;
+        if (repository !== undefined && !ofRepository(round, directory, repository))
+            return undefined;
+        if (complete(round, number))
+            return round;
+        throw new Error("invalid round");
     }
     catch {
         throw new Error(`Invalid review round at ${path}. Next action: restore the recorded round from backup.`);
@@ -59,56 +55,36 @@ export function listRounds(key) {
         rounds.push(round);
     }
 }
-const ownerPath = (directory) => join(directory, "owner.json");
-function readSeriesOwner(directory) {
-    const path = ownerPath(directory);
-    let text;
+const seriesDirectories = (root) => {
     try {
-        text = readFileSync(path, "utf8");
-    }
-    catch (cause) {
-        if (cause.code === "ENOENT")
-            return undefined;
-        throw cause;
-    }
-    try {
-        const owner = JSON.parse(text);
-        if ([owner.repository, owner.series, owner.target, owner.capability].every((part) => typeof part === "string") &&
-            seriesPath(owner) === directory)
-            return owner;
-        throw new Error("invalid series ownership");
-    }
-    catch {
-        return new Error(`Invalid review series owner at ${path}. Next action: restore the series owner from backup.`);
-    }
-}
-const repositoryRounds = (repository, onlyEscapes) => {
-    const root = join(wardenHome(), "review");
-    let directories;
-    try {
-        directories = readdirSync(root, { withFileTypes: true })
+        return readdirSync(root, { withFileTypes: true })
             .filter((entry) => entry.isDirectory() && /^[a-f0-9]{64}$/.test(entry.name))
             .map((entry) => entry.name)
             .sort();
     }
     catch (cause) {
-        if (cause.code === "ENOENT")
+        if (failedWith(cause, "ENOENT"))
             return [];
         throw cause;
     }
+};
+const roundNumbers = (directory, escapes) => {
+    const pattern = escapes ? /^escape-([1-9]\d*)$/ : /^round-([1-9]\d*)\.json$/;
+    return readdirSync(directory, { withFileTypes: true })
+        .filter((entry) => escapes ? entry.isDirectory() : entry.isFile())
+        .map((entry) => Number(pattern.exec(entry.name)?.[1]))
+        .filter(Number.isSafeInteger)
+        .sort((left, right) => left - right);
+};
+const repositoryRounds = (repository, onlyEscapes) => {
+    const root = join(wardenHome(), "review");
     const rounds = [];
-    for (const name of directories) {
+    for (const name of seriesDirectories(root)) {
         const directory = join(root, name);
         const owner = readSeriesOwner(directory);
         if (owner !== undefined && !(owner instanceof Error) && owner.repository !== repository)
             continue;
-        const pattern = onlyEscapes ? /^escape-([1-9]\d*)$/ : /^round-([1-9]\d*)\.json$/;
-        const numbers = readdirSync(directory, { withFileTypes: true })
-            .filter((entry) => onlyEscapes ? entry.isDirectory() : entry.isFile())
-            .map((entry) => Number(pattern.exec(entry.name)?.[1]))
-            .filter(Number.isSafeInteger)
-            .sort((left, right) => left - right);
-        for (const number of numbers) {
+        for (const number of roundNumbers(directory, onlyEscapes)) {
             const round = readRound(directory, number, repository);
             if (round === undefined)
                 continue;
@@ -121,25 +97,6 @@ const repositoryRounds = (repository, onlyEscapes) => {
 };
 export const listRepositoryEscapeRounds = (repository) => repositoryRounds(repository, true);
 export const listRepositoryRounds = (repository) => repositoryRounds(repository, false);
-function recordSeriesOwner(directory, { repository, series, target, capability }) {
-    const owner = readSeriesOwner(directory);
-    if (owner instanceof Error)
-        throw owner;
-    if (owner !== undefined)
-        return;
-    try {
-        linkRecord(ownerPath(directory), { repository, series, target, capability });
-    }
-    catch (cause) {
-        if (cause.code !== "EEXIST")
-            throw cause;
-        const recorded = readSeriesOwner(directory);
-        if (recorded instanceof Error)
-            throw recorded;
-        if (recorded === undefined)
-            throw cause;
-    }
-}
 export function recordRound(entry, previous) {
     const { input } = entry;
     const number = (previous?.number ?? 0) + 1;
@@ -158,102 +115,12 @@ export function recordRound(entry, previous) {
         return { round, rulings: [], active: round.result.findings };
     }
     catch (cause) {
-        if (cause.code !== "EEXIST")
+        if (!failedWith(cause, "EEXIST"))
             throw cause;
         const recorded = readRound(directory, number);
         if (recorded?.id === id)
             return reviewState(recorded);
         throw new Error(`Review series ${input.series} already has a different round ${number}. Next action: run warden review history for this series and use its latest completed round ID.`);
-    }
-}
-const rulingPath = (directory, round, finding) => join(directory, `error-${round.number}-${finding}.json`);
-const readRuling = (directory, round, finding) => {
-    const path = rulingPath(directory, round, finding);
-    let text;
-    try {
-        text = readFileSync(path, "utf8");
-    }
-    catch (cause) {
-        if (cause.code === "ENOENT")
-            return undefined;
-        throw cause;
-    }
-    try {
-        const ruling = JSON.parse(text);
-        if (ruling.round === round.id && ruling.finding === finding &&
-            (ruling.role === "independent-reviewer" || ruling.role === "repository-owner") &&
-            [ruling.actor, ruling.reason, ruling.evidence, ruling.ruledAt].every((value) => typeof value === "string" && value.trim() !== ""))
-            return ruling;
-        throw new Error("invalid ruling");
-    }
-    catch {
-        throw new Error(`Invalid review ruling at ${path}. Next action: restore the recorded ruling from backup.`);
-    }
-};
-export function recordReviewerError(round, input) {
-    const directory = seriesPath(round.input);
-    const ruling = { ...input, round: round.id, ruledAt: new Date().toISOString() };
-    try {
-        linkRecord(rulingPath(directory, round, input.finding), ruling);
-        return ruling;
-    }
-    catch (cause) {
-        if (cause.code !== "EEXIST")
-            throw cause;
-        const prior = readRuling(directory, round, input.finding);
-        if (prior?.role === input.role && prior.actor === input.actor && prior.reason === input.reason && prior.evidence === input.evidence)
-            return prior;
-        throw new Error(`Finding ${input.finding} already has a different ruling. Next action: run warden review history for this series to inspect it.`);
-    }
-}
-const escapeKey = (finding, practice) => `${sha256(canonicalJson([finding, practice]))}.json`;
-const escapeDirectory = (directory, round) => join(directory, `escape-${round.number}`);
-const readEscape = (directory, name, round) => {
-    const path = join(directory, name);
-    const source = readFileSync(path, "utf8");
-    try {
-        const escape = JSON.parse(source);
-        if (escape.kind === "escaped" && escape.round === round.id && escape.head === round.input.head &&
-            typeof escape.practice === "string" && escape.practice.length > 0 &&
-            round.result.findings.some(({ n }) => n === escape.finding) && escapeKey(escape.finding, escape.practice) === name &&
-            (escape.role === "independent-reviewer" || escape.role === "repository-owner") &&
-            [escape.actor, escape.reason, escape.evidence, escape.confirmedAt].every((value) => typeof value === "string" && value.trim() !== ""))
-            return escape;
-        throw new Error("invalid confirmation");
-    }
-    catch {
-        throw new Error(`Invalid review confirmation at ${path}. Next action: restore the confirmation from backup.`);
-    }
-};
-const listEscapes = (directory, round) => {
-    let names;
-    try {
-        names = readdirSync(directory);
-    }
-    catch (cause) {
-        if (cause.code === "ENOENT")
-            return [];
-        throw cause;
-    }
-    return names.filter((name) => /^[a-f0-9]{64}\.json$/.test(name)).sort().map((name) => readEscape(directory, name, round));
-};
-export function recordEscape(round, input) {
-    const series = seriesPath(round.input);
-    if (readRuling(series, round, input.finding) !== undefined) {
-        throw new Error(`Finding ${input.finding} has a reviewer-error ruling. Next action: run warden review history for this series to inspect it.`);
-    }
-    recordSeriesOwner(series, round.input);
-    const directory = escapeDirectory(series, round);
-    const name = escapeKey(input.finding, input.practice);
-    const escape = { ...input, kind: "escaped", round: round.id, head: round.input.head, confirmedAt: new Date().toISOString() };
-    try {
-        linkRecord(join(directory, name), escape);
-        return escape;
-    }
-    catch (cause) {
-        if (cause.code !== "EEXIST")
-            throw cause;
-        return readEscape(directory, name, round);
     }
 }
 export function reviewState(round) {

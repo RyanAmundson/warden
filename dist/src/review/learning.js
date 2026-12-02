@@ -5,32 +5,35 @@ import { LOCK_PATH, canonicalJson, readLock, sha256 } from "../compiler/lock.js"
 import { RecordError, loadRecords } from "../records/load.js";
 import { listDisputeRulings } from "../runner/disputes.js";
 import { readEvidence } from "../runner/evidence.js";
-import { listRepositoryEscapeRounds, listRepositoryRounds, reviewHistoryState, reviewRepository, reviewState } from "./history.js";
+import { listRepositoryEscapeRounds, listRepositoryRounds, reviewHistoryState, reviewState } from "./history.js";
+import { reviewRepository } from "./series.js";
 const guardrailKey = (pack, guardrail) => JSON.stringify([pack, guardrail]);
-export async function retainedMutations(set, wardenRoot, recorded) {
+const currentPolicy = async (set, wardenRoot, measured) => {
+    const { root } = set;
+    if (!measured || !existsSync(join(root, LOCK_PATH)))
+        return { current: undefined, issue: undefined };
+    try {
+        const actual = canonicalJson(readLock(root));
+        const expected = await expectedOutputs(set, root, wardenRoot);
+        return { current: actual === canonicalJson(expected.lock) ? sha256(actual) : undefined, issue: undefined };
+    }
+    catch (error) {
+        if (!(error instanceof RecordError || error instanceof SyntaxError))
+            throw error;
+        return { current: undefined, issue: error.message };
+    }
+};
+async function retainedMutations(set, wardenRoot, recorded) {
     const { root } = set;
     const measurements = recorded.filter((event) => (event.kind === "mutation" || event.kind === "hollow") && event.root === root && event.mutations !== undefined &&
         event.pack !== undefined && event.guardrail !== undefined);
-    let currentPolicy;
-    let mutationPolicyIssue;
-    if (measurements.length > 0 && existsSync(join(root, LOCK_PATH))) {
-        try {
-            const actual = canonicalJson(readLock(root));
-            const expected = await expectedOutputs(set, root, wardenRoot);
-            if (actual === canonicalJson(expected.lock))
-                currentPolicy = sha256(actual);
-        }
-        catch (error) {
-            if (!(error instanceof RecordError || error instanceof SyntaxError))
-                throw error;
-            mutationPolicyIssue = error.message;
-        }
-    }
+    const current = await currentPolicy(set, wardenRoot, measurements.length > 0);
+    const mutationPolicyIssue = current.issue;
     const measuredGuardrails = new Set(measurements.map(({ pack, guardrail }) => JSON.stringify([pack, guardrail])));
     const strength = new Map();
     for (const event of measurements) {
         const { at, policy, pack, guardrail, mutations } = event;
-        if (policy !== undefined && policy === currentPolicy && mutations !== undefined && pack !== undefined && guardrail !== undefined) {
+        if (policy !== undefined && policy === current.current && mutations !== undefined && pack !== undefined && guardrail !== undefined) {
             strength.set(guardrailKey(pack, guardrail), { at, policy, mutations });
         }
     }
@@ -39,12 +42,13 @@ export async function retainedMutations(set, wardenRoot, recorded) {
 function independentOccurrences(events) {
     const parents = events.map((_, index) => index);
     const owner = new Map();
+    const parentOf = (index) => parents[index] ?? index;
     const find = (index) => {
         let root = index;
-        while (parents[root] !== root)
-            root = parents[root];
+        while (parentOf(root) !== root)
+            root = parentOf(root);
         while (index !== root) {
-            const next = parents[index];
+            const next = parentOf(index);
             parents[index] = root;
             index = next;
         }
@@ -68,39 +72,49 @@ function independentOccurrences(events) {
         return true;
     });
 }
+const squashed = (value) => value.trim().replace(/\s+/g, " ");
+const recurring = (finding) => finding.blocks && finding.file !== undefined && finding.earlier === undefined &&
+    finding.reproducesOn.includes("head") && !finding.reproducesOn.includes("base");
+const occurrenceOf = (round, finding) => {
+    const { head, series, target, capability, report } = round.input;
+    return { head, series, target, capability, round: round.id, finding: finding.n, report: report.sha256 };
+};
+const addOccurrence = (groups, round, practice, finding) => {
+    const title = squashed(finding.title);
+    const correction = squashed(finding.correction);
+    if (title === "" || correction === "")
+        return;
+    const key = canonicalJson([practice, title, correction]);
+    const group = groups.get(key) ?? { practice, title, correction, occurrences: [] };
+    group.occurrences.push(occurrenceOf(round, finding));
+    groups.set(key, group);
+};
+const collect = (round, practices, groups) => {
+    const { upholds } = round.input;
+    const [upheld] = upholds;
+    if (upholds.length !== 1 || upheld === undefined || practices.get(upheld.id) !== upheld.statement)
+        return;
+    for (const finding of reviewState(round).active) {
+        if (recurring(finding))
+            addOccurrence(groups, round, upheld.id, finding);
+    }
+};
+const proposals = (groups, minimum) => [...groups.values()]
+    .map((group) => ({ ...group, occurrences: independentOccurrences(group.occurrences) }))
+    .filter(({ occurrences }) => occurrences.length >= minimum)
+    .map(({ practice, title, correction, occurrences }) => ({
+    action: "add", practice, evidence: [{ kind: "recurring-review-finding", title, correction, occurrences }],
+}));
 export function recurringReviewProposals(set, repository) {
     const minimum = set.config.learning?.repeatFindings;
     if (minimum === undefined)
         return [];
     const practices = new Map(set.packs.flatMap((pack) => pack.practices.map(({ id, statement }) => [id, statement])));
     const groups = new Map();
-    const normalize = (value) => value.trim().replace(/\s+/g, " ");
     const rounds = listRepositoryRounds(repository).sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.id.localeCompare(b.id));
-    for (const round of rounds) {
-        const { head, series, target, capability, upholds, report } = round.input;
-        const [upheld] = upholds;
-        if (upholds.length !== 1 || upheld === undefined || practices.get(upheld.id) !== upheld.statement)
-            continue;
-        for (const finding of reviewState(round).active) {
-            if (!finding.blocks || finding.file === undefined || finding.earlier !== undefined ||
-                !finding.reproducesOn.includes("head") || finding.reproducesOn.includes("base"))
-                continue;
-            const title = normalize(finding.title);
-            const correction = normalize(finding.correction);
-            if (title === "" || correction === "")
-                continue;
-            const key = canonicalJson([upheld.id, title, correction]);
-            const group = groups.get(key) ?? { practice: upheld.id, title, correction, occurrences: [] };
-            group.occurrences.push({ head, series, target, capability, round: round.id, finding: finding.n, report: report.sha256 });
-            groups.set(key, group);
-        }
-    }
-    return [...groups.values()]
-        .map((group) => ({ ...group, occurrences: independentOccurrences(group.occurrences) }))
-        .filter(({ occurrences }) => occurrences.length >= minimum)
-        .map(({ practice, title, correction, occurrences }) => ({
-        action: "add", practice, evidence: [{ kind: "recurring-review-finding", title, correction, occurrences }],
-    }));
+    for (const round of rounds)
+        collect(round, practices, groups);
+    return proposals(groups, minimum);
 }
 export async function learningEditProposals(set, wardenRoot) {
     const { project } = set.config;
@@ -170,55 +184,73 @@ export async function learningRemovalProposals(set, wardenRoot, addPractices) {
         });
     }));
 }
+const outcomeOf = (e, root) => {
+    const { guardrail, pack, file, tier, sourceRun } = e;
+    if ((e.kind !== "resolved" && e.kind !== "stalled") || e.root !== root || guardrail === undefined || pack === undefined ||
+        file === undefined || tier === undefined || sourceRun === undefined)
+        return undefined;
+    return { pack, guardrail, tier, sourceRun, file, resolved: e.kind === "resolved" };
+};
+const addTally = (tally, key, event) => {
+    const events = tally.get(key) ?? new Set();
+    events.add(event);
+    tally.set(key, events);
+};
+const talliesOf = (recorded, root) => {
+    const tallies = { resolved: new Map(), stalls: new Map() };
+    for (const e of recorded) {
+        const outcome = outcomeOf(e, root);
+        if (outcome === undefined)
+            continue;
+        const { tier, sourceRun, file } = outcome;
+        addTally(outcome.resolved ? tallies.resolved : tallies.stalls, guardrailKey(outcome.pack, outcome.guardrail), JSON.stringify([tier, sourceRun, file]));
+    }
+    return tallies;
+};
+const countsOf = (keys) => {
+    const counts = new Map();
+    for (const key of keys)
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+    return counts;
+};
+const upheldOf = (project, root) => countsOf(listDisputeRulings(project, root).filter((ruling) => ruling.status === "upheld").map((ruling) => guardrailKey(ruling.pack, ruling.guardrail)));
+const escapedOf = (root) => countsOf(listRepositoryEscapeRounds(reviewRepository(root)).flatMap((round) => reviewHistoryState(round).escapes.map(({ practice }) => practice)));
+const ratio = (part, total) => (total === 0 ? null : part / total);
+const loadOf = (scored, key) => {
+    const measurement = scored.strength.get(key)?.mutations;
+    return {
+        resolutions: scored.resolved.get(key)?.size ?? 0,
+        stalls: scored.stalls.get(key)?.size ?? 0,
+        disputes: scored.upheld.get(key) ?? 0,
+        measurement,
+        variants: measurement === undefined ? 0 : measurement.caught.length + measurement.missed.length,
+    };
+};
 export async function learningScorecard(root, wardenRoot) {
     const set = await loadRecords(root, wardenRoot);
     const { project } = set.config;
-    const resolved = new Map();
-    const stalls = new Map();
-    const upheld = new Map();
-    const escaped = new Map();
     const recorded = readEvidence(project);
-    const { strength, measuredGuardrails, mutationPolicyIssue } = await retainedMutations(set, wardenRoot, recorded);
-    for (const e of recorded) {
-        if ((e.kind !== "resolved" && e.kind !== "stalled") || e.root !== root || e.guardrail === undefined || e.pack === undefined ||
-            e.file === undefined || e.tier === undefined || e.sourceRun === undefined)
-            continue;
-        const key = guardrailKey(e.pack, e.guardrail);
-        const evidence = e.kind === "resolved" ? resolved : stalls;
-        const events = evidence.get(key) ?? new Set();
-        events.add(JSON.stringify([e.tier, e.sourceRun, e.file]));
-        evidence.set(key, events);
-    }
-    for (const ruling of listDisputeRulings(project, root)) {
-        if (ruling.status !== "upheld")
-            continue;
-        const key = guardrailKey(ruling.pack, ruling.guardrail);
-        upheld.set(key, (upheld.get(key) ?? 0) + 1);
-    }
-    for (const round of listRepositoryEscapeRounds(reviewRepository(root))) {
-        for (const { practice } of reviewHistoryState(round).escapes) {
-            escaped.set(practice, (escaped.get(practice) ?? 0) + 1);
-        }
-    }
+    const kept = await retainedMutations(set, wardenRoot, recorded);
+    const tallies = talliesOf(recorded, root);
+    const upheld = upheldOf(project, root);
+    const escaped = escapedOf(root);
+    const scored = { ...tallies, upheld, escaped, ...kept };
+    const { mutationPolicyIssue } = scored;
     return set.packs.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails.map((guardrail) => {
         const key = guardrailKey(pack.id, guardrail.id);
-        const resolutions = resolved.get(key)?.size ?? 0;
-        const disputes = upheld.get(key) ?? 0;
-        const total = resolutions + disputes;
-        const measurement = strength.get(key)?.mutations;
-        const variants = measurement === undefined ? 0 : measurement.caught.length + measurement.missed.length;
+        const { resolutions, stalls, disputes, measurement, variants } = loadOf(scored, key);
         return {
             pack: pack.id,
             practice: practice.id,
             guardrail: guardrail.id,
             resolved: resolutions,
-            stalls: stalls.get(key)?.size ?? 0,
+            stalls,
             upheldDisputes: disputes,
-            precision: total === 0 ? null : resolutions / total,
-            confirmedPracticeEscapes: escaped.get(practice.id) ?? 0,
-            mutationStrength: measurement === undefined || variants === 0 ? null : measurement.caught.length / variants,
+            precision: ratio(resolutions, resolutions + disputes),
+            confirmedPracticeEscapes: scored.escaped.get(practice.id) ?? 0,
+            mutationStrength: measurement === undefined ? null : ratio(measurement.caught.length, variants),
             ...(measurement === undefined ? {} : { mutations: measurement }),
-            ...(mutationPolicyIssue !== undefined && measuredGuardrails.has(key) ? { mutationPolicyIssue } : {}),
+            ...(mutationPolicyIssue !== undefined && scored.measuredGuardrails.has(key) ? { mutationPolicyIssue } : {}),
         };
     })));
 }

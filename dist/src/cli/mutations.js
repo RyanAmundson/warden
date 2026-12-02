@@ -1,16 +1,16 @@
 import { join } from "node:path";
-import { runMutations } from "../compiler/examples.js";
+import { runMutations } from "../compiler/example-mutations.js";
 import { LOCK_PATH, bundledTools, canonicalJson, readLock, sha256 } from "../compiler/lock.js";
 import { RecordError, loadRecords } from "../records/load.js";
 import { appendEvidence } from "../runner/evidence.js";
 import { findTampering } from "../runner/tamper.js";
 import { verifyCheckBase } from "./base.js";
-export async function runMutationReview(root, wardenRoot, requestedBase, rule, format) {
+export async function runMutationReview(root, wardenRoot, { requestedBase, rule, format }) {
     const set = await loadRecords(root, wardenRoot);
     const base = verifyCheckBase(root, requestedBase, set.config.base);
     const assertPolicy = async () => {
         const current = await loadRecords(root, wardenRoot);
-        const drift = await findTampering(current, wardenRoot, base, false);
+        const drift = await findTampering(current, wardenRoot, base, { staged: false });
         if (drift.length > 0) {
             throw new RecordError(join(root, LOCK_PATH), "", `Warden could not verify the policy (${drift[0]?.detail}). Next action: resolve the reported policy change with warden check --base ${base.name} --tier boundary before measuring mutations.`);
         }

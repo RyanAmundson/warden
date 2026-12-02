@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { eslintAdapter } from "../src/adapters/eslint.js";
-import { loadRecords } from "../src/records/load.js";
+import { readLock } from "../src/compiler/lock.js";
+import { loadRecords, readBundledPacks } from "../src/records/load.js";
 import { runGuardrails } from "../src/runner/run.js";
 
 const repo = resolve(import.meta.dirname, "..");
@@ -56,4 +57,14 @@ it("Warden source passes its own core pack", async () => {
   } finally {
     await rm(project, { recursive: true, force: true });
   }
+});
+
+it("runs its own repository with every bundled pack enabled and compiled", async () => {
+  const bundled = await readBundledPacks(repo);
+  const records = await loadRecords(repo, repo);
+  const enabled = new Set(records.packs.map((pack) => pack.id));
+  expect(bundled.filter((pack) => !enabled.has(pack.id)).map((pack) => pack.id)).toEqual([]);
+  const locked = readLock(repo).guardrails;
+  const rules = bundled.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails));
+  expect(rules.filter((rule) => !(rule.id in locked)).map((rule) => rule.id)).toEqual([]);
 });

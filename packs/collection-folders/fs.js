@@ -39,7 +39,9 @@ const pluralKebabCase = ({ files }) => {
   return [...misnamed].map(([dir, file]) => ({ file, message: `${dir} is not a plural lowercase kebab-case collection name.`, doThis: `Rename ${dir} to lowercase kebab-case and plural, such as [quality-gates].` }));
 };
 
-const itemsShareOneShape = ({ files }) => {
+const entryOf = (name, entry) => (entry === name || entry.startsWith(`${name}.`) ? `<item>${entry.slice(name.length)}` : entry);
+
+const itemsIn = (files) => {
   const collections = new Map();
   for (const file of [...files].sort()) {
     const segments = file.split("/");
@@ -50,27 +52,46 @@ const itemsShareOneShape = ({ files }) => {
       const name = segments[i + 1];
       const item = items.get(name) ?? { first: file, entries: new Map() };
       const entry = segments[i + 2];
-      item.entries.set(entry, entry === name || entry.startsWith(`${name}.`) ? `<item>${entry.slice(name.length)}` : entry);
+      item.entries.set(entry, entryOf(name, entry));
       items.set(name, item);
       collections.set(collection, items);
     }
   }
+  return collections;
+};
+
+const shapeOf = (entries) => [...new Set(entries.values())].sort().join("/");
+
+const shapeMostShare = (items) => {
+  const count = new Map();
+  for (const { entries } of items.values()) count.set(shapeOf(entries), (count.get(shapeOf(entries)) ?? 0) + 1);
+  const ranked = [...count].sort((x, y) => y[1] - x[1]);
+  if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) return undefined;
+  return new Set(ranked[0][0].split("/"));
+};
+
+const lacksOf = (want, entries, name) => [...want].filter((x) => ![...entries].some(([real, compared]) => real === x || compared === x)).map((x) => x.replace("<item>", name));
+
+const extraOf = (want, entries) => [...entries].filter(([real, compared]) => !want.has(real) && !want.has(compared)).map(([real]) => real);
+
+const differences = (want, { entries }, name) => {
+  const lacks = lacksOf(want, entries, name);
+  const extra = extraOf(want, entries);
+  if (lacks.length + extra.length === 0) return undefined;
+  return [lacks.length > 0 ? `lacks [${lacks.join(", ")}]` : "", extra.length > 0 ? `has extra [${extra.join(", ")}]` : ""].filter((x) => x !== "");
+};
+
+const itemsShareOneShape = ({ files }) => {
   const found = [];
-  for (const [collection, items] of collections) {
+  for (const [collection, items] of itemsIn(files)) {
     if (items.size < 2) continue;
-    const shape = (entries) => [...new Set(entries.values())].sort().join("/");
-    const count = new Map();
-    for (const { entries } of items.values()) count.set(shape(entries), (count.get(shape(entries)) ?? 0) + 1);
-    const ranked = [...count].sort((x, y) => y[1] - x[1]);
-    if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) continue;
-    const want = new Set(ranked[0][0].split("/"));
-    for (const [name, { first, entries }] of items) {
-      const lacks = [...want].filter((x) => ![...entries].some(([real, compared]) => real === x || compared === x)).map((x) => x.replace("<item>", name));
-      const extra = [...entries].filter(([real, compared]) => !want.has(real) && !want.has(compared)).map(([real]) => real);
-      if (lacks.length + extra.length === 0) continue;
-      const parts = [lacks.length > 0 ? `lacks [${lacks.join(", ")}]` : "", extra.length > 0 ? `has extra [${extra.join(", ")}]` : ""].filter((x) => x !== "");
+    const want = shapeMostShare(items);
+    if (want === undefined) continue;
+    for (const [name, item] of items) {
+      const parts = differences(want, item, name);
+      if (parts === undefined) continue;
       found.push({
-        file: first,
+        file: item.first,
         message: `${collection}/${name} differs from the shape most items in ${collection} share: ${parts.join(", ")}.`,
         doThis: `Give ${collection}/${name} the top-level files and folders its collection expects: ${[...want].map((x) => x.replace("<item>", name)).join(", ")}.`,
       });

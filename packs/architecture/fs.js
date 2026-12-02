@@ -1,19 +1,8 @@
-import { conformanceOf, groupAncestors, sameModule, stem } from "./groups.js";
+import { conformanceOf, groupsIn, sameModule, stem } from "./groups.js";
 
-export const groupsIn = (files, settings, { allAncestors = false } = {}) => {
-  const groups = new Map();
-  for (const file of [...files].sort()) {
-    for (const group of groupAncestors(file, settings, allAncestors)) {
-      const known = groups.get(group.dir) ?? { ...group, files: [] };
-      known.files.push(file);
-      groups.set(group.dir, known);
-      if (!allAncestors) break;
-    }
-  }
-  return [...groups.values()];
-};
+export { groupsIn } from "./groups.js";
 
-export const anchorOf = (group) => group.files.find((f) => sameModule(f, group.port)) ?? group.files[0];
+const anchorOf = (group) => group.files.find((f) => sameModule(f, group.port)) ?? group.files[0];
 
 const conformancePresent = ({ files, all, settings }) => {
   const present = new Set(all.map(stem));

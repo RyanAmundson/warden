@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -136,7 +136,7 @@ const evidence = async (): Promise<Record<string, unknown>[]> => {
 const tampered = async (): Promise<{ file: unknown; detail: unknown }[]> =>
   (await evidence()).filter((e) => e.kind === "tampered").map((e) => ({ file: e.file, detail: e.detail }));
 
-const check = async (opts: Partial<Parameters<typeof runCheck>[0]> = {}, stage = true): Promise<{ code: number; out: string; err: string }> => {
+const check = async (opts: Omit<Partial<Parameters<typeof runCheck>[0]>, "base"> & { base?: string | undefined } = {}, stage = true): Promise<{ code: number; out: string; err: string }> => {
   if (stage && opts.hook === undefined && (opts.tier ?? "commit") === "commit" && existsSync(join(root, ".git"))) git("add", "-A");
   let out = "";
   let err = "";
@@ -149,7 +149,9 @@ const check = async (opts: Partial<Parameters<typeof runCheck>[0]> = {}, stage =
     return true;
   });
   try {
-    const code = await runCheck({ root, wardenRoot, format: "text", base: "main", ...opts });
+    const { base, ...options } = opts;
+    const selected = "base" in opts ? base : "main";
+    const code = await runCheck({ root, wardenRoot, format: "text", ...options, ...(selected === undefined ? {} : { base: selected }) });
     return { code, out, err };
   } finally {
     o.mockRestore();
@@ -183,6 +185,12 @@ beforeAll(async () => {
   await write(".gitignore", "node_modules\n");
   const { findings } = await compile(template, wardenRoot);
   expect(findings).toEqual([]);
+  await write("a.ts", "// one\nconst a = 1;\n");
+  await write(".warden/baseline.json", `${JSON.stringify({ "warden-no-comments": { "a.ts": 1 } }, null, 2)}\n`);
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  git("checkout", "-q", "-b", "feature");
 });
 
 afterAll(async () => {
@@ -199,13 +207,8 @@ beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "warden-home-"));
   vi.stubEnv("WARDEN_HOME", home);
   await cp(join(templateHome, "bench"), join(home, "bench"), { recursive: true });
-  await cp(template, root, { recursive: true });
-  await write("a.ts", "// one\nconst a = 1;\n");
-  await write(".warden/baseline.json", `${JSON.stringify({ "warden-no-comments": { "a.ts": 1 } }, null, 2)}\n`);
-  git("init", "-q", "-b", "main");
-  git("add", "-A");
-  git("commit", "-q", "-m", "base");
-  git("checkout", "-q", "-b", "feature");
+  cpSync(template, root, { recursive: true });
+  git("update-index", "--refresh");
 });
 
 afterEach(async () => {
@@ -1354,7 +1357,7 @@ describe("a whole-tree Guardrail", () => {
       const { lock, files } = await expectedOutputs(records, root, wardenRoot);
       for (const [file, content] of Object.entries(files)) await write(file, content);
       await write(".warden/lock.json", JSON.stringify(lock));
-      return (await findTampering(records, wardenRoot, "main", false)).filter((entry) => entry.detail === "loosened");
+      return (await findTampering(records, wardenRoot, "main", { staged: false })).filter((entry) => entry.detail === "loosened");
     };
     expect(await changedSettings(withPrinciples)).toEqual([]);
     const explicitExemption = withPrinciples.replace('  - id: principles\n    paths: ["**/*.ts"]', '  - id: principles\n    paths: ["**/*.ts"]\n    settings: { contractExports: [Widget] }');
@@ -2068,25 +2071,25 @@ describe("applyBaseline", () => {
   });
 
   it("ignores violations in files that were not scanned", () => {
-    const { failures, next } = applyBaseline([result("tsc:baseline-errors", ["other.ts"])], {}, ["a.ts"], () => true);
+    const { failures, next } = applyBaseline([result("tsc:baseline-errors", ["other.ts"])], {}, ["a.ts"], { existing: () => true });
     expect(failures).toEqual([]);
     expect(next).toEqual({});
   });
 
   it("project-wide violations always fail and are never baselined", () => {
-    const { failures, next } = applyBaseline([result("legacy", [""])], {}, ["a.ts"], () => true);
+    const { failures, next } = applyBaseline([result("legacy", [""])], {}, ["a.ts"], { existing: () => true });
     expect(failures).toHaveLength(1);
     expect(next).toEqual({});
   });
 
   it("a killed result keeps the baseline", () => {
     const baseline = { g: { "a.ts": 2 } };
-    expect(applyBaseline([result("g", [], "killed")], baseline, ["a.ts"], () => true)).toEqual({ failures: [], next: baseline });
+    expect(applyBaseline([result("g", [], "killed")], baseline, ["a.ts"], { existing: () => true })).toEqual({ failures: [], next: baseline });
   });
 
   it("never absorbs a parse error", () => {
     const baseline = { [PARSE_ERROR]: { "a.ts": 1 }, g: { "a.ts": 1 } };
-    const { failures, next } = applyBaseline([result(PARSE_ERROR, ["a.ts", "other.ts"]), result("g", [], "pass")], baseline, ["a.ts"], () => true);
+    const { failures, next } = applyBaseline([result(PARSE_ERROR, ["a.ts", "other.ts"]), result("g", [], "pass")], baseline, ["a.ts"], { existing: () => true });
     expect(failures.map((f) => f.file)).toEqual(["a.ts"]);
     expect(next).toEqual({ g: { "a.ts": 1 } });
   });

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { serve } from "../../src/cli/daemon.js";
 import { loadRecords, parseConfig } from "../../src/records/load.js";
-import { type Watched } from "../../src/runner/daemon.js";
+import { type Watched } from "../../src/runner/daemon-runtime.js";
 import { appendEvidence } from "../../src/runner/evidence.js";
 
 const wardenRoot = resolve(import.meta.dirname, "../..");

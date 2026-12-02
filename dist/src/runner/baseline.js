@@ -7,9 +7,18 @@ import { listWorktreeEntries } from "./changed.js";
 import { waitingRules } from "./needs.js";
 import { prefixOf, runGuardrails } from "./run.js";
 export const BASELINE_PATH = ".warden/baseline.json";
+const isMap = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const counts = (value) => isMap(value) && Object.values(value).every((count) => typeof count === "number" && Number.isSafeInteger(count) && count >= 0);
+export const isBaseline = (value) => isMap(value) && Object.values(value).every(counts);
+export function parseBaseline(text, file = BASELINE_PATH) {
+    const value = JSON.parse(text);
+    if (!isBaseline(value))
+        throw new Error(`${file} must map guardrail IDs to file paths and nonnegative counts.`);
+    return value;
+}
 export function readBaseline(root) {
     try {
-        return JSON.parse(readFileSync(join(root, BASELINE_PATH), "utf8"));
+        return parseBaseline(readFileSync(join(root, BASELINE_PATH), "utf8"));
     }
     catch (cause) {
         if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
@@ -57,24 +66,27 @@ function applyRuleBaseline(r, entries, files, options) {
     }
     return failures;
 }
-export function applyBaseline(results, baseline, scanned, existing, touched = () => false, canRatchet = () => true) {
-    const next = {};
-    for (const [g, entries] of Object.entries(baseline)) {
-        next[g] = Object.fromEntries(Object.entries(entries).filter(([f]) => existing(f)));
-    }
+const ratcheted = (results, next, files, options) => {
     const failures = [];
-    const parseErrors = results.filter((r) => r.guardrail === PARSE_ERROR).flatMap((r) => r.violations);
-    const unparsed = new Set(parseErrors.map((v) => v.file));
-    failures.push(...parseErrors.filter((v) => scanned.includes(v.file)));
-    delete next[PARSE_ERROR];
-    const files = scanned.filter((f) => !unparsed.has(f));
     for (const r of results) {
         if (r.status === "killed" || r.status === "error" || r.guardrail === PARSE_ERROR)
             continue;
         const entries = next[r.guardrail] ?? {};
-        failures.push(...applyRuleBaseline(r, entries, files, { touched, canRatchet }));
+        failures.push(...applyRuleBaseline(r, entries, files, options));
         next[r.guardrail] = entries;
     }
+    return failures;
+};
+export function applyBaseline(results, baseline, scanned, { existing, touched = () => false, canRatchet = () => true }) {
+    const next = {};
+    for (const [g, entries] of Object.entries(baseline)) {
+        next[g] = Object.fromEntries(Object.entries(entries).filter(([f]) => existing(f)));
+    }
+    const parseErrors = results.filter((r) => r.guardrail === PARSE_ERROR).flatMap((r) => r.violations);
+    const unparsed = new Set(parseErrors.map((v) => v.file));
+    delete next[PARSE_ERROR];
+    const files = scanned.filter((f) => !unparsed.has(f));
+    const failures = [...parseErrors.filter((v) => scanned.includes(v.file)), ...ratcheted(results, next, files, { touched, canRatchet })];
     for (const [g, entries] of Object.entries(next))
         if (Object.keys(entries).length === 0)
             delete next[g];

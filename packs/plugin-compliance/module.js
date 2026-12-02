@@ -22,23 +22,41 @@ const fingerprint = (value) => {
   return createHash("sha256").update(JSON.stringify(sorted(value))).digest("hex").slice(0, 16);
 };
 
+const serviceLock = (service) => Object.fromEntries(Object.entries(service.methods ?? {})
+  .map(([name, method]) => [name, fingerprint({ side: service.side, input: method.input ?? null, result: method.result })]));
+
+const slotLock = (slot) => ({ slot: fingerprint({ entry: slot.entry, instance: slot.instance ?? null, cardinality: slot.cardinality, contract: slot.contract ?? null, kinds: slot.kinds ?? null }) });
+
+const accept = (accepted, id, majors) => {
+  for (const major of majors ?? []) accepted.add(`${id}@${major}`);
+};
+
 // Every contract the manifest publishes, as `<id>@<major>` to each part's fingerprint, and the older majors it still accepts.
 const publishedContracts = (manifest) => {
   const lock = {};
   const accepted = new Set();
   for (const feature of manifest.features ?? []) {
     for (const service of feature.services ?? []) {
-      lock[`${service.id}@${service.version}`] = Object.fromEntries(Object.entries(service.methods ?? {})
-        .map(([name, method]) => [name, fingerprint({ side: service.side, input: method.input ?? null, result: method.result })]));
-      for (const major of service.accepts ?? []) accepted.add(`${service.id}@${major}`);
+      lock[`${service.id}@${service.version}`] = serviceLock(service);
+      accept(accepted, service.id, service.accepts);
     }
     for (const slot of feature.ownedSlots ?? []) {
-      lock[slot.id] = { slot: fingerprint({ entry: slot.entry, instance: slot.instance ?? null, cardinality: slot.cardinality, contract: slot.contract ?? null, kinds: slot.kinds ?? null }) };
-      const base = slot.id.slice(0, slot.id.lastIndexOf("@"));
-      for (const major of slot.accepts ?? []) accepted.add(`${base}@${major}`);
+      lock[slot.id] = slotLock(slot);
+      accept(accepted, slot.id.slice(0, slot.id.lastIndexOf("@")), slot.accepts);
     }
   }
   return { lock, accepted };
+};
+
+const isRegistry = (ts, receiver) => (ts.isIdentifier(receiver) && receiver.text === "registry")
+  || (ts.isPropertyAccessExpression(receiver) && receiver.name.text === "registry");
+
+const requestedId = (ts, node, consts) => {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== "request") return undefined;
+  const [target] = node.arguments;
+  if (!isRegistry(ts, node.expression.expression) || !target) return undefined;
+  if (ts.isStringLiteralLike(target)) return target.text;
+  return ts.isIdentifier(target) ? consts.get(target.text) : undefined;
 };
 
 // The peer services the plugin's production code requests: each `registry.request(target, …)`
@@ -56,16 +74,9 @@ const peerRequests = (ts, files, own) => {
     };
     collect(file.source);
     const visit = (node) => {
-      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "request") {
-        const receiver = node.expression.expression;
-        const onRegistry = (ts.isIdentifier(receiver) && receiver.text === "registry")
-          || (ts.isPropertyAccessExpression(receiver) && receiver.name.text === "registry");
-        const [target] = node.arguments;
-        const id = !onRegistry || !target ? undefined
-          : ts.isStringLiteralLike(target) ? target.text : ts.isIdentifier(target) ? consts.get(target.text) : undefined;
-        const match = id === undefined ? null : PEER_ID.exec(id);
-        if (match && match[1] !== "host" && !own.has(match[1])) found.push({ id, file: file.file, line: lineOf(file, node), versioned: match[3] !== undefined });
-      }
+      const id = requestedId(ts, node, consts);
+      const match = id === undefined ? null : PEER_ID.exec(id);
+      if (match && match[1] !== "host" && !own.has(match[1])) found.push({ id, file: file.file, line: lineOf(file, node), versioned: match[3] !== undefined });
       ts.forEachChild(node, visit);
     };
     visit(file.source);

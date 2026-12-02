@@ -19,20 +19,22 @@ const meta = {
     ],
     messages: { violation: "{{text}}" },
 };
+const DIRECTIVES = new Map([
+    ["Line", REFERENCE_DIRECTIVE],
+    ["Block", ENVIRONMENT_TAG],
+]);
 const textOf = (context) => {
     const options = context.options[0];
     return `${options.practice}: ${options.statement}`;
 };
 const isAllowedComment = (comment, firstTokenStart) => {
-    const atStart = comment.range?.[0] === 0;
-    if (comment.type === "Shebang")
+    const type = comment.type;
+    const start = comment.range?.[0];
+    const end = comment.range?.[1] ?? Infinity;
+    if (type === "Shebang" || (start === 0 && GENERATED_HEADER.test(comment.value)))
         return true;
-    if (atStart && GENERATED_HEADER.test(comment.value))
-        return true;
-    const leading = (comment.range?.[1] ?? Infinity) <= firstTokenStart;
-    if (comment.type === "Line" && leading && REFERENCE_DIRECTIVE.test(comment.value))
-        return true;
-    return comment.type === "Block" && leading && ENVIRONMENT_TAG.test(comment.value);
+    const directive = DIRECTIVES.get(type);
+    return end <= firstTokenStart && directive !== undefined && directive.test(comment.value);
 };
 const noComments = {
     meta,
@@ -51,56 +53,66 @@ const noComments = {
     },
 };
 const WRAPPERS = new Set(["TSAsExpression", "TSNonNullExpression", "TSSatisfiesExpression", "TSTypeAssertion", "ChainExpression", "TSInstantiationExpression"]);
-const unwrap = (node) => WRAPPERS.has(node.type) ? node.expression : node;
+const isWrapper = (node) => WRAPPERS.has(node.type);
+const cookedOf = (quasis) => quasis[0]?.value.cooked ?? "";
+const propertyOf = (node) => {
+    const { property, computed } = node;
+    if (!computed && property.type === "Identifier")
+        return property.name;
+    if (property.type === "Literal" && typeof property.value === "string")
+        return property.value;
+    return property.type === "TemplateLiteral" && property.expressions.length === 0 ? cookedOf(property.quasis) : undefined;
+};
+const rootOf = (id, props, context, depth) => {
+    if (GLOBAL_OBJECTS.has(id.name) && props.length > 0)
+        return { root: props.pop(), props };
+    const known = TEST_ROOTS.has(id.name) || DISABLED_FUNCTIONS.has(id.name);
+    const alias = known || depth >= MAX_ALIASES ? undefined : aliasOf(id, context, depth);
+    return alias === undefined ? { root: id.name, props } : { root: alias.root, props: [...props, ...alias.props] };
+};
 const chainOf = (callee, context, depth = 0) => {
     const props = [];
     let node = callee;
     for (;;) {
-        const wrapped = unwrap(node);
-        if (wrapped !== node) {
-            node = wrapped;
+        if (isWrapper(node)) {
+            node = node.expression;
         }
         else if (node.type === "MemberExpression") {
-            const { property, computed } = node;
-            if (!computed && property.type === "Identifier")
-                props.push(property.name);
-            else if (property.type === "Literal" && typeof property.value === "string")
-                props.push(property.value);
-            else if (property.type === "TemplateLiteral" && property.expressions.length === 0) {
-                props.push(property.quasis[0]?.value.cooked ?? "");
-            }
+            const property = propertyOf(node);
+            if (property !== undefined)
+                props.push(property);
             node = node.object;
         }
         else if (node.type === "CallExpression") {
             node = node.callee;
         }
-        else if (node.type === "Identifier" && GLOBAL_OBJECTS.has(node.name) && props.length > 0) {
-            return { root: props.pop(), props };
-        }
         else if (node.type === "Identifier") {
-            const known = TEST_ROOTS.has(node.name) || DISABLED_FUNCTIONS.has(node.name);
-            const alias = known || depth >= MAX_ALIASES ? undefined : aliasOf(node, context, depth);
-            return alias === undefined ? { root: node.name, props } : { root: alias.root, props: [...props, ...alias.props] };
+            return rootOf(node, props, context, depth);
         }
         else {
             return { props };
         }
     }
 };
+const aliasedKey = (pattern, name) => {
+    const property = pattern.properties.find((p) => p.type === "Property" && p.value === name);
+    if (property?.type !== "Property" || property.computed || property.key.type !== "Identifier")
+        return undefined;
+    return property.key.name;
+};
 const aliasOf = (id, context, depth) => {
     const reference = context.sourceCode.getScope(id).references.find((r) => r.identifier === id);
     const def = reference?.resolved?.defs[0];
-    if (def?.type !== "Variable" || def.node.init == null)
+    if (def === undefined || def.type !== "Variable" || def.node.init == null)
         return undefined;
     const init = chainOf(def.node.init, context, depth + 1);
-    if (def.node.id.type === "Identifier")
+    const { id: pattern } = def.node;
+    if (pattern.type === "Identifier")
         return init;
-    if (def.node.id.type !== "ObjectPattern")
+    if (pattern.type !== "ObjectPattern")
         return undefined;
-    const property = def.node.id.properties.find((p) => p.type === "Property" && p.value === def.name);
-    if (property?.type !== "Property" || property.computed || property.key.type !== "Identifier")
-        return undefined;
-    return { root: init.root, props: [property.key.name, ...init.props] };
+    const key = aliasedKey(pattern, def.name);
+    return key === undefined ? undefined : { root: init.root, props: [key, ...init.props] };
 };
 const noSuppressions = {
     meta,

@@ -4,6 +4,13 @@ import { RecordError } from "../records/load.js";
 import { wardenHome, writeAtomic } from "./evidence.js";
 const settingsFile = () => join(wardenHome(), "daemon", "watch-settings.json");
 export const isProjectName = (name) => typeof name === "string" && name.length > 0;
+const isRecord = (value) => typeof value === "object" && value !== null;
+const isWatched = (row) => isRecord(row) && isProjectName(row.project) && typeof row.root === "string" && isAbsolute(row.root);
+const isWatchSettings = (value) => {
+    if (!isRecord(value) || !Array.isArray(value.added) || !Array.isArray(value.paused))
+        return false;
+    return value.added.every(isWatched) && value.paused.every(isProjectName);
+};
 export function readWatchSettings() {
     const file = settingsFile();
     let text;
@@ -11,22 +18,20 @@ export function readWatchSettings() {
         text = readFileSync(file, "utf8");
     }
     catch (cause) {
-        if (cause.code === "ENOENT")
+        if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
             return { added: [], paused: [] };
         throw cause;
     }
-    let settings;
+    let value;
     const invalid = () => new RecordError(file, "", "contains invalid watch settings. Next action: restore the last valid watch settings and restart the daemon");
     try {
-        settings = JSON.parse(text);
+        value = JSON.parse(text);
     }
     catch {
         throw invalid();
     }
-    if (!settings || !Array.isArray(settings.added) || !Array.isArray(settings.paused) ||
-        !settings.added.every((row) => row && isProjectName(row.project) && typeof row.root === "string" && isAbsolute(row.root)) ||
-        !settings.paused.every(isProjectName))
+    if (!isWatchSettings(value))
         throw invalid();
-    return { added: settings.added, paused: settings.paused };
+    return { added: value.added, paused: value.paused };
 }
 export const writeWatchSettings = (settings) => writeAtomic(settingsFile(), `${JSON.stringify(settings)}\n`);

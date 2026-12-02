@@ -49,7 +49,8 @@ describe("classify", () => {
     expect(shape(raw())).toEqual({ kind: "touched", action: "back-to-builder", blocks: true });
   });
   it("a finding with no location blocks as touched", () => {
-    expect(shape(raw({ file: undefined, line: undefined }))).toEqual({ kind: "touched", action: "back-to-builder", blocks: true });
+    const { file: _file, line: _line, ...unlocated } = raw();
+    expect(shape(unlocated)).toEqual({ kind: "touched", action: "back-to-builder", blocks: true });
   });
   it("a finding outside the touched lines is untouched and files a task", () => {
     expect(shape(raw({ line: 40 }))).toEqual({ kind: "untouched", action: "file-task", blocks: false });
@@ -104,19 +105,19 @@ describe("triage", () => {
   const block2 = raw({ n: 4, spec: true });
   const filed = raw({ n: 5, line: 40 });
   it("exitCode and next follow env, flake, block, file-task order", () => {
-    const a = triage([filed, block, flake, env], touched, 1, rerun);
+    const a = triage([filed, block, flake, env], touched, 1, { rerun });
     expect([exitCode(a), a.verdict]).toEqual([2, "operational"]);
     expect(a.next).toBe(`fix the environment named in finding 1, then ${rerun}.`);
-    const b = triage([filed, block, flake], touched, 1, rerun);
+    const b = triage([filed, block, flake], touched, 1, { rerun });
     expect([exitCode(b), b.verdict]).toEqual([2, "operational"]);
     expect(b.next).toBe(`rerun the test named in finding 2 alone; if it fails again, file a slow-test task, then ${rerun}.`);
-    const c = triage([filed, block, block2], touched, 1, rerun);
+    const c = triage([filed, block, block2], touched, 1, { rerun });
     expect([exitCode(c), c.verdict]).toEqual([1, "fail"]);
     expect(c.next).toBe(`send findings 3, 4 back to the builder, then ${rerun} on the new head.`);
-    const d = triage([filed, raw({ n: 6, line: 50 })], touched, 1, rerun);
+    const d = triage([filed, raw({ n: 6, line: 50 })], touched, 1, { rerun });
     expect([exitCode(d), d.verdict]).toEqual([0, "pass"]);
     expect(d.next).toBe("file one task for each of findings 5, 6.");
-    const e = triage([], touched, 1, rerun);
+    const e = triage([], touched, 1, { rerun });
     expect([exitCode(e), e.next]).toEqual([0, null]);
   });
 });

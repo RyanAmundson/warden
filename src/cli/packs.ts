@@ -9,7 +9,7 @@ import { describeRule } from "../runner/rule-details.js";
 import { builtInAdapters, prefixOf } from "../runner/run.js";
 import { packDescriptions } from "./pack-catalog-copy.js";
 
-export interface PackRow {
+interface PackRow {
   id: string;
   source: "bundled" | "local";
   practices: number;
@@ -27,7 +27,7 @@ export async function packCatalog(root: string, wardenRoot: string, source?: str
   const all = [...new Set([...ids(join(wardenRoot, "packs")), ...ids(join(policyDir, "packs"))])];
   const rows: { row: PackRow; pack: Pack }[] = [];
   for (const id of all) {
-    const { pack, source } = await readPack(root, wardenRoot, id, configFile, policyDir);
+    const { pack, source } = await readPack(policyDir, wardenRoot, id, configFile);
     const all = pack.practices.flatMap((x) => x.guardrails);
     const kinds = Object.fromEntries(KIND_LADDER.flat().flatMap((k) => (all.some((g) => g.kind === k) ? [[k, all.filter((g) => g.kind === k).length]] : [])));
     rows.push({ pack, row: { id, source, practices: pack.practices.length, kinds, on: configured.has(id), paths: configured.get(id) ?? [] } });
@@ -47,10 +47,10 @@ const checkBehavior = (adapter: string | undefined): CatalogBehavior =>
 interface VerdictEntry {
   id: string;
   activity: Activity;
-  adapter?: string;
+  adapter?: string | undefined;
   behavior: CatalogBehavior;
   description: string;
-  runs?: Tier[];
+  runs?: Tier[] | undefined;
   when?: string;
 }
 

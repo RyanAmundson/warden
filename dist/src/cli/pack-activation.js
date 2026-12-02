@@ -2,11 +2,14 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
 import { basename, dirname, join } from "node:path";
 import { readLockFile, sha256 } from "../compiler/lock.js";
 import { parseConfig } from "../records/load.js";
-import { checkEnrollmentPack, compileEnrollment, enrollmentManifest, enrollmentPolicyDir, enrollmentsDir, enrollmentTampering } from "../runner/enrollment.js";
-import { appendEvidence, readEvidence, wardenHome } from "../runner/evidence.js";
+import { checkEnrollmentPack } from "../runner/enrollment-audit.js";
+import { enrollmentManifest, enrollmentPolicyDir, enrollmentsDir, enrollmentTampering } from "../runner/enrollment-record.js";
+import { compileEnrollment } from "../runner/enrollment-migration.js";
+import { appendEvidenceJson, readEvidence, wardenHome } from "../runner/evidence.js";
 import { TRUST_SIGNERS } from "../runner/trust.js";
 import { approvedEnrollmentDir, enrollmentReview, signReviewedEnrollment } from "./enrollment-signing.js";
 import { PackSettingsError, draftPackSettings } from "./pack-settings.js";
+import { isRecord } from "./type-guards.js";
 export const ACTIVATABLE_PACK = "collection-folders";
 const stagePath = (entry) => join(wardenHome(), "staged-pack-enrollments", basename(entry.dir));
 const metadata = "base-revision";
@@ -43,17 +46,20 @@ export function packActivation(entry, wardenRoot) {
     const receipt = readEvidence(entry.project).filter((run) => run.trigger === "pack activation" && run.root === entry.root && run.ref === entry.ref && run.packs?.includes(ACTIVATABLE_PACK)).at(-1);
     return { ...review, change, stale: change !== null && change.base !== activeRevision(entry), receipt: receipt ?? null };
 }
+function assertActivatable(input) {
+    if (!Array.isArray(input) || input.length !== 1 || input[0]?.id !== ACTIVATABLE_PACK || typeof input[0]?.enabled !== "boolean") {
+        throw new PackSettingsError(422, "Published pack changes in Checks are currently available for Collection Folders.");
+    }
+}
 export function stagePackActivation(entry, wardenRoot, revision, input) {
     return withPackChange(entry, async () => {
-        if (!Array.isArray(input) || input.length !== 1 || input[0]?.id !== ACTIVATABLE_PACK || typeof input[0]?.enabled !== "boolean") {
-            throw new PackSettingsError(422, "Published pack changes in Checks are currently available for Collection Folders.");
-        }
+        assertActivatable(input);
         assertTrusted(entry, wardenRoot);
         const dir = stagePath(entry);
         if (existsSync(dir))
             throw new PackSettingsError(409, "Finish or discard the pending pack change.");
         const base = activeRevision(entry);
-        const draft = await draftPackSettings(entry.root, entry.project, wardenRoot, enrollmentPolicyDir(entry.dir), revision, input);
+        const draft = await draftPackSettings(entry.root, wardenRoot, enrollmentPolicyDir(entry.dir), { project: entry.project, revision, input });
         if (draft.config === undefined)
             return { changed: false };
         mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
@@ -82,8 +88,13 @@ function recordInstall(project, journal) {
     if (!existsSync(path))
         return;
     const receipt = JSON.parse(readFileSync(path, "utf8"));
-    if (!readEvidence(project).some((event) => event.run === receipt.run))
-        appendEvidence(project, receipt);
+    const runOf = (value) => {
+        if (value === null || value === undefined)
+            throw new Error(`${path} holds ${value} instead of a Warden receipt.`);
+        return isRecord(value) ? value.run : undefined;
+    };
+    if (!readEvidence(project).some((event) => event.run === runOf(receipt)))
+        appendEvidenceJson(project, receipt);
 }
 export function recoverPackInstallations() {
     if (!existsSync(installRoot()))
@@ -134,7 +145,30 @@ function promote(entry, scratch, receipt) {
     rmSync(stagePath(entry), { recursive: true, force: true });
     rmSync(journal, { recursive: true });
 }
-export function finishPackActivation(entry, wardenRoot, revision, discard, exclusive) {
+const editRules = (proposed) => {
+    const lock = join(enrollmentPolicyDir(proposed), "lock.json");
+    return Object.entries(readLockFile(lock, readFileSync(lock, "utf8")).guardrails)
+        .filter(([, rule]) => rule.implementation.startsWith("fs:collection-folders/") && rule.runs.includes("edit"))
+        .map(([id]) => id);
+};
+const everyRuleChecked = (receipt, rules) => {
+    const checked = new Set([...Object.keys(receipt.rules ?? {}), ...receipt.cachedRules ?? []]);
+    return receipt.outcome === "ran" && receipt.exit === 0 && rules.length === 4 && checked.size === rules.length && rules.every((id) => checked.has(id));
+};
+function assertComplete(receipt, rules) {
+    if (!everyRuleChecked(receipt, rules) || receipt.killedRules?.length || receipt.erroredRules?.length) {
+        throw new PackSettingsError(422, receipt.next ?? "Warden could not complete all four Collection Folders rules. Retry the signed change from Checks.");
+    }
+}
+async function firstRun(entry, wardenRoot, proposed, signal) {
+    const candidate = { ...entry, dir: proposed };
+    assertTrusted(candidate, wardenRoot);
+    const receipt = enabledIn(proposed) ? await checkEnrollmentPack(candidate, ACTIVATABLE_PACK, { wardenRoot, signal }) : undefined;
+    if (receipt !== undefined)
+        assertComplete(receipt, editRules(proposed));
+    return receipt;
+}
+export function finishPackActivation(entry, wardenRoot, { revision, discard }, exclusive) {
     return withPackChange(entry, async () => {
         const { stage, change, stale } = packActivation(entry, wardenRoot);
         if (stage === null || change === null || stage.revision !== revision) {
@@ -148,7 +182,7 @@ export function finishPackActivation(entry, wardenRoot, revision, discard, exclu
         if (stale)
             throw new PackSettingsError(409, "The active policy changed. Discard this review and prepare the pack again.");
         if (!stage.verified)
-            await signReviewedEnrollment(entry, wardenRoot, revision, undefined, undefined, dir);
+            await signReviewedEnrollment(entry, wardenRoot, revision, { directory: dir });
         return exclusive(async (signal) => {
             assertTrusted(entry, wardenRoot);
             if (activeRevision(entry) !== change.base)
@@ -160,20 +194,7 @@ export function finishPackActivation(entry, wardenRoot, revision, discard, exclu
                 cpSync(approvedEnrollmentDir(entry, revision), proposed, { recursive: true });
                 if (sha256(enrollmentManifest(proposed)) !== revision)
                     throw new PackSettingsError(409, "The approved policy files changed. Prepare the pack again.");
-                const candidate = { ...entry, dir: proposed };
-                assertTrusted(candidate, wardenRoot);
-                const receipt = enabledIn(proposed) ? await checkEnrollmentPack(candidate, ACTIVATABLE_PACK, { wardenRoot, signal }) : undefined;
-                if (receipt !== undefined) {
-                    const lock = join(enrollmentPolicyDir(proposed), "lock.json");
-                    const rules = Object.entries(readLockFile(lock, readFileSync(lock, "utf8")).guardrails)
-                        .filter(([, rule]) => rule.implementation.startsWith("fs:collection-folders/") && rule.runs.includes("edit"))
-                        .map(([id]) => id);
-                    const checked = new Set([...Object.keys(receipt.rules ?? {}), ...receipt.cachedRules ?? []]);
-                    if (receipt.outcome !== "ran" || receipt.exit !== 0 || rules.length !== 4 || checked.size !== rules.length ||
-                        rules.some((id) => !checked.has(id)) || receipt.killedRules?.length || receipt.erroredRules?.length) {
-                        throw new PackSettingsError(422, receipt.next ?? "Warden could not complete all four Collection Folders rules. Retry the signed change from Checks.");
-                    }
-                }
+                const receipt = await firstRun(entry, wardenRoot, proposed, signal);
                 signal.throwIfAborted();
                 if (activeRevision(entry) !== change.base)
                     throw new PackSettingsError(409, "The active policy changed during the first run. Prepare the pack again.");

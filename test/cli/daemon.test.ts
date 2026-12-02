@@ -1,13 +1,16 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
-import { request } from "node:http";
+import { Server, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { type Served, serve } from "../../src/cli/daemon.js";
-import { STALE_MS, heartbeatFile, heartbeatProblem, openAlerts, stateFile, trustAction } from "../../src/runner/daemon.js";
+import * as watching from "../../src/runner/daemon.js";
+import { openAlerts, trustAction } from "../../src/runner/daemon-alerts.js";
+import { STALE_MS, heartbeatFile, heartbeatProblem, stateFile } from "../../src/runner/daemon-state.js";
 import { TRUST_SIGNERS, signTrust, trustDir, writeTrust } from "../../src/runner/trust.js";
 import { runTrust } from "../../src/cli/trust.js";
 import { FIRST_STAMPING } from "../../src/compiler/lock.js";
@@ -45,9 +48,9 @@ const warden = (cwd: string, env: Record<string, string | undefined>, ...args: s
   return verdictOf(args, spawnSync("node", [main, ...args], { cwd, encoding: "utf8", env: { ...process.env, WARDEN_HOME: home, HOME: userHome, CLAUDE_CONFIG_DIR: claude, ...env } }));
 };
 
-const until = async (what: string, test: () => boolean): Promise<void> => {
+const until = async (what: string, test: () => boolean | Promise<boolean>): Promise<void> => {
   for (let i = 0; i < 200; i++) {
-    if (test()) return;
+    if (await test()) return;
     await new Promise((r) => setTimeout(r, 25));
   }
   throw new Error(`never became true: ${what}`);
@@ -75,7 +78,7 @@ const setPlugin = async (on: boolean, file = join(claude, "settings.json")): Pro
 };
 
 beforeAll(async () => {
-  execFileSync("npx", ["tsc"], { cwd: wardenRoot, stdio: "ignore" });
+  if (process.env.WARDEN_REVIEW_BUILT_ROOT !== wardenRoot) execFileSync("npx", ["tsc"], { cwd: wardenRoot, stdio: "ignore" });
   packageRoot = await mkdtemp(join(tmpdir(), "warden-package-"));
   for (const entry of await readdir(wardenRoot)) if (entry !== TRUST_SIGNERS && entry !== ".git") await symlink(join(wardenRoot, entry), join(packageRoot, entry));
 }, 120_000);
@@ -298,13 +301,13 @@ it("a working-copy drift in one worktree refuses commits only there, and a hook 
   await until("the worktree is watched", () => s.daemon.projects.has(wt));
   await s.daemon.settled();
   await writeFile(join(root, ".warden/generated/hooks/pre-commit"), "#!/bin/sh\nexit 0\n");
-  await until("the drift is open in its own root", () => openAlerts(root).some((d) => d.detail === "generated-drift"));
-  expect(openAlerts(wt)).toEqual([]);
+  await until("the drift is open in its own root", async () => (await openAlerts(root)).some((d) => d.detail === "generated-drift"));
+  expect(await openAlerts(wt)).toEqual([]);
   expect(warden(wt, { WARDEN_DAEMON: undefined }, "check", "--base", "main").code).toBe(0);
   const own = warden(root, { WARDEN_DAEMON: undefined }, "check", "--base", "main");
   expect(own.code).not.toBe(0);
   git(root, "config", "core.hooksPath", "elsewhere");
-  await until("the hook problem is open", () => openAlerts(wt).some((d) => d.detail === "hook-unwired") && openAlerts(root).some((d) => d.detail === "hook-unwired"));
+  await until("the hook problem is open", async () => (await openAlerts(wt)).some((d) => d.detail === "hook-unwired") && (await openAlerts(root)).some((d) => d.detail === "hook-unwired"));
   const refused = warden(wt, { WARDEN_DAEMON: undefined }, "check", "--base", "main");
   expect(refused.code).not.toBe(0);
   expect(readEvidence(PROJECT).filter((e) => e.kind === "cost" && e.guardrail === "run" && e.root === wt).at(-1)).toMatchObject({ exit: refused.code, alert: "hook-unwired" });
@@ -319,8 +322,8 @@ it("a stored hook problem applies to every worktree of the repository, and a sto
   const history = { ...hook, file: "git history", detail: "scan-error", next: "fix what this error names" };
   const records = { ...hook, file: ".warden", detail: "scan-error", next: "fix what this error names" };
   await writeFile(stateFile(), JSON.stringify({ roots: { [root]: { open: [hook, drift, history, records] } }, repos: {} }));
-  expect(openAlerts(wt).map((d) => [d.detail, d.file])).toEqual([["hook-unwired", hook.file], ["scan-error", "git history"]]);
-  expect(openAlerts(root)).toHaveLength(4);
+  expect((await openAlerts(wt)).map((d) => [d.detail, d.file])).toEqual([["hook-unwired", hook.file], ["scan-error", "git history"]]);
+  expect(await openAlerts(root)).toHaveLength(4);
 });
 
 it("watches a worktree under the temporary directory, and skips only the self-check's marked worktree", async () => {
@@ -432,7 +435,7 @@ const soleHolder = async (hold: (sha: string) => string, release: () => void): P
   const holder = hold(down);
   git(root, "reset", "-q", "--hard", "HEAD^");
   await s.daemon.rescan();
-  expect(openAlerts(root).find((d) => d.file === down)?.next).toBe(unstampable(down));
+  expect((await openAlerts(root)).find((d) => d.file === down)?.next).toBe(unstampable(down));
   release();
   await s.daemon.rescan();
   expect(unchecked(s)).not.toContain(down);
@@ -442,7 +445,7 @@ it("flags a commit that downgrades its lock, names its branch, and closes once t
   const s = await start();
   const down = await downgrade();
   await until("the downgrade is flagged", () => unchecked(s).includes(down));
-  expect(openAlerts(root).find((d) => d.file === down)?.next).toBe(unstampable(down));
+  expect((await openAlerts(root)).find((d) => d.file === down)?.next).toBe(unstampable(down));
   git(root, "reset", "-q", "--hard", "HEAD^");
   await until("removing the commit closes the alert", () => !unchecked(s).includes(down));
 });
@@ -488,11 +491,11 @@ it("a malformed lock in history stays flagged in every worktree and never stops 
   git(root, "add", "-A");
   commitUnhooked("malformed lock");
   const bad = git(root, "rev-parse", "HEAD").trim();
-  await until("the malformed commit is flagged", () => openAlerts(wt).some((d) => d.file === bad));
-  expect(openAlerts(wt).find((d) => d.file === bad)?.next).toBe(unstampable(bad));
+  await until("the malformed commit is flagged", async () => (await openAlerts(wt)).some((d) => d.file === bad));
+  expect((await openAlerts(wt)).find((d) => d.file === bad)?.next).toBe(unstampable(bad));
   expect(openOf(s).filter((d) => d.detail === "scan-error" && d.file === "git history")).toEqual([]);
   git(root, "reset", "-q", "--hard", "HEAD^");
-  await until("removing the commit closes the alert in every worktree", () => !openAlerts(wt).some((d) => d.file === bad));
+  await until("removing the commit closes the alert in every worktree", async () => !(await openAlerts(wt)).some((d) => d.file === bad));
 });
 
 const ownerKey = (name: string, passphrase = ""): string => {
@@ -551,7 +554,7 @@ it("leaves a commit flagged when an agent hand-writes it into the trusted list o
   s = await start();
   expect(unchecked(s)).toEqual([reviewed]);
   expect(untrusted(s)).toEqual([`${stateFile()} trusted`]);
-  expect(openAlerts(root).map((d) => d.detail).sort()).toEqual(["unchecked-commit", "untrusted-trust"]);
+  expect((await openAlerts(root)).map((d) => d.detail).sort()).toEqual(["unchecked-commit", "untrusted-trust"]);
 });
 
 it("clears a commit only for a trust record signed by an owner key for this repository", async () => {
@@ -630,7 +633,7 @@ it("merges Evidence back after a first scan that failed, so a deletion made whil
 it("warden trust refuses a key without a passphrase, one in ssh-agent, and one trust_signers does not list, and signs a record the daemon honors", async () => {
   const head = git(root, "rev-parse", "HEAD").trim();
   const bare = ownerKey("bare");
-  expect(() => runTrust(root, packageRoot, head, bare, "why")).toThrow(`${bare} has no passphrase`);
+  expect(() => runTrust(root, packageRoot, { commit: head, key: bare, reason: "why" })).toThrow(`${bare} has no passphrase`);
   const key = ownerKey("owner", "correct horse");
   const s = await start();
   const reviewed = await flagOne(s, "t");
@@ -638,8 +641,8 @@ it("warden trust refuses a key without a passphrase, one in ssh-agent, and one t
   await mkdir(listing);
   await listOwners(listing, ownerKey("stranger", "correct horse"));
   await withAskpass("correct horse", () => {
-    expect(() => runTrust(root, packageRoot, reviewed, key, "why")).toThrow("lists no owner key");
-    expect(() => runTrust(root, listing, reviewed, key, "why")).toThrow("is not an owner key");
+    expect(() => runTrust(root, packageRoot, { commit: reviewed, key, reason: "why" })).toThrow("lists no owner key");
+    expect(() => runTrust(root, listing, { commit: reviewed, key, reason: "why" })).toThrow("is not an owner key");
   });
   const sock = join(scratch, "agent.sock");
   const agent = spawn("ssh-agent", ["-D", "-a", sock], { stdio: "ignore" });
@@ -648,14 +651,14 @@ it("warden trust refuses a key without a passphrase, one in ssh-agent, and one t
     await until("ssh-agent listens", () => existsSync(sock));
     process.env.SSH_AUTH_SOCK = sock;
     await withAskpass("correct horse", () => execFileSync("ssh-add", ["-q", key], { stdio: "ignore" }));
-    expect(() => runTrust(root, listing, reviewed, key, "why")).toThrow("is loaded in ssh-agent");
+    expect(() => runTrust(root, listing, { commit: reviewed, key, reason: "why" })).toThrow("is loaded in ssh-agent");
   } finally {
     agent.kill();
     if (savedSock === undefined) delete process.env.SSH_AUTH_SOCK;
     else process.env.SSH_AUTH_SOCK = savedSock;
   }
   await listOwners(packageRoot, key);
-  expect(await withAskpass("correct horse", () => runTrust(root, packageRoot, reviewed, key, "independent review PASS"))).toBe(0);
+  expect(await withAskpass("correct horse", () => runTrust(root, packageRoot, { commit: reviewed, key, reason: "independent review PASS" }))).toBe(0);
   await until("the signed record clears the commit", () => !unchecked(s).includes(reviewed));
 });
 
@@ -665,7 +668,7 @@ it("gives a lock that names a release newer than the daemon's the unstampable ne
   commitUnhooked("compiled by a release that does not exist");
   const forged = git(root, "rev-parse", "HEAD").trim();
   await until("the commit is flagged", () => unchecked(s).includes(forged));
-  expect(openAlerts(root).find((d) => d.file === forged)?.next).toBe(unstampable(forged));
+  expect((await openAlerts(root)).find((d) => d.file === forged)?.next).toBe(unstampable(forged));
   git(root, "reset", "-q", "--hard", "HEAD^");
   await until("removing the commit closes the alert", () => !unchecked(s).includes(forged));
 });
@@ -683,7 +686,7 @@ it("asks the owner to trust a published unstampable commit instead of naming a r
   await until("the commit is flagged", () => unchecked(s).includes(pushed));
   git(root, "push", "-q", "origin", "main");
   await s.daemon.rescan();
-  expect(openAlerts(root).find((d) => d.file === pushed)?.next).toBe(unstampable(pushed));
+  expect((await openAlerts(root)).find((d) => d.file === pushed)?.next).toBe(unstampable(pushed));
   writeTrust(signTrust(key, { repo: realpathSync(join(root, ".git")), commit: pushed, reason: "owner reviewed it", at: new Date().toISOString() }));
   await s.daemon.rescan();
   expect(unchecked(s)).toEqual([]);
@@ -1133,7 +1136,7 @@ it("a check that a passing run's stamp already covers does not refuse for that c
   await s.close();
   served = undefined;
   await beat({});
-  expect(openAlerts(root).map((d) => d.file)).toEqual([skipped]);
+  expect((await openAlerts(root)).map((d) => d.file)).toEqual([skipped]);
   expect(warden(root, { WARDEN_DAEMON: undefined }, "check", "--base", "main").code).toBe(0);
   await writeFile(join(root, "src/c.ts"), "export const c = 3;\n");
   git(root, "add", "-A");
@@ -1255,12 +1258,71 @@ it("an invalid Claude settings file is not recorded as tampering", async () => {
   expect(tampered().map((e) => e.detail)).toEqual(["hook-unwired"]);
 });
 
+it.each([true, false])("answers requests accepted during startup (startup succeeds: %s)", async (succeeds) => {
+  const listen = vi.spyOn(Server.prototype, "listen");
+  const startWatching = watching.startWatching;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let bound!: (port: number) => void;
+  const port = new Promise<number>((resolve) => { bound = resolve; });
+  const delayed = vi.spyOn(watching, "startWatching").mockImplementationOnce(async (opts) => {
+    bound(opts.port);
+    await held;
+    if (!succeeds) throw new Error("fixture startup failed");
+    return startWatching(opts);
+  });
+  const startup = serve(packageRoot, 0).then((live) => {
+    served = live;
+  }, (error: Error) => error.message);
+  try {
+    const url = `http://127.0.0.1:${await port}/api/health`;
+    const server = listen.mock.contexts[0];
+    if (!(server instanceof Server)) throw new Error("The daemon did not bind its HTTP server");
+    const accepted = once(server, "request");
+    const response = fetch(url, { signal: AbortSignal.timeout(3000) });
+    await accepted;
+    release();
+    const reply = await response;
+    expect(reply.status).toBe(succeeds ? 200 : 503);
+    expect(await reply.json()).toMatchObject(succeeds ? { status: "ok" } : { error: "The daemon could not start." });
+    expect(await startup).toBe(succeeds ? undefined : "fixture startup failed");
+  } finally {
+    release();
+    delayed.mockRestore();
+    listen.mockRestore();
+    await startup;
+  }
+});
+
 it("a startup failure after the port binds exits 2 with one next action", async () => {
   await rm(join(home, "evidence"), { recursive: true, force: true });
   await writeFile(join(home, "evidence"), "not a folder");
   const r = warden(root, {}, "daemon", "--port", "0");
   expect(r.code).toBe(2);
   expect(r.err).toMatch(/^the daemon could not start: .*\. Next action: fix what that names under .*, then run warden daemon\n$/);
+});
+
+it("ends event streams and closes the port before waiting for the daemon to stop", async () => {
+  const live = await start();
+  const url = `http://127.0.0.1:${live.port}/api/events`;
+  const stream = await fetch(url, { signal: AbortSignal.timeout(3000) });
+  const stopWatching = live.daemon.stop;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  vi.spyOn(live.daemon, "stop").mockImplementationOnce(async () => {
+    await held;
+    await stopWatching();
+  });
+  const closing = live.close();
+  try {
+    expect(live.server.listening).toBe(false);
+    expect(await stream.text()).toContain("retry:");
+    await expect(fetch(url, { signal: AbortSignal.timeout(1000) })).rejects.toThrow();
+  } finally {
+    release();
+    await closing;
+    served = undefined;
+  }
 });
 
 it("a commit-tier check reports, exits 0, and still runs with a missing, stale, future, dead, or malformed heartbeat", async () => {
@@ -1286,13 +1348,13 @@ it("a commit-tier check reports, exits 0, and still runs with a missing, stale, 
 });
 
 it("heartbeatProblem accepts only a fresh, live heartbeat", async () => {
-  expect(heartbeatProblem()).toContain("Next action: start the daemon: warden daemon install");
+  expect(await heartbeatProblem()).toContain("Next action: start the daemon: warden daemon install");
   await beat({});
-  expect(heartbeatProblem()).toBeUndefined();
-  expect(heartbeatProblem(Date.now() + STALE_MS + 1000)).toContain("stale after 30 s");
-  expect(heartbeatProblem(Date.now() - 60_000)).toContain("in the future");
+  expect(await heartbeatProblem()).toBeUndefined();
+  expect(await heartbeatProblem(Date.now() + STALE_MS + 1000)).toContain("stale after 30 s");
+  expect(await heartbeatProblem(Date.now() - 60_000)).toContain("in the future");
   await writeFile(heartbeatFile(), "42");
-  expect(heartbeatProblem()).toContain("does not hold a heartbeat");
+  expect(await heartbeatProblem()).toContain("does not hold a heartbeat");
 });
 
 it("WARDEN_DAEMON=off skips the gate but records it, and the daemon raises it until a gated check runs", async () => {
@@ -1304,7 +1366,7 @@ it("WARDEN_DAEMON=off skips the gate but records it, and the daemon raises it un
   const blocked = warden(root, { WARDEN_DAEMON: undefined }, "check", "--base", "main");
   expect(blocked).toMatchObject({ code: 1, err: expect.stringContaining(`gate-off run `) });
   await until("the gated check closes the alert", () => [...(s.daemon.projects.get(root)?.open.values() ?? [])].every((d) => d.detail !== "gate-off"));
-  await until("the closed alert reaches state.json", () => openAlerts(root).length === 0);
+  await until("the closed alert reaches state.json", async () => (await openAlerts(root)).length === 0);
   expect(warden(root, { WARDEN_DAEMON: "off" }, "check", "--tier", "edit", "--base", "main").code).toBe(0);
   expect(readEvidence(PROJECT).filter((e) => e.kind === "gate-off")).toHaveLength(1);
 });

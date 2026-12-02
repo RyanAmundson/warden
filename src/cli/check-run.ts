@@ -62,7 +62,7 @@ const shaOf = (shas: ReadonlyMap<string, string>, file: string): string => {
   return sha;
 };
 
-const lintKey = ({ shas, lockSha, warden }: CacheRun, file: string, g: Guardrail): string => cacheKey(file, shaOf(shas, file), g, lockSha, warden);
+const lintKey = ({ shas, lockSha, warden }: CacheRun, file: string, g: Guardrail): string => cacheKey(file, shaOf(shas, file), g, { lockSha, warden });
 
 interface Lookups {
   hits: Map<string, CachedViolations>;

@@ -36,14 +36,29 @@ const isEmpty = (value: unknown): boolean => value === undefined || value === ""
 
 const PLACEHOLDER = /\{(\w+)\}/g;
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+const propertiesOf = (pack: Pack): Record<string, unknown> => {
+  const properties: unknown = pack.settings?.properties;
+  return isRecord(properties) ? properties : {};
+};
+
+const defaultOf = (property: unknown): unknown => isRecord(property) ? property.default : undefined;
+
+const valuesFor = (key: string, properties: Record<string, unknown>, settings: Record<string, unknown> | undefined): string[] | undefined => {
+  const fallback = defaultOf(properties[key]);
+  const value = settings?.[key] ?? fallback;
+  if (canonicalJson(value ?? null) !== canonicalJson(fallback ?? null)) return undefined;
+  return (Array.isArray(value) ? value : [value]).map(String);
+};
+
 const fileGlobs = (pattern: string, pack: Pack, settings: Record<string, unknown> | undefined): string[] | undefined => {
-  const properties = (pack.settings?.properties ?? {}) as Record<string, { default?: unknown }>;
+  const properties = propertiesOf(pack);
   let globs = [pattern];
   for (const [placeholder, key] of pattern.matchAll(PLACEHOLDER)) {
     if (key === undefined || !(key in properties)) continue;
-    const value = settings?.[key] ?? properties[key]?.default;
-    if (canonicalJson(value ?? null) !== canonicalJson(properties[key]?.default ?? null)) return undefined;
-    const values = (Array.isArray(value) ? value : [value]).map(String);
+    const values = valuesFor(key, properties, settings);
+    if (values === undefined) return undefined;
     globs = globs.flatMap((glob) => values.map((v) => posix.normalize(glob.replace(placeholder, () => v))));
   }
   return globs;
@@ -51,7 +66,7 @@ const fileGlobs = (pattern: string, pack: Pack, settings: Record<string, unknown
 
 const named = (globs: string[]): string => `${globs.some((glob) => /[*?{[]/.test(glob)) ? "a file that matches" : "the file"} ${globs.join(" or ")}`;
 
-export type Waiting = ReadonlyMap<string, string>;
+type Waiting = ReadonlyMap<string, string>;
 
 const COMPILE_TYPES = "warden compile, because the lock does not hold tsconfig.json yet";
 
@@ -61,32 +76,70 @@ interface Scope {
   applies?: (g: Guardrail) => boolean;
 }
 
-export function waitingRules(set: RecordSet, root: string, { mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true }: Scope = {}): Waiting {
-  const untyped = existsSync(lockFile) && !locksTypes(readLockFile(lockFile));
+interface PackWaits {
+  set: RecordSet;
+  root: string;
+  applies: (g: Guardrail) => boolean;
+  untyped: boolean;
+  now: () => string[];
+  before: () => string[];
+  waiting: Map<string, string>;
+}
+
+interface Wait extends PackWaits {
+  pack: Pack;
+  settings: Record<string, unknown> | undefined;
+}
+
+const lazyFiles = (root: string, mergeBase: string | undefined): { now: () => string[]; before: () => string[] } => {
   let listed: string[] | undefined;
   let earlier: string[] | undefined;
   const now = (): string[] => listed ??= isRepository(root) ? worktreeFiles(root) : [];
   const before = (): string[] => earlier ??= mergeBase === undefined ? [] : treeFiles(root, mergeBase);
-  const waiting = new Map<string, string>();
-  for (const pack of set.packs) {
-    const settings = set.config.packs.find((p) => p.id === pack.id)?.settings;
-    const missing = (need: Need): string | undefined => {
-      if ("units" in need) return set.config.units === undefined ? "a Unit under units in .warden/config.yaml" : undefined;
-      if ("setting" in need) return isEmpty(settings?.[need.setting]) ? `a value for the ${need.setting} setting of pack ${pack.id} in .warden/config.yaml` : undefined;
-      if (!("file" in need)) return missingTool(need);
-      const globs = fileGlobs(need.file, pack, settings);
-      const found = (files: string[]): boolean => globs !== undefined && globs.some((glob) => files.some((file) => matchesPath(file, glob) && (files !== listed || existsSync(join(root, file)))));
-      return globs === undefined || found(now()) || found(before()) ? undefined : named(globs);
-    };
-    for (const g of pack.practices.flatMap((x) => x.guardrails).filter(applies)) {
-      for (const need of needsOf(g)) {
-        const thing = missing(need);
-        if (thing === undefined) continue;
-        waiting.set(g.id, thing);
-        break;
-      }
-      if (untyped && !waiting.has(g.id) && g.kind !== "instruction" && prefixOf(g) === "tsc") waiting.set(g.id, COMPILE_TYPES);
-    }
+  return { now, before };
+};
+
+const missingFile = (pattern: string, w: Wait): string | undefined => {
+  const globs = fileGlobs(pattern, w.pack, w.settings);
+  if (globs === undefined) return undefined;
+  const found = (files: string[], onDisk: boolean): boolean =>
+    globs.some((glob) => files.some((file) => matchesPath(file, glob) && (!onDisk || existsSync(join(w.root, file)))));
+  return found(w.now(), true) || found(w.before(), false) ? undefined : named(globs);
+};
+
+const missingNeed = (need: Need, w: Wait): string | undefined => {
+  if ("units" in need) return w.set.config.units === undefined ? "a Unit under units in .warden/config.yaml" : undefined;
+  if ("setting" in need) return isEmpty(w.settings?.[need.setting]) ? `a value for the ${need.setting} setting of pack ${w.pack.id} in .warden/config.yaml` : undefined;
+  if ("file" in need) return missingFile(need.file, w);
+  return missingTool(need);
+};
+
+const firstMissing = (g: Guardrail, w: Wait): string | undefined => {
+  for (const need of needsOf(g)) {
+    const thing = missingNeed(need, w);
+    if (thing !== undefined) return thing;
   }
-  return waiting;
+  return undefined;
+};
+
+const needsTypes = (g: Guardrail, waiting: Map<string, string>): boolean =>
+  !waiting.has(g.id) && g.kind !== "instruction" && prefixOf(g) === "tsc";
+
+const noteWaits = (g: Guardrail, w: Wait): void => {
+  const thing = firstMissing(g, w);
+  if (thing !== undefined) w.waiting.set(g.id, thing);
+  if (w.untyped && needsTypes(g, w.waiting)) w.waiting.set(g.id, COMPILE_TYPES);
+};
+
+const notePack = (pack: Pack, state: PackWaits): void => {
+  const settings = state.set.config.packs.find((p) => p.id === pack.id)?.settings;
+  const w: Wait = { ...state, pack, settings };
+  for (const g of pack.practices.flatMap((x) => x.guardrails).filter(state.applies)) noteWaits(g, w);
+};
+
+export function waitingRules(set: RecordSet, root: string, { mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true }: Scope = {}): Waiting {
+  const untyped = existsSync(lockFile) && !locksTypes(readLockFile(lockFile));
+  const state: PackWaits = { set, root, applies, untyped, waiting: new Map<string, string>(), ...lazyFiles(root, mergeBase) };
+  for (const pack of set.packs) notePack(pack, state);
+  return state.waiting;
 }

@@ -1,0 +1,19 @@
+import { execFileSync } from "node:child_process";
+import { errnoCode } from "./type-guards.js";
+export function oneOf(command, name, value, allowed) {
+    const match = allowed.find((candidate) => candidate === value);
+    if (match === undefined)
+        throw new Error(`--${name} must be one of ${allowed.join(", ")}. Next action: run warden ${command} --help`);
+    return match;
+}
+export function root() {
+    try {
+        return execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    }
+    catch (cause) {
+        if (errnoCode(cause) === "ENOENT") {
+            throw new Error("Git is not available. Next action: install git and put it on PATH, then run the command again");
+        }
+        throw new Error(`${process.cwd()} is not a git repository; run warden inside the project's git checkout`);
+    }
+}

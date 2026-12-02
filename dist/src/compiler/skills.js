@@ -107,7 +107,7 @@ const helps = async (command, wardenRoot) => {
         return "ok";
     }
     catch (error) {
-        return error.code === UNKNOWN_COMMAND ? "unknown" : "unrunnable";
+        return error instanceof Error && "code" in error && error.code === UNKNOWN_COMMAND ? "unknown" : "unrunnable";
     }
 };
 export async function checkCommands(set, wardenRoot) {
@@ -116,9 +116,10 @@ export async function checkCommands(set, wardenRoot) {
         c, command, probe: c.kind === "tool" && probeToolCommand(set.root, command) ? "ok" : await helps(command, wardenRoot),
     }))));
     const broken = checked.filter(({ probe }) => probe === "unrunnable");
-    const unrunnable = broken.length === 0
+    const [first] = broken;
+    const unrunnable = first === undefined
         ? []
-        : [{ code: "warden-unrunnable", record: broken[0]?.c.id, message: `Warden could not run ${join(wardenRoot, "bin/warden.js")} to check ${broken.length} Capability command(s), so none of them was judged. Next action: run npm run build:dist in ${wardenRoot}, then run warden compile again.` }];
+        : [{ code: "warden-unrunnable", record: first.c.id, message: `Warden could not run ${join(wardenRoot, "bin/warden.js")} to check ${broken.length} Capability command(s), so none of them was judged. Next action: run npm run build:dist in ${wardenRoot}, then run warden compile again.` }];
     return [
         ...unrunnable,
         ...checked
@@ -126,7 +127,7 @@ export async function checkCommands(set, wardenRoot) {
             .map(({ c, command }) => ({
             code: "unknown-command",
             record: c.id,
-            message: `Capability ${c.id} runs "${command}", which does not resolve. Next action: use a Warden subcommand${c.kind === "tool" ? ", a declared npm script, or a local executable entry" : ""} in ${fileOf.get(c.pack)}, then run warden compile.`,
+            message: `Capability ${c.id} runs "${command}", which does not resolve. Next action: use a Warden subcommand${c.kind === "tool" ? ", a declared npm script, or a local executable entry" : ""} in ${fileOf.get(c.pack) ?? ""}, then run warden compile.`,
         })),
     ];
 }

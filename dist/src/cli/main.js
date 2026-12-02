@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import "./require-node.js";
-import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command, CommanderError } from "commander";
 import { agentNote, guardFinding } from "../adapters/claude.js";
@@ -10,38 +9,25 @@ import { compile, wardenVersion } from "../compiler/compile.js";
 import { thenRemoveExampleProjects } from "../compiler/examples.js";
 import { COMMAND_PROBE, renderSkill, SKILL_HARNESSES, UNKNOWN_COMMAND } from "../compiler/skills.js";
 import { RecordError, findWardenRoot, loadRecords } from "../records/load.js";
+import { checkCandidate } from "../runner/enrollment-candidate.js";
+import { isAuditOnlyCheckout } from "../runner/daemon-state.js";
 import { runBench } from "./bench.js";
 import { runAudit, runCheck } from "./check.js";
-import { installDaemon, runDaemon, uninstallDaemon } from "./daemon.js";
-import { runDispute, runDisputeRuling } from "./dispute.js";
+import { oneOf, root } from "./command-context.js";
+import { dashboardCommands } from "./dashboard-commands.js";
+import { runDispute } from "./dispute.js";
 import { runExplain } from "./explain.js";
-import { runEnrollCompile, runEnrollMigrate, runEnrollSign } from "./enroll.js";
 import { runDoctor, runInit } from "./init.js";
-import { installMenuBar, uninstallMenuBar } from "./menubar.js";
-import { runMutationReview } from "./mutations.js";
+import { messageOf } from "./type-guards.js";
 import { runNewCapability } from "./new-capability.js";
 import { runNewUnit } from "./new-unit.js";
+import { ownerCommands } from "./owner-commands.js";
 import { runPacks } from "./packs.js";
-import { publishReport } from "./publish.js";
 import { runLearningReport, runReport } from "./report.js";
-import { runBrief, runReviewRecord, runTriage } from "./review.js";
-import { runReviewConfirm, runReviewHistory, runReviewProposals, runReviewRule } from "./review-history.js";
-import { reviewOptions } from "./review-options.js";
+import { reviewCommands } from "./review-commands.js";
 import { recordClaudeStalls } from "./session-end.js";
 import { runRuns } from "./runs.js";
 import { runWhere } from "./where.js";
-import { runTrust } from "./trust.js";
-import { MAX_KEYFRAMES, runVideoRecord } from "./video.js";
-import { loadView, plainDeterminism, plainLayers, plainView, plainViolations } from "./view.js";
-import { liveView } from "./view-live.js";
-import { wardenHome } from "../runner/evidence.js";
-import { checkCandidate } from "../runner/enrollment.js";
-import { DEFAULT_PORT, isAuditOnlyCheckout } from "../runner/daemon.js";
-const oneOf = (command, name, value, allowed) => {
-    if (!allowed.includes(value))
-        throw new Error(`--${name} must be one of ${allowed.join(", ")}. Next action: run warden ${command} --help`);
-    return value;
-};
 const NEVER_BLOCK = new Set(["check", "audit", "guard", "session-end", "publish", "candidate"]);
 const reportVerdict = (verdict) => {
     if (verdict !== 0)
@@ -57,17 +43,6 @@ for (const stream of [process.stdout, process.stderr]) {
     });
 }
 const program = new Command("warden").exitOverride().enablePositionalOptions().passThroughOptions();
-const root = () => {
-    try {
-        return execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-    }
-    catch (cause) {
-        if (cause.code === "ENOENT") {
-            throw new Error("Git is not available. Next action: install git and put it on PATH, then run the command again");
-        }
-        throw new Error(`${process.cwd()} is not a git repository; run warden inside the project's git checkout`);
-    }
-};
 program
     .command("init")
     .description("create .warden, compile, and baseline current violations")
@@ -119,18 +94,18 @@ program
     .action(async (paths, o) => {
     const checkout = root();
     const trigger = oneOf("check", "trigger", o.trigger, ["git-commit", "manual"]);
-    if ((o.hook !== undefined || trigger === "git-commit") && isAuditOnlyCheckout(checkout))
+    if ((o.hook !== undefined || trigger === "git-commit") && (await isAuditOnlyCheckout(checkout)))
         return;
     reportVerdict(await runCheck({
         root: checkout,
         wardenRoot: findWardenRoot(),
-        paths: paths.length > 0 ? paths.map((p) => resolve(p)) : undefined,
-        rule: o.rule,
-        base: o.base,
+        ...(paths.length > 0 ? { paths: paths.map((p) => resolve(p)) } : {}),
+        ...(o.rule === undefined ? {} : { rule: o.rule }),
+        ...(o.base === undefined ? {} : { base: o.base }),
         tier: oneOf("check", "tier", o.tier, ["edit", "commit", "boundary"]),
         format: oneOf("check", "format", o.format, ["text", "agent", "json"]),
-        hook: o.hook === undefined ? undefined : oneOf("check", "hook", o.hook, ["claude"]),
-        hookInput: o.hook === undefined ? undefined : readFileSync(0, "utf8"),
+        ...(o.hook === undefined ? {} : { hook: oneOf("check", "hook", o.hook, ["claude"]) }),
+        ...(o.hook === undefined ? {} : { hookInput: readFileSync(0, "utf8") }),
         trigger,
     }));
 });
@@ -146,28 +121,29 @@ program
     reportVerdict(await runAudit({
         root: root(),
         wardenRoot: findWardenRoot(),
-        paths: paths.length > 0 ? paths.map((p) => resolve(p)) : undefined,
-        rule: o.rule,
-        snapshotPack: o.snapshotPack,
-        base: o.base,
+        ...(paths.length > 0 ? { paths: paths.map((p) => resolve(p)) } : {}),
+        ...(o.rule === undefined ? {} : { rule: o.rule }),
+        ...(o.snapshotPack === undefined ? {} : { snapshotPack: o.snapshotPack }),
+        ...(o.base === undefined ? {} : { base: o.base }),
         tier: oneOf("audit", "tier", o.tier, ["edit", "boundary"]),
         format: oneOf("audit", "format", o.format, ["text", "json"]),
     }));
 });
-program.command("candidate <project> <ref> <base> <commit>")
+const candidate = program.command("candidate <project> <ref> <base> <commit>")
     .description("report a signed enrollment rule's result for an exact Git candidate")
     .requiredOption("--rule <id>", "boundary Guardrail to run")
-    .action(async (project, ref, base, commit, { rule }) => {
-    const report = await checkCandidate(project, root(), ref, base, commit, rule, { wardenRoot: findWardenRoot() });
+    .action(async (project, ref, base, commit) => {
+    const { rule } = candidate.opts();
+    const report = await checkCandidate({ project, ref, base, candidate: commit, rule }, root(), { wardenRoot: findWardenRoot() });
     process.stdout.write(`${JSON.stringify(report)}\n`);
 });
 program
     .command("guard")
     .description("check a harness PreToolUse request against Warden's editing, commit, and command policies; read input on stdin")
     .option("--compiled-replacements", "require the compiled Capability command policy for shell requests")
-    .action((options) => {
+    .action(async (options) => {
     const checkout = root();
-    if (isAuditOnlyCheckout(checkout))
+    if ((await isAuditOnlyCheckout(checkout)))
         return;
     const finding = guardFinding(checkout, readFileSync(0, "utf8"), options.compiledReplacements === true);
     if (finding !== undefined)
@@ -175,9 +151,9 @@ program
 });
 program
     .command("session-end", { hidden: true })
-    .action(() => {
+    .action(async () => {
     const checkout = root();
-    if (isAuditOnlyCheckout(checkout))
+    if ((await isAuditOnlyCheckout(checkout)))
         return;
     recordClaudeStalls(checkout, readFileSync(0, "utf8"));
 });
@@ -264,227 +240,9 @@ program
         ...(o.html === undefined ? {} : { html: o.html }),
     });
 });
-const video = program.command("video").description("record a UI change for the owner with the change-video pack");
-video
-    .command("record")
-    .description("replay a UI change in agent-browser, record a WebM for the owner, and keep it with this checkout's latest run, which must have checked HEAD")
-    .requiredOption("--url <url>", "the dev server page your change affects")
-    .requiredOption("--steps <file>", "a Bash file of the flow your diff changes; see below")
-    .addHelpText("after", `
-The steps file runs inside the recording, after the page at --url opens at
-1280 x 800. Call agent-browser through ab, and use wait as the assertions:
-
-  ab wait '#save'                          # fails the replay if it never appears
-  ab screenshot "$OUT/01-before.jpg"
-  ab click '#save'
-  ab wait --text 'Saved' --timeout 5000
-  ab screenshot "$OUT/02-after.jpg"
-
-Cover only the flow your diff changes. A page error also fails the replay.
-For another width, run ab set viewport <width> <height> and take one keyframe
-for it.
-
-Cost rules:
-- Never read the video or extract frames from it. It is for the owner.
-- Take at most ${MAX_KEYFRAMES} keyframes, saved as "$OUT/NN-name.jpg"; write nothing
-  else to $OUT. Read each one and compare it with what the change must show.
-- Run the replay once per coherent change, not after every edit.
-- Use agent-browser snapshot -i only to find selectors, scoped to your change.
-- Reuse the dev server that serves this checkout.
-
-When the replay fails, fix the app if it is wrong; fix the steps only when a
-selector or expected text is wrong, and say which one you changed.
-
-Report, one line each: the exit code and any failed assertion; what each
-keyframe shows against what the change requires; the run page link and the
-paths of the video, keyframes, and steps file; and what the replay does not
-cover, such as other widths, empty states, or error states.`)
-    .action(async (o) => {
-    process.exitCode = await runVideoRecord(root(), findWardenRoot(), o);
-});
-const review = program.command("review").description("brief a reviewer on a change, and triage the reviewer's report");
-const reviewScopeFlags = (c) => c
-    .option("--capability <id>", "the Capability with a review block")
-    .option("--base <ref>", "the branch the change merges into")
-    .option("--head <ref>", "the head to review")
-    .option("--component <name>", "the component to audit with component-quality")
-    .option("--pull-request <url>", "the GitHub pull request to review with code-review")
-    .option("--requirements <paths...>", "files that state what the change must do");
-const reviewFlags = (c) => reviewScopeFlags(c)
-    .option("--previous-head <ref>", "the head the previous round reviewed; makes this round 2")
-    .option("--previous-report <file>", "the reviewer's report of the previous round; needs --previous-head");
-const reviewSeriesFlags = (c) => c.requiredOption("--series <id>", "the controller's stable change ID")
-    .requiredOption("--target <name>", "the Unit or other review target");
-reviewFlags(review.command("brief").description("print the reviewer's full invocation as JSON"))
-    .option("--previous <file>", "the triage JSON of the previous round")
-    .action(async (o) => {
-    process.exitCode = await runBrief(root(), findWardenRoot(), reviewOptions("brief", o));
-});
-reviewFlags(review.command("triage").description("route the reviewer's report by kind to one next action"))
-    .option("--report <file>", "the reviewer's report")
-    .option("--format <format>", "text or json", "text")
-    .action(async (o) => {
-    process.exitCode = await runTriage(root(), findWardenRoot(), reviewOptions("triage", { ...o, format: oneOf("review triage", "format", o.format ?? "text", ["text", "json"]) }));
-});
-reviewSeriesFlags(reviewScopeFlags(review.command("record").description("validate and save a completed review round")))
-    .option("--report <file>", "the reviewer's report")
-    .option("--previous-round <id>", "the preceding completed round ID")
-    .action(async (o) => {
-    process.exitCode = await runReviewRecord(root(), findWardenRoot(), reviewOptions("record", o), o);
-});
-reviewSeriesFlags(review.command("history").description("list completed review rounds for a series"))
-    .requiredOption("--capability <id>", "the recording Capability")
-    .option("--round <id>", "show the full record and native report for this round")
-    .action((o) => {
-    process.exitCode = runReviewHistory(root(), o);
-});
-review.command("proposals").description("list repository proposals or Add proposals for one review series")
-    .option("--series <id>", "the change ID for a series query")
-    .option("--target <name>", "the target for a series query")
-    .option("--capability <id>", "the recording Capability for a series query")
-    .option("--record", "save the proposals with their evidence and immutable IDs")
-    .action(async (o) => {
-    process.exitCode = await runReviewProposals(root(), findWardenRoot(), o);
-});
-review.command("mutations").description("measure the Guardrails against their declared must-fail variants")
-    .requiredOption("--base <ref>", "the trusted branch the policy is compared against")
-    .option("--rule <id>", "select one Practice or Guardrail")
-    .option("--format <format>", "text or json", "text")
-    .action(async (o) => {
-    process.exitCode = await runMutationReview(root(), findWardenRoot(), o.base, o.rule, oneOf("review mutations", "format", o.format, ["text", "json"]));
-});
-const attributionFlags = (c) => c.requiredOption("--role <role>", "independent-reviewer or repository-owner")
-    .requiredOption("--actor <name>", "the identity of the person or reviewer who made the ruling")
-    .requiredOption("--reason <text>", "the reason for the ruling")
-    .requiredOption("--evidence <reference>", "evidence supporting the ruling");
-const reviewAttributionFlags = (c) => attributionFlags(reviewSeriesFlags(c)
-    .requiredOption("--capability <id>", "the recording Capability")
-    .requiredOption("--round <id>", "the completed round ID")
-    .requiredOption("--finding <n>", "the original finding number"));
-attributionFlags(review.command("dispute <id>").description("record an attributed Guardrail dispute ruling"))
-    .requiredOption("--status <status>", "upheld or rejected")
-    .action(async (id, o) => {
-    const status = oneOf("review dispute", "status", o.status, ["upheld", "rejected"]);
-    const role = oneOf("review dispute", "role", o.role, ["independent-reviewer", "repository-owner"]);
-    process.exitCode = await runDisputeRuling(root(), findWardenRoot(), id, { ...o, status, role });
-});
-reviewAttributionFlags(review.command("rule").description("record a reviewer error on one finding"))
-    .action((o) => {
-    process.exitCode = runReviewRule(root(), { ...o, role: oneOf("review rule", "role", o.role, ["independent-reviewer", "repository-owner"]) });
-});
-reviewAttributionFlags(review.command("confirm").description("confirm a finding as an escape for a Practice"))
-    .requiredOption("--practice <id>", "the Practice that failed to catch the finding")
-    .action(async (o) => {
-    process.exitCode = await runReviewConfirm(root(), findWardenRoot(), { ...o, role: oneOf("review confirm", "role", o.role, ["independent-reviewer", "repository-owner"]) });
-});
-program
-    .command("trust <commit>")
-    .description("as the repository owner, sign that the daemon may stop flagging a commit; asks for your trust key's passphrase")
-    .requiredOption("--key <file>", "your passphrase-protected private key listed in Warden's trust_signers")
-    .requiredOption("--reason <text>", "why you trust the commit")
-    .action((commit, o) => {
-    process.exitCode = runTrust(root(), findWardenRoot(), commit, o.key, o.reason);
-});
-program.command("publish <adapter> <project> <report>")
-    .description("publish an external check report for an enrolled Git ref")
-    .option("--snapshot <directory>", "Git checkout that produced the report", process.cwd())
-    .option("--format <format>", "eslint or json; use json for a project-contributed adapter")
-    .action((adapter, project, report, o) => {
-    const format = o.format === undefined && adapter === "eslint" ? "eslint" : oneOf("publish", "format", o.format ?? "missing", ["eslint", "json"]);
-    const { run, ref, commit, result, files, kinds } = publishReport(format, adapter, project, report, o.snapshot, findWardenRoot());
-    process.stdout.write(`${JSON.stringify({ project, run, ref, commit, result, files, findings: kinds?.lint })}\n`);
-});
-const enroll = program.command("enroll").description("audit a repository's ref from WARDEN_HOME, without reading policy from or writing to the repository");
-enroll
-    .command("migrate <repo>")
-    .description("copy a repository's in-repo .warden and pack data into WARDEN_HOME, and compile it with this Warden")
-    .requiredOption("--ref <ref>", "the full ref the daemon audits, such as refs/remotes/origin/main")
-    .option("--from <commit>", "the commit whose .warden to copy; defaults to the ref")
-    .option("--data <glob...>", "repository paths a pack reads as records, such as plugins/*/contracts.lock.json", [])
-    .option("--link <path...>", "repository paths linked into the audit checkout from the working tree, such as node_modules", [])
-    .option("--initial-base <commit>", "the commit the first audit compares against; defaults to the first audited commit's parent")
-    .action(async (repo, o) => {
-    process.exitCode = await runEnrollMigrate(repo, o.ref, o.from, findWardenRoot(), o.data, o.link, o.initialBase);
-});
-enroll
-    .command("compile <repo>")
-    .description("recompile an enrolled policy with this Warden, after an upgrade or a config change")
-    .requiredOption("--ref <ref>", "the enrolled full ref")
-    .action(async (repo, o) => {
-    process.exitCode = await runEnrollCompile(repo, o.ref, findWardenRoot());
-});
-enroll
-    .command("sign <repo>")
-    .description("as the owner, sign an enrolled policy so the daemon audits with it; asks for your trust key's passphrase")
-    .requiredOption("--ref <ref>", "the enrolled full ref")
-    .requiredOption("--key <file>", "your passphrase-protected private key listed in Warden's trust_signers")
-    .action((repo, o) => {
-    process.exitCode = runEnrollSign(repo, o.ref, o.key, findWardenRoot());
-});
-const portOf = (command, value, lowest) => {
-    const port = Number(value);
-    if (!Number.isInteger(port) || port < lowest || port > 65535)
-        throw new Error(`--port must be an integer from ${lowest} to 65535, not ${value}. Next action: run warden ${command} --port ${DEFAULT_PORT}`);
-    return port;
-};
-program
-    .command("daemon [action]")
-    .description("run the per-machine daemon that watches .warden projects and serves the local API; install or uninstall it as a launchd agent")
-    .option("--port <n>", "the 127.0.0.1 port for the API", String(DEFAULT_PORT))
-    .action(async (action, o) => {
-    const port = portOf("daemon", o.port, 0);
-    const chosen = action === undefined ? "run" : oneOf("daemon", "action", action, ["install", "uninstall"]);
-    if (chosen === "install")
-        process.exitCode = await installDaemon(fileURLToPath(import.meta.url), port);
-    else if (chosen === "uninstall")
-        process.exitCode = uninstallDaemon();
-    else
-        process.exitCode = await runDaemon(findWardenRoot(), port);
-});
-program
-    .command("menubar <action>")
-    .description("install or uninstall a macOS menu bar item that shows the open alert count and opens the dashboard in a window")
-    .option("--port <n>", "the 127.0.0.1 port of the daemon", String(DEFAULT_PORT))
-    .action((action, o) => {
-    const port = portOf("menubar install", o.port, 1);
-    const chosen = oneOf("menubar", "action", action, ["install", "uninstall"]);
-    process.exitCode = chosen === "install" ? installMenuBar(findWardenRoot(), port) : uninstallMenuBar();
-});
-program
-    .option("--layers", "show the layers screen: every rule by strength, and the packs")
-    .option("--violations", "show the violations screen: baselined and new violations for each pack and Guardrail")
-    .option("--determinism", "show the determinism screen: each project's last-run failures split into deterministic, judgment, and prose")
-    .action(async (options, command) => {
-    if (command.args.length > 0)
-        throw new Error(`unknown command ${command.args[0]}. Next action: run warden --help`);
-    const project = root();
-    const wardenRoot = findWardenRoot();
-    const screens = ["layers", "violations", "determinism"].filter((name) => options[name] === true);
-    if (screens.length > 1)
-        throw new Error("--layers, --violations, and --determinism each open one screen. Next action: run warden with only one of them");
-    const screen = screens[0] ?? "runs";
-    const model = await loadView(project, wardenRoot);
-    if (process.stdout.isTTY !== true || process.stdin.isTTY !== true) {
-        const cols = Number(process.env.COLUMNS) || 80;
-        process.stdout.write(screen === "violations" ? plainViolations(model, cols) : screen === "layers" ? plainLayers(model, cols) : screen === "determinism" ? plainDeterminism(model, cols) : plainView(model, cols));
-        return;
-    }
-    const watchDir = join(wardenHome(), "evidence");
-    mkdirSync(watchDir, { recursive: true });
-    let child;
-    const rerun = () => {
-        if (child !== undefined && child.exitCode === null)
-            return;
-        child = spawn(process.execPath, [fileURLToPath(import.meta.url), "check", "--base", model.base, "--trigger", "manual"], { cwd: project, stdio: "ignore" });
-    };
-    try {
-        process.exitCode = await liveView({ input: process.stdin, output: process.stdout, watchDir, file: `${model.project}.jsonl`, screen, rerun, load: () => loadView(project, wardenRoot) });
-    }
-    finally {
-        if (child !== undefined && child.exitCode === null)
-            child.kill();
-    }
-});
+reviewCommands(program);
+ownerCommands(program);
+dashboardCommands(program, fileURLToPath(import.meta.url));
 function canProbe(words) {
     if (words.length === 0)
         return false;
@@ -517,7 +275,7 @@ await thenRemoveExampleProjects(async () => {
     }
     else {
         const location = cause instanceof RecordError ? [cause.file, cause.pointer].filter(Boolean).join(" ") : "";
-        process.stderr.write(`${location === "" ? "" : `${location}: `}${cause.message}\n`);
+        process.stderr.write(`${location === "" ? "" : `${location}: `}${messageOf(cause)}\n`);
         if (NEVER_BLOCK.has(process.argv[2] ?? ""))
             reportVerdict(2);
         else

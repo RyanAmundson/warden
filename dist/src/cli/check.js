@@ -15,7 +15,7 @@ const judge = async (s) => {
 };
 const check = async (opts, live, audit) => {
     const root = resolve(opts.root);
-    live.advisory = !audit && auditMode(root, opts);
+    live.advisory = !audit && await auditMode(root, opts);
     const advisory = live.advisory === true;
     refuseSymlink(root);
     const attempt = { opts, live, audit, advisory, root };

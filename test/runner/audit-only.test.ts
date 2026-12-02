@@ -5,8 +5,10 @@ import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { serve } from "../../src/cli/daemon.js";
 import * as changed from "../../src/runner/changed.js";
-import { openAlerts, stateFile } from "../../src/runner/daemon.js";
-import * as enrollmentTools from "../../src/runner/enrollment.js";
+import { openAlerts } from "../../src/runner/daemon-alerts.js";
+import { stateFile } from "../../src/runner/daemon-state.js";
+import * as enrollmentTools from "../../src/runner/enrollment-audit.js";
+import { enrollmentsDir } from "../../src/runner/enrollment-record.js";
 import { appendEvidence } from "../../src/runner/evidence.js";
 
 const wardenRoot = resolve(import.meta.dirname, "../..");
@@ -47,7 +49,7 @@ it("shows the published audit and excludes the repository's remembered and newly
     init(root, "audit-only");
     init(separate, "separate");
     git(root, "worktree", "add", "--detach", linked);
-    const directory = join(enrollmentTools.enrollmentsDir(), "audit-only");
+    const directory = join(enrollmentsDir(), "audit-only");
     mkdirSync(directory, { recursive: true });
     mkdirSync(resolve(stateFile(), ".."), { recursive: true });
     writeFileSync(join(directory, "enrollment.json"), JSON.stringify({ project: "audit-only", root, ref, data: [], links: [] }));
@@ -62,7 +64,7 @@ it("shows the published audit and excludes the repository's remembered and newly
     await dashboard.daemon.discover();
     expect([...dashboard.daemon.projects.keys()]).toEqual([separate]);
     expect(list.mock.calls.map(([directory]) => directory)).not.toContain(repo);
-    expect(openAlerts(linked)).toEqual([]);
+    expect(await openAlerts(linked)).toEqual([]);
     const response = await fetch(`http://127.0.0.1:${dashboard.port}/api/projects`);
     expect(await response.json()).toMatchObject({ projects: [
       { project: "audit-only", roots: [], openAlerts: 0, mode: "audit", lastMainAudit: { root, ref, run: "one" } },

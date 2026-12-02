@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { sha256 } from "../../src/compiler/lock.js";
-import { recordReviewerError, recordRound, reviewRepository } from "../../src/review/history.js";
+import { recordRound } from "../../src/review/history.js";
+import { recordReviewerError, reviewRepository } from "../../src/review/series.js";
 import { fileDispute, ruleDispute } from "../../src/runner/disputes.js";
 
 const cli = resolve(import.meta.dirname, "../../bin/warden.js");

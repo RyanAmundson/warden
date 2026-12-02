@@ -7,19 +7,18 @@ import { enabledOn, pathGroups } from "../records/paths.js";
 import { benchSettings } from "../records/types.js";
 import { readBenchCache, writeBenchCache } from "../runner/cache.js";
 import { missingTools } from "../runner/needs.js";
-import { adapters, runGuardrails } from "../runner/run.js";
+import { adapters, prefixOf, runGuardrails } from "../runner/run.js";
 const RUNS = 3;
 const FIXED_RUNS = 9;
 export const RANK = ["fixed-input", "constant", "sublinear", "linear", "superlinear"];
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-export const slope = (points, f) => {
+const slope = (points, f) => {
     const xs = points.map(([n]) => Math.log(n));
     const ys = points.map(([, ms]) => Math.log(Math.max(ms - f, 0.001)));
     const mx = mean(xs);
     const my = mean(ys);
-    return xs.reduce((n, x, i) => n + (x - mx) * (ys[i] - my), 0) / xs.reduce((n, x) => n + (x - mx) ** 2, 0);
+    return xs.reduce((n, x, i) => n + (x - mx) * ((ys[i] ?? 0) - my), 0) / xs.reduce((n, x) => n + (x - mx) ** 2, 0);
 };
-export const prefixOf = (g) => g.implementation.slice(0, g.implementation.indexOf(":"));
 const copyOf = (g, prefix, i) => typeof g.mustPass === "string"
     ? [{ path: `${prefix}warden-example-${i}.ts`, original: `${prefix}warden-example.ts`, content: g.mustPass }]
     : Object.entries(g.mustPass ?? {}).map(([path, content]) => ({ path: i === 0 ? path : `${prefix}bench-${i}/${path}`, original: path, content }));
@@ -42,106 +41,127 @@ const writeTree = async (root, tree) => {
         await Promise.all(entries.slice(i, i + WRITE_BATCH).map(({ path, content }) => writeFile(path, content)));
     }
 };
-const measure = (project, s, cfg, rerun, signal) => {
-    const adapter = prefixOf(s.g);
-    const admission = rerun === "warden compile";
-    const run = async (root, commit) => {
-        const set = exampleSet(project);
-        const systemOne = s.g.implementation === "system-one:noul";
-        const fixedInput = systemOne || s.g.benchmark === "fixed-input";
-        const ctx = {
-            root,
-            generatedDir: join(root, ".warden/generated"),
-            base: commit,
-            unbudgeted: !fixedInput,
-            ...(admission && { omitTscProgramSize: true, eslintBenchmarkScope: {} }),
-            signal,
-        };
-        await writeTree(root, adapters.get(adapter).emit([s.g], set));
-        const files = [];
-        const folders = [];
-        let copies = 0;
-        const timed = async (n, count) => {
-            signal?.throwIfAborted();
-            const tree = {};
-            for (; copies < n; copies++) {
-                if (s.g.unitExample !== undefined)
-                    folders.push(copies === 0 ? "" : `${s.prefix}bench-${copies}`);
-                for (const c of copyOf(s.g, s.prefix, copies)) {
-                    tree[c.path] = c.content;
-                    files.push(c.path);
-                }
-            }
-            await writeTree(root, tree);
-            const scenario = withExampleUnits(set, s.g, folders);
-            const times = [];
-            for (let i = 0; i < count; i++) {
-                signal?.throwIfAborted();
-                const results = await runGuardrails(scenario, [s.g], files, ctx);
-                signal?.throwIfAborted();
-                const bad = results.find((r) => r.status !== "pass");
-                if (bad?.status === "killed" && bad.recovery !== undefined) {
-                    throw new RecordError(s.pack.file, `/guardrails/${s.g.id}/budgetMs`, `Guardrail ${s.g.id} exceeded its ${s.g.budgetMs} ms budget. ${bad.recovery}`);
-                }
-                if (bad !== undefined) {
-                    throw new RecordError(s.pack.file, `/guardrails/${s.g.id}/mustPass`, `Guardrail ${s.g.id} failed on a copy of its mustPass example at ${bad.violations[0]?.file || files[0]}. Next action: change the mustPass example of Guardrail ${s.g.id} in ${s.pack.file} so every copy of it passes, then run ${rerun}.`);
-                }
-                const own = results.find((r) => r.guardrail === s.g.id);
-                if (own === undefined)
-                    throw new Error(`no result for guardrail ${s.g.id}`);
-                if (own.overBudget === true || (systemOne && (own.judgment?.liveMs ?? 0) > s.g.budgetMs)) {
-                    throw new RecordError(s.pack.file, `/guardrails/${s.g.id}/budgetMs`, `Guardrail ${s.g.id} exceeded its ${s.g.budgetMs} ms budget. Next action: make the mustPass example finish within budget, then run ${rerun}.`);
-                }
-                if (systemOne && own.judgment === undefined)
-                    throw new Error(`no model timing for guardrail ${s.g.id}`);
-                times.push(own.judgment?.liveMs ?? s.time(own));
-            }
-            return times;
-        };
-        if (fixedInput) {
-            const f = Math.min(...await timed(1, systemOne ? 1 : RUNS));
-            return { verdict: "fixed-input", points: [[1, f]], f, ...(systemOne ? { timing: "live-model" } : {}) };
+const contextOf = (q, root, commit, fixedInput) => ({
+    root,
+    generatedDir: join(root, ".warden/generated"),
+    ...(commit === undefined ? {} : { base: commit }),
+    unbudgeted: !fixedInput,
+    ...(q.rerun === "warden compile" ? { omitTscProgramSize: true, eslintBenchmarkScope: {} } : {}),
+    ...(q.signal === undefined ? {} : { signal: q.signal }),
+});
+const growTo = async (b, n) => {
+    const { s } = b;
+    const tree = {};
+    for (; b.copies < n; b.copies++) {
+        if (s.g.unitExample !== undefined)
+            b.folders.push(b.copies === 0 ? "" : `${s.prefix}bench-${b.copies}`);
+        for (const c of copyOf(s.g, s.prefix, b.copies)) {
+            tree[c.path] = c.content;
+            b.files.push(c.path);
         }
-        const seen = new Map();
-        const at = async (n) => {
-            if (!seen.has(n))
-                seen.set(n, await timed(n, RUNS));
-            return Math.min(...seen.get(n));
-        };
-        const sampled = async (n, reps) => {
-            const kept = seen.get(n) ?? [];
-            const all = [...kept, ...(await timed(n, RUNS * reps - kept.length))];
-            return Math.min(...Array.from({ length: RUNS }, (_, i) => mean(all.slice(i * reps, (i + 1) * reps))));
-        };
-        const sizes = async (base) => {
-            const points = [];
-            for (const m of [1, 2, 4, 8])
-                points.push([base * m, await at(base * m)]);
-            return points;
-        };
-        const f = Math.min(...(await timed(1, FIXED_RUNS)));
-        let base = cfg.baseFiles;
-        while ((await at(base)) - f < cfg.minMarginalMs) {
-            if (base * 16 > cfg.maxFiles)
-                return { verdict: "constant", points: await sizes(cfg.baseFiles), f };
-            base *= 2;
-        }
-        const points = [];
-        for (const m of [1, 2, 4, 8])
-            points.push([base * m, await sampled(base * m, Math.max(1, 4 / m))]);
-        if (points[3][1] - f < cfg.constantMs)
-            return { verdict: "constant", points, f };
-        const k = slope(points, f);
-        return { verdict: k > cfg.linearMax ? "superlinear" : k < cfg.sublinearMax ? "sublinear" : "linear", k, points, f };
-    };
-    return admission && (adapter === "eslint" || adapter === "tsc") ? withExampleScaffold(run) : withExampleProject(run);
+    }
+    await writeTree(b.root, tree);
 };
-export const benchSubject = async (set, s, cfg, rerun, signal) => {
+const refuseFailed = (b, bad) => {
+    const { s } = b;
+    if (bad?.status === "killed" && bad.recovery !== undefined) {
+        throw new RecordError(s.pack.file, `/guardrails/${s.g.id}/budgetMs`, `Guardrail ${s.g.id} exceeded its ${s.g.budgetMs} ms budget. ${bad.recovery}`);
+    }
+    if (bad !== undefined) {
+        throw new RecordError(s.pack.file, `/guardrails/${s.g.id}/mustPass`, `Guardrail ${s.g.id} failed on a copy of its mustPass example at ${bad.violations[0]?.file || b.files[0]}. Next action: change the mustPass example of Guardrail ${s.g.id} in ${s.pack.file} so every copy of it passes, then run ${b.rerun}.`);
+    }
+};
+const refuseSlow = (b, own) => {
+    const { s } = b;
+    if (own.overBudget === true || (b.systemOne && (own.judgment?.liveMs ?? 0) > s.g.budgetMs)) {
+        throw new RecordError(s.pack.file, `/guardrails/${s.g.id}/budgetMs`, `Guardrail ${s.g.id} exceeded its ${s.g.budgetMs} ms budget. Next action: make the mustPass example finish within budget, then run ${b.rerun}.`);
+    }
+};
+const liveTime = (b, own) => {
+    if (b.systemOne && own.judgment === undefined)
+        throw new Error(`no model timing for guardrail ${b.s.g.id}`);
+    return own.judgment?.liveMs ?? b.s.time(own);
+};
+const timed = async (b, n, count) => {
+    b.signal?.throwIfAborted();
+    await growTo(b, n);
+    const scenario = withExampleUnits(b.set, b.s.g, b.folders);
+    const times = [];
+    for (let i = 0; i < count; i++) {
+        b.signal?.throwIfAborted();
+        const results = await runGuardrails(scenario, [b.s.g], b.files, b.ctx);
+        b.signal?.throwIfAborted();
+        refuseFailed(b, results.find((r) => r.status !== "pass"));
+        const own = results.find((r) => r.guardrail === b.s.g.id);
+        if (own === undefined)
+            throw new Error(`no result for guardrail ${b.s.g.id}`);
+        refuseSlow(b, own);
+        times.push(liveTime(b, own));
+    }
+    return times;
+};
+const at = async (b, n) => {
+    if (!b.seen.has(n))
+        b.seen.set(n, await timed(b, n, RUNS));
+    return Math.min(...(b.seen.get(n) ?? []));
+};
+const sampled = async (b, n, reps) => {
+    const kept = b.seen.get(n) ?? [];
+    const all = [...kept, ...(await timed(b, n, RUNS * reps - kept.length))];
+    return Math.min(...Array.from({ length: RUNS }, (_, i) => mean(all.slice(i * reps, (i + 1) * reps))));
+};
+const sizes = async (b, base) => {
+    const points = [];
+    for (const m of [1, 2, 4, 8])
+        points.push([base * m, await at(b, base * m)]);
+    return points;
+};
+const fixedMeasurement = async (b) => {
+    const f = Math.min(...(await timed(b, 1, b.systemOne ? 1 : RUNS)));
+    return { verdict: "fixed-input", points: [[1, f]], f, ...(b.systemOne ? { timing: "live-model" } : {}) };
+};
+const scalingMeasurement = async (b) => {
+    const { cfg } = b;
+    const f = Math.min(...(await timed(b, 1, FIXED_RUNS)));
+    let base = cfg.baseFiles;
+    while ((await at(b, base)) - f < cfg.minMarginalMs) {
+        if (base * 16 > cfg.maxFiles)
+            return { verdict: "constant", points: await sizes(b, cfg.baseFiles), f };
+        base *= 2;
+    }
+    const points = [];
+    for (const m of [1, 2, 4, 8])
+        points.push([base * m, await sampled(b, base * m, Math.max(1, 4 / m))]);
+    const largest = points[3];
+    if (largest !== undefined && largest[1] - f < cfg.constantMs)
+        return { verdict: "constant", points, f };
+    const k = slope(points, f);
+    return { verdict: k > cfg.linearMax ? "superlinear" : k < cfg.sublinearMax ? "sublinear" : "linear", k, points, f };
+};
+const startRun = async (q, root, commit) => {
+    const { project, s } = q;
+    const set = exampleSet(project);
+    const systemOne = s.g.implementation === "system-one:noul";
+    const fixedInput = systemOne || s.g.benchmark === "fixed-input";
+    const adapter = adapters.get(prefixOf(s.g));
+    if (adapter === undefined)
+        throw new Error(`Adapter ${prefixOf(s.g)} is not registered`);
+    const b = { set, s, cfg: q.cfg, rerun: q.rerun, systemOne, signal: q.signal, root, files: [], folders: [], copies: 0, seen: new Map(), ctx: contextOf(q, root, commit, fixedInput) };
+    await writeTree(root, adapter.emit([s.g], set));
+    return fixedInput ? fixedMeasurement(b) : scalingMeasurement(b);
+};
+const measure = (q) => {
+    const run = (root, commit) => startRun(q, root, commit);
+    const prefix = prefixOf(q.s.g);
+    return q.rerun === "warden compile" && (prefix === "eslint" || prefix === "tsc") ? withExampleScaffold(run) : withExampleProject(run);
+};
+export const benchSubject = async (set, s, cfg, { rerun, signal }) => {
     refuseUnmatched(s, rerun);
-    const first = await measure(set, s, cfg, rerun, signal);
+    const q = { project: set, s, cfg, rerun, signal };
+    const first = await measure(q);
     if (first.verdict !== "superlinear")
         return first;
-    return { ...(await measure(set, s, cfg, rerun, signal)), previous: first };
+    return { ...(await measure(q)), previous: first };
 };
 export const subjectsOf = (set, gs) => set.packs.flatMap((pack) => pack.practices.flatMap((x) => {
     const groups = pathGroups(x.paths, set.config.packs.find((p) => p.id === pack.id)?.paths ?? []);
@@ -150,13 +170,23 @@ export const subjectsOf = (set, gs) => set.packs.flatMap((pack) => pack.practice
 }));
 const r1 = (n) => Math.round(n * 10) / 10;
 export const pointsText = (m) => `${m.points.map(([n, ms]) => `${n} files ${r1(ms)}ms`).join(", ")}; fixed ${r1(m.f)}ms`;
+const packCode = async (dir) => {
+    if (dir === undefined)
+        return [];
+    const base = dirname(dir);
+    const files = (await packFiles(base, basename(dir))).sort();
+    return Promise.all(files.map(async (f) => [f, sha256(await readFile(join(base, f)))]));
+};
 export async function benchKey(s, warden, cfg) {
-    const dir = s.g.packDir;
-    const files = dir === undefined ? [] : (await packFiles(dirname(dir), basename(dir))).sort();
-    const code = await Promise.all(files.map(async (f) => [f, sha256(await readFile(join(dirname(dir), f)))]));
+    const code = await packCode(s.g.packDir);
     const mode = s.g.benchmark === undefined ? [] : [s.g.benchmark];
     return sha256(canonicalJson(["bench", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
 }
+const slopeOf = (id, m) => {
+    if (m.k === undefined)
+        throw new Error(`the benchmark measurement of Guardrail ${id} has no slope`);
+    return m.k;
+};
 export async function admit(set, warden, admitted = () => false) {
     const cfg = benchSettings(set.config);
     const gs = set.packs.filter((p) => !admitted(p)).flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction" && missingTools(g).length === 0)));
@@ -166,7 +196,7 @@ export async function admit(set, warden, admitted = () => false) {
         const key = await benchKey(s, warden, cfg);
         let m = readBenchCache(key);
         try {
-            m ??= await benchSubject(set, s, cfg, "warden compile");
+            m ??= await benchSubject(set, s, cfg, { rerun: "warden compile" });
         }
         catch (cause) {
             if (!(cause instanceof RecordError))
@@ -175,7 +205,7 @@ export async function admit(set, warden, admitted = () => false) {
             continue;
         }
         if (m.verdict === "superlinear") {
-            notices.push(`Guardrail ${s.g.id} is superlinear in files (k=${m.k.toFixed(2)}, measured twice); points: ${pointsText(m)}. Next action: run warden bench --rule ${s.g.id} on an idle machine, and make ${s.g.id} linear in files if it agrees.`);
+            notices.push(`Guardrail ${s.g.id} is superlinear in files (k=${slopeOf(s.g.id, m).toFixed(2)}, measured twice); points: ${pointsText(m)}. Next action: run warden bench --rule ${s.g.id} on an idle machine, and make ${s.g.id} linear in files if it agrees.`);
         }
         writeBenchCache(key, m);
     }

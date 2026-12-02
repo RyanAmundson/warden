@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { type ReviewFinding } from "../../src/review/findings.js";
-import { recordEscape, recordReviewerError, recordRound } from "../../src/review/history.js";
+import { recordRound } from "../../src/review/history.js";
+import { recordEscape, recordReviewerError } from "../../src/review/series.js";
 import { type DisputeDecision, fileDispute, ruleDispute } from "../../src/runner/disputes.js";
 import { appendEvidence, wardenHome } from "../../src/runner/evidence.js";
 

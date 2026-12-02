@@ -15,25 +15,39 @@ const readDocument = (file, read, nonRegular) => {
   }
 };
 
-const tableOf = (model) => {
+const shapeError = (model) => {
   if (!record(model) || !Array.isArray(model.states) || !Array.isArray(model.transitions)) {
-    return { error: "Declare the machine's initial state, states array, and transitions array." };
+    return "Declare the machine's initial state, states array, and transitions array.";
   }
   const states = new Set(model.states);
   if (!model.states.every(name) || states.size !== model.states.length || !states.has(model.initial)) {
-    return { error: "Declare unique named states and use one of them as the initial state." };
+    return "Declare unique named states and use one of them as the initial state.";
   }
+  return undefined;
+};
+
+const knownTransition = (transition, states) => record(transition) && states.has(transition.from) && name(transition.event) && states.has(transition.to);
+
+const reachable = (initial, table) => {
+  const reached = new Set([initial]);
+  for (const state of reached) for (const next of table.get(state).values()) reached.add(next);
+  return reached;
+};
+
+const tableOf = (model) => {
+  const error = shapeError(model);
+  if (error !== undefined) return { error };
+  const states = new Set(model.states);
   const table = new Map(model.states.map((state) => [state, new Map()]));
   for (const [index, transition] of model.transitions.entries()) {
-    if (!record(transition) || !states.has(transition.from) || !name(transition.event) || !states.has(transition.to)) {
+    if (!knownTransition(transition, states)) {
       return { error: `Declare a known from state, a named event, and a known to state for transition ${index + 1}.` };
     }
     const events = table.get(transition.from);
     if (events.has(transition.event)) return { error: `Give state "${transition.from}" one destination for event "${transition.event}".` };
     events.set(transition.event, transition.to);
   }
-  const reached = new Set([model.initial]);
-  for (const state of reached) for (const next of table.get(state).values()) reached.add(next);
+  const reached = reachable(model.initial, table);
   const unused = model.states.filter((state) => !reached.has(state));
   if (unused.length > 0) return { error: `Connect these states to the initial state or remove them: ${unused.join(", ")}.` };
   return { table, initial: model.initial };

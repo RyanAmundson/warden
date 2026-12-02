@@ -47,7 +47,7 @@ const setIn = (packDir: string | undefined, ...commands: string[]): RecordSet =>
           terms: [],
           paths: [],
           conflictsWith: [],
-          guardrails: commands.map((command, i) => ({ id: `script-${i}`, kind: "legacy", runs: ["commit"], budgetMs: 1000, version: 1, implementation: `cmd:${command}`, packDir })),
+          guardrails: commands.map((command, i) => ({ id: `script-${i}`, kind: "legacy", runs: ["commit"], budgetMs: 1000, version: 1, implementation: `cmd:${command}`, ...(packDir === undefined ? {} : { packDir }) })),
         },
       ],
     },

@@ -12,9 +12,23 @@ export type Baseline = Record<string, Record<string, number>>;
 
 export const BASELINE_PATH = ".warden/baseline.json";
 
+const isMap = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const counts = (value: unknown): value is Record<string, number> =>
+  isMap(value) && Object.values(value).every((count) => typeof count === "number" && Number.isSafeInteger(count) && count >= 0);
+
+export const isBaseline = (value: unknown): value is Baseline => isMap(value) && Object.values(value).every(counts);
+
+export function parseBaseline(text: string, file = BASELINE_PATH): Baseline {
+  const value: unknown = JSON.parse(text);
+  if (!isBaseline(value)) throw new Error(`${file} must map guardrail IDs to file paths and nonnegative counts.`);
+  return value;
+}
+
 export function readBaseline(root: string): Baseline {
   try {
-    return JSON.parse(readFileSync(join(root, BASELINE_PATH), "utf8")) as Baseline;
+    return parseBaseline(readFileSync(join(root, BASELINE_PATH), "utf8"));
   } catch (cause) {
     if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return {};
     throw cause;
@@ -64,30 +78,32 @@ function applyRuleBaseline(r: RunResult, entries: Record<string, number>, files:
   return failures;
 }
 
+const ratcheted = (results: RunResult[], next: Baseline, files: string[], options: RatchetOptions): Violation[] => {
+  const failures: Violation[] = [];
+  for (const r of results) {
+    if (r.status === "killed" || r.status === "error" || r.guardrail === PARSE_ERROR) continue;
+    const entries = next[r.guardrail] ?? {};
+    failures.push(...applyRuleBaseline(r, entries, files, options));
+    next[r.guardrail] = entries;
+  }
+  return failures;
+};
+
 export function applyBaseline(
   results: RunResult[],
   baseline: Baseline,
   scanned: string[],
-  existing: (f: string) => boolean,
-  touched: (v: Violation) => boolean = () => false,
-  canRatchet: (result: RunResult, file: string) => boolean = () => true,
+  { existing, touched = () => false, canRatchet = () => true }: Partial<RatchetOptions> & { existing: (file: string) => boolean },
 ): { failures: Violation[]; next: Baseline } {
   const next: Baseline = {};
   for (const [g, entries] of Object.entries(baseline)) {
     next[g] = Object.fromEntries(Object.entries(entries).filter(([f]) => existing(f)));
   }
-  const failures: Violation[] = [];
   const parseErrors = results.filter((r) => r.guardrail === PARSE_ERROR).flatMap((r) => r.violations);
   const unparsed = new Set(parseErrors.map((v) => v.file));
-  failures.push(...parseErrors.filter((v) => scanned.includes(v.file)));
   delete next[PARSE_ERROR];
   const files = scanned.filter((f) => !unparsed.has(f));
-  for (const r of results) {
-    if (r.status === "killed" || r.status === "error" || r.guardrail === PARSE_ERROR) continue;
-    const entries = next[r.guardrail] ?? {};
-    failures.push(...applyRuleBaseline(r, entries, files, { touched, canRatchet }));
-    next[r.guardrail] = entries;
-  }
+  const failures = [...parseErrors.filter((v) => scanned.includes(v.file)), ...ratcheted(results, next, files, { touched, canRatchet })];
   for (const [g, entries] of Object.entries(next)) if (Object.keys(entries).length === 0) delete next[g];
   return { failures, next };
 }

@@ -616,7 +616,7 @@ it("a long pack label is cut so its counts stay, and a small baselined count sti
   expect(small).toContainEqual(expect.stringMatching(/^ {3}warden-no-suppressions +█ +3 +–/));
 });
 
-const ranWith = (kinds: Evidence["kinds"], extra: Partial<Evidence> = {}): Evidence => ({ ...passRun, result: "fail", kinds, ...extra });
+const ranWith = (kinds: Evidence["kinds"], extra: Partial<Evidence> = {}): Evidence => ({ ...passRun, result: "fail", ...(kinds === undefined ? {} : { kinds }), ...extra });
 
 const threeProjects = (): ViewModel => ({
   ...model([]),
@@ -709,7 +709,11 @@ it("d toggles the determinism screen, every header names it, and l, v, and d swi
   expect(await done).toBe(0);
 });
 
-const withOlder = (): ViewModel => ({ ...threeProjects(), projects: [...threeProjects().projects, { project: "older", run: { ...blockRun, kinds: undefined } }] });
+const withOlder = (): ViewModel => {
+  const { kinds: _kinds, ...older } = blockRun;
+  const model = threeProjects();
+  return { ...model, projects: [...model.projects, { project: "older", run: older }] };
+};
 
 it("at 50 and 40 columns with the unknown column showing, project names keep the marker and a readable width, and every count fits", () => {
   for (const cols of [50, 40]) {

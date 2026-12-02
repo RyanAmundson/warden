@@ -70,75 +70,85 @@ function describe(state) {
   return { symbol: "shield", title: openAlerts === 0 ? "" : ` ${openAlerts}`, label: openAlerts === 0 ? "Warden: no open alerts" : `Warden: ${openAlerts} open alert${openAlerts === 1 ? "" : "s"}` };
 }
 
-function run([port]) {
-  const base = `http://127.0.0.1:${port}/`;
-  const command = port === "7419" ? "warden daemon install" : `warden daemon install --port ${port}`;
-  const url = (text) => $.NSURL.URLWithString(text);
-  const rect = (x, y, w, h) => $.NSMakeRect(x, y, w, h);
-  let state = { kind: "connecting" };
-  let request;
-  let body;
-  let loaded = false;
-  let committed = false;
+function url(text) {
+  return $.NSURL.URLWithString(text);
+}
 
-  const openInBrowser = (target) => $.NSWorkspace.sharedWorkspace.openURL(target);
-  const load = () => {
-    loaded = true;
-    committed = false;
-    web.loadRequest($.NSURLRequest.requestWithURL(url(base)));
-  };
-  const unload = () => {
-    loaded = false;
-    committed = false;
-  };
-  const show = (next) => {
-    state = next;
-    const { symbol, title, label, detail } = describe(state);
-    const image = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(symbol, label);
-    image.template = true;
-    item.button.image = image;
-    item.button.title = title;
-    item.button.toolTip = label;
-    item.button.setAccessibilityLabel(label);
-    const up = state.kind === "up";
-    const visible = up && committed;
-    coverTitle.stringValue = up ? "Opening the dashboard" : label;
-    coverDetail.stringValue = detail ?? "";
-    for (const view of [coverDetail, coverCommand, copy]) view.hidden = detail === undefined;
-    cover.hidden = visible;
-    const revealed = visible && web.hidden;
-    web.hidden = !visible;
-    if (revealed) window.makeFirstResponder(web);
-    if (up && window.isVisible && !loaded) load();
-  };
-  const check = () => {
-    if (request !== undefined) return;
-    body = $.NSMutableData.data;
-    request = session.dataTaskWithURL(url(`${base}api/health`));
-    request.resume;
-  };
+function rect(x, y, w, h) {
+  return $.NSMakeRect(x, y, w, h);
+}
 
+function openInBrowser(target) {
+  $.NSWorkspace.sharedWorkspace.openURL(target);
+}
+
+function copyCommand(command) {
+  const board = $.NSPasteboard.generalPasteboard;
+  board.clearContents;
+  board.setStringForType(command, "public.utf8-plain-text");
+}
+
+function load(app) {
+  app.loaded = true;
+  app.committed = false;
+  app.web.loadRequest($.NSURLRequest.requestWithURL(url(app.base)));
+}
+
+function unload(app) {
+  app.loaded = false;
+  app.committed = false;
+}
+
+function show(app, next) {
+  app.state = next;
+  const { symbol, title, label, detail } = describe(app.state);
+  const image = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(symbol, label);
+  image.template = true;
+  app.item.button.image = image;
+  app.item.button.title = title;
+  app.item.button.toolTip = label;
+  app.item.button.setAccessibilityLabel(label);
+  const up = app.state.kind === "up";
+  const visible = up && app.committed;
+  const { cover } = app;
+  cover.title.stringValue = up ? "Opening the dashboard" : label;
+  cover.detail.stringValue = detail ?? "";
+  for (const view of [cover.detail, cover.command, cover.copy]) view.hidden = detail === undefined;
+  cover.stack.hidden = visible;
+  const revealed = visible && app.web.hidden;
+  app.web.hidden = !visible;
+  if (revealed) app.window.makeFirstResponder(app.web);
+  if (up && app.window.isVisible && !app.loaded) load(app);
+}
+
+function check(app) {
+  if (app.request !== undefined) return;
+  app.body = $.NSMutableData.data;
+  app.request = app.session.dataTaskWithURL(url(`${app.base}api/health`));
+  app.request.resume;
+}
+
+function healthReplied(app, task, error) {
+  app.request = undefined;
+  if (!error.isNil()) {
+    show(app, { kind: Number(error.code) === REFUSED ? "stopped" : "silent" });
+    return;
+  }
+  const health = Number(task.response.statusCode) === 200 ? healthOf($.NSString.alloc.initWithDataEncoding(app.body, UTF8).js) : undefined;
+  show(app, health === undefined ? { kind: "silent" } : { kind: "up", openAlerts: health.openAlerts });
+}
+
+function registerDelegate(app) {
   ObjC.registerSubclass({
     name: "WardenMenuBar",
     protocols: ["WKNavigationDelegate", "WKUIDelegate", "NSURLSessionDataDelegate"],
     methods: {
-      "URLSession:dataTask:didReceiveData:": { types: ["void", ["id", "id", "id"]], implementation: (_, __, data) => { body.appendData(data); } },
-      "URLSession:task:didCompleteWithError:": {
-        types: ["void", ["id", "id", "id"]],
-        implementation: (_, task, error) => {
-          request = undefined;
-          if (!error.isNil()) {
-            show({ kind: Number(error.code) === REFUSED ? "stopped" : "silent" });
-            return;
-          }
-          const health = Number(task.response.statusCode) === 200 ? healthOf($.NSString.alloc.initWithDataEncoding(body, UTF8).js) : undefined;
-          show(health === undefined ? { kind: "silent" } : { kind: "up", openAlerts: health.openAlerts });
-        },
-      },
-      "webView:didCommitNavigation:": { types: ["void", ["id", "id"]], implementation: () => { committed = true; show(state); } },
-      "webView:didFailProvisionalNavigation:withError:": { types: ["void", ["id", "id", "id"]], implementation: unload },
-      "webView:didFailNavigation:withError:": { types: ["void", ["id", "id", "id"]], implementation: unload },
-      "webViewWebContentProcessDidTerminate:": { types: ["void", ["id"]], implementation: unload },
+      "URLSession:dataTask:didReceiveData:": { types: ["void", ["id", "id", "id"]], implementation: (_, __, data) => { app.body.appendData(data); } },
+      "URLSession:task:didCompleteWithError:": { types: ["void", ["id", "id", "id"]], implementation: (_, task, error) => healthReplied(app, task, error) },
+      "webView:didCommitNavigation:": { types: ["void", ["id", "id"]], implementation: () => { app.committed = true; show(app, app.state); } },
+      "webView:didFailProvisionalNavigation:withError:": { types: ["void", ["id", "id", "id"]], implementation: () => unload(app) },
+      "webView:didFailNavigation:withError:": { types: ["void", ["id", "id", "id"]], implementation: () => unload(app) },
+      "webViewWebContentProcessDidTerminate:": { types: ["void", ["id"]], implementation: () => unload(app) },
       "webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:": {
         types: ["id", ["id", "id", "id", "id"]],
         implementation: (_, __, action) => {
@@ -146,34 +156,28 @@ function run([port]) {
           return $();
         },
       },
-      "check:": { types: ["void", ["id"]], implementation: check },
+      "check:": { types: ["void", ["id"]], implementation: () => check(app) },
       "open:": {
         types: ["void", ["id"]],
         implementation: () => {
-          check();
-          if (state.kind === "up" && !loaded) load();
+          check(app);
+          if (app.state.kind === "up" && !app.loaded) load(app);
           $.NSApp.activateIgnoringOtherApps(true);
-          window.makeKeyAndOrderFront($());
+          app.window.makeKeyAndOrderFront($());
         },
       },
-      "copyCommand:": {
-        types: ["void", ["id"]],
-        implementation: () => {
-          const board = $.NSPasteboard.generalPasteboard;
-          board.clearContents;
-          board.setStringForType(command, "public.utf8-plain-text");
-        },
-      },
+      "copyCommand:": { types: ["void", ["id"]], implementation: () => copyCommand(app.command) },
     },
   });
+}
 
-  $.NSApplication.sharedApplication;
-  $.NSApp.setActivationPolicy(ACCESSORY);
-  const delegate = $.WardenMenuBar.alloc.init;
+function makeSession(delegate) {
   const network = $.NSURLSessionConfiguration.ephemeralSessionConfiguration;
   network.timeoutIntervalForRequest = TIMEOUT_SECONDS;
-  const session = $.NSURLSession.sessionWithConfigurationDelegateDelegateQueue(network, delegate, $.NSOperationQueue.mainQueue);
+  return $.NSURLSession.sessionWithConfigurationDelegateDelegateQueue(network, delegate, $.NSOperationQueue.mainQueue);
+}
 
+function installEditMenu() {
   const menu = $.NSMenu.alloc.init;
   const edit = $.NSMenu.alloc.initWithTitle("Edit");
   for (const [title, action, key] of [["Undo", "undo:", "z"], ["Redo", "redo:", "Z"], ["Cut", "cut:", "x"], ["Copy", "copy:", "c"], ["Paste", "paste:", "v"], ["Select All", "selectAll:", "a"], ["Close", "performClose:", "w"]]) {
@@ -183,11 +187,15 @@ function run([port]) {
   holder.submenu = edit;
   menu.addItem(holder);
   $.NSApp.mainMenu = menu;
+}
 
+function makeRoot() {
   const screen = $.NSScreen.mainScreen;
   const space = screen.isNil() ? { width: WIDTH, height: HEIGHT + TITLE_BAR } : screen.visibleFrame.size;
-  const root = $.NSView.alloc.initWithFrame(rect(0, 0, Math.min(WIDTH, space.width), Math.min(HEIGHT, space.height - TITLE_BAR)));
+  return $.NSView.alloc.initWithFrame(rect(0, 0, Math.min(WIDTH, space.width), Math.min(HEIGHT, space.height - TITLE_BAR)));
+}
 
+function makeWeb(root, delegate) {
   const settings = $.WKWebViewConfiguration.alloc.init;
   settings.websiteDataStore = $.WKWebsiteDataStore.nonPersistentDataStore;
   settings.userContentController.addUserScript($.WKUserScript.alloc.initWithSourceInjectionTimeForMainFrameOnly(PAGE_SCRIPT, AT_DOCUMENT_START, true));
@@ -196,39 +204,69 @@ function run([port]) {
   web.UIDelegate = delegate;
   web.hidden = true;
   root.addSubview(web);
+  return web;
+}
 
-  const coverTitle = $.NSTextField.labelWithString("");
-  coverTitle.font = $.NSFont.boldSystemFontOfSize(18);
-  const coverDetail = $.NSTextField.wrappingLabelWithString("");
-  coverDetail.alignment = CENTERED_TEXT;
-  coverDetail.preferredMaxLayoutWidth = 460;
-  const coverCommand = $.NSTextField.labelWithString(command);
-  coverCommand.font = $.NSFont.monospacedSystemFontOfSizeWeight(13, 0);
-  coverCommand.selectable = true;
-  const copy = $.NSButton.buttonWithTitleTargetAction("Copy command", delegate, "copyCommand:");
-  const cover = $.NSStackView.stackViewWithViews($([coverTitle, coverDetail, coverCommand, copy]));
-  cover.orientation = VERTICAL;
-  cover.alignment = CENTER_X;
-  cover.spacing = 12;
-  cover.translatesAutoresizingMaskIntoConstraints = false;
-  root.addSubview(cover);
-  cover.centerXAnchor.constraintEqualToAnchor(root.centerXAnchor).active = true;
-  cover.centerYAnchor.constraintEqualToAnchor(root.centerYAnchor).active = true;
+function makeCover(app) {
+  const title = $.NSTextField.labelWithString("");
+  title.font = $.NSFont.boldSystemFontOfSize(18);
+  const detail = $.NSTextField.wrappingLabelWithString("");
+  detail.alignment = CENTERED_TEXT;
+  detail.preferredMaxLayoutWidth = 460;
+  const command = $.NSTextField.labelWithString(app.command);
+  command.font = $.NSFont.monospacedSystemFontOfSizeWeight(13, 0);
+  command.selectable = true;
+  const copy = $.NSButton.buttonWithTitleTargetAction("Copy command", app.delegate, "copyCommand:");
+  const stack = $.NSStackView.stackViewWithViews($([title, detail, command, copy]));
+  stack.orientation = VERTICAL;
+  stack.alignment = CENTER_X;
+  stack.spacing = 12;
+  stack.translatesAutoresizingMaskIntoConstraints = false;
+  app.root.addSubview(stack);
+  stack.centerXAnchor.constraintEqualToAnchor(app.root.centerXAnchor).active = true;
+  stack.centerYAnchor.constraintEqualToAnchor(app.root.centerYAnchor).active = true;
+  return { title, detail, command, copy, stack };
+}
 
+function makeWindow(root) {
   const window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(root.bounds, TITLED_AND_CLOSABLE, BUFFERED, false);
   window.title = "Warden";
   window.contentView = root;
   window.releasedWhenClosed = false;
   window.collectionBehavior = MOVE_TO_ACTIVE_SPACE;
   window.center;
+  return window;
+}
 
+function makeItem(delegate) {
   const item = $.NSStatusBar.systemStatusBar.statusItemWithLength(-1);
   item.button.imagePosition = IMAGE_LEFT;
   item.button.target = delegate;
   item.button.action = "open:";
-
-  show(state);
-  check();
-  $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(POLL_SECONDS, delegate, "check:", $(), true);
-  $.NSApp.run;
+  return item;
 }
+
+globalThis.run = function ([port]) {
+  const app = {
+    base: `http://127.0.0.1:${port}/`,
+    command: port === "7419" ? "warden daemon install" : `warden daemon install --port ${port}`,
+    state: { kind: "connecting" },
+    loaded: false,
+    committed: false,
+  };
+  registerDelegate(app);
+  $.NSApplication.sharedApplication;
+  $.NSApp.setActivationPolicy(ACCESSORY);
+  app.delegate = $.WardenMenuBar.alloc.init;
+  app.session = makeSession(app.delegate);
+  installEditMenu();
+  app.root = makeRoot();
+  app.web = makeWeb(app.root, app.delegate);
+  app.cover = makeCover(app);
+  app.window = makeWindow(app.root);
+  app.item = makeItem(app.delegate);
+  show(app, app.state);
+  check(app);
+  $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(POLL_SECONDS, app.delegate, "check:", $(), true);
+  $.NSApp.run;
+};

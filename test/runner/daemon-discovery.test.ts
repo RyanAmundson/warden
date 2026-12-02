@@ -6,7 +6,10 @@ import { expect, it, vi } from "vitest";
 import { serve } from "../../src/cli/daemon.js";
 import { compile } from "../../src/compiler/compile.js";
 import * as changed from "../../src/runner/changed.js";
-import { type Daemon, openAlerts, startWatching, stateFile } from "../../src/runner/daemon.js";
+import { openAlerts } from "../../src/runner/daemon-alerts.js";
+import { type Daemon } from "../../src/runner/daemon-runtime.js";
+import { startWatching } from "../../src/runner/daemon.js";
+import { stateFile } from "../../src/runner/daemon-state.js";
 import { appendEvidence, readEvidence } from "../../src/runner/evidence.js";
 
 const wardenRoot = resolve(import.meta.dirname, "../..");
@@ -48,7 +51,7 @@ it("discovers every linked worktree with one listing per repository on each disc
     git(primary, "worktree", "add", "--detach", linked);
     appendEvidence("primary", { at: new Date().toISOString(), kind: "registered", root: linked });
     appendEvidence("separate", { at: new Date().toISOString(), kind: "registered", root: separate });
-    daemon = startWatching({ wardenRoot, port: 0 });
+    daemon = await startWatching({ wardenRoot, port: 0 });
     await daemon.discover();
     expect([...daemon.projects.keys()].sort()).toEqual([linked, primary, separate].sort());
 
@@ -94,7 +97,7 @@ it("watches new evidence and other repositories while a worktree listing waits",
     git(separate, "worktree", "add", "--detach", linked);
     appendEvidence("slow", { at: new Date().toISOString(), kind: "registered", root: slow });
     appendEvidence("separate", { at: new Date().toISOString(), kind: "registered", root: separate });
-    const live = startWatching({ wardenRoot, port: 0, intervalMs: 60_000 });
+    const live = await startWatching({ wardenRoot, port: 0, intervalMs: 60_000 });
     daemon = live;
     await vi.waitFor(() => expect(started).toBe(true));
     appendEvidence("registered", { at: new Date().toISOString(), kind: "registered", root: registered });
@@ -110,7 +113,7 @@ it("watches new evidence and other repositories while a worktree listing waits",
   }
 });
 
-it("reads each unchecked commit once when listing alerts for a repository", () => {
+it("reads each unchecked commit once when listing alerts for a repository", async () => {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), "warden-alerts-")));
   const lookup = vi.spyOn(changed, "commitsOf");
   try {
@@ -137,7 +140,7 @@ it("reads each unchecked commit once when listing alerts for a repository", () =
     const trace = join(scratch, "git-trace.jsonl");
     vi.stubEnv("GIT_TRACE2_EVENT", trace);
     try {
-      expect(openAlerts(root)).toEqual(open);
+      expect(await openAlerts(root)).toEqual(open);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -153,7 +156,7 @@ it("reads each unchecked commit once when listing alerts for a repository", () =
     writeFileSync(stateFile(), JSON.stringify({ roots: { [root]: { open: backlog } } }));
     lookup.mockClear().mockReturnValue([]);
 
-    expect(openAlerts(root)).toEqual(backlog);
+    expect(await openAlerts(root)).toEqual(backlog);
     expect(lookup.mock.calls).toEqual([
       [root, backlog.slice(0, 256).map((d) => d.file)],
       [root, backlog.slice(256).map((d) => d.file)],

@@ -2,14 +2,64 @@ warden: "0.1.0"
 project: "warden"
 base: main
 packs:
+  - id: warden-maintenance
+    paths: []
   - id: core
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "vitest.config.ts", "test/*.ts", "test/cli/*.ts", "test/runner/*.ts", "test/compiler/*.ts", "test/records/*.ts", "test/adapters/*.ts", "test/eslint-plugin/*.ts"]
+  - id: architecture
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: change-video
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: collection-folders
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: declarative-ui
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: folder-contents
+    settings:
+      folders: [dist/schema, .warden/generated/skills]
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: folder-json
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: generators
+    settings:
+      generators:
+        - name: property-cases
+          paths: [packs/idempotency/cases.js, packs/proofs/cases.js]
+          check: cmp packs/idempotency/cases.js packs/proofs/cases.js
+          fix: cp packs/idempotency/cases.js packs/proofs/cases.js
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: idempotency
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs", "test/properties/**"]
+  - id: machines
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: performance
+    paths: ["src/runner/daemon*.ts", "src/cli/daemon*.ts"]
+  - id: plugin-compliance
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: principles
+    settings:
+      generatedPaths: [packs/proofs/cases.js]
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: proofs
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs", "test/properties/**", "proofs/**"]
   - id: review
     paths: ["**/*"]
     settings:
       build:
         command: npm run -s build:dist
         output: dist/src
+  - id: rxjs-declarative
+    paths: ["src/runner/**"]
+  - id: signals
+    paths: ["web/**"]
+  - id: tla
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: tool-registration
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: typescript
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: unit-layout
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
 tierBudgetMs:
   edit: 2000
   commit: 10000

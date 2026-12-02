@@ -469,7 +469,7 @@ export class Factory {
     const { baseline } = await measureBaseline(set, [g]);
     expect(baseline).toEqual({ "principles-duplicate-exports": { "src/b.ts": 1, "src/c.ts": 1 } });
     expect(() => writeBaseline(root, baseline)).not.toThrow();
-    expect(applyBaseline(results, baseline, ["src/b.ts", "src/c.ts"], () => true).failures).toEqual([]);
+    expect(applyBaseline(results, baseline, ["src/b.ts", "src/c.ts"], { existing: () => true }).failures).toEqual([]);
   });
 
   it("every cross-file check finishes within its budget on 3000 files", async () => {

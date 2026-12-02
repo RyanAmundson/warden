@@ -14,7 +14,7 @@ it.each([
   const owner = { file: ".warden/packs/example/pack.yaml", id: "interpreter-check" };
   try {
     writeFileSync(join(root, path), code);
-    const compileSources = (command: string) => commandSources(root, command, [], {}, owner);
+    const compileSources = (command: string) => commandSources(root, command, [], { scripts: {}, owner });
     expect(() => compileSources(inline)).toThrow("cannot resolve to the files it runs");
     expect(compileSources(`${interpreter} ${path}`)).toEqual({ [`./${path}`]: code });
   } finally {

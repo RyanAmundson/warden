@@ -6,7 +6,8 @@ import { RecordError, loadRecords, parseConfig } from "../records/load.js";
 import type { RecordSet } from "../records/types.js";
 import { lastCommittedText, mergeBase, pathHistory, resolveBaseCommit, showAtCommit, showAtMergeBase } from "../runner/changed.js";
 import { readCache, writeCache } from "../runner/cache.js";
-import { type Detection, heartbeatProblem, openAlerts } from "../runner/daemon.js";
+import { type Detection, heartbeatProblem } from "../runner/daemon-state.js";
+import { openAlerts } from "../runner/daemon-alerts.js";
 import { doctor, formatDoctor } from "../runner/doctor.js";
 import { appendEvidence } from "../runner/evidence.js";
 import type { Notes } from "../runner/feedback.js";
@@ -59,13 +60,13 @@ const committedBase = (root: string, opts: Pick<CheckOptions, "base" | "hook">):
   return lock === undefined ? undefined : lockBase(lock);
 };
 
-export const auditMode = (root: string, opts: CheckOptions): boolean => {
+export const auditMode = async (root: string, opts: CheckOptions): Promise<boolean> => {
   try {
     const name = committedBase(root, opts);
     const commit = name === undefined ? undefined : resolveBaseCommit(root, name)?.commit;
     if (name === undefined || commit === undefined) return false;
     const switched = auditSwitch(root, mergeBase(root, { name, commit }));
-    return switched !== undefined && !openAlerts(root).some((d) => d.detail === "unchecked-commit" && d.file === switched);
+    return switched !== undefined && !(await openAlerts(root)).some((d) => d.detail === "unchecked-commit" && d.file === switched);
   } catch {
     return false;
   }
@@ -140,13 +141,13 @@ const load = async (a: Attempt, requested: string | undefined): Promise<Loaded> 
   return { ...a, set, project, comparison, mergeBase };
 };
 
-const noteGate = ({ live, opts, root, project }: Loaded): void => {
+const noteGate = async ({ live, opts, root, project }: Loaded): Promise<void> => {
   if (live.tier !== "commit") return;
   if (process.env.WARDEN_DAEMON === "off") {
     appendEvidence(project, { at: live.at, kind: "gate-off", run: live.run, tier: live.tier, trigger: live.trigger, root, ...(opts.base === undefined ? {} : { base: opts.base }) });
     return;
   }
-  const problem = heartbeatProblem();
+  const problem = await heartbeatProblem();
   if (problem !== undefined) process.stderr.write(`${problem}\n`);
 };
 
@@ -216,7 +217,7 @@ export interface Ready extends Loaded {
 
 const verifyIntact = async (s: Loaded): Promise<Ready | number> => {
   const { live, root, opts, comparison, set } = s;
-  const alerts = openAlerts(root, s.audit);
+  const alerts = await openAlerts(root, s.audit);
   openStep(live, "rules-intact");
   if (!existsSync(join(root, LOCK_PATH)) && showAtMergeBase(root, comparison, LOCK_PATH) === undefined) {
     throw new RecordError(LOCK_PATH, "", "not found; this project was never compiled. Next action: run warden compile.");
@@ -226,7 +227,7 @@ const verifyIntact = async (s: Loaded): Promise<Ready | number> => {
   refuseLockVersion(comparison.name, running, working);
   const drift = await driftOf(s, working);
   if (drift !== undefined) return drift;
-  const tampered = await findTampering(set, opts.wardenRoot, comparison, opts.trigger === "git-commit");
+  const tampered = await findTampering(set, opts.wardenRoot, comparison, { staged: opts.trigger === "git-commit" });
   if (tampered.length > 0) return tamperedRun(s, tampered);
   return { ...s, base: comparison.name, alerts, running, working };
 };
@@ -267,7 +268,7 @@ export const prepare = async (a: Attempt, requested: string | undefined): Promis
   const removed = removedRun(a, requested);
   if (removed !== undefined) return removed;
   const loaded = await load(a, requested);
-  noteGate(loaded);
+  await noteGate(loaded);
   const intact = await verifyIntact(loaded);
   return typeof intact === "number" ? intact : toolsReady(intact);
 };

@@ -19,6 +19,12 @@ const rerun = (generators, name) => {
     : `run \`${declared.fix}\` instead of editing the region by hand`;
 };
 
+const begun = (report, { i, offset, open, name, hash }) => {
+  if (open !== undefined) report(i + 1, `the generated region ${name} begins before region ${open.name}, which begins on line ${open.line}, ends`, open.name);
+  if (hash === undefined) report(i + 1, `the generated region ${name} has no sha256:<hash> on its begin marker`, name);
+  return { name, hash, line: i + 1, start: offset };
+};
+
 export function regionFindings(file, text, generators) {
   const found = [];
   const report = (line, problem, name) => found.push(`${file}:${line}: ${problem}. Next action: ${rerun(generators, name)}.`);
@@ -31,9 +37,7 @@ export function regionFindings(file, text, generators) {
     if (marker === null) continue;
     const [, edge, name, hash] = marker;
     if (edge === "begin") {
-      if (open !== undefined) report(i + 1, `the generated region ${name} begins before region ${open.name}, which begins on line ${open.line}, ends`, open.name);
-      if (hash === undefined) report(i + 1, `the generated region ${name} has no sha256:<hash> on its begin marker`, name);
-      open = { name, hash, line: i + 1, start: offset };
+      open = begun(report, { i, offset, open, name, hash });
     } else if (open === undefined || open.name !== name) {
       report(i + 1, `the generated region ${name} ends here but does not begin above`, name);
     } else {
@@ -82,7 +86,7 @@ const git = (...args) => {
   return result.stdout.split("\0").filter((f) => f !== "");
 };
 
-export function changedFiles(base) {
+function changedFiles(base) {
   const since = base ? ["diff", "--name-only", "--no-renames", "-z", git("merge-base", base, "HEAD")[0].trim()] : ["ls-files", "-z", "--cached"];
   return [...new Set([...git(...since), ...git("ls-files", "-z", "--others", "--exclude-standard")])].sort();
 }

@@ -8,7 +8,8 @@ import type { Capability, ReviewRule } from "../records/types.js";
 import { type Normalized, type ReviewAdapter, type ReviewScope, reviewAdapters } from "../review/adapter.js";
 import { codeReview, codeReviewBase, isPullRequestUrl } from "../review/code-review.js";
 import { type RawFinding, type Touched, type Triage, exitCode, touchedLines, triage } from "../review/findings.js";
-import { type ReviewRound, type ReviewSeries, getRound, recordRound, reviewSignals, reviewState } from "../review/history.js";
+import { getRound, recordRound, reviewSignals, reviewState } from "../review/history.js";
+import type { ReviewRound, ReviewSeries } from "../review/series.js";
 import { isAncestor } from "../runner/changed.js";
 import { type ReviewOptions, requiredReport } from "./review-options.js";
 import { printRecord, roundSummary, seriesKey, type SeriesOptions } from "./review-history.js";
@@ -217,7 +218,7 @@ export async function runTriage(root: string, wardenRoot: string, o: ReviewOptio
   const round = previousHead === undefined ? 1 : 2;
   const retry = briefLine(o, scope.base, { head: scope.head, previousHead, previousReport: o.previousReport });
   const afterFix = briefLine(o, scope.base, { head: "HEAD", previousHead: scope.head, previousReport: o.report });
-  const result = triage(normalized.findings, touched, round, retry, afterFix);
+  const result = triage(normalized.findings, touched, round, { rerun: retry, rerunAfterFix: afterFix });
   if (result.verdict !== "pass" && o.requirements.length === 0) throw new Error("the rerun command needs the requirements. Next action: run warden review triage again with --requirements <paths...>");
   if (o.format === "json") process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   else printTriage(result);
@@ -299,7 +300,7 @@ export async function runReviewRecord(
   const report = utf8(reportPath, bytes);
   const normalized = adapter.normalize(report, scope);
   const touched = touchedSince(root, scope, scope.previousHead ?? scope.base, "commits");
-  const result = triage(normalized.findings, touched, number, "rerun warden review record with the completed report");
+  const result = triage(normalized.findings, touched, number, { rerun: "rerun warden review record with the completed report" });
   if (result.verdict === "operational") {
     printRecord(result);
     return 2;

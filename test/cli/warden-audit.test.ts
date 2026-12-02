@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { type Served, serve } from "../../src/cli/daemon.js";
-import { stateFile } from "../../src/runner/daemon.js";
+import { stateFile } from "../../src/runner/daemon-state.js";
 import { LOCK_PATH, type Lock, sha256 } from "../../src/compiler/lock.js";
 import { type Evidence, appendEvidence, readEvidence } from "../../src/runner/evidence.js";
 import { verdictOf } from "../verdict.js";

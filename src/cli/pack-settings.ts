@@ -8,6 +8,7 @@ import { waitingRules } from "../runner/needs.js";
 import { jevReadiness, packDetails } from "./pack-details.js";
 import { packCatalog } from "./packs.js";
 import { configEntry, withRequired } from "./switch-on.js";
+import { isRecord } from "./type-guards.js";
 
 export class PackSettingsError extends Error {
   constructor(readonly status: number, message: string) {
@@ -65,20 +66,43 @@ function parseChanges(value: unknown): PackChange[] {
   return value;
 }
 
-async function editPacks(root: string, wardenRoot: string, current: ReturnType<typeof readConfig>, revision: unknown, input: unknown) {
-  if (current.revision !== revision) throw new PackSettingsError(409, "The config changed. Reload Checks before saving again.");
-  const changes = parseChanges(input);
-  const available = await packCatalog(root, wardenRoot, current.text, current.folder);
-  const packs = new Map(available.map(({ row, pack }) => [row.id, { row, pack }]));
+type PolicyConfig = ReturnType<typeof readConfig>;
+type Catalog = Awaited<ReturnType<typeof packCatalog>>;
+
+interface SettingsChange {
+  revision: unknown;
+  input: unknown;
+}
+
+interface SettingsRequest extends SettingsChange {
+  project: string;
+}
+
+interface Selection {
+  wanted: Map<string, boolean>;
+  on: Set<string>;
+  turnedOff: Set<string>;
+}
+
+function selectPacks(available: Catalog, changes: PackChange[]): Selection {
+  const packs = new Map(available.map(({ pack }) => [pack.id, pack]));
   const turnedOff = new Set(changes.filter((change) => !change.enabled).map(({ id }) => id));
-  const turnedOn = withRequired(new Map(available.map(({ pack }) => [pack.id, pack])), changes.filter((change) => change.enabled).map(({ id }) => id));
+  const turnedOn = withRequired(packs, changes.filter((change) => change.enabled).map(({ id }) => id));
   const wanted = new Map([...turnedOn.map((id) => [id, true] as const), ...[...turnedOff].map((id) => [id, false] as const)]);
   const on = new Set(available.map(({ row }) => row).filter((row) => row.on).map(({ id }) => id));
+  return { wanted, on, turnedOff };
+}
+
+function requireSupported(available: Catalog, { wanted, on, turnedOff }: Selection): void {
   for (const { pack } of available) {
     if (!(wanted.get(pack.id) ?? on.has(pack.id))) continue;
     const required = pack.requires?.find((id) => turnedOff.has(id));
     if (required !== undefined) throw new PackSettingsError(422, `Pack ${pack.id} uses ${required}. Turn ${pack.id} off first.`);
   }
+}
+
+function revisedConfig(root: string, current: PolicyConfig, available: Catalog, wanted: Map<string, boolean>): string | undefined {
+  const packs = new Map(available.map(({ row, pack }) => [row.id, { row, pack }]));
   const document = parseDocument(current.text);
   let changed = false;
   for (const [id, enabled] of wanted) {
@@ -92,24 +116,33 @@ async function editPacks(root: string, wardenRoot: string, current: ReturnType<t
     else document.setIn(["packs", index, "enabled"], false);
     changed = true;
   }
-  if (!changed) return undefined;
-  const output = String(document);
+  return changed ? String(document) : undefined;
+}
+
+async function editPacks(root: string, wardenRoot: string, current: PolicyConfig, change: SettingsChange): Promise<string | undefined> {
+  if (current.revision !== change.revision) throw new PackSettingsError(409, "The config changed. Reload Checks before saving again.");
+  const changes = parseChanges(change.input);
+  const available = await packCatalog(root, wardenRoot, current.text, current.folder);
+  const selection = selectPacks(available, changes);
+  requireSupported(available, selection);
+  const output = revisedConfig(root, current, available, selection.wanted);
+  if (output === undefined) return undefined;
   await loadRecords(root, wardenRoot, output, current.folder);
   return output;
 }
 
-export async function draftPackSettings(root: string, project: string, wardenRoot: string, publishedPolicy: string, revision: unknown, input: unknown) {
-  const current = readPolicyConfig(publishedPolicy, project);
-  const config = await editPacks(root, wardenRoot, current, revision, input);
-  if (readPolicyConfig(publishedPolicy, project).revision !== current.revision) {
+export async function draftPackSettings(root: string, wardenRoot: string, publishedPolicy: string, request: SettingsRequest) {
+  const current = readPolicyConfig(publishedPolicy, request.project);
+  const config = await editPacks(root, wardenRoot, current, request);
+  if (readPolicyConfig(publishedPolicy, request.project).revision !== current.revision) {
     throw new PackSettingsError(409, "The config changed. Reload Checks before preparing a draft.");
   }
   return config === undefined ? { changed: false } : { changed: true, config };
 }
 
-export async function savePackSettings(root: string, project: string, wardenRoot: string, revision: unknown, input: unknown) {
+export async function savePackSettings(root: string, project: string, wardenRoot: string, { revision, input }: SettingsChange) {
   const current = readConfig(root, project);
-  const output = await editPacks(root, wardenRoot, current, revision, input);
+  const output = await editPacks(root, wardenRoot, current, { revision, input });
   if (output === undefined) return { changed: false };
   const temp = join(current.folder, `config.pack-${randomUUID()}.tmp`);
   const latest = readConfig(root, project);
@@ -146,6 +179,6 @@ export async function settingsBody(request: IncomingMessage): Promise<Record<str
   } catch {
     throw new PackSettingsError(400, "Send settings as JSON.");
   }
-  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new PackSettingsError(400, "Send a settings object.");
-  return value as Record<string, unknown>;
+  if (!isRecord(value) || Array.isArray(value)) throw new PackSettingsError(400, "Send a settings object.");
+  return value;
 }

@@ -6,14 +6,29 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { canonicalJson, readLockFile, sha256 } from "../compiler/lock.js";
-import { ENROLLMENT_NAMESPACE, type EnrolledProject, enrollmentManifest, writeEnrollmentSignature } from "../runner/enrollment.js";
+import { ENROLLMENT_NAMESPACE, type EnrolledProject, enrollmentManifest, writeEnrollmentSignature } from "../runner/enrollment-record.js";
 import { wardenHome } from "../runner/evidence.js";
 import { TRUST_SIGNERS, signedBy } from "../runner/trust.js";
 import { PackSettingsError } from "./pack-settings.js";
+import { isRecord } from "./type-guards.js";
 import { requireOwnerKey } from "./trust.js";
 
 const exec = promisify(execFile);
 let prompting = false;
+
+interface PolicyManifest {
+  enrollment: Record<string, unknown>;
+  files: Record<string, string>;
+}
+
+const isManifest = (value: unknown): value is PolicyManifest =>
+  isRecord(value) && isRecord(value.enrollment) && isRecord(value.files) && Object.values(value.files).every((digest) => typeof digest === "string");
+
+function parseManifest(dir: string, text: string): PolicyManifest {
+  const value: unknown = JSON.parse(text);
+  if (!isManifest(value)) throw new Error(`${dir} holds no Warden policy manifest.`);
+  return value;
+}
 
 export const stagedEnrollmentDir = (entry: EnrolledProject) => join(wardenHome(), "staged-enrollments", basename(entry.dir));
 
@@ -31,7 +46,7 @@ function stagedPolicy(entry: EnrolledProject, dir: string) {
   if (!existsSync(dir)) return undefined;
   validateDirectory(dir);
   const text = enrollmentManifest(dir);
-  const staged = JSON.parse(text) as { enrollment: Record<string, unknown>; files: Record<string, string> };
+  const staged = parseManifest(dir, text);
   const { project, root, ref } = staged.enrollment;
   if (project !== entry.project || root !== entry.root || ref !== entry.ref) {
     throw new PackSettingsError(409, "The staged policy belongs to a different project, checkout, or branch.");
@@ -68,7 +83,7 @@ export function enrollmentReview(entry: EnrolledProject, wardenRoot: string, dir
     signedBy(join(wardenRoot, TRUST_SIGNERS), ENROLLMENT_NAMESPACE, text, readFileSync(signature, "utf8")) &&
     enrollmentManifest(approved) === text;
   validateDirectory(entry.dir);
-  const active = JSON.parse(enrollmentManifest(entry.dir)) as typeof staged;
+  const active = parseManifest(entry.dir, enrollmentManifest(entry.dir));
   const lockName = "policy/lock.json";
   const rules = (directory: string, files: Record<string, string>) =>
     readLockFile(join(directory, lockName), reviewedFile(directory, lockName, files[lockName] ?? "").text).guardrails;
@@ -123,8 +138,15 @@ status=$?
   }
 }
 
-export async function signReviewedEnrollment(entry: EnrolledProject, wardenRoot: string, revision: unknown,
-  sign = promptForSignature, key = join(homedir(), ".ssh", "warden_owner"), directory = stagedEnrollmentDir(entry)) {
+type Signer = (text: string, key: string, entry: EnrolledProject, revision: string) => Promise<string>;
+
+interface SigningOptions {
+  sign?: Signer;
+  key?: string;
+  directory?: string;
+}
+
+function reviewedPolicy(entry: EnrolledProject, wardenRoot: string, revision: unknown, directory: string) {
   const policy = stagedPolicy(entry, directory);
   if (policy === undefined || policy.revision !== revision) {
     throw new PackSettingsError(409, "The staged policy changed. Review the current changes before signing.");
@@ -136,22 +158,44 @@ export async function signReviewedEnrollment(entry: EnrolledProject, wardenRoot:
   if (review.stage.verified) {
     throw new PackSettingsError(409, "This policy revision already has a verified signature.");
   }
+  return { policy, review };
+}
+
+async function createSnapshot(entry: EnrolledProject): Promise<string> {
+  const parent = approvedParent(entry);
+  await mkdir(parent, { recursive: true, mode: 0o700 });
+  if (!lstatSync(dirname(parent)).isDirectory() || !lstatSync(parent).isDirectory()) {
+    throw new PackSettingsError(422, "The approved enrollment store must be a local directory.");
+  }
+  return await mkdtemp(join(parent, ".pending-"));
+}
+
+async function copyPolicy(source: string, target: string): Promise<void> {
+  for (const name of ["enrollment.json", "policy", "data"]) {
+    const from = join(source, name);
+    if (existsSync(from)) await cp(from, join(target, name), { recursive: true });
+  }
+}
+
+function signingTarget(entry: EnrolledProject, options: SigningOptions) {
+  return {
+    directory: options.directory ?? stagedEnrollmentDir(entry),
+    key: options.key ?? join(homedir(), ".ssh", "warden_owner"),
+    sign: options.sign ?? promptForSignature,
+  };
+}
+
+export async function signReviewedEnrollment(entry: EnrolledProject, wardenRoot: string, revision: unknown, options: SigningOptions = {}) {
+  const { directory, key, sign } = signingTarget(entry, options);
+  const { policy, review } = reviewedPolicy(entry, wardenRoot, revision, directory);
   if (prompting) throw new PackSettingsError(409, "Finish the open signing prompt before starting another.");
   const signers = join(wardenRoot, TRUST_SIGNERS);
   requireOwnerKey(key, signers, "open Policy signing again");
   prompting = true;
   let snapshot: string | undefined;
   try {
-    const parent = approvedParent(entry);
-    await mkdir(parent, { recursive: true, mode: 0o700 });
-    if (!lstatSync(dirname(parent)).isDirectory() || !lstatSync(parent).isDirectory()) {
-      throw new PackSettingsError(422, "The approved enrollment store must be a local directory.");
-    }
-    snapshot = await mkdtemp(join(parent, ".pending-"));
-    for (const name of ["enrollment.json", "policy", "data"]) {
-      const source = join(policy.dir, name);
-      if (existsSync(source)) await cp(source, join(snapshot, name), { recursive: true });
-    }
+    snapshot = await createSnapshot(entry);
+    await copyPolicy(policy.dir, snapshot);
     validateDirectory(snapshot);
     if (enrollmentManifest(snapshot) !== policy.text) {
       throw new PackSettingsError(409, "The staged policy changed before signing. Review it again.");

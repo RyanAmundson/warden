@@ -27,7 +27,7 @@ export interface DisputeDecision {
   evidence: string;
 }
 
-export interface DisputeRuling extends DisputeDecision, DisputeLocation {
+interface DisputeRuling extends DisputeDecision, DisputeLocation {
   dispute: string;
   at: string;
 }
@@ -40,21 +40,25 @@ const pathOf = (dispute: string, suffix: string): string => join(directory(), di
 
 const nonempty = (part: unknown): part is string => typeof part === "string" && part.trim() !== "";
 
-const hasLocation = (entry: DisputeLocation): boolean =>
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+const hasCode = (cause: unknown, code: string): boolean => cause instanceof Error && "code" in cause && cause.code === code;
+
+const hasLocation = (entry: Record<string, unknown>): boolean =>
   typeof entry.file === "string" && [entry.project, entry.root, entry.guardrail, entry.pack].every(nonempty);
 
-const readRecord = <T>(path: string, valid: (record: T) => boolean): T | undefined => {
+const readRecord = <T extends object>(path: string, valid: (record: object) => record is T): T | undefined => {
   let text: string;
   try {
     text = readFileSync(path, "utf8");
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (hasCode(cause, "ENOENT")) return undefined;
     throw cause;
   }
   const invalid = (cause?: unknown) => new Error(`Invalid dispute record at ${path}. Next action: restore the record from backup.`, { cause });
-  let record: T;
+  let record: unknown;
   try {
-    record = JSON.parse(text) as T;
+    record = JSON.parse(text);
   } catch (cause) {
     throw invalid(cause);
   }
@@ -62,23 +66,34 @@ const readRecord = <T>(path: string, valid: (record: T) => boolean): T | undefin
   return record;
 };
 
-const findRuling = (dispute: string): DisputeRuling | undefined => readRecord<DisputeRuling>(pathOf(dispute, ".json"), (entry) =>
-  hasLocation(entry) &&
-  entry.dispute === dispute &&
+const isRuling = (entry: object, dispute: string): entry is DisputeRuling =>
+  isRecord(entry) && hasLocation(entry) && entry.dispute === dispute &&
   (entry.status === "upheld" || entry.status === "rejected") &&
   (entry.role === "independent-reviewer" || entry.role === "repository-owner") &&
-  [entry.actor, entry.reason, entry.evidence, entry.at].every(nonempty));
+  [entry.actor, entry.reason, entry.evidence, entry.at].every(nonempty);
 
-const readIntake = (dispute: string): DisputeIntake | undefined => readRecord<DisputeIntake>(pathOf(dispute, ".open.json"), (entry) =>
-  hasLocation(entry) && entry.dispute === dispute && [entry.at, entry.reason].every(nonempty) &&
-  Array.isArray(entry.attempts) && entry.attempts.length > 0 && entry.attempts.every(nonempty));
+const findRuling = (dispute: string): DisputeRuling | undefined =>
+  readRecord<DisputeRuling>(pathOf(dispute, ".json"), (entry): entry is DisputeRuling => isRuling(entry, dispute));
+
+const isIntake = (entry: object, dispute: string): entry is DisputeIntake =>
+  isRecord(entry) && hasLocation(entry) && entry.dispute === dispute && [entry.at, entry.reason].every(nonempty) &&
+  Array.isArray(entry.attempts) && entry.attempts.length > 0 && entry.attempts.every(nonempty);
+
+const readIntake = (dispute: string): DisputeIntake | undefined =>
+  readRecord<DisputeIntake>(pathOf(dispute, ".open.json"), (entry): entry is DisputeIntake => isIntake(entry, dispute));
+
+const ruledHere = (ruling: DisputeRuling | undefined, project: string, root: string): ruling is DisputeRuling =>
+  ruling !== undefined && ruling.project === project && ruling.root === root;
+
+const unreadableHere = (intake: DisputeIntake | undefined, project: string, root: string): boolean =>
+  intake === undefined || (intake.project === project && intake.root === root);
 
 export function listDisputeRulings(project: string, root: string): DisputeRuling[] {
   let names: string[];
   try {
     names = readdirSync(directory());
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (hasCode(cause, "ENOENT")) return [];
     throw cause;
   }
   const rulings: DisputeRuling[] = [];
@@ -88,10 +103,9 @@ export function listDisputeRulings(project: string, root: string): DisputeRuling
     if (!DISPUTE_ID.test(id)) continue;
     try {
       const ruling = findRuling(id);
-      if (ruling?.project === project && ruling.root === root) rulings.push(ruling);
+      if (ruledHere(ruling, project, root)) rulings.push(ruling);
     } catch (cause) {
-      const intake = readIntake(id);
-      if (intake === undefined || (intake.project === project && intake.root === root)) throw cause;
+      if (unreadableHere(readIntake(id), project, root)) throw cause;
     }
   }
   return rulings;
@@ -146,7 +160,7 @@ export function ruleDispute(project: string, root: string, dispute: string, deci
     linkRecord(path, ruling);
     return ruling;
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+    if (!hasCode(cause, "EEXIST")) throw cause;
     const recorded = findRuling(dispute);
     if (recorded === undefined) throw new Error(`Dispute ${dispute} changed while it was recorded. Next action: rerun warden review dispute.`);
     return replay(recorded);

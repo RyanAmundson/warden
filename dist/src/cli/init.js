@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { basename, join } from "node:path";
 import { compile } from "../compiler/compile.js";
 import { RecordError, loadRecords } from "../records/load.js";
-import { initAction, listPacks, packCatalog } from "./packs.js";
+import { initAction, packCatalog } from "./packs.js";
 import { configEntry, withRequired } from "./switch-on.js";
 import { measureBaseline, writeBaseline } from "../runner/baseline.js";
 import { verifyBase } from "../runner/changed.js";
@@ -26,8 +26,8 @@ const configText = (project, entries, base) => [
     "loopBreakerRepeats: 3",
     "",
 ].join("\n");
-const selectPacks = async (root, wardenRoot, requested) => {
-    const available = await listPacks(root, wardenRoot);
+const validatePacks = (catalog, requested) => {
+    const available = catalog.map(({ row }) => row);
     const known = available.map((r) => r.id);
     const action = `Next action: ${initAction(available)}.`;
     if (requested.includes(""))
@@ -40,28 +40,23 @@ const selectPacks = async (root, wardenRoot, requested) => {
         throw new Error(`pack ${dup} is listed more than once. ${action}`);
     if (!requested.includes("core"))
         throw new Error(`core is required because it carries the rules that protect every other rule. Next action: run warden init --packs core,${requested.join(",")}.`);
-    return requested;
 };
 export async function runInit(root, wardenRoot, requested = ["core"], base = "main") {
     if (existsSync(join(root, CONFIG_PATH)))
         throw new RecordError(join(root, ".warden"), "", "already exists; init refuses to overwrite it");
     verifyBase(root, base, ({ tracking }) => `run warden init --base ${tracking ?? "<an existing branch>"}`);
-    const packs = await selectPacks(root, wardenRoot, requested);
+    const catalog = await packCatalog(root, wardenRoot);
+    validatePacks(catalog, requested);
     const warden = join(root, ".warden");
     const wardenExisted = existsSync(warden);
     const extra = wardenExisted ? readdirSync(warden).filter((e) => e !== "packs").map((e) => `.warden/${e}`) : [];
     if (extra.length > 0)
         throw new Error(`.warden already holds ${extra.join(", ")}, and init must not delete files it did not create. Next action: move or delete ${extra.join(", ")}, then run warden init again.`);
     try {
-        await initialize(root, wardenRoot, packs, base);
+        await initialize(root, wardenRoot, entriesFor(root, catalog, requested), base);
     }
     catch (cause) {
-        if (wardenExisted)
-            for (const entry of readdirSync(warden))
-                if (entry !== "packs")
-                    rmSync(join(warden, entry), { recursive: true, force: true });
-        if (!wardenExisted)
-            rmSync(warden, { recursive: true, force: true });
+        removeCreated(warden, wardenExisted);
         throw cause;
     }
     if (hooksUnused(root))
@@ -69,13 +64,28 @@ export async function runInit(root, wardenRoot, requested = ["core"], base = "ma
     appendEvidence((await loadRecords(root, wardenRoot)).config.project, { at: new Date().toISOString(), kind: "registered", root });
     return runDoctor(root, wardenRoot);
 }
-const entriesFor = async (root, wardenRoot, requested) => {
-    const packs = new Map((await packCatalog(root, wardenRoot)).map(({ pack }) => [pack.id, pack]));
-    return withRequired(packs, requested).map((id) => configEntry(root, packs.get(id)));
+function removeCreated(warden, wardenExisted) {
+    if (wardenExisted)
+        for (const entry of readdirSync(warden))
+            if (entry !== "packs")
+                rmSync(join(warden, entry), { recursive: true, force: true });
+    if (!wardenExisted)
+        rmSync(warden, { recursive: true, force: true });
+}
+const entriesFor = (root, catalog, requested) => {
+    const packs = new Map(catalog.map(({ pack }) => [pack.id, pack]));
+    return withRequired(packs, requested).map((id) => {
+        const pack = packs.get(id);
+        if (pack === undefined) {
+            const available = [...packs.keys()].join(", ");
+            throw new Error(`pack ${id} is not in the pack catalog; available packs are ${available}. Next action: add pack ${id} to .warden/packs, or remove it from the requires list of the pack that needs it, then run warden init again.`);
+        }
+        return configEntry(root, pack);
+    });
 };
-async function initialize(root, wardenRoot, packs, base) {
+async function initialize(root, wardenRoot, entries, base) {
     mkdirSync(join(root, ".warden"), { recursive: true });
-    writeFileSync(join(root, CONFIG_PATH), configText(basename(root), await entriesFor(root, wardenRoot, packs), base));
+    writeFileSync(join(root, CONFIG_PATH), configText(basename(root), entries, base));
     const compiled = await compile(root, wardenRoot);
     if (compiled.findings.length > 0) {
         throw new RecordError(CONFIG_PATH, "", compiled.findings.map((f) => f.message).join("; "));

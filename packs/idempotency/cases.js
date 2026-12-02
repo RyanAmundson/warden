@@ -1,6 +1,5 @@
-// Shared by the idempotency and proofs packs. Each pack keeps its own byte-identical
-// copy because a pack script may load only files inside its own folder, which the
-// lock hashes. test/cli/property-packs.test.ts keeps the copies identical.
+// Edit packs/idempotency/cases.js and run cp packs/idempotency/cases.js packs/proofs/cases.js.
+// Each standalone pack ships the helper in its own signed folder.
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,7 +7,7 @@ import { inspect, isDeepStrictEqual } from "node:util";
 
 const SKIP = new Set(["node_modules", ".git", ".lake", ".warden", "dist", "build"]);
 
-export function findSpecs(root, suffix) {
+function findSpecs(root, suffix) {
   const found = [];
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -22,14 +21,14 @@ export function findSpecs(root, suffix) {
   return found.sort();
 }
 
-export async function loadSpec(root, file) {
+async function loadSpec(root, file) {
   const spec = (await import(pathToFileURL(join(root, file)).href)).default;
   if (spec === null || typeof spec !== "object") throw new Error(`${file}: export the spec object as the default export`);
   return spec;
 }
 
 // mulberry32: a small seeded generator, so a failing case reproduces from its seed.
-export const seeded = (seed) => () => {
+const seeded = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
@@ -38,7 +37,7 @@ export const seeded = (seed) => () => {
 
 // ponytail: no shrinking; the finding names the seed and the full input. Add shrinking
 // when generated inputs grow too large to read in a finding.
-export function inputsOf(file, spec, runs, seed) {
+function inputsOf(file, spec, runs, seed) {
   if (Array.isArray(spec.inputs)) {
     if (spec.inputs.length === 0) throw new Error(`${file}: give inputs at least one case`);
     return spec.inputs.map((input, index) => ({ input, label: `inputs[${index}]` }));
@@ -48,11 +47,9 @@ export function inputsOf(file, spec, runs, seed) {
   return Array.from({ length: runs }, (_, index) => ({ input: spec.inputs(random), label: `generated case ${index + 1} of seed ${seed}` }));
 }
 
-export const same = isDeepStrictEqual;
+const show = (value) => inspect(value, { depth: 6, breakLength: Infinity, maxArrayLength: 20, maxStringLength: 200 });
 
-export const show = (value) => inspect(value, { depth: 6, breakLength: Infinity, maxArrayLength: 20, maxStringLength: 200 });
-
-export function settingsOf(defaults) {
+function settingsOf(defaults) {
   const settings = { ...defaults, ...JSON.parse(process.env.WARDEN_SETTINGS ?? "{}") };
   for (const key of ["runs", "seed"]) {
     if (!Number.isSafeInteger(settings[key]) || settings[key] < (key === "runs" ? 1 : 0)) throw new Error(`Set the ${key} setting to a whole number`);
@@ -61,7 +58,7 @@ export function settingsOf(defaults) {
 }
 
 // Exit 0 when every case holds, 1 with one line per finding, 2 when the spec or setup is broken.
-export async function main(check) {
+async function main(check) {
   try {
     const findings = await check();
     for (const line of findings) console.log(line);
@@ -71,3 +68,5 @@ export async function main(check) {
     process.exitCode = 2;
   }
 }
+
+export default { findSpecs, inputsOf, loadSpec, main, same: isDeepStrictEqual, settingsOf, show };

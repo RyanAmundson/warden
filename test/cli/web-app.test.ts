@@ -6,7 +6,8 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const wardenRoot = resolve(import.meta.dirname, "../..");
 const scratch = mkdtempSync(join(tmpdir(), "warden-web-app-"));
-const source = readFileSync(join(wardenRoot, "web/app.js"), "utf8").replace('"/render.js"', JSON.stringify(pathToFileURL(join(wardenRoot, "web/render.js")).href));
+const source = readFileSync(join(wardenRoot, "web/app.js"), "utf8").replace(/from "(\.\/[^"]+)"/g, (_, path: string) =>
+  `from ${JSON.stringify(pathToFileURL(join(wardenRoot, "web", path)).href)}`);
 let copies = 0;
 
 class FakeSource {
@@ -23,7 +24,7 @@ class FakeSource {
     (this.listeners[name] ??= []).push(f);
   }
   fire(name: string, data?: string): void {
-    for (const f of this.listeners[name] ?? []) f({ data });
+    for (const f of this.listeners[name] ?? []) f(data === undefined ? {} : { data });
   }
   close(): void {
     this.readyState = 2;

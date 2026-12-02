@@ -76,6 +76,7 @@ function contextFor(set, gs, ctx) {
     }
     return ctx;
 }
+const exceedsBudget = (r, g, budget, ctx) => ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && r.ms > budget;
 function withBudgets(results, group, ctx) {
     const out = [];
     const passBudget = group.reduce((n, x) => n + x.budgetMs, 0);
@@ -84,7 +85,7 @@ function withBudgets(results, group, ctx) {
     for (const r of results) {
         const g = group.find((x) => x.id === r.guardrail);
         const budget = shared === undefined ? g?.budgetMs : passBudget;
-        out.push({ ...r, ...(shared === undefined ? {} : { shared }), overBudget: ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && r.ms > budget });
+        out.push({ ...r, ...(shared === undefined ? {} : { shared }), overBudget: exceedsBudget(r, g, budget, ctx) });
     }
     return out;
 }

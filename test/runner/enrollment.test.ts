@@ -7,7 +7,10 @@ import { serve } from "../../src/cli/daemon.js";
 import { approvedEnrollmentDir, enrollmentReview, signReviewedEnrollment, stagedEnrollmentDir } from "../../src/cli/enrollment-signing.js";
 import { recoverPackInstallations } from "../../src/cli/pack-activation.js";
 import { type Evidence, appendEvidence, evidenceFile, readEvidence } from "../../src/runner/evidence.js";
-import { auditEnrollment, checkCandidate, compileEnrollment, enrollmentTampering, migrateEnrollment, enrollmentManifest, readEnrollments, signEnrollment, writeEnrollmentSignature } from "../../src/runner/enrollment.js";
+import { auditEnrollment } from "../../src/runner/enrollment-audit.js";
+import { checkCandidate } from "../../src/runner/enrollment-candidate.js";
+import { enrollmentTampering, enrollmentManifest, readEnrollments, signEnrollment, writeEnrollmentSignature } from "../../src/runner/enrollment-record.js";
+import { compileEnrollment, migrateEnrollment } from "../../src/runner/enrollment-migration.js";
 
 const wardenRoot = resolve(import.meta.dirname, "../..");
 const ref = "refs/remotes/origin/main";
@@ -87,7 +90,7 @@ writeFileSync(evidence + "/sample.jsonl", JSON.stringify({
 
 const enroll = async (f: ReturnType<typeof fixture>) => {
   f.git("update-ref", ref, "HEAD");
-  const migrated = await migrateEnrollment(f.root, ref, "main", wardenRoot, ["plugin/*.lock.json"], []);
+  const migrated = await migrateEnrollment(f.root, { ref, from: "main", data: ["plugin/*.lock.json"], links: [] }, wardenRoot);
   const enrolled = readEnrollments().get("sample");
   if (enrolled === undefined) throw new Error("not enrolled");
   return { migrated, enrolled };
@@ -140,20 +143,20 @@ test("reviews and signs only the staged enrollment, rejecting changes during app
     execFileSync("ssh-keygen", ["-q", "-Y", "sign", "-P", "disposable-fixture-passphrase", "-f", key, "-n", "warden-enrollment", message]);
     return readFileSync(`${message}.sig`, "utf8");
   };
-  await expect(signReviewedEnrollment(enrolled, scratch, "stale", approve, key)).rejects.toThrow("Review the current changes");
-  await expect(signReviewedEnrollment(enrolled, scratch, review.stage?.revision, async () => {
+  await expect(signReviewedEnrollment(enrolled, scratch, "stale", { sign: approve, key })).rejects.toThrow("Review the current changes");
+  await expect(signReviewedEnrollment(enrolled, scratch, review.stage?.revision, { key, sign: async () => {
     writeFileSync(file, config + "# different\n");
     return "unexpected signature";
-  }, key)).rejects.toThrow("changed while you were signing");
+  } })).rejects.toThrow("changed while you were signing");
   expect(existsSync(join(stage, "signed.json"))).toBe(false);
   writeFileSync(file, config + "# prepared\n");
   const moved = stage + "-moved";
   try {
-    await expect(signReviewedEnrollment(enrolled, scratch, review.stage?.revision, async () => {
+    await expect(signReviewedEnrollment(enrolled, scratch, review.stage?.revision, { key, sign: async () => {
       renameSync(stage, moved);
       symlinkSync(enrolled.dir, stage);
       return "unexpected signature";
-    }, key)).rejects.toThrow("requires regular files and directories");
+    } })).rejects.toThrow("requires regular files and directories");
     expect(existsSync(join(enrolled.dir, "signed.json"))).toBe(false);
   } finally {
     if (existsSync(moved)) {
@@ -161,7 +164,7 @@ test("reviews and signs only the staged enrollment, rejecting changes during app
       renameSync(moved, stage);
     }
   }
-  const result = await signReviewedEnrollment(enrolled, scratch, review.stage?.revision, approve, key);
+  const result = await signReviewedEnrollment(enrolled, scratch, review.stage?.revision, { sign: approve, key });
   expect(result.stage).toMatchObject({ verified: true, revision: review.stage?.revision });
   expect(existsSync(join(stage, "signed.json"))).toBe(false);
   const approved = approvedEnrollmentDir(enrolled, review.stage!.revision);
@@ -386,17 +389,17 @@ practices:
   writeFileSync(join(linked, "example.txt"), "dirty linked checkout");
   const opts = { wardenRoot, signers: f.signers };
   const run = (candidate: string, rule = "fixture-source-layout") =>
-    checkCandidate("sample", linked, ref, base, candidate, rule, opts);
+    checkCandidate({ project: "sample", ref, base, candidate, rule }, linked, opts);
   const unrelated = join(enrolled.dir, "..", "unrelated");
   mkdirSync(unrelated);
   writeFileSync(join(unrelated, "enrollment.json"), '{"project":"unrelated"}');
   expect(await run(good)).toMatchObject({ version: 1, base, candidate: good, result: "pass" });
-  expect(await checkCandidate("unrelated", linked, ref, base, good, "fixture-source-layout", opts)).toMatchObject({ result: "error" });
+  expect(await checkCandidate({ project: "unrelated", ref, base, candidate: good, rule: "fixture-source-layout" }, linked, opts)).toMatchObject({ result: "error" });
   expect(await run(bad)).toMatchObject({ base, candidate: bad, result: "fail", findings: [{ file: "unexpected/bad.js" }] });
   expect(await run(bad, "unknown-rule")).toMatchObject({ result: "error" });
   expect(await run("HEAD")).toMatchObject({ result: "error" });
-  expect(await checkCandidate("sample", scratch, ref, base, good, "fixture-source-layout", opts)).toMatchObject({ result: "error" });
-  expect(await checkCandidate("sample", linked, ref, base, good, "fixture-source-layout", { ...opts, executable: "/missing-warden" })).toMatchObject({ result: "error" });
+  expect(await checkCandidate({ project: "sample", ref, base, candidate: good, rule: "fixture-source-layout" }, scratch, opts)).toMatchObject({ result: "error" });
+  expect(await checkCandidate({ project: "sample", ref, base, candidate: good, rule: "fixture-source-layout" }, linked, { ...opts, executable: "/missing-warden" })).toMatchObject({ result: "error" });
   expect(existsSync(join(enrolled.dir, "checkpoint.json"))).toBe(false);
   expect(existsSync(join(process.env.WARDEN_HOME as string, "evidence"))).toBe(false);
   expect(readFileSync(join(linked, "example.txt"), "utf8")).toBe("dirty linked checkout");
@@ -462,6 +465,8 @@ test("reports a tampered enrollment instead of auditing it, and accepts a lowere
   expect(enrollmentTampering(dir, f.signers)).toEqual([{ file, detail: "loosened", guardrail: "warden-b" }]);
   writeFileSync(file, JSON.stringify({ ...baseline, "warden-c": { "src/c.ts": 1 } }));
   expect(enrollmentTampering(dir, f.signers)).toEqual([{ file, detail: "loosened", guardrail: "warden-c" }]);
+  writeFileSync(file, JSON.stringify({ "warden-a": { "src/a.ts": "3" } }));
+  expect(enrollmentTampering(dir, f.signers)).toEqual([{ file, detail: "changed" }]);
   writeFileSync(file, JSON.stringify(baseline));
   writeFileSync(join(dir, "policy", "config.yaml"), config.replace("packs: []", "packs: []\nmode: audit"));
   writeFileSync(join(dir, "data", "plugin", "extra.lock.json"), "{}");
@@ -558,9 +563,7 @@ test("the daemon records an audit that cannot start as one error receipt per tie
 
 test("publishes validated ESLint evidence to the existing project and notifies its subscribers", async () => {
   const publisher = new URL("../../dist/src/cli/publish.js", import.meta.url).href;
-  const { publishESLint } = await import(publisher) as {
-    publishESLint: (project: string, report: string, snapshot: string, wardenRoot: string) => Evidence;
-  };
+  const { publishReport }: typeof import("../../src/cli/publish.js") = await import(publisher);
   const f = fixture();
   const oldCommit = f.commit("enrolled");
   const { enrolled } = await enroll(f);
@@ -590,7 +593,7 @@ test("publishes validated ESLint evidence to the existing project and notifies i
     const reader = stream.body?.pipeThrough(new TextDecoderStream()).getReader();
     if (reader === undefined) throw new Error("No event stream");
     try {
-      const receipt = publishESLint("sample", report, linked, signersRoot);
+      const receipt = publishReport("eslint", "eslint", { project: "sample", report, snapshot: linked, wardenRoot: signersRoot });
       expect(receipt).toMatchObject({ commit: oldCommit, ref, result: "fail", scope: "partial", exit: 0, files: 1, report: { adapter: "eslint", warnings: 0 } });
       let events = "";
       while (!events.includes('data: {"project":"sample"}')) {
@@ -602,19 +605,19 @@ test("publishes validated ESLint evidence to the existing project and notifies i
       expect(detail.findings).toEqual([{ file: "example.txt", line: 1, guardrail: "checker/rule", practice: "eslint", doThis: "Fix this." }]);
       expect(await projects()).toMatchObject([{ ...watches[0], lastRun: { run: receipt.run }, mainReports: [{ run: receipt.run }] }]);
       expect(f.state()).toEqual(before);
-      expect(publishESLint("sample", report, linked, signersRoot).run).toBe(receipt.run);
+      expect(publishReport("eslint", "eslint", { project: "sample", report, snapshot: linked, wardenRoot: signersRoot }).run).toBe(receipt.run);
       expect(receipts()).toHaveLength(1);
 
       writeFileSync(report, JSON.stringify([ignored]));
-      expect(() => publishESLint("sample", report, linked, signersRoot)).toThrow("did not check any tracked files");
+      expect(() => publishReport("eslint", "eslint", { project: "sample", report, snapshot: linked, wardenRoot: signersRoot })).toThrow("did not check any tracked files");
       writeFileSync(report, JSON.stringify([{ ...entry, errorCount: 0 }]));
-      expect(() => publishESLint("sample", report, linked, signersRoot)).toThrow("counts disagree");
+      expect(() => publishReport("eslint", "eslint", { project: "sample", report, snapshot: linked, wardenRoot: signersRoot })).toThrow("counts disagree");
       writeFileSync(report, JSON.stringify([{ ...entry, filePath: join(linked, "..", "elsewhere") }]));
-      expect(() => publishESLint("sample", report, linked, signersRoot)).toThrow("outside the checked commit");
+      expect(() => publishReport("eslint", "eslint", { project: "sample", report, snapshot: linked, wardenRoot: signersRoot })).toThrow("outside the checked commit");
       writeFileSync(report, JSON.stringify([entry]));
       const tip = f.commit("advanced");
       f.git("update-ref", ref, tip);
-      expect(() => publishESLint("sample", report, linked, signersRoot)).toThrow("does not match");
+      expect(() => publishReport("eslint", "eslint", { project: "sample", report, snapshot: linked, wardenRoot: signersRoot })).toThrow("does not match");
       expect(receipts()).toHaveLength(1);
       appendEvidence("sample", { ...receipt, at: new Date().toISOString() });
       const runs = await (await fetch(`${base}/api/runs?project=sample`)).json();
@@ -644,7 +647,7 @@ test("accepts only registered project adapters using the versioned report format
     { file: "example.txt", line: 1, rule: "project-rule", message: "Fix this." },
   ] };
   writeFileSync(report, JSON.stringify(output));
-  const publish = (adapter: string) => publishReport("json", adapter, "sample", report, f.root, signersRoot);
+  const publish = (adapter: string) => publishReport("json", adapter, { project: "sample", report, snapshot: f.root, wardenRoot: signersRoot });
   expect(() => publish(" unregistered ")).toThrow("not registered");
   expect(publish("project-check")).toMatchObject({ commit, result: "fail", report: { adapter: "project-check", warnings: 0 } });
   writeFileSync(report, JSON.stringify({ ...output, files: ["plugin/contracts.lock.json"] }));

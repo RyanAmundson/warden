@@ -2,7 +2,7 @@ import { Ajv } from "ajv";
 import { posix } from "node:path";
 import type { Normalized, ReviewAdapter, ReviewScope } from "./adapter.js";
 import { reviewError, reviewPrompt } from "./brief.js";
-import type { RawFinding } from "./findings.js";
+import type { RawFinding, Touched } from "./findings.js";
 
 const PR_URL = /^https:\/\/github\.com\/([a-z\d][a-z\d-]*)\/([\w.-]+)\/pull\/[1-9]\d*$/i;
 export const isPullRequestUrl = (value: string | undefined): boolean => value !== undefined && PR_URL.test(value) && new URL(value).pathname === value.slice("https://github.com".length);
@@ -77,42 +77,88 @@ export const codeReviewBase = (report: string): string | undefined => {
   return valid(body) && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(body.reviewedBase) ? body.reviewedBase : undefined;
 };
 
-const normalize = (report: string, scope: ReviewScope): Normalized => {
-  const invalid = (head: string, title: string): Normalized =>
-    reviewError(head, title, "rerun the native read-only Code Review invocation and save its exact scope, summary, and findings as JSON.");
-  const body = readReport(report);
-  if (body === undefined) return invalid("", "The Code Review report is unreadable");
+const RERUN = "rerun the native read-only Code Review invocation and save its exact scope, summary, and findings as JSON.";
+
+const invalid = (head: string, title: string): Normalized => reviewError(head, title, RERUN);
+
+const readFailure = (body: unknown): string | undefined => {
+  if (body === undefined) return "The Code Review report is unreadable";
   if (typeof body === "object" && body !== null && "error" in body && typeof body.error === "string") {
-    return invalid("", `Code Review did not complete: ${body.error}`);
+    return `Code Review did not complete: ${body.error}`;
   }
-  if (!valid(body)) return invalid("", "The Code Review report lacks required scope or finding evidence");
-  const { pullRequest, reviewedBase, reviewedHead, nativeSummary } = body;
-  if (pullRequest !== scope.pullRequest || reviewedBase !== scope.base || reviewedHead !== scope.head) {
-    return invalid(reviewedHead, "The Code Review report names a different pull request, merge base, or head");
-  }
-  const clean = nativeSummary.trim() === CLEAN;
-  if (clean !== (body.findings.length === 0)) return invalid(reviewedHead, "The Code Review summary and findings disagree");
-  const committed = clean ? undefined : scope.committedChanges?.(reviewedBase, reviewedHead);
+  return undefined;
+};
+
+const namesOtherScope = (body: Report, scope: ReviewScope): boolean =>
+  body.pullRequest !== scope.pullRequest || body.reviewedBase !== scope.base || body.reviewedHead !== scope.head;
+
+interface Evidence {
+  scope: ReviewScope;
+  summary: string;
+  committed: Touched | undefined;
+}
+
+const mislocated = (finding: Finding, summary: string): string | undefined => {
+  const { file, line, endLine, source } = finding;
+  if (sourcePath(file) && (endLine === undefined || endLine >= line) && summary.includes(source)) return undefined;
+  return "The Code Review finding has an invalid location or lacks matching native evidence";
+};
+
+const outsideCommitted = (finding: Finding, committed: Touched | undefined): string | undefined => {
+  const { file, line, endLine } = finding;
+  const last = endLine ?? line;
+  const added = committed?.[file]?.some(([first, stop]) => line >= first && last <= stop);
+  if (added === true) return undefined;
+  return `The Code Review location ${file}:${line} is outside the added or modified lines of the committed pull request`;
+};
+
+const unknownEarlier = (earlier: number | undefined, scope: ReviewScope): string | undefined => {
+  if (earlier === undefined) return undefined;
+  const listed = scope.previousHead !== undefined && (scope.previous === undefined || scope.previous.some((f) => f.n === earlier));
+  return listed ? undefined : "The Code Review report refers to an unknown previous finding";
+};
+
+const rejectionOf = (finding: Finding, evidence: Evidence): string | undefined =>
+  mislocated(finding, evidence.summary) ?? outsideCommitted(finding, evidence.committed) ?? unknownEarlier(finding.earlier, evidence.scope);
+
+const rawFinding = (finding: Finding, n: number): RawFinding => {
+  const { title, file, line, endLine, source, correction, earlier } = finding;
+  return {
+    n, severity: "important", title, file, line, correction, evidence: [source],
+    ...(endLine === undefined ? {} : { endLine }),
+    ...(earlier === undefined ? {} : { earlier }),
+    reproducesOn: earlier === undefined ? ["head"] : ["head", "previous"],
+    spec: false, flaky: false,
+  };
+};
+
+const findingsOf = (body: Report, evidence: Evidence): RawFinding[] | string => {
   const findings: RawFinding[] = [];
-  for (const { title, file, line, endLine, source, correction, earlier } of body.findings) {
-    if (!sourcePath(file) || (endLine !== undefined && endLine < line) || !nativeSummary.includes(source)) {
-      return invalid(reviewedHead, "The Code Review finding has an invalid location or lacks matching native evidence");
-    }
-    if (!committed?.[file]?.some(([first, last]) => line >= first && (endLine ?? line) <= last)) {
-      return invalid(reviewedHead, `The Code Review location ${file}:${line} is outside the added or modified lines of the committed pull request`);
-    }
-    if (earlier !== undefined && (scope.previousHead === undefined || (scope.previous !== undefined && !scope.previous.some((f) => f.n === earlier)))) {
-      return invalid(reviewedHead, "The Code Review report refers to an unknown previous finding");
-    }
-    findings.push({
-      n: findings.length + 1, severity: "important", title, file, line, correction, evidence: [source],
-      ...(endLine === undefined ? {} : { endLine }),
-      ...(earlier === undefined ? {} : { earlier }),
-      reproducesOn: earlier === undefined ? ["head"] : ["head", "previous"],
-      spec: false, flaky: false,
-    });
+  for (const reported of body.findings) {
+    const rejection = rejectionOf(reported, evidence);
+    if (rejection !== undefined) return rejection;
+    findings.push(rawFinding(reported, findings.length + 1));
   }
+  return findings;
+};
+
+const normalizeReport = (body: Report, scope: ReviewScope): Normalized => {
+  const { reviewedBase, reviewedHead, nativeSummary, findings: reported } = body;
+  if (namesOtherScope(body, scope)) return invalid(reviewedHead, "The Code Review report names a different pull request, merge base, or head");
+  const clean = nativeSummary.trim() === CLEAN;
+  if (clean !== (reported.length === 0)) return invalid(reviewedHead, "The Code Review summary and findings disagree");
+  const evidence: Evidence = { scope, summary: nativeSummary, committed: clean ? undefined : scope.committedChanges?.(reviewedBase, reviewedHead) };
+  const findings = findingsOf(body, evidence);
+  if (typeof findings === "string") return invalid(reviewedHead, findings);
   return { verdict: clean ? "pass" : "fail", reviewedHead, findings };
+};
+
+const normalize = (report: string, scope: ReviewScope): Normalized => {
+  const body = readReport(report);
+  const failure = readFailure(body);
+  if (failure !== undefined) return invalid("", failure);
+  if (!valid(body)) return invalid("", "The Code Review report lacks required scope or finding evidence");
+  return normalizeReport(body, scope);
 };
 
 export const codeReview = {

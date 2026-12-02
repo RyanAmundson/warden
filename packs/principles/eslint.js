@@ -2,22 +2,27 @@ const nameOf = (member) => (member.computed ? undefined : member.key.type === "I
 
 const isPrivate = (node) => node.accessibility === "private" && (node.decorators ?? []).length === 0;
 
+const isOwnMember = (member) => (member.type === "PropertyDefinition" || member.type === "MethodDefinition") && isPrivate(member) && member.kind !== "constructor" && member.kind !== "set";
+
+const parameterName = (parameter) => {
+  if (parameter.type !== "TSParameterProperty" || !isPrivate(parameter)) return undefined;
+  const id = parameter.parameter.type === "AssignmentPattern" ? parameter.parameter.left : parameter.parameter;
+  return id.type === "Identifier" ? id.name : undefined;
+};
+
 const declared = (body) => {
   const found = new Map();
+  const take = (name, node) => {
+    if (name !== undefined && !found.has(name)) found.set(name, node);
+  };
   for (const member of body.body) {
-    if ((member.type === "PropertyDefinition" || member.type === "MethodDefinition") && isPrivate(member) && member.kind !== "constructor" && member.kind !== "set") {
-      const name = nameOf(member);
-      if (name !== undefined && !found.has(name)) found.set(name, member);
-    }
-    if (member.type !== "MethodDefinition" || member.kind !== "constructor") continue;
-    for (const parameter of member.value.params) {
-      if (parameter.type !== "TSParameterProperty" || !isPrivate(parameter)) continue;
-      const id = parameter.parameter.type === "AssignmentPattern" ? parameter.parameter.left : parameter.parameter;
-      if (id.type === "Identifier" && !found.has(id.name)) found.set(id.name, parameter);
-    }
+    if (isOwnMember(member)) take(nameOf(member), member);
+    if (member.type === "MethodDefinition" && member.kind === "constructor") for (const parameter of member.value.params) take(parameterName(parameter), parameter);
   }
   return found;
 };
+
+const isNameLiteral = (node) => node.type === "Literal" && typeof node.value === "string" && (node.parent.type !== "PropertyDefinition" && node.parent.type !== "MethodDefinition" || node.parent.key !== node);
 
 const onlyWritten = (member) => {
   const at = member.parent;
@@ -45,7 +50,7 @@ const unusedPrivate = {
         const keys = context.sourceCode.visitorKeys;
         const visit = (node) => {
           if (node.type === "Identifier" && reads(node)) members.delete(node.name);
-          if (node.type === "Literal" && typeof node.value === "string" && (node.parent.type !== "PropertyDefinition" && node.parent.type !== "MethodDefinition" || node.parent.key !== node)) members.delete(node.value);
+          if (isNameLiteral(node)) members.delete(node.value);
           for (const key of keys[node.type] ?? []) for (const child of [node[key]].flat()) if (child) visit(child);
         };
         visit(body);

@@ -9,7 +9,9 @@ import { wardenHome } from "./evidence.js";
 
 const VIOLATION_CACHE = "violation-range";
 
-export const cacheKey = (file: string, contentSha: string, g: Guardrail, lockSha: string, warden: string): string =>
+const VERDICTS: readonly string[] = ["fixed-input", "constant", "sublinear", "linear", "superlinear"];
+
+export const cacheKey = (file: string, contentSha: string, g: Guardrail, { lockSha, warden }: { lockSha: string; warden: string }): string =>
   sha256(canonicalJson([g.implementation.startsWith("eslint:") ? "eslint-source-proof" : VIOLATION_CACHE, g.id, g.version, g.implementation, g.options ?? null, file, contentSha, lockSha, warden]));
 
 const cacheDir = (project: string): string => join(wardenHome(), "cache", project);
@@ -19,11 +21,16 @@ export interface CachedViolations {
   judgedSha?: string;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+const isCached = (value: unknown): value is CachedViolations =>
+  isRecord(value) && Array.isArray(value.violations);
+
 export function readCache(project: string, key: string): CachedViolations | undefined {
   try {
-    const cached = JSON.parse(readFileSync(join(cacheDir(project), `${key}.json`), "utf8")) as Violation[] | CachedViolations | null;
+    const cached: unknown = JSON.parse(readFileSync(join(cacheDir(project), `${key}.json`), "utf8"));
     if (Array.isArray(cached)) return { violations: cached };
-    return Array.isArray(cached?.violations) ? cached : undefined;
+    return isCached(cached) ? cached : undefined;
   } catch {
     return undefined;
   }
@@ -39,13 +46,31 @@ export function writeCache(project: string, key: string, violations: Violation[]
 
 const benchDir = (): string => join(wardenHome(), "bench");
 
+const isVerdict = (value: unknown): value is Measurement["verdict"] =>
+  typeof value === "string" && VERDICTS.includes(value);
+
+const isPoint = (point: unknown): point is [number, number] =>
+  Array.isArray(point) && point.length === 2 && point.every((n) => typeof n === "number");
+
+const isSuperlinearMeasurement = (value: Record<string, unknown>): boolean =>
+  typeof value.k === "number" && typeof value.f === "number" && Array.isArray(value.points) && value.points.every(isPoint);
+
+const isCachedMeasurement = (value: unknown): value is Measurement =>
+  isRecord(value) && isVerdict(value.verdict) && (value.verdict !== "superlinear" || isSuperlinearMeasurement(value));
+
 export function readBenchCache(key: string): Measurement | undefined {
+  const file = join(benchDir(), `${key}.json`);
+  let text: string;
   try {
-    return JSON.parse(readFileSync(join(benchDir(), `${key}.json`), "utf8")) as Measurement;
+    text = readFileSync(file, "utf8");
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return undefined;
     throw cause;
   }
+  const cached: unknown = JSON.parse(text);
+  if (cached === null) return undefined;
+  if (!isCachedMeasurement(cached)) throw new Error(`The benchmark cache at ${file} does not hold a measurement. Next action: delete ${file}, then run warden compile again`);
+  return cached;
 }
 
 export function writeBenchCache(key: string, m: Measurement): void {

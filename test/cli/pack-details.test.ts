@@ -71,7 +71,7 @@ practices:
     expect(configured.details.find(({ id }) => id === "typescript")?.adapters).toContainEqual(expect.objectContaining({ id: "tsc", status: "Verify in runner" }));
     expect(JSON.stringify(configured)).not.toContain("fixture-key-never-serialized");
 
-    const { packsPage } = await import(pathToFileURL(join(wardenRoot, "web/render.js")).href);
+    const { packsPage } = await import(pathToFileURL(join(wardenRoot, "web/pack-settings.js")).href);
     const html = packsPage({
       data: {
         projects: [{ project: "example" }],

@@ -52,10 +52,8 @@ export const writeTrust = (t) => {
     writeAtomic(file, `${JSON.stringify(t, null, 2)}\n`);
     return file;
 };
-const isTrust = (v) => {
-    const t = v;
-    return typeof t === "object" && t !== null && [t.repo, t.commit, t.reason, t.at, t.signature].every((f) => typeof f === "string");
-};
+const isRecord = (v) => typeof v === "object" && v !== null;
+const isTrust = (v) => isRecord(v) && [v.repo, v.commit, v.reason, v.at, v.signature].every((f) => typeof f === "string");
 export function readTrustFiles() {
     const dir = trustDir();
     if (!existsSync(dir))

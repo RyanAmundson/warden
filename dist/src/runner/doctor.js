@@ -23,30 +23,53 @@ const executable = (file) => {
 const SHELL_WORDS = new Set([
     "!", "{", "}", "[[", ".", ":", "[", "alias", "bg", "break", "case", "cd", "command", "continue", "declare", "do", "done", "echo", "elif", "else", "esac", "eval", "exec", "exit", "export", "false", "fg", "fi", "for", "function", "getopts", "hash", "if", "jobs", "kill", "let", "local", "printf", "pwd", "read", "readonly", "return", "select", "set", "shift", "source", "test", "then", "time", "times", "trap", "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "until", "wait", "while",
 ]);
-const commandItem = (id, command, root, scripts, packDir) => {
+const declaresScript = (scripts, script) => {
+    if (typeof scripts !== "object") {
+        throw new RecordError("package.json", "/scripts", `is not a map of scripts, so Warden cannot tell whether "${script}" is declared. Next action: make scripts a map of named scripts in package.json.`);
+    }
+    return script in scripts;
+};
+const expandedWord = (w, packDir) => {
+    if (packDir === undefined)
+        return w;
+    const expanded = w.replace(PACK_VAR, () => packDir);
+    return expanded === w ? w : expanded.slice(expanded.indexOf(packDir)).replace(/["']/g, "").replace(/;+$/, "");
+};
+const isAssignment = (word) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(word);
+const firstWord = (words) => {
+    const [first] = words;
+    if (first === undefined)
+        throw new Error(`the first word of "${words.join(" ")}" is missing`);
+    return first;
+};
+const withoutAssignments = (words) => {
+    const kept = [...words];
+    while (kept.length > 1 && isAssignment(firstWord(kept)))
+        kept.shift();
+    return kept;
+};
+const scriptOf = (rest) => (/^npm test(\s|$)/.test(rest) ? "test" : /^npm run ([^\s-]\S*)/.exec(rest)?.[1]);
+const onPath = (word) => (process.env.PATH ?? "").split(delimiter).some((dir) => dir !== "" && executable(join(dir, word)));
+const commandItem = ({ id, command, root, scripts, packDir }) => {
     const name = `cmd ${id}: ${brief(command)}`;
     const raw = command.trim().split(/\s+/);
-    const words = raw.map((w) => {
-        const expanded = packDir === undefined ? w : w.replace(PACK_VAR, () => packDir);
-        return expanded === w ? w : expanded.slice(expanded.indexOf(packDir)).replace(/["']/g, "").replace(/;+$/, "");
-    });
+    const words = raw.map((w) => expandedWord(w, packDir));
     const absent = words.find((w, i) => w !== raw[i] && !existsSync(w));
     if (absent !== undefined)
         return { name, problem: `${absent} does not exist in the pack`, fix: `create ${absent}` };
-    while (words.length > 1 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]))
-        words.shift();
-    const word = words[0];
-    const rest = words.join(" ");
-    const script = /^npm test(\s|$)/.test(rest) ? "test" : /^npm run ([^\s-]\S*)/.exec(rest)?.[1];
+    const kept = withoutAssignments(words);
+    const word = firstWord(kept);
+    const rest = kept.join(" ");
+    const script = scriptOf(rest);
     if (word.includes("/")) {
         return executable(resolve(root, word)) ? { name } : { name, problem: `${word} is not an executable file in the project`, fix: `create ${word} as an executable file` };
     }
     if (SHELL_WORDS.has(word) || !/^[A-Za-z0-9_.+-]+$/.test(word))
         return { name: `${name}  (shell)` };
-    if (!(process.env.PATH ?? "").split(delimiter).some((dir) => dir !== "" && executable(join(dir, word)))) {
+    if (!onPath(word)) {
         return { name, problem: `${word} is not on PATH`, fix: `install ${word} so it is on PATH` };
     }
-    if (script !== undefined && !(script in scripts)) {
+    if (script !== undefined && !declaresScript(scripts, script)) {
         return { name, problem: `package.json has no "${script}" script`, fix: `add a "${script}" script to package.json` };
     }
     return { name };
@@ -85,6 +108,9 @@ const toolItem = async (name, load) => {
 const PLUGIN = "warden@warden";
 const PLUGIN_SETUP = `run claude plugin marketplace add RyanAmundson/warden, then claude plugin install ${PLUGIN}`;
 export const claudeDir = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+const isRecord = (value) => typeof value === "object" && value !== null;
+const field = (value, key) => (isRecord(value) ? value[key] : undefined);
+const reason = (cause) => (cause instanceof Error ? cause.message : String(cause));
 const settingsOf = (file) => {
     if (!existsSync(file))
         return undefined;
@@ -92,20 +118,50 @@ const settingsOf = (file) => {
         return JSON.parse(readFileSync(file, "utf8"));
     }
     catch (cause) {
-        throw new RecordError(file, "", `is not valid JSON (${(cause instanceof Error ? cause.message : String(cause))}). Next action: fix the JSON in ${file}`);
+        throw new RecordError(file, "", `is not valid JSON (${reason(cause)}). Next action: fix the JSON in ${file}`);
     }
 };
 export const pluginAction = (p) => (p.state === "disabled" ? `set enabledPlugins "${PLUGIN}" to true in ${p.file}` : PLUGIN_SETUP);
 export function pluginState(root) {
     let found = { state: "missing", file: join(claudeDir(), "settings.json") };
     for (const file of [join(claudeDir(), "settings.json"), join(root, ".claude/settings.json"), join(root, ".claude/settings.local.json")]) {
-        const value = settingsOf(file)?.enabledPlugins?.[PLUGIN];
+        const value = field(field(settingsOf(file), "enabledPlugins"), PLUGIN);
         if (value !== undefined)
             found = { state: value === true ? "enabled" : "disabled", file };
     }
     return found;
 }
 const PLUGIN_SCOPES = ["user", "project", "local", "managed"];
+const listed = (stdout) => {
+    const parsed = JSON.parse(stdout);
+    if (!Array.isArray(parsed))
+        throw new Error("expected a JSON array");
+    return parsed;
+};
+const enabledHere = (entry, root) => {
+    if (field(entry, "id") !== PLUGIN || field(entry, "enabled") !== true)
+        return false;
+    const projectPath = field(entry, "projectPath");
+    return typeof projectPath !== "string" || real(projectPath) === real(root);
+};
+const scopeRank = (scope) => (typeof scope === "string" ? PLUGIN_SCOPES.indexOf(scope) : -1);
+const installedHere = (installed, root) => installed.filter((entry) => enabledHere(entry, root)).sort((a, b) => scopeRank(field(b, "scope")) - scopeRank(field(a, "scope")));
+const scopeOf = (file, root) => (file === join(root, ".claude/settings.local.json") ? "local" : file === join(root, ".claude/settings.json") ? "project" : "user");
+const looksLikeRelease = (version) => /^\d+\.\d+\.\d+$/.test(String(version));
+const releaseVersion = (version) => {
+    if (typeof version !== "string")
+        throw new Error(`claude plugin list --json reports the version of ${PLUGIN} as ${JSON.stringify(version)}`);
+    return version;
+};
+const expectedVersion = () => {
+    const version = field(JSON.parse(readFileSync(join(findWardenRoot(), "package.json"), "utf8")), "version");
+    if (typeof version !== "string")
+        throw new Error(`Warden's package.json declares the version ${JSON.stringify(version)}`);
+    return version;
+};
+const updateFix = (scope, expected) => scope === "managed"
+    ? `ask the Claude Code administrator to update ${PLUGIN} to ${expected} or later and restart Claude Code`
+    : `run claude plugin marketplace update warden, then claude plugin update ${PLUGIN}${typeof scope === "string" && PLUGIN_SCOPES.includes(scope) ? ` --scope ${scope}` : ""}, and restart Claude Code`;
 const pluginVersionItem = (root, plugin) => {
     const name = `Claude plugin ${PLUGIN}`;
     const result = spawnSync("claude", ["plugin", "list", "--json"], { cwd: root, encoding: "utf8", timeout: 5_000 });
@@ -114,30 +170,23 @@ const pluginVersionItem = (root, plugin) => {
     }
     let installed;
     try {
-        installed = JSON.parse(result.stdout);
-        if (!Array.isArray(installed))
-            throw new Error("expected a JSON array");
+        installed = listed(result.stdout);
     }
     catch (cause) {
-        return { name, problem: `Claude Code returned an unreadable plugin list (${(cause instanceof Error ? cause.message : String(cause))})`, fix: "update Claude Code to a version that supports claude plugin list --json" };
+        return { name, problem: `Claude Code returned an unreadable plugin list (${reason(cause)})`, fix: "update Claude Code to a version that supports claude plugin list --json" };
     }
-    const actual = installed
-        .filter((entry) => entry?.id === PLUGIN && entry.enabled === true && (typeof entry.projectPath !== "string" || real(entry.projectPath) === real(root)))
-        .sort((a, b) => PLUGIN_SCOPES.indexOf(b.scope) - PLUGIN_SCOPES.indexOf(a.scope))[0];
+    const actual = installedHere(installed, root)[0];
     if (actual === undefined) {
-        const scope = plugin.file === join(root, ".claude/settings.local.json") ? "local" : plugin.file === join(root, ".claude/settings.json") ? "project" : "user";
-        return { name, problem: `is enabled in ${plugin.file} but absent from Claude Code's installed plugin list`, fix: `${PLUGIN_SETUP} --scope ${scope}` };
+        return { name, problem: `is enabled in ${plugin.file} but absent from Claude Code's installed plugin list`, fix: `${PLUGIN_SETUP} --scope ${scopeOf(plugin.file, root)}` };
     }
-    if (!/^\d+\.\d+\.\d+$/.test(actual.version))
+    const version = field(actual, "version");
+    if (!looksLikeRelease(version))
         return { name, problem: "does not report a release version", fix: `install a released version of ${PLUGIN}` };
-    const expected = JSON.parse(readFileSync(join(findWardenRoot(), "package.json"), "utf8")).version;
-    if (!olderThan(actual.version, expected))
-        return { name: `${name} ${actual.version}` };
-    const scope = PLUGIN_SCOPES.includes(actual.scope) ? ` --scope ${actual.scope}` : "";
-    const fix = actual.scope === "managed"
-        ? `ask the Claude Code administrator to update ${PLUGIN} to ${expected} or later and restart Claude Code`
-        : `run claude plugin marketplace update warden, then claude plugin update ${PLUGIN}${scope}, and restart Claude Code`;
-    return { name, problem: `installed version ${actual.version} is older than Warden CLI ${expected}`, fix };
+    const expected = expectedVersion();
+    const released = releaseVersion(version);
+    if (!olderThan(released, expected))
+        return { name: `${name} ${released}` };
+    return { name, problem: `installed version ${released} is older than Warden CLI ${expected}`, fix: updateFix(field(actual, "scope"), expected) };
 };
 const hooksPath = (root) => {
     const r = spawnSync("git", ["config", "--get", "core.hooksPath"], { cwd: root, encoding: "utf8" });
@@ -161,30 +210,38 @@ export const commitHookItem = (root) => {
         return { name, problem: "is not executable, so git skips it", fix: `run chmod +x ${COMMIT_HOOK}` };
     return { name };
 };
-export async function doctor(set, explicit = false, harness = "claude") {
+const toolItems = async () => {
     const items = [];
     for (const tool of TOOLS)
         items.push(await toolItem(tool, () => wardenRequire.resolve(tool)));
     items.push(await toolItem("warden eslint plugin", () => import("../../eslint-plugin/index.js")));
+    return items;
+};
+const commandItems = (set) => {
     const scripts = scriptsOf(set.root);
-    for (const g of set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails))) {
-        if (g.implementation.startsWith("cmd:"))
-            items.push(commandItem(g.id, targetOf(g), set.root, scripts, g.packDir));
-    }
-    if (explicit) {
-        for (const c of set.packs.flatMap((p) => p.capabilities))
-            if (c.kind === "skill")
-                items.push(skillItem(c.id, set.root, harness));
-        items.push(commitHookItem(set.root));
-    }
+    return set.packs
+        .flatMap((p) => p.practices.flatMap((x) => x.guardrails))
+        .flatMap((g) => (g.implementation.startsWith("cmd:") ? [commandItem({ id: g.id, command: targetOf(g), root: set.root, scripts, packDir: g.packDir })] : []));
+};
+const explicitItems = (set, harness) => {
+    const items = set.packs.flatMap((p) => p.capabilities).flatMap((c) => (c.kind === "skill" ? [skillItem(c.id, set.root, harness)] : []));
+    items.push(commitHookItem(set.root));
+    return items;
+};
+const pluginNote = (plugin) => plugin === undefined || plugin.state === "enabled"
+    ? []
+    : [`note  Claude plugin ${PLUGIN} is ${plugin.state === "missing" ? "not installed" : `disabled in ${plugin.file}`}, so Claude Code edits are not checked; to check them, ${pluginAction(plugin)}`];
+const nextAction = (failed, harness) => failed?.fix === undefined ? undefined : `${failed.fix}, then run warden doctor${harness === "claude" ? "" : ` --harness ${harness}`}`;
+export async function doctor(set, explicit = false, harness = "claude") {
+    const items = [...await toolItems(), ...commandItems(set), ...(explicit ? explicitItems(set, harness) : [])];
     const plugin = explicit && harness === "claude" ? pluginState(set.root) : undefined;
     if (plugin?.state === "enabled")
         items.push(pluginVersionItem(set.root, plugin));
-    const note = plugin === undefined || plugin.state === "enabled" ? [] : [`note  Claude plugin ${PLUGIN} is ${plugin.state === "missing" ? "not installed" : `disabled in ${plugin.file}`}, so Claude Code edits are not checked; to check them, ${pluginAction(plugin)}`];
+    const note = pluginNote(plugin);
     const failed = items.find((i) => i.fix !== undefined);
     return {
         lines: [...items.map((i) => (i.problem === undefined ? `ok    ${i.name}` : `FAIL  ${i.name}  ${i.problem}`)), ...note],
-        next: failed?.fix === undefined ? undefined : `${failed.fix}, then run warden doctor${harness === "claude" ? "" : ` --harness ${harness}`}`,
+        next: nextAction(failed, harness),
     };
 }
 export const formatDoctor = ({ lines, next }) => [...lines, ...(next === undefined ? [] : [`Next action: ${next}`])].join("\n");

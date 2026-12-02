@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { type AuditOnlyProject, type Daemon } from "../runner/daemon.js";
+import { type AuditOnlyProject } from "../runner/daemon-state.js";
+import { type Daemon } from "../runner/daemon-runtime.js";
 import { type Evidence, readEvidence } from "../runner/evidence.js";
 import { HttpError } from "./daemon-http.js";
 import { PackSettingsError } from "./pack-settings.js";

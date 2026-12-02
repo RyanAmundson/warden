@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { RecordError, loadRecords } from "../records/load.js";
 import type { RecordSet } from "../records/types.js";
 import {
-  type ReviewRound, type ReviewRulingInput, type ReviewSeries, getRound, listRepositoryEscapeRounds, listRounds, recordEscape, recordReviewerError,
-  reviewHistoryState, reviewRepository, reviewSignals,
+  getRound, listRepositoryEscapeRounds, listRounds, reviewHistoryState, reviewSignals,
 } from "../review/history.js";
+import { type ReviewRound, type ReviewRulingInput, type ReviewSeries, recordEscape, recordReviewerError, reviewRepository } from "../review/series.js";
 import { learningEditProposals, learningRemovalProposals, recurringReviewProposals } from "../review/learning.js";
 import { recordProposals } from "../review/proposals.js";
 

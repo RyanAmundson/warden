@@ -1,6 +1,7 @@
 import { appendFileSync, closeSync, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+const eventKinds = ["disputed", "fired", "resolved", "cost", "tampered", "stalled", "scaling", "step", "registered", "plugin", "commit", "change", "gate-off", "mutation", "hollow", "coverage"];
 export const RUN_TOTAL = "run";
 export const ESLINT_PASS = "eslint-pass";
 export const wardenHome = () => process.env.WARDEN_HOME ?? join(homedir(), ".warden");
@@ -47,10 +48,13 @@ export function linkRecord(path, value) {
     }
 }
 export function appendEvidence(project, e) {
+    appendEvidenceJson(project, e);
+}
+export function appendEvidenceJson(project, value) {
     mkdirSync(join(wardenHome(), "evidence"), { recursive: true });
     if (sizeOf(evidenceFile(project)) >= ROTATE_BYTES)
         rotate(project);
-    appendFileSync(evidenceFile(project), `${JSON.stringify(e)}\n`);
+    appendFileSync(evidenceFile(project), `${JSON.stringify(value)}\n`);
 }
 export function evidenceProjects() {
     try {
@@ -85,9 +89,14 @@ const tailOf = (file, bytes) => {
         closeSync(fd);
     }
 };
+const isEvent = (value) => typeof value === "object" && value !== null && "at" in value && typeof value.at === "string" &&
+    "kind" in value && eventKinds.some((kind) => kind === value.kind);
 const parse = (text, include) => text.split("\n").flatMap((l) => {
     try {
-        return l === "" || include?.(l) === false ? [] : [JSON.parse(l)];
+        if (l === "" || include?.(l) === false)
+            return [];
+        const value = JSON.parse(l);
+        return isEvent(value) ? [value] : [];
     }
     catch {
         return [];

@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { findSpecs, main } from "./cases.js";
+import cases from "./cases.js";
+
+const { findSpecs, main } = cases;
 
 const BUILD_TIMEOUT_MS = 50_000;
 const ESCAPES = [
@@ -10,32 +12,63 @@ const ESCAPES = [
   [/^\s*(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|unsafe)\s+)*axiom\s/, "assumes an unproved axiom"],
 ];
 
+const kept = (char) => (char === "\n" ? "\n" : " ");
+const NESTING = new Map([["/-", 1], ["-/", -1]]);
+
+const lineComment = (text, at) => {
+  let out = "";
+  while (at < text.length && text[at] !== "\n") {
+    out += " ";
+    at += 1;
+  }
+  return { out: at < text.length ? `${out}\n` : out, at };
+};
+
+const stringLiteral = (text, at) => {
+  let out = " ";
+  for (at += 1; at < text.length && text[at] !== '"'; at += 1) {
+    if (text[at] === "\\") {
+      out += " ";
+      at += 1;
+    }
+    out += kept(text[at]);
+  }
+  return { out: `${out} `, at };
+};
+
 // Blanks comments, nested block comments, and string literals, keeping line breaks, so the
 // escape scan sees only code.
 export function codeOnly(text) {
   let out = "";
   let depth = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    const two = text.slice(i, i + 2);
+  let at = 0;
+  while (at < text.length) {
+    const two = text.slice(at, at + 2);
     if (depth > 0) {
-      if (two === "/-") { depth += 1; i += 1; out += "  "; continue; }
-      if (two === "-/") { depth -= 1; i += 1; out += "  "; continue; }
-      out += text[i] === "\n" ? "\n" : " ";
-    } else if (two === "/-") {
-      depth = 1; i += 1; out += "  ";
-    } else if (two === "--") {
-      while (i < text.length && text[i] !== "\n") { out += " "; i += 1; }
-      if (i < text.length) out += "\n";
-    } else if (text[i] === '"') {
-      out += " ";
-      for (i += 1; i < text.length && text[i] !== '"'; i += 1) {
-        if (text[i] === "\\") { out += " "; i += 1; }
-        out += text[i] === "\n" ? "\n" : " ";
+      const nesting = NESTING.get(two);
+      if (nesting !== undefined) {
+        depth += nesting;
+        out += "  ";
+        at += 1;
+      } else {
+        out += kept(text[at]);
       }
-      out += " ";
+    } else if (two === "/-") {
+      depth = 1;
+      out += "  ";
+      at += 1;
+    } else if (two === "--") {
+      const line = lineComment(text, at);
+      out += line.out;
+      at = line.at;
+    } else if (text[at] === '"') {
+      const literal = stringLiteral(text, at);
+      out += literal.out;
+      at = literal.at;
     } else {
-      out += text[i];
+      out += text[at];
     }
+    at += 1;
   }
   return out;
 }
@@ -86,9 +119,13 @@ export function interpretBuild(project, result) {
   throw new Error(`lake build in ${project} stopped without a Lean diagnostic: ${last.slice(0, 600)}`);
 }
 
-export async function check() {
+const projectSetting = () => {
   const { project = "proofs" } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
   if (typeof project !== "string" || project === "" || isAbsolute(project)) throw new Error("Set the proofs pack's project to a project-relative folder");
+  return project;
+};
+
+const lakeProject = (project) => {
   const root = realpathSync(process.cwd());
   const where = join(root, project);
   if (!existsSync(where) || !lstatSync(where).isDirectory()) throw new Error(`Add a Lean 4 Lake project at ${project}`);
@@ -98,7 +135,10 @@ export async function check() {
   if (!existsSync(join(where, "lean-toolchain"))) throw new Error(`Pin the Lean version in ${project}/lean-toolchain`);
   const sources = findSpecs(where, [".lean"]).filter((f) => !f.startsWith("lakefile"));
   if (sources.length === 0) throw new Error(`Add the Lean sources of the proofs to ${project}`);
-  const scanned = sources.flatMap((file) => escapes(join(project, file), readFileSync(join(where, file), "utf8")));
+  return { where, sources };
+};
+
+const build = (project, where) => {
   const result = spawnSync("lake", ["build"], {
     cwd: where,
     env: { ...process.env, LEAN_ABORT_ON_PANIC: "1" },
@@ -109,7 +149,14 @@ export async function check() {
   });
   if (result.error?.code === "ENOENT") throw new Error("Install Lean with elan so lake is on PATH");
   if (result.signal === "SIGKILL") throw new Error(`lake build in ${project} ran past ${BUILD_TIMEOUT_MS / 1000} seconds`);
-  return [...new Set([...scanned, ...interpretBuild(project, result)])];
+  return result;
+};
+
+async function check() {
+  const project = projectSetting();
+  const { where, sources } = lakeProject(project);
+  const scanned = sources.flatMap((file) => escapes(join(project, file), readFileSync(join(where, file), "utf8")));
+  return [...new Set([...scanned, ...interpretBuild(project, build(project, where))])];
 }
 
 if (import.meta.main) await main(check);

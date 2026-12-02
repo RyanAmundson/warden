@@ -16,20 +16,69 @@ Reviewed head: <full commit id>
 
 const REPORT_INSTRUCTIONS = "For Reproduces on, use only comma-separated tokens from head, base, and previous. For Spec and Flaky, use only yes or no. Put explanations in Correction condition.";
 
-const REPRODUCES: Reproduces[] = ["head", "base", "previous"];
+const REPRODUCES: readonly string[] = ["head", "base", "previous"];
+const SEVERITIES = new Map<string, Severity>([
+  ["Critical", "critical"], ["Important", "important"], ["Minor", "minor"], ["Environment", "environment"],
+]);
 
 const YES_NO = /^(yes|no)$/;
+const VERDICT = /^Verdict: (PASS|FAIL)$/;
+const HEAD = /^Reviewed head: (\S+)$/;
+const HEADING = /^### (Critical|Important|Minor|Environment) (\d+)\. (.+)$/;
+const DETAIL = /^- (Where|Reproduces on|Spec|Earlier|Flaky|Correction condition): (.+)$/;
+const WHERE = /^(.*):(\d+)$/;
+
+interface Detail {
+  name: string;
+  value: string;
+}
+
+interface Draft {
+  verdict: Normalized["verdict"] | undefined;
+  reviewedHead: string;
+  problem: [string, string] | undefined;
+  findings: RawFinding[];
+}
+
+const isReproduces = (value: string): value is Reproduces => REPRODUCES.includes(value);
+
+const where = (value: string): { file: string; line: number } | undefined => {
+  const m = WHERE.exec(value);
+  if (m === null) return undefined;
+  const [, file, line] = m;
+  if (file === undefined || line === undefined) return undefined;
+  return { file, line: Number(line) };
+};
+
+const detail = (line: string): Detail | undefined => {
+  const m = DETAIL.exec(line);
+  if (m === null) return undefined;
+  const [, name, value] = m;
+  if (name === undefined || value === undefined) return undefined;
+  return { name, value };
+};
+
+const opened = (heading: RegExpExecArray): RawFinding | undefined => {
+  const [, label, n, title] = heading;
+  const severity = label === undefined ? undefined : SEVERITIES.get(label);
+  if (severity === undefined || n === undefined || title === undefined) return undefined;
+  return { n: Number(n), severity, title, reproducesOn: [], spec: false, flaky: false, correction: "" };
+};
 
 const field = (f: RawFinding, name: string, value: string): boolean => {
   if (name === "Where") {
-    const m = /^(.*):(\d+)$/.exec(value);
-    f.file = m === null ? value : m[1]!;
-    if (m !== null) f.line = Number(m[2]);
+    const at = where(value);
+    if (at === undefined) f.file = value;
+    else {
+      f.file = at.file;
+      f.line = at.line;
+    }
     return true;
   }
   if (name === "Reproduces on") {
-    f.reproducesOn = value.split(",").map((v) => v.trim()) as Reproduces[];
-    return f.reproducesOn.every((v) => REPRODUCES.includes(v));
+    const tokens = value.split(",").map((v) => v.trim());
+    f.reproducesOn = tokens.filter(isReproduces);
+    return f.reproducesOn.length === tokens.length;
   }
   if (name === "Earlier") {
     f.earlier = Number(value);
@@ -45,30 +94,48 @@ const field = (f: RawFinding, name: string, value: string): boolean => {
 
 const unreadable = (n: number, label: string): string => `finding ${n} gives ${label} in the form REPORT_SHAPE gives it.`;
 
-const normalize = (report: string, scope: ReviewScope): Normalized => {
-  let verdict: Normalized["verdict"] | undefined;
-  let reviewedHead = "";
-  let problem: [string, string] | undefined;
-  const findings: RawFinding[] = [];
-  for (const line of report.replaceAll("\r", "").split("\n").map((l) => l.trim())) {
-    const v = /^Verdict: (PASS|FAIL)$/.exec(line);
-    const h = /^Reviewed head: (\S+)$/.exec(line);
-    const heading = /^### (Critical|Important|Minor|Environment) (\d+)\. (.+)$/.exec(line);
-    const m = /^- (Where|Reproduces on|Spec|Earlier|Flaky|Correction condition): (.+)$/.exec(line);
-    const last = findings[findings.length - 1];
-    if (v !== null) verdict = v[1] === "PASS" ? "pass" : "fail";
-    else if (h !== null) reviewedHead = h[1]!;
-    else if (heading !== null) findings.push({ n: Number(heading[2]), severity: heading[1]!.toLowerCase() as Severity, title: heading[3]!, reproducesOn: [], spec: false, flaky: false, correction: "" });
-    else if (m !== null && last !== undefined && !field(last, m[1]!, m[2]!)) problem ??= [`Finding ${last.n} has an unreadable ${m[1]}: ${m[2]}`, unreadable(last.n, m[1]!)];
-  }
-  const uncorrected = findings.find((f) => f.correction === "");
-  if (uncorrected !== undefined) problem ??= [`Finding ${uncorrected.n} has no Correction condition`, unreadable(uncorrected.n, "Correction condition")];
-  if (verdict === undefined) return reviewError(reviewedHead, "The report has no Verdict line", "the report starts with Verdict: PASS or Verdict: FAIL, as REPORT_SHAPE gives it.");
+const readDetail = (draft: Draft, line: string): void => {
+  const reported = detail(line);
+  if (reported === undefined) return;
+  const last = draft.findings[draft.findings.length - 1];
+  if (last === undefined || field(last, reported.name, reported.value) || draft.problem !== undefined) return;
+  draft.problem = [`Finding ${last.n} has an unreadable ${reported.name}: ${reported.value}`, unreadable(last.n, reported.name)];
+};
+
+const read = (draft: Draft, line: string): void => {
+  const verdict = VERDICT.exec(line);
+  const head = HEAD.exec(line);
+  const heading = HEADING.exec(line);
+  if (verdict !== null) draft.verdict = verdict[1] === "PASS" ? "pass" : "fail";
+  const reviewed = head?.[1];
+  if (reviewed !== undefined) draft.reviewedHead = reviewed;
+  const entered = heading === null ? undefined : opened(heading);
+  if (entered !== undefined) draft.findings.push(entered);
+  readDetail(draft, line);
+};
+
+const draftOf = (report: string): Draft => {
+  const draft: Draft = { verdict: undefined, reviewedHead: "", problem: undefined, findings: [] };
+  for (const line of report.replaceAll("\r", "").split("\n").map((l) => l.trim())) read(draft, line);
+  const uncorrected = draft.findings.find((f) => f.correction === "");
+  if (uncorrected !== undefined) draft.problem ??= [`Finding ${uncorrected.n} has no Correction condition`, unreadable(uncorrected.n, "Correction condition")];
+  return draft;
+};
+
+const rejectionOf = (draft: Draft, scope: ReviewScope): Normalized | undefined => {
+  const { reviewedHead } = draft;
   if (reviewedHead === "") return reviewError(reviewedHead, "The report has no Reviewed head line", `the report gives Reviewed head: ${scope.head} after its Verdict line.`);
   if (reviewedHead !== scope.head) return reviewError(reviewedHead, `The report reviewed ${reviewedHead}, not ${scope.head}`, `the reviewer reviews ${scope.head} and reports Reviewed head: ${scope.head}.`);
-  if (problem !== undefined) return reviewError(reviewedHead, ...problem);
-  if (verdict === "fail" && findings.length === 0) return reviewError(reviewedHead, "The report says FAIL but no finding could be read", "each finding starts with a line of the form ### <Critical|Important|Minor|Environment> <n>. <title>, as REPORT_SHAPE gives it.");
-  return { verdict, reviewedHead, findings };
+  if (draft.problem !== undefined) return reviewError(reviewedHead, ...draft.problem);
+  if (draft.verdict === "fail" && draft.findings.length === 0) return reviewError(reviewedHead, "The report says FAIL but no finding could be read", "each finding starts with a line of the form ### <Critical|Important|Minor|Environment> <n>. <title>, as REPORT_SHAPE gives it.");
+  return undefined;
+};
+
+const normalize = (report: string, scope: ReviewScope): Normalized => {
+  const draft = draftOf(report);
+  const { verdict, reviewedHead, findings } = draft;
+  if (verdict === undefined) return reviewError(reviewedHead, "The report has no Verdict line", "the report starts with Verdict: PASS or Verdict: FAIL, as REPORT_SHAPE gives it.");
+  return rejectionOf(draft, scope) ?? { verdict, reviewedHead, findings };
 };
 
 export const superpowersReview = {

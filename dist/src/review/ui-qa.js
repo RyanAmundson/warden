@@ -26,60 +26,107 @@ const INSTRUCTIONS = [
 ].join("\n\n");
 const HEADER = "| Screen | Check | Result | Screenshot | Source | Correction |";
 const SEPARATOR = /^\|(?:\s*:?-{3,}:?\s*\|){6}$/;
-const normalize = (report, scope) => {
-    const rows = report.split(/\r?\n/).map((row) => row.trim()).filter(Boolean);
-    const reviewedHead = /^Reviewed head: (\S+)$/.exec(rows.shift() ?? "")?.[1] ?? "";
-    if (reviewedHead !== scope.head) {
-        return reviewError(reviewedHead, "The UI QA report does not name the requested head", `the reviewer renders ${scope.head} and starts the report with Reviewed head: ${scope.head}.`);
+const HEAD = /^Reviewed head: (\S+)$/;
+const ENVIRONMENT = /^Environment: (.+)$/;
+const LOCATION = /^(.*):([1-9]\d*)$/;
+const RERUN = "the reviewer returns the full UI QA checklist with screenshot paths, source locations, and a correction for every failed check.";
+const invalid = (reviewedHead, title) => reviewError(reviewedHead, title, RERUN);
+const rowOf = (row) => {
+    const columns = row.split("|").map((cell) => cell.trim());
+    const [, screen, name, result, screenshot, source, correction] = columns;
+    if (columns.length !== 8 || columns[0] !== "" || columns[7] !== "" || screen === undefined || screen === "" || name === undefined || !CHECKS.includes(name))
+        return undefined;
+    return { screen, name, result, screenshot, source, correction };
+};
+const usable = (screenshot, file, line) => screenshot !== undefined && screenshot !== "" && screenshot !== "-" && Number.isSafeInteger(line) &&
+    file !== "." && file !== ".." && !file.startsWith("../") && !posix.isAbsolute(file);
+const located = (row, check) => {
+    const location = LOCATION.exec(row.source ?? "");
+    const file = posix.normalize(location?.[1] ?? "");
+    const line = Number(location?.[2]);
+    const { screenshot } = row;
+    if (!usable(screenshot, file, line) || screenshot === undefined)
+        return `The UI QA report has no screenshot or valid source location for ${check}`;
+    return { file, line, screenshot };
+};
+const correctionOf = (row) => {
+    const { result, correction } = row;
+    if (result === "FAIL" && correction !== undefined && correction !== "" && correction !== "-")
+        return correction;
+    return undefined;
+};
+const resultOf = (row, spot, check, n) => {
+    const correction = correctionOf(row);
+    if (correction === undefined) {
+        return row.result === "PASS" && row.correction === "-" ? undefined : `The UI QA report has no valid result or correction for ${check}`;
     }
-    const environment = rows.length === 1 ? /^Environment: (.+)$/.exec(rows[0] ?? "")?.[1] : undefined;
-    if (environment !== undefined)
-        return reviewError(reviewedHead, environment, "restore the environment the reviewer needs to render and inspect the UI, then rerun the full UI QA gate.");
-    const invalid = (title) => reviewError(reviewedHead, title, "the reviewer returns the full UI QA checklist with screenshot paths, source locations, and a correction for every failed check.");
-    if (rows.shift() !== HEADER || !SEPARATOR.test(rows.shift() ?? ""))
-        return invalid("The UI QA report has no checklist table");
-    const notes = rows.findIndex((row) => !row.startsWith("|"));
-    if (notes !== -1 && rows.splice(notes).some((row) => row.startsWith("|"))) {
-        return invalid("The UI QA report has checklist rows after its evidence notes");
-    }
-    const screens = new Map();
-    const findings = [];
-    for (const row of rows) {
-        const columns = row.split("|").map((cell) => cell.trim());
-        const [, screen, name, result, screenshot, source, correction] = columns;
-        if (columns.length !== 8 || columns[0] !== "" || columns[7] !== "" || !screen || name === undefined || !CHECKS.includes(name)) {
-            return invalid("The UI QA report has an unknown or repeated checklist row");
-        }
-        const checked = screens.get(screen) ?? new Set();
-        const check = `${screen} · ${name}`;
-        if (checked.has(name))
-            return invalid(`The UI QA report repeats ${check}`);
-        const location = /^(.*):([1-9]\d*)$/.exec(source ?? "");
-        const file = posix.normalize(location?.[1] ?? "");
-        const line = Number(location?.[2]);
-        if (screenshot === undefined || screenshot === "" || screenshot === "-" || !Number.isSafeInteger(line) || file === "." || file === ".." || file.startsWith("../") || posix.isAbsolute(file)) {
-            return invalid(`The UI QA report has no screenshot or valid source location for ${check}`);
-        }
-        if (result === "FAIL" && correction !== undefined && correction !== "" && correction !== "-") {
-            findings.push({
-                n: findings.length + 1, severity: "important", title: check, file, line,
-                reproducesOn: ["head"], spec: true, flaky: false, correction, evidence: [screenshot],
-            });
-        }
-        else if (result !== "PASS" || correction !== "-") {
-            return invalid(`The UI QA report has no valid result or correction for ${check}`);
-        }
-        checked.add(name);
-        screens.set(screen, checked);
-    }
-    if (screens.size === 0)
-        return invalid("The UI QA report has no screen results");
+    return {
+        n, severity: "important", title: check, file: spot.file, line: spot.line,
+        reproducesOn: ["head"], spec: true, flaky: false, correction, evidence: [spot.screenshot],
+    };
+};
+const rowResult = (row, screens, n) => {
+    const parsed = rowOf(row);
+    if (parsed === undefined)
+        return "The UI QA report has an unknown or repeated checklist row";
+    const checked = screens.get(parsed.screen) ?? new Set();
+    const check = `${parsed.screen} · ${parsed.name}`;
+    if (checked.has(parsed.name))
+        return `The UI QA report repeats ${check}`;
+    const spot = located(parsed, check);
+    if (typeof spot === "string")
+        return spot;
+    const result = resultOf(parsed, spot, check, n);
+    checked.add(parsed.name);
+    screens.set(parsed.screen, checked);
+    return result;
+};
+const unchecked = (screens) => {
     for (const [screen, checked] of screens) {
         const missing = CHECKS.find((name) => !checked.has(name));
         if (missing !== undefined)
-            return invalid(`The UI QA report has no result for ${screen} · ${missing}`);
+            return `The UI QA report has no result for ${screen} · ${missing}`;
     }
-    return { verdict: findings.length === 0 ? "pass" : "fail", reviewedHead, findings };
+    return undefined;
+};
+const outcomeOf = (table, reviewedHead) => {
+    const screens = new Map();
+    const findings = [];
+    for (const row of table) {
+        const result = rowResult(row, screens, findings.length + 1);
+        if (typeof result === "string")
+            return result;
+        if (result !== undefined)
+            findings.push(result);
+    }
+    if (screens.size === 0)
+        return "The UI QA report has no screen results";
+    const missing = unchecked(screens);
+    return missing === undefined ? { verdict: findings.length === 0 ? "pass" : "fail", reviewedHead, findings } : missing;
+};
+const tableOf = (rows) => {
+    if (rows.shift() !== HEADER || !SEPARATOR.test(rows.shift() ?? ""))
+        return "The UI QA report has no checklist table";
+    const notes = rows.findIndex((row) => !row.startsWith("|"));
+    if (notes !== -1 && rows.splice(notes).some((row) => row.startsWith("|")))
+        return "The UI QA report has checklist rows after its evidence notes";
+    return rows;
+};
+const environmentOf = (rows) => (rows.length === 1 ? ENVIRONMENT.exec(rows[0] ?? "")?.[1] : undefined);
+const normalize = (report, scope) => {
+    const rows = report.split(/\r?\n/).map((row) => row.trim()).filter(Boolean);
+    const reviewedHead = HEAD.exec(rows.shift() ?? "")?.[1] ?? "";
+    if (reviewedHead !== scope.head) {
+        return reviewError(reviewedHead, "The UI QA report does not name the requested head", `the reviewer renders ${scope.head} and starts the report with Reviewed head: ${scope.head}.`);
+    }
+    const environment = environmentOf(rows);
+    if (environment !== undefined)
+        return reviewError(reviewedHead, environment, "restore the environment the reviewer needs to render and inspect the UI, then rerun the full UI QA gate.");
+    const table = tableOf(rows);
+    if (typeof table === "string")
+        return invalid(reviewedHead, table);
+    const outcome = outcomeOf(table, reviewedHead);
+    return typeof outcome === "string" ? invalid(reviewedHead, outcome) : outcome;
 };
 export const uiQaReview = {
     id: "ui-qa",

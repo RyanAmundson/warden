@@ -18,7 +18,8 @@ export function requireOwnerKey(key, signers, again) {
     if (signerLines(signers).length === 0)
         throw new Error(`${signers} lists no owner key, so nothing can be signed. Next action: make a passphrase-protected key with ssh-keygen -t ed25519 -f ~/.ssh/warden_owner, never add it to ssh-agent, and add a line "<you> <public key>" for it to ${signers}`);
 }
-export function runTrust(root, wardenRoot, commit, key, reason) {
+export function runTrust(root, wardenRoot, request) {
+    const { commit, key, reason } = request;
     const signers = join(wardenRoot, TRUST_SIGNERS);
     requireOwnerKey(key, signers, "run warden trust again");
     const full = commitOf(root, commit);
