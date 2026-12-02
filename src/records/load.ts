@@ -193,7 +193,8 @@ export async function readPack(policyDir: string, wardenRoot: string, id: string
   if (text === undefined) {
     throw new RecordError(configFile, "/packs", `pack ${id} not found in ${bundled} or ${local}`);
   }
-  return { pack: parsePack(id, file, text), source: inBundled !== undefined ? "bundled" : "local" };
+  if (inBundled !== undefined) return { pack: bundledPack(id, file, text), source: "bundled" };
+  return { pack: packed(file, parsePack(id, file, text)), source: "local" };
 }
 
 export async function readBundledPacks(wardenRoot: string): Promise<Pack[]> {
@@ -201,7 +202,7 @@ export async function readBundledPacks(wardenRoot: string): Promise<Pack[]> {
   const entries = await readdir(folder, { withFileTypes: true });
   return Promise.all(entries.filter((entry) => entry.isDirectory()).map(async ({ name }) => {
     const file = join(folder, name, "pack.yaml");
-    return parsePack(name, file, await readFile(file, "utf8"));
+    return bundledPack(name, file, await readFile(file, "utf8"));
   }));
 }
 
@@ -249,7 +250,7 @@ const packed = (file: string, pack: PackRecord): Pack => ({
   capabilities: (pack.capabilities ?? []).map((capability) => ({ ...capability, pack: pack.id })),
 });
 
-function parsePack(id: string, file: string, text: string): Pack {
+function parsePack(id: string, file: string, text: string): PackRecord {
   const pack = parseYaml(file, text);
   const validate = recordValidator("pack");
   if (!validate(pack)) throw invalid(file, validate);
@@ -258,15 +259,36 @@ function parsePack(id: string, file: string, text: string): Pack {
     throw new RecordError(file, "/id", `pack id ${pack.id} does not match directory ${id}`);
   }
   pack.practices.forEach((practice, i) => refuseBackslashes(file, `/practices/${i}/paths`, practice.paths));
-  return packed(file, pack);
+  return pack;
 }
 
-let settingsAjv: Ajv | undefined;
+const bundledRecords = new Map<string, { text: string; record: PackRecord }>();
+const MAX_BUNDLED_RECORDS = 32;
+const MAX_CACHED_CHARACTERS = 128 * 1024;
 
-function settingsValidator(file: string, settings: Record<string, unknown>): ValidateFunction {
+function bundledPack(id: string, file: string, text: string): Pack {
+  const saved = bundledRecords.get(id);
+  if (saved?.text === text) return packed(file, structuredClone(saved.record));
+  const record = parsePack(id, file, text);
+
+  if (text.length <= MAX_CACHED_CHARACTERS) {
+    if (!saved && bundledRecords.size >= MAX_BUNDLED_RECORDS) {
+      const oldest = bundledRecords.keys().next();
+      if (!oldest.done) bundledRecords.delete(oldest.value);
+    }
+    bundledRecords.set(id, { text, record: structuredClone(record) });
+  }
+  return packed(file, record);
+}
+
+interface SettingsCompiler {
+  ajv?: Ajv;
+}
+
+function settingsValidator(compiler: SettingsCompiler, file: string, settings: Record<string, unknown>): ValidateFunction {
   try {
-    settingsAjv ??= new Ajv({ useDefaults: true }).addKeyword("detect");
-    return settingsAjv.compile(settings);
+    compiler.ajv ??= new Ajv({ useDefaults: true }).addKeyword("detect");
+    return compiler.ajv.compile(settings);
   } catch (cause) {
     throw new RecordError(file, "/settings", `is not a valid JSON Schema: ${messageOf(cause)}. Next action: fix settings in ${file}, then run warden compile.`);
   }
@@ -281,32 +303,35 @@ function settingsError(file: string, pointer: string, pack: Pack, error: ErrorOb
   return new RecordError(file, `${pointer}${at}`, `${error?.message ?? "invalid"} for pack ${pack.id}. Next action: fix settings${at} of pack ${pack.id} in ${file} to match the settings schema in ${pack.file}, then run warden compile.`);
 }
 
-function resolveSettings(pack: Pack, value: unknown, file: string, pointer: string): Record<string, unknown> | undefined {
+function resolveSettings(compiler: SettingsCompiler, pack: Pack, value: unknown, file: string, pointer: string): Record<string, unknown> | undefined {
   if (pack.settings === undefined) {
     if (value === undefined) return undefined;
     throw new RecordError(file, pointer, `pack ${pack.id} declares no settings. Next action: remove settings from pack ${pack.id} in ${file}, then run warden compile.`);
   }
-  const validate = settingsValidator(pack.file, pack.settings);
+  const validate = settingsValidator(compiler, pack.file, pack.settings);
   const resolved: unknown = structuredClone(value ?? {});
   if (!validate(resolved)) throw settingsError(file, pointer, pack, validate.errors?.[0]);
   if (!isFields(resolved)) throw new RecordError(file, pointer, `must be a map for pack ${pack.id}. Next action: write settings of pack ${pack.id} in ${file} as a map, then run warden compile.`);
   return resolved;
 }
 
-export const exampleSet = (set: RecordSet): RecordSet => ({
-  ...set,
-  config: {
-    ...set.config,
-    packs: set.config.packs.map((entry) => {
-      const pack = set.packs.find((p) => p.id === entry.id);
-      if (pack?.settings === undefined) return entry;
-      const examples = pack.settings.examples;
-      const example = Array.isArray(examples) ? examples[0] : undefined;
-      const settings = resolveSettings(pack, example, pack.file, "/settings/examples/0");
-      return settings === undefined ? entry : { ...entry, settings };
-    }),
-  },
-});
+export function exampleSet(set: RecordSet): RecordSet {
+  const compiler: SettingsCompiler = {};
+  return {
+    ...set,
+    config: {
+      ...set.config,
+      packs: set.config.packs.map((entry) => {
+        const pack = set.packs.find((p) => p.id === entry.id);
+        if (pack?.settings === undefined) return entry;
+        const examples = pack.settings.examples;
+        const example = Array.isArray(examples) ? examples[0] : undefined;
+        const settings = resolveSettings(compiler, pack, example, pack.file, "/settings/examples/0");
+        return settings === undefined ? entry : { ...entry, settings };
+      }),
+    },
+  };
+}
 
 export async function loadRecords(projectRoot: string, wardenRoot: string, source?: string, policyDir = join(projectRoot, ".warden")): Promise<RecordSet> {
   const configFile = join(policyDir, "config.yaml");
@@ -315,6 +340,7 @@ export async function loadRecords(projectRoot: string, wardenRoot: string, sourc
   const config = parseConfig(configFile, configText);
   const packs: Pack[] = [];
   const seen = new Set<string>();
+  const compiler: SettingsCompiler = {};
   for (const [index, entry] of config.packs.entries()) {
     if (seen.has(entry.id)) {
       throw new RecordError(configFile, "/packs", `pack ${entry.id} is listed more than once`);
@@ -322,7 +348,7 @@ export async function loadRecords(projectRoot: string, wardenRoot: string, sourc
     seen.add(entry.id);
     if (entry.enabled === false) continue;
     const { pack } = await readPack(policyDir, wardenRoot, entry.id, configFile);
-    const settings = resolveSettings(pack, entry.settings, configFile, `/packs/${index}/settings`);
+    const settings = resolveSettings(compiler, pack, entry.settings, configFile, `/packs/${index}/settings`);
     if (settings !== undefined) entry.settings = settings;
     packs.push(pack);
   }

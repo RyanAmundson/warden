@@ -174,14 +174,16 @@ export async function readPack(policyDir, wardenRoot, id, configFile) {
     if (text === undefined) {
         throw new RecordError(configFile, "/packs", `pack ${id} not found in ${bundled} or ${local}`);
     }
-    return { pack: parsePack(id, file, text), source: inBundled !== undefined ? "bundled" : "local" };
+    if (inBundled !== undefined)
+        return { pack: bundledPack(id, file, text), source: "bundled" };
+    return { pack: packed(file, parsePack(id, file, text)), source: "local" };
 }
 export async function readBundledPacks(wardenRoot) {
     const folder = join(wardenRoot, "packs");
     const entries = await readdir(folder, { withFileTypes: true });
     return Promise.all(entries.filter((entry) => entry.isDirectory()).map(async ({ name }) => {
         const file = join(folder, name, "pack.yaml");
-        return parsePack(name, file, await readFile(file, "utf8"));
+        return bundledPack(name, file, await readFile(file, "utf8"));
     }));
 }
 const runsAtBoundaryOnly = (guardrail) => guardrail.runs.length === 1 && guardrail.runs[0] === "boundary";
@@ -237,13 +239,30 @@ function parsePack(id, file, text) {
         throw new RecordError(file, "/id", `pack id ${pack.id} does not match directory ${id}`);
     }
     pack.practices.forEach((practice, i) => refuseBackslashes(file, `/practices/${i}/paths`, practice.paths));
-    return packed(file, pack);
+    return pack;
 }
-let settingsAjv;
-function settingsValidator(file, settings) {
+const bundledRecords = new Map();
+const MAX_BUNDLED_RECORDS = 32;
+const MAX_CACHED_CHARACTERS = 128 * 1024;
+function bundledPack(id, file, text) {
+    const saved = bundledRecords.get(id);
+    if (saved?.text === text)
+        return packed(file, structuredClone(saved.record));
+    const record = parsePack(id, file, text);
+    if (text.length <= MAX_CACHED_CHARACTERS) {
+        if (!saved && bundledRecords.size >= MAX_BUNDLED_RECORDS) {
+            const oldest = bundledRecords.keys().next();
+            if (!oldest.done)
+                bundledRecords.delete(oldest.value);
+        }
+        bundledRecords.set(id, { text, record: structuredClone(record) });
+    }
+    return packed(file, record);
+}
+function settingsValidator(compiler, file, settings) {
     try {
-        settingsAjv ??= new Ajv({ useDefaults: true }).addKeyword("detect");
-        return settingsAjv.compile(settings);
+        compiler.ajv ??= new Ajv({ useDefaults: true }).addKeyword("detect");
+        return compiler.ajv.compile(settings);
     }
     catch (cause) {
         throw new RecordError(file, "/settings", `is not a valid JSON Schema: ${messageOf(cause)}. Next action: fix settings in ${file}, then run warden compile.`);
@@ -257,13 +276,13 @@ function settingsError(file, pointer, pack, error) {
     }
     return new RecordError(file, `${pointer}${at}`, `${error?.message ?? "invalid"} for pack ${pack.id}. Next action: fix settings${at} of pack ${pack.id} in ${file} to match the settings schema in ${pack.file}, then run warden compile.`);
 }
-function resolveSettings(pack, value, file, pointer) {
+function resolveSettings(compiler, pack, value, file, pointer) {
     if (pack.settings === undefined) {
         if (value === undefined)
             return undefined;
         throw new RecordError(file, pointer, `pack ${pack.id} declares no settings. Next action: remove settings from pack ${pack.id} in ${file}, then run warden compile.`);
     }
-    const validate = settingsValidator(pack.file, pack.settings);
+    const validate = settingsValidator(compiler, pack.file, pack.settings);
     const resolved = structuredClone(value ?? {});
     if (!validate(resolved))
         throw settingsError(file, pointer, pack, validate.errors?.[0]);
@@ -271,21 +290,24 @@ function resolveSettings(pack, value, file, pointer) {
         throw new RecordError(file, pointer, `must be a map for pack ${pack.id}. Next action: write settings of pack ${pack.id} in ${file} as a map, then run warden compile.`);
     return resolved;
 }
-export const exampleSet = (set) => ({
-    ...set,
-    config: {
-        ...set.config,
-        packs: set.config.packs.map((entry) => {
-            const pack = set.packs.find((p) => p.id === entry.id);
-            if (pack?.settings === undefined)
-                return entry;
-            const examples = pack.settings.examples;
-            const example = Array.isArray(examples) ? examples[0] : undefined;
-            const settings = resolveSettings(pack, example, pack.file, "/settings/examples/0");
-            return settings === undefined ? entry : { ...entry, settings };
-        }),
-    },
-});
+export function exampleSet(set) {
+    const compiler = {};
+    return {
+        ...set,
+        config: {
+            ...set.config,
+            packs: set.config.packs.map((entry) => {
+                const pack = set.packs.find((p) => p.id === entry.id);
+                if (pack?.settings === undefined)
+                    return entry;
+                const examples = pack.settings.examples;
+                const example = Array.isArray(examples) ? examples[0] : undefined;
+                const settings = resolveSettings(compiler, pack, example, pack.file, "/settings/examples/0");
+                return settings === undefined ? entry : { ...entry, settings };
+            }),
+        },
+    };
+}
 export async function loadRecords(projectRoot, wardenRoot, source, policyDir = join(projectRoot, ".warden")) {
     const configFile = join(policyDir, "config.yaml");
     const configText = source ?? await readText(configFile);
@@ -294,6 +316,7 @@ export async function loadRecords(projectRoot, wardenRoot, source, policyDir = j
     const config = parseConfig(configFile, configText);
     const packs = [];
     const seen = new Set();
+    const compiler = {};
     for (const [index, entry] of config.packs.entries()) {
         if (seen.has(entry.id)) {
             throw new RecordError(configFile, "/packs", `pack ${entry.id} is listed more than once`);
@@ -302,7 +325,7 @@ export async function loadRecords(projectRoot, wardenRoot, source, policyDir = j
         if (entry.enabled === false)
             continue;
         const { pack } = await readPack(policyDir, wardenRoot, entry.id, configFile);
-        const settings = resolveSettings(pack, entry.settings, configFile, `/packs/${index}/settings`);
+        const settings = resolveSettings(compiler, pack, entry.settings, configFile, `/packs/${index}/settings`);
         if (settings !== undefined)
             entry.settings = settings;
         packs.push(pack);

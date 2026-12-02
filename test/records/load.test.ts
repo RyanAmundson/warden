@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { examplePrefix } from "../../src/compiler/examples.js";
-import { RecordError, exampleSet, loadRecords } from "../../src/records/load.js";
+import { RecordError, exampleSet, loadRecords, readBundledPacks, readPack } from "../../src/records/load.js";
 import { enabledOn, folderOf } from "../../src/records/paths.js";
 
 const fixtures = "test/fixtures";
@@ -26,6 +26,53 @@ describe("loadRecords", () => {
     expect(set.packs[0]?.layer).toBe(0);
     expect(set.packs[0]?.practices[0]?.pack).toBe("core");
     expect(set.packs[0]?.practices[0]?.guardrails[0]?.packDir).toBe(resolve(wardenRoot, "packs/core"));
+  });
+
+  it("isolates callers and rechecks both pack locations after reading a bundled record", async () => {
+    const root = await mkdtemp(join(tmpdir(), "warden-record-cache-"));
+    const bundle = join(root, "bundle");
+    const policy = join(root, ".warden");
+    const file = join(bundle, "packs/core/pack.yaml");
+    const local = join(policy, "packs/core/pack.yaml");
+    const config = join(policy, "config.yaml");
+    const source = await readFile(join(wardenRoot, "packs/core/pack.yaml"), "utf8");
+    const withSettings = source + "\nsettings:\n  $id: urn:warden:core-test\n  type: object\n  properties:\n    word: { type: string, default: first }\n";
+    try {
+      await mkdir(join(bundle, "packs/core"), { recursive: true });
+      await mkdir(join(policy, "packs/core"), { recursive: true });
+      await writeFile(config, await readFile(join(fixtures, "project-valid/.warden/config.yaml")));
+      await writeFile(file, withSettings);
+      const stamp = new Date(1_700_000_000_000);
+      await utimes(file, stamp, stamp);
+
+      const first = await loadRecords(root, bundle);
+      expect(exampleSet(first).config.packs[0]?.settings).toEqual({ word: "first" });
+      const expected = structuredClone(first);
+      first.packs[0]?.practices[0]?.guardrails.pop();
+      Object.assign(first.packs[0]?.settings ?? {}, { properties: {} });
+      Object.assign(first.config.packs[0]?.settings ?? {}, { word: "changed" });
+      const direct = await readPack(policy, bundle, "core", config);
+      direct.pack.terms.pop();
+      const listed = await readBundledPacks(bundle);
+      listed[0]?.practices.pop();
+      await expect(loadRecords(root, bundle)).resolves.toEqual(expected);
+
+      await writeFile(file, withSettings.replace("default: first", "default: later"));
+      await utimes(file, stamp, stamp);
+      expect((await loadRecords(root, bundle)).config.packs[0]?.settings).toEqual({ word: "later" });
+      await writeFile(file, withSettings.replace("layer: 0", "layer: x"));
+      await expect(loadRecords(root, bundle)).rejects.toMatchObject({ file, pointer: "/layer" });
+
+      await writeFile(file, withSettings);
+      await writeFile(local, withSettings);
+      await expect(loadRecords(root, bundle)).rejects.toMatchObject({ file: config, message: expect.stringContaining("exists in both") });
+      await rm(file);
+      expect((await readPack(policy, bundle, "core", config)).source).toBe("local");
+      await rm(local);
+      await expect(loadRecords(root, bundle)).rejects.toMatchObject({ file: config, message: expect.stringContaining("not found") });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("loads the bundled packs in layer order whatever order the config lists them, and each has its own layer", async () => {

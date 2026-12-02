@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,6 @@ import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { serve } from "../../src/cli/daemon.js";
 import { loadRecords, parseConfig } from "../../src/records/load.js";
-import { type Watched } from "../../src/runner/daemon-runtime.js";
 import { appendEvidence } from "../../src/runner/evidence.js";
 
 const wardenRoot = resolve(import.meta.dirname, "../..");
@@ -29,12 +29,26 @@ it("saves project pack toggles to the primary repository, retains coverage, and 
     const root = join(scratch, "example");
     const sibling = join(scratch, "sibling");
     const other = join(scratch, "other");
-    for (const checkout of [root, sibling, other]) {
-      const project = checkout === other ? "other" : "example";
+    const git = (cwd: string, ...args: string[]) => execFileSync("git", [
+      "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+      "-c", "user.name=Warden Fixture", "-c", "user.email=fixture@example.test", ...args,
+    ], { cwd, stdio: "pipe" });
+    const metadata = join(scratch, "git-metadata");
+    await mkdir(metadata);
+    for (const [checkout, project] of [[root, "example"], [other, "other"]] as const) {
       await mkdir(join(checkout, ".warden"), { recursive: true });
       await writeFile(join(checkout, ".warden", "config.yaml"), configSource(project));
-      served.daemon.projects.set(checkout, { root: checkout, project, repo: checkout === other ? join(scratch, "git-metadata", "other.git") : join(root, ".git"), open: new Map(), watchers: new Map() } as unknown as Watched);
+      git(checkout, "init", "-qb", "main", ...(checkout === other ? ["--separate-git-dir", join(metadata, "other.git")] : []));
+      git(checkout, "add", ".warden/config.yaml");
+      git(checkout, "commit", "-qm", "Record project policy");
     }
+    git(root, "worktree", "add", "--quiet", "--detach", sibling);
+    const registered = new Date().toISOString();
+    appendEvidence("example", { at: registered, kind: "registered", root: sibling });
+    appendEvidence("other", { at: registered, kind: "registered", root: other });
+    await served.daemon.discover();
+    expect([...served.daemon.projects.keys()].sort()).toEqual([root, sibling, other].sort());
+    expect(served.daemon.projects.get(other)?.repo).toBe(join(metadata, "other.git"));
     const origin = `http://127.0.0.1:${served.port}`;
     const settings = async () => {
       const res = await fetch(`${origin}/api/project-checks?project=example`);
