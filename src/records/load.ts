@@ -4,6 +4,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Ajv, type ErrorObject, type ValidateFunction } from "ajv";
 import { parse } from "yaml";
+import { RecordError, invalid, textOf } from "./record-error.js";
+export { RecordError } from "./record-error.js";
 import { type PackRecord, recordValidator } from "./guards.js";
 import { backslashFix, ignoresPathCase, pathCaseKey } from "./paths.js";
 import type { Capability, Guardrail, Pack, ProjectConfig, RecordSet, UnitDeclaration, UnitKind } from "./types.js";
@@ -18,20 +20,6 @@ export const findWardenRoot = (): string => {
   return dir;
 };
 
-export class RecordError extends Error {
-  override readonly message: string;
-
-  constructor(
-    public readonly file: string,
-    public readonly pointer: string,
-    message: string,
-  ) {
-    super(`${file} ${pointer}: ${message}`);
-    this.message = message;
-    this.name = "RecordError";
-  }
-}
-
 const codeOf = (cause: unknown): unknown => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
 const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 export const isFields = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -39,18 +27,6 @@ export function fieldOf(value: unknown, key: string): unknown {
   if (typeof value !== "object" || value === null || !(key in value)) return undefined;
   const field: unknown = Reflect.get(value, key);
   return field;
-}
-
-function textOf(params: Record<string, unknown>, key: "additionalProperty" | "missingProperty"): string | undefined {
-  const value = params[key];
-  return typeof value === "string" ? value : undefined;
-}
-
-const leafOf = (pointer: string): string => pointer.split("/").at(-1) ?? "";
-
-function pointerOf(error: ErrorObject): string {
-  const leaf = textOf(error.params, "additionalProperty") ?? textOf(error.params, "missingProperty");
-  return leaf === undefined ? error.instancePath : `${error.instancePath}/${leaf}`;
 }
 
 export async function readText(file: string): Promise<string | undefined> {
@@ -68,28 +44,6 @@ function parseYaml(file: string, text: string): unknown {
   } catch (cause) {
     throw new RecordError(file, "", messageOf(cause));
   }
-}
-
-const SHAPES: Record<string, string> = {
-  id: "a skill id starts with a lowercase letter or digit and contains only those characters and hyphens",
-  mustFail: "an example is a non-empty string or a map of relative paths to file contents",
-  mustPass: "an example is a non-empty string or a map of relative paths to file contents",
-  implementation: "an implementation is <adapter>:<target>, such as eslint:no-var",
-  command: "a command replacement uses a single line of unquoted command words and arguments",
-};
-
-function invalid(file: string, validate: ValidateFunction): RecordError {
-  const shaped = (validate.errors ?? []).find((e) => ["anyOf", "pattern"].includes(e.keyword) && SHAPES[leafOf(e.instancePath)] !== undefined);
-  if (shaped !== undefined) {
-    const leaf = leafOf(shaped.instancePath);
-    const parent = shaped.instancePath.slice(0, -leaf.length - 1);
-    return new RecordError(file, shaped.instancePath, `${SHAPES[leaf]}. Next action: fix ${leaf} at ${parent} in ${file}, then run warden compile.`);
-  }
-  const error = (validate.errors ?? []).find((e) => e.keyword !== "if");
-  if (error === undefined) return new RecordError(file, "", "record failed validation");
-  const missingProperty = textOf(error.params, "missingProperty");
-  const next = missingProperty === undefined ? "" : `. Next action: add ${missingProperty} at ${error.instancePath} in ${file}, then run warden compile.`;
-  return new RecordError(file, pointerOf(error), `${error.message ?? "invalid"}${next}`);
 }
 
 function refuseBackslashes(file: string, pointer: string, paths: string[]): void {
@@ -303,7 +257,7 @@ function settingsError(file: string, pointer: string, pack: Pack, error: ErrorOb
   return new RecordError(file, `${pointer}${at}`, `${error?.message ?? "invalid"} for pack ${pack.id}. Next action: fix settings${at} of pack ${pack.id} in ${file} to match the settings schema in ${pack.file}, then run warden compile.`);
 }
 
-function resolveSettings(compiler: SettingsCompiler, pack: Pack, value: unknown, file: string, pointer: string): Record<string, unknown> | undefined {
+function resolveSettings(compiler: SettingsCompiler, pack: Pack, value: unknown, { file, pointer }: { file: string; pointer: string }): Record<string, unknown> | undefined {
   if (pack.settings === undefined) {
     if (value === undefined) return undefined;
     throw new RecordError(file, pointer, `pack ${pack.id} declares no settings. Next action: remove settings from pack ${pack.id} in ${file}, then run warden compile.`);
@@ -326,7 +280,7 @@ export function exampleSet(set: RecordSet): RecordSet {
         if (pack?.settings === undefined) return entry;
         const examples = pack.settings.examples;
         const example = Array.isArray(examples) ? examples[0] : undefined;
-        const settings = resolveSettings(compiler, pack, example, pack.file, "/settings/examples/0");
+        const settings = resolveSettings(compiler, pack, example, { file: pack.file, pointer: "/settings/examples/0" });
         return settings === undefined ? entry : { ...entry, settings };
       }),
     },
@@ -348,7 +302,7 @@ export async function loadRecords(projectRoot: string, wardenRoot: string, sourc
     seen.add(entry.id);
     if (entry.enabled === false) continue;
     const { pack } = await readPack(policyDir, wardenRoot, entry.id, configFile);
-    const settings = resolveSettings(compiler, pack, entry.settings, configFile, `/packs/${index}/settings`);
+    const settings = resolveSettings(compiler, pack, entry.settings, { file: configFile, pointer: `/packs/${index}/settings` });
     if (settings !== undefined) entry.settings = settings;
     packs.push(pack);
   }

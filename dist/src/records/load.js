@@ -4,6 +4,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Ajv } from "ajv";
 import { parse } from "yaml";
+import { RecordError, invalid, textOf } from "./record-error.js";
+export { RecordError } from "./record-error.js";
 import { recordValidator } from "./guards.js";
 import { backslashFix, ignoresPathCase, pathCaseKey } from "./paths.js";
 export const findWardenRoot = () => {
@@ -16,18 +18,6 @@ export const findWardenRoot = () => {
     }
     return dir;
 };
-export class RecordError extends Error {
-    file;
-    pointer;
-    message;
-    constructor(file, pointer, message) {
-        super(`${file} ${pointer}: ${message}`);
-        this.file = file;
-        this.pointer = pointer;
-        this.message = message;
-        this.name = "RecordError";
-    }
-}
 const codeOf = (cause) => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
 const messageOf = (cause) => (cause instanceof Error ? cause.message : String(cause));
 export const isFields = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -36,15 +26,6 @@ export function fieldOf(value, key) {
         return undefined;
     const field = Reflect.get(value, key);
     return field;
-}
-function textOf(params, key) {
-    const value = params[key];
-    return typeof value === "string" ? value : undefined;
-}
-const leafOf = (pointer) => pointer.split("/").at(-1) ?? "";
-function pointerOf(error) {
-    const leaf = textOf(error.params, "additionalProperty") ?? textOf(error.params, "missingProperty");
-    return leaf === undefined ? error.instancePath : `${error.instancePath}/${leaf}`;
 }
 export async function readText(file) {
     try {
@@ -63,27 +44,6 @@ function parseYaml(file, text) {
     catch (cause) {
         throw new RecordError(file, "", messageOf(cause));
     }
-}
-const SHAPES = {
-    id: "a skill id starts with a lowercase letter or digit and contains only those characters and hyphens",
-    mustFail: "an example is a non-empty string or a map of relative paths to file contents",
-    mustPass: "an example is a non-empty string or a map of relative paths to file contents",
-    implementation: "an implementation is <adapter>:<target>, such as eslint:no-var",
-    command: "a command replacement uses a single line of unquoted command words and arguments",
-};
-function invalid(file, validate) {
-    const shaped = (validate.errors ?? []).find((e) => ["anyOf", "pattern"].includes(e.keyword) && SHAPES[leafOf(e.instancePath)] !== undefined);
-    if (shaped !== undefined) {
-        const leaf = leafOf(shaped.instancePath);
-        const parent = shaped.instancePath.slice(0, -leaf.length - 1);
-        return new RecordError(file, shaped.instancePath, `${SHAPES[leaf]}. Next action: fix ${leaf} at ${parent} in ${file}, then run warden compile.`);
-    }
-    const error = (validate.errors ?? []).find((e) => e.keyword !== "if");
-    if (error === undefined)
-        return new RecordError(file, "", "record failed validation");
-    const missingProperty = textOf(error.params, "missingProperty");
-    const next = missingProperty === undefined ? "" : `. Next action: add ${missingProperty} at ${error.instancePath} in ${file}, then run warden compile.`;
-    return new RecordError(file, pointerOf(error), `${error.message ?? "invalid"}${next}`);
 }
 function refuseBackslashes(file, pointer, paths) {
     paths.forEach((glob, i) => {
@@ -276,7 +236,7 @@ function settingsError(file, pointer, pack, error) {
     }
     return new RecordError(file, `${pointer}${at}`, `${error?.message ?? "invalid"} for pack ${pack.id}. Next action: fix settings${at} of pack ${pack.id} in ${file} to match the settings schema in ${pack.file}, then run warden compile.`);
 }
-function resolveSettings(compiler, pack, value, file, pointer) {
+function resolveSettings(compiler, pack, value, { file, pointer }) {
     if (pack.settings === undefined) {
         if (value === undefined)
             return undefined;
@@ -302,7 +262,7 @@ export function exampleSet(set) {
                     return entry;
                 const examples = pack.settings.examples;
                 const example = Array.isArray(examples) ? examples[0] : undefined;
-                const settings = resolveSettings(compiler, pack, example, pack.file, "/settings/examples/0");
+                const settings = resolveSettings(compiler, pack, example, { file: pack.file, pointer: "/settings/examples/0" });
                 return settings === undefined ? entry : { ...entry, settings };
             }),
         },
@@ -325,7 +285,7 @@ export async function loadRecords(projectRoot, wardenRoot, source, policyDir = j
         if (entry.enabled === false)
             continue;
         const { pack } = await readPack(policyDir, wardenRoot, entry.id, configFile);
-        const settings = resolveSettings(compiler, pack, entry.settings, configFile, `/packs/${index}/settings`);
+        const settings = resolveSettings(compiler, pack, entry.settings, { file: configFile, pointer: `/packs/${index}/settings` });
         if (settings !== undefined)
             entry.settings = settings;
         packs.push(pack);

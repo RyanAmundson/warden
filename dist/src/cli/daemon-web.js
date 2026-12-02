@@ -14,6 +14,7 @@ const ASSETS = {
     "/dashboard-controls.js": "text/javascript; charset=utf-8",
     "/dashboard-data.js": "text/javascript; charset=utf-8",
     "/dashboard-format.js": "text/javascript; charset=utf-8",
+    "/dashboard-pages.js": "text/javascript; charset=utf-8",
     "/dashboard-shell.js": "text/javascript; charset=utf-8",
     "/pack-catalog.js": "text/javascript; charset=utf-8",
     "/pack-settings.js": "text/javascript; charset=utf-8",
