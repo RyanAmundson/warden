@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { serve } from "../../src/cli/daemon.js";
 import { compile } from "../../src/compiler/compile.js";
@@ -109,6 +110,47 @@ it("watches new evidence and other repositories while a worktree listing waits",
     release?.();
     await daemon?.stop();
     list.mockRestore();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+it("discovers new evidence files when directory notifications name only an existing project", async () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "warden-coalesced-evidence-")));
+  const home = join(scratch, "home");
+  const existing = join(scratch, "existing");
+  const first = join(scratch, "first");
+  const second = join(scratch, "second");
+  const notified: string[] = [];
+  vi.stubEnv("WARDEN_HOME", home);
+  const watching = vi.spyOn(fs, "watch");
+  syncBuiltinESMExports();
+  let daemon: Daemon | undefined;
+  try {
+    for (const root of [existing, first, second]) init(root, basename(root));
+    const at = new Date().toISOString();
+    appendEvidence("existing", { at, kind: "registered", root: existing });
+    const live = await startWatching({ wardenRoot, port: 0, intervalMs: 60_000, onEvidence: (project) => notified.push(project) });
+    daemon = live;
+    await live.settled();
+    const index = watching.mock.calls.findIndex(([path]) => path === join(home, "evidence"));
+    expect(index).toBeGreaterThanOrEqual(0);
+    const watcher: fs.FSWatcher = watching.mock.results[index]!.value;
+    const emit = watcher.emit.bind(watcher);
+    vi.spyOn(watcher, "emit").mockImplementation((event, ...args) =>
+      event === "change" ? emit(event, "rename", "existing.jsonl") : emit(event, ...args));
+
+    appendEvidence("first", { at, kind: "registered", root: first });
+    watcher.emit("change", "rename", "existing.jsonl");
+    appendEvidence("second", { at, kind: "registered", root: second });
+    watcher.emit("change", "rename", "existing.jsonl");
+    await live.settled();
+    expect([...live.projects.keys()].sort()).toEqual([existing, first, second].sort());
+    expect(notified.filter((project) => project !== "existing").sort()).toEqual(["first", "second"]);
+  } finally {
+    await daemon?.stop();
+    watching.mockRestore();
+    syncBuiltinESMExports();
+    vi.unstubAllEnvs();
     rmSync(scratch, { recursive: true, force: true });
   }
 });

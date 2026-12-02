@@ -1,5 +1,5 @@
 import { watch } from "node:fs";
-import { mkdir, readFile, realpath } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { RecordError, parseConfig } from "../records/load.js";
 import { commonDir } from "./changed.js";
@@ -7,23 +7,63 @@ import { exists, gitPath, isPaused, updateSettings } from "./daemon-runtime.js";
 import { discover, discoverCheckouts, discoverWorktrees, discoverInBackground, drop, schedule } from "./daemon-watching.js";
 import { auditEnrollment, recordAuditFailure } from "./enrollment-audit.js";
 import { wardenHome } from "./evidence.js";
-const evidenceOf = (rt, file) => {
-    if (file === null || !file.endsWith(".jsonl") || file.endsWith(".1.jsonl"))
-        return;
-    const project = file.slice(0, -".jsonl".length);
-    rt.opts.onEvidence?.(project);
-    if (rt.auditOnly.has(project))
-        return;
-    const known = [...rt.projects.values()].filter((w) => w.project === project);
-    for (const w of known)
-        schedule(rt, w);
-    if (known.length === 0)
+const evidenceOf = (rt, files) => {
+    let discoverNew = false;
+    for (const file of files) {
+        if (file === null || !file.endsWith(".jsonl") || file.endsWith(".1.jsonl"))
+            continue;
+        const project = file.slice(0, -".jsonl".length);
+        rt.opts.onEvidence?.(project);
+        if (rt.auditOnly.has(project))
+            continue;
+        const known = [...rt.projects.values()].filter((w) => w.project === project);
+        for (const w of known)
+            schedule(rt, w);
+        if (known.length === 0)
+            discoverNew = true;
+    }
+    if (discoverNew)
         discoverInBackground(rt);
+};
+const watchEvidenceDirectory = async (rt, dir) => {
+    let known = new Set(await readdir(dir));
+    let reading = false;
+    let changed = false;
+    const reconcile = async () => {
+        do {
+            changed = false;
+            const current = new Set(await readdir(dir));
+            if (rt.stopped)
+                return;
+            const added = [...current].filter((file) => !known.has(file));
+            for (const file of added)
+                known.add(file);
+            if (!changed)
+                known = current;
+            evidenceOf(rt, added);
+        } while (changed);
+    };
+    return watch(dir, (event, file) => {
+        if (file !== null)
+            known.add(file);
+        evidenceOf(rt, [file]);
+        if (event !== "rename" && file !== null)
+            return;
+        changed = true;
+        if (reading)
+            return;
+        reading = true;
+        const read = reconcile().catch(rt.report).finally(() => {
+            reading = false;
+            rt.rootDiscovery.delete(read);
+        });
+        rt.rootDiscovery.add(read);
+    });
 };
 export const followEvidence = async (rt) => {
     const dir = join(wardenHome(), "evidence");
     await mkdir(dir, { recursive: true });
-    const watcher = watch(dir, (_event, file) => evidenceOf(rt, file));
+    const watcher = await watchEvidenceDirectory(rt, dir);
     try {
         await discoverCheckouts(rt);
         void discoverWorktrees(rt).catch(rt.report);
