@@ -238,6 +238,17 @@ describe("eslint adapter", () => {
       ]);
     });
 
+    it("still reports a pack rule in a file that holds an ESLint directive comment", async () => {
+      const { g, set } = packed(await shipped(rule));
+      const fixture = await mkdtemp(join(tmpdir(), "warden-directive-"));
+      made.push(fixture);
+      await mkdir(join(fixture, "src"));
+      await writeFile(join(fixture, "src/a.ts"), "// eslint-disable-next-line local/no-x\nexport const f = 1;\n");
+      await conformance(eslintAdapter, fixture, [g], set, ["src/a.ts"], [
+        { guardrail: "no-x", file: "src/a.ts", line: 2, endLine: 2, message: "p1 settled" },
+      ]);
+    });
+
     it("refuses a pack that ships no eslint.js, with the file to add", async () => {
       const dir = await shipped(undefined);
       const { g, set } = packed(dir);

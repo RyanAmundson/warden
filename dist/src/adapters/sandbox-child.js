@@ -258,7 +258,7 @@ const lint = async ({ root, entries, config, texts }) => {
     const results = [];
     for (const [file, text] of Object.entries(texts)) {
         const filePath = join(root, file);
-        const options = { filename: filePath, fix: false, stats: true };
+        const options = { filename: filePath, fix: false, stats: true, allowInlineConfig: false };
         let messages = [];
         try {
             messages = linter.verifyAndFix(text, configs, options).messages;
