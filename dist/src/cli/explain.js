@@ -17,12 +17,11 @@ export async function runExplain(root, wardenRoot, id) {
     const set = await loadRecords(root, wardenRoot);
     const practices = set.packs.flatMap((p) => p.practices);
     const hit = practices.find((x) => x.id === id);
-    const guardrail = practices.flatMap((x) => x.guardrails).find((g) => g.id === id);
-    if (hit === undefined && guardrail === undefined)
-        throw new RecordError("", "", `no Practice or Guardrail has id "${id}"`);
     const owner = hit ?? practices.find((x) => x.guardrails.some((g) => g.id === id));
+    if (owner === undefined)
+        throw new RecordError("", "", `no Practice or Guardrail has id "${id}"`);
     const terms = set.packs.flatMap((p) => p.terms).filter((t) => owner.terms.includes(t.id));
-    const guardrails = hit === undefined ? [guardrail] : hit.guardrails;
+    const guardrails = hit === undefined ? owner.guardrails.filter((g) => g.id === id).slice(0, 1) : hit.guardrails;
     const ids = new Set([id, ...guardrails.map((g) => g.id)]);
     const lines = [`Practice ${owner.id}`, `  ${owner.statement}`];
     if (terms.length > 0)

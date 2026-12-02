@@ -8,7 +8,7 @@ const segmenter = new Intl.Segmenter();
 const clusterCells = (cluster) => {
     if (/\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F/u.test(cluster))
         return 2;
-    const code = cluster.codePointAt(0);
+    const code = cluster.codePointAt(0) ?? 0;
     if (/^[\p{M}\p{Cf}]/u.test(cluster))
         return 0;
     return WIDE.some(([lo, hi]) => code >= lo && code <= hi) ? 2 : 1;
@@ -50,14 +50,14 @@ export const noRules = (e) => !older(e) && (e.outcome === "tampered" || e.outcom
 export const ruleParts = (e) => {
     if (e.rules === undefined)
         return undefined;
-    const ms = msText;
+    const cached = e.cachedRules?.length ?? 0;
     return [
-        ...Object.entries(e.rules).map(([id, n]) => `${id} ${ms(n)}`),
-        ...Object.entries(e.passes ?? {}).map(([id, n]) => `${id} pass ${ms(n)}`),
-        ...((e.cachedRules ?? []).length === 0 ? [] : [`${e.cachedRules.length} cached`]),
+        ...Object.entries(e.rules).map(([id, n]) => `${id} ${msText(n)}`),
+        ...Object.entries(e.passes ?? {}).map(([id, n]) => `${id} pass ${msText(n)}`),
+        ...(cached === 0 ? [] : [`${cached} cached`]),
     ];
 };
-export const ruleTimes = (e) => ruleParts(e)?.join(" · ") ?? noRules(e);
+const ruleTimes = (e) => ruleParts(e)?.join(" · ") ?? noRules(e);
 export const firstFailure = (e) => {
     const f = e.failures?.[0];
     return f === undefined ? "" : `${f.file === "" ? "project" : `${f.file}:${f.line}`} ${f.guardrail}`;
@@ -76,7 +76,8 @@ const cells = (e) => [
     ruleTimes(e),
 ];
 const WIDTHS = [8, 10, 8, 24, 5, 6, 8, 6, 36, 0];
-const row = (values) => values.map(visible).map((v, i) => (WIDTHS[i] === 0 ? v : v.padEnd(WIDTHS[i]))).join("  ").trimEnd();
+const fitted = (text, width) => (width === undefined || width === 0 ? text : text.padEnd(width));
+const row = (values) => values.map(visible).map((v, i) => fitted(v, WIDTHS[i])).join("  ").trimEnd();
 const escape = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const page = (project, runs, report) => {
     const timeline = [...runs]

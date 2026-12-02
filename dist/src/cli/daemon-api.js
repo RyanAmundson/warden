@@ -1,0 +1,213 @@
+import { wardenVersion } from "../compiler/compile.js";
+import { HEARTBEAT_MS, STALE_MS, UNWIRED, heartbeatFile, readHeartbeat } from "../runner/daemon.js";
+import { enrollmentPolicyDir } from "../runner/enrollment.js";
+import { readEvidence } from "../runner/evidence.js";
+import { HttpError } from "./daemon-http.js";
+import { projectCheckout, projectEvidence, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
+import { enrollmentReview } from "./enrollment-signing.js";
+import { ACTIVATABLE_PACK, packActivation } from "./pack-activation.js";
+import { packSettings } from "./pack-settings.js";
+import { bundledPackCatalog, bundledRuleCatalog } from "./packs.js";
+import { currentRuleDetails, projectFailures, runEvidence } from "./run-evidence.js";
+import { runRecords } from "./runs.js";
+import { recordingOf } from "./video.js";
+import { BANDS, packViolations } from "./view-packs.js";
+import { bandCounts } from "./view-determinism.js";
+import { loadView } from "./view.js";
+const pick = ({ url, projects }) => {
+    const name = url.searchParams.get("project");
+    if (name === null)
+        throw new HttpError(400, `${url.pathname} needs ?project=<name>`, `add ?project= with a name from GET /api/projects`);
+    const found = projects.find((p) => p.project === name);
+    if (found === undefined)
+        throw new HttpError(404, `the daemon watches no project named ${name}`, "pick a project name from GET /api/projects");
+    return found;
+};
+const openAlerts = (daemon, project, repo) => [...daemon.projects.values()]
+    .filter((w) => (project === undefined || w.project === project) && (repo === undefined || w.repo === repo))
+    .flatMap((w) => [...w.open.values()]);
+const health = async ({ daemon, wardenRoot, projects }) => {
+    const beat = readHeartbeat();
+    return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: openAlerts(daemon).length };
+};
+const runSummary = (run) => {
+    if (run?.report === undefined)
+        return run ?? null;
+    const { failures: _failures, ...summary } = run;
+    return summary;
+};
+const modeOf = (runs) => {
+    const last = runs.filter((run) => run.trigger !== "audit" && run.trigger !== "main audit" && run.steps?.["tools-ready"] !== undefined).at(-1);
+    return last === undefined ? null : last.mode ?? "enforce";
+};
+const mainRunsOf = (p, runs) => p.auditOnly === undefined
+    ? runs.filter((run) => run.trigger === "main audit" && run.root !== undefined && p.roots.includes(run.root))
+    : runs.filter((run) => run.trigger === "main audit" && run.report === undefined);
+const projectSummary = (daemon, p) => {
+    const runs = runRecords(projectEvidence(p));
+    const mainRuns = mainRunsOf(p, runs);
+    const latestReports = new Map(runs.flatMap((run) => run.report === undefined ? [] : [[run.report.adapter, run]]));
+    const latest = mainRuns.at(-1);
+    const revisionRuns = mainRuns.filter((run) => run.commit === latest?.commit && run.ref === latest?.ref && run.root === latest?.root);
+    return {
+        ...p,
+        lastRun: runSummary(runs.at(-1)),
+        lastMainAudit: latest ?? null,
+        mainReports: [...latestReports.values()].map(runSummary),
+        mainAuditRuns: ["edit", "boundary"].flatMap((tier) => revisionRuns.filter((run) => run.tier === tier).slice(-1)),
+        openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, 0),
+        mode: p.auditOnly === undefined ? modeOf(runs) : "audit",
+        unwired: [...new Map(openAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
+    };
+};
+const statusesOf = (run) => ({
+    failures: new Set([...(run.failedRules ?? []), ...(run.failures ?? []).map(({ guardrail }) => guardrail)]),
+    killed: new Set(run.killedRules),
+    errored: new Set(run.erroredRules),
+});
+const statusOf = (id, { failures, killed, errored }) => errored.has(id) ? "Could not run" : killed.has(id) ? "Timed out" : failures.has(id) ? "Findings" : "Passed";
+const checkResults = (runs) => {
+    const results = new Map();
+    for (const run of runs) {
+        if (run.outcome !== "ran")
+            continue;
+        const status = statusesOf(run);
+        for (const id of new Set([...Object.keys(run.rules ?? {}), ...status.failures, ...status.killed, ...status.errored])) {
+            results.set(id, { at: run.at, ...(run.run === undefined ? {} : { run: run.run }), status: statusOf(id, status) });
+        }
+    }
+    return results;
+};
+const projectChecks = async (api) => {
+    const entry = pick(api);
+    const { daemon, wardenRoot } = api;
+    const enrollment = entry.auditOnly;
+    const root = enrollment?.root ?? await projectPolicyRoot(daemon, entry);
+    const settings = await packSettings(root, entry.project, wardenRoot, enrollment && enrollmentPolicyDir(enrollment.dir));
+    const { root: _root, ...packs } = settings;
+    return {
+        ...packs,
+        results: Object.fromEntries(checkResults(runRecords(projectEvidence(entry)))),
+        bands: BANDS,
+        needsSignature: enrollment !== undefined,
+        ...(enrollment === undefined ? {} : { activatablePack: ACTIVATABLE_PACK }),
+    };
+};
+const limitOf = (url) => {
+    const asked = url.searchParams.get("limit");
+    const limit = Number(asked ?? "20");
+    if (!Number.isInteger(limit) || limit < 1)
+        throw new HttpError(400, `limit must be a positive integer, not ${asked}`, "pass ?limit= with a positive integer");
+    return limit;
+};
+const askedRun = (url, records) => url.searchParams.get("run") ?? (url.searchParams.has("detail") ? records.at(-1)?.run ?? null : null);
+const withVideo = (project) => (run) => {
+    const video = run.run === undefined ? undefined : recordingOf(project, run.run);
+    return video === undefined ? run : { ...run, video };
+};
+const ruleDetailsOf = async ({ wardenRoot }, entry, detail, run) => {
+    const { project } = entry;
+    const enrollment = entry.auditOnly;
+    const root = run?.root;
+    if (detail === undefined || run === undefined || run.report !== undefined || root === undefined || (enrollment === undefined && !entry.roots.includes(root)))
+        return undefined;
+    return currentRuleDetails(run, detail.findings, { project, root, wardenRoot, ...(enrollment === undefined ? {} : { policyDir: enrollmentPolicyDir(enrollment.dir) }) });
+};
+const runsRoute = async (api) => {
+    const entry = pick(api);
+    const { project } = entry;
+    const { url } = api;
+    const limit = limitOf(url);
+    const evidence = projectEvidence(entry);
+    const records = runRecords(evidence);
+    const id = askedRun(url, records);
+    const detail = id === null ? undefined : runEvidence(evidence, id, limit);
+    const runs = id === null ? records.slice(-limit).reverse() : (detail?.runs ?? []);
+    const ruleDetails = await ruleDetailsOf(api, entry, detail, detail?.runs[0]);
+    return { project, ...detail, ...(ruleDetails === undefined ? {} : { currentRuleDetails: ruleDetails }), runs: runs.map(withVideo(project)) };
+};
+const projectAlerts = (api) => {
+    const { daemon } = api;
+    const { project } = pick(api);
+    return { alerts: openAlerts(daemon, project) };
+};
+const failuresRoute = (api) => {
+    const entry = pick(api);
+    const { daemon } = api;
+    const { project, roots, auditOnly } = entry;
+    return { project, ...projectFailures(projectEvidence(entry), auditOnly === undefined ? roots : [auditOnly.root]), alerts: openAlerts(daemon, project) };
+};
+const checkout = async (api) => {
+    const entry = pick(api);
+    const { daemon, wardenRoot, url } = api;
+    const root = await projectCheckout(daemon, entry, url);
+    return { project: entry.project, root, model: await loadView(root, wardenRoot) };
+};
+const layers = async (api) => {
+    const { project, root, model } = await checkout(api);
+    const { wardenRoot, url } = api;
+    const promoted = new Set(model.practices.filter((p) => p.promote).map((p) => p.practice));
+    return {
+        project,
+        root,
+        bands: BANDS.map((b) => ({ band: b.name.toLowerCase(), kinds: b.kinds.map((kind) => ({ kind, rules: model.layers.filter((r) => r.kind === kind).map((r) => ({ ...r, promote: promoted.has(r.practice) })) })) })),
+        practices: model.practices,
+        packs: model.packList,
+        ...(url.searchParams.get("edit") === "1" ? { packSettings: await packSettings(root, project, wardenRoot) } : {}),
+    };
+};
+const violations = async (api) => {
+    const { project, model } = await checkout(api);
+    return {
+        project,
+        packs: packViolations(model).map((p) => ({ pack: p.label, baselined: p.old, new: p.fresh ?? null, lastRun: p.run === undefined ? null : { at: p.run.at, trigger: p.run.trigger ?? null, run: p.run.run ?? null }, guardrails: p.rows.map((r) => ({ guardrail: r.label.trim(), baselined: r.old, new: r.fresh ?? null })) })),
+    };
+};
+const lastRan = (evidence) => runRecords(evidence).filter((e) => e.outcome === "ran").at(-1);
+const bandsOf = (run) => Object.fromEntries([...BANDS.map((b) => b.name.toLowerCase()), "unknown"].map((name, i) => [name, bandCounts(run)[i] ?? 0]));
+const lastRunOf = (entry) => {
+    const { project } = entry;
+    const run = lastRan(projectEvidence(entry));
+    return { project, run: run?.run ?? null, at: run?.at ?? null, counts: run === undefined ? null : bandsOf(run) };
+};
+const determinism = ({ projects }) => ({ projects: projects.map(lastRunOf) });
+const recentTamper = (entries, repo) => entries.flatMap((entry) => {
+    const roots = new Set(entry.repositories.find((r) => r.repo === repo)?.roots);
+    return readEvidence(entry.project).filter((e) => e.kind === "tampered" &&
+        (repo === undefined || (e.repo === undefined ? e.root !== undefined && roots.has(e.root) : e.repo === repo)))
+        .map((e) => ({ project: entry.project, ...e }));
+});
+const tamper = (api) => {
+    const { daemon, url, projects } = api;
+    const project = url.searchParams.get("project") ?? undefined;
+    const repo = url.searchParams.get("repo") ?? undefined;
+    const entries = project === undefined ? projects : [pick(api)];
+    if (repo !== undefined && !entries.some((entry) => entry.repositories.some((r) => r.repo === repo))) {
+        throw new HttpError(404, "the selected repository is not watched", "pick a repository from GET /api/projects");
+    }
+    const recent = recentTamper(entries, repo);
+    return { open: openAlerts(daemon, project, repo), recent: recent.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50) };
+};
+const routes = {
+    "/api/health": health,
+    "/api/pack-activation": ({ daemon, wardenRoot, url }) => packActivation(signingEntry(daemon, url), wardenRoot),
+    "/api/enrollment-signing": ({ daemon, wardenRoot, url }) => enrollmentReview(signingEntry(daemon, url), wardenRoot),
+    "/api/pack-catalog": ({ wardenRoot }) => bundledPackCatalog(wardenRoot),
+    "/api/rule-catalog": ({ wardenRoot }) => bundledRuleCatalog(wardenRoot, ACTIVATABLE_PACK),
+    "/api/watch": ({ daemon }) => daemon.watchSettings,
+    "/api/projects": ({ daemon, projects }) => ({ projects: projects.map((p) => projectSummary(daemon, p)) }),
+    "/api/project-checks": projectChecks,
+    "/api/runs": runsRoute,
+    "/api/project-alerts": projectAlerts,
+    "/api/failures": failuresRoute,
+    "/api/layers": layers,
+    "/api/violations": violations,
+    "/api/determinism": determinism,
+    "/api/tamper": tamper,
+};
+export const route = async (daemon, wardenRoot, url) => {
+    const handler = routes[url.pathname];
+    if (handler === undefined)
+        throw new HttpError(404, `no route ${url.pathname}`, "GET /api/health, /api/projects, /api/runs, /api/video, /api/failures, /api/layers, /api/violations, /api/determinism, /api/tamper, /api/watch, or /api/events");
+    return handler({ daemon, wardenRoot, url, projects: projectsOf(daemon) });
+};

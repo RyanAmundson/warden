@@ -4,7 +4,7 @@ import { RecordError, loadRecords } from "../records/load.js";
 import { type Evidence, RUN_TOTAL, readEvidence, wardenHome } from "../runner/evidence.js";
 import { type Report, buildReport } from "./report.js";
 
-export interface RunsOptions {
+interface RunsOptions {
   limit: number;
   format: "text" | "json";
   html?: string;
@@ -12,15 +12,15 @@ export interface RunsOptions {
   signal?: AbortSignal;
 }
 
-const WIDE = [[0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf], [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe30, 0xfe6f], [0xff00, 0xff60], [0xffe0, 0xffe6], [0x20000, 0x3fffd]];
+const WIDE: [number, number][] = [[0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf], [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe30, 0xfe6f], [0xff00, 0xff60], [0xffe0, 0xffe6], [0x20000, 0x3fffd]];
 
 const segmenter = new Intl.Segmenter();
 
 const clusterCells = (cluster: string): number => {
   if (/\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F/u.test(cluster)) return 2;
-  const code = cluster.codePointAt(0) as number;
+  const code = cluster.codePointAt(0) ?? 0;
   if (/^[\p{M}\p{Cf}]/u.test(cluster)) return 0;
-  return WIDE.some(([lo, hi]) => code >= (lo as number) && code <= (hi as number)) ? 2 : 1;
+  return WIDE.some(([lo, hi]) => code >= lo && code <= hi) ? 2 : 1;
 };
 
 const clusters = (text: string): string[] => [...segmenter.segment(text)].map((s) => s.segment);
@@ -69,15 +69,15 @@ export const noRules = (e: Evidence): string =>
 
 export const ruleParts = (e: Evidence): string[] | undefined => {
   if (e.rules === undefined) return undefined;
-  const ms = msText;
+  const cached = e.cachedRules?.length ?? 0;
   return [
-    ...Object.entries(e.rules).map(([id, n]) => `${id} ${ms(n)}`),
-    ...Object.entries(e.passes ?? {}).map(([id, n]) => `${id} pass ${ms(n)}`),
-    ...((e.cachedRules ?? []).length === 0 ? [] : [`${(e.cachedRules as string[]).length} cached`]),
+    ...Object.entries(e.rules).map(([id, n]) => `${id} ${msText(n)}`),
+    ...Object.entries(e.passes ?? {}).map(([id, n]) => `${id} pass ${msText(n)}`),
+    ...(cached === 0 ? [] : [`${cached} cached`]),
   ];
 };
 
-export const ruleTimes = (e: Evidence): string => ruleParts(e)?.join(" · ") ?? noRules(e);
+const ruleTimes = (e: Evidence): string => ruleParts(e)?.join(" · ") ?? noRules(e);
 
 export const firstFailure = (e: Evidence): string => {
   const f = e.failures?.[0];
@@ -101,7 +101,9 @@ const cells = (e: Evidence): string[] => [
 
 const WIDTHS = [8, 10, 8, 24, 5, 6, 8, 6, 36, 0];
 
-const row = (values: string[]): string => values.map(visible).map((v, i) => (WIDTHS[i] === 0 ? v : v.padEnd(WIDTHS[i] as number))).join("  ").trimEnd();
+const fitted = (text: string, width: number | undefined): string => (width === undefined || width === 0 ? text : text.padEnd(width));
+
+const row = (values: string[]): string => values.map(visible).map((v, i) => fitted(v, WIDTHS[i])).join("  ").trimEnd();
 
 const escape = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 

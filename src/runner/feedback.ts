@@ -19,13 +19,13 @@ export interface Repeated {
   n: number;
 }
 
-interface OverBudget {
+export interface OverBudget {
   guardrail: string;
   ms: number;
   budgetMs?: number;
 }
 
-interface Killed extends OverBudget {
+export interface Killed extends OverBudget {
   command?: string;
   recovery?: string;
 }

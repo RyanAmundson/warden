@@ -14,8 +14,8 @@ const refuseOwnBranch = (root: string, comparison: ReturnType<typeof verifyBase>
   if (!containsHead(root, comparison)) return;
   const base = comparison.name;
   const recorded = recordedBases(root);
-  if (recorded.every((b) => b === base)) return;
-  const original = recorded.at(-1) as string;
+  const original = recorded.at(-1);
+  if (original === undefined || recorded.every((b) => b === base)) return;
   const working = existsSync(join(root, LOCK_PATH)) ? readLock(root).config?.base : undefined;
   if (original === base && working === base) return;
   const next =

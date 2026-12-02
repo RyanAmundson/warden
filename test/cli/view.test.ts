@@ -3,7 +3,11 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { LEAVE, type ViewModel, liveView, plainDeterminism, plainLayers, plainView, plainViolations, render, renderDeterminism, renderLayers, renderViolations } from "../../src/cli/view.js";
+import { type ViewModel, plainDeterminism, plainLayers, plainView, plainViolations } from "../../src/cli/view.js";
+import { LEAVE, liveView } from "../../src/cli/view-live.js";
+import { render } from "../../src/cli/view-runs.js";
+import { renderDeterminism } from "../../src/cli/view-determinism.js";
+import { renderLayers, renderViolations } from "../../src/cli/view-packs.js";
 import { columns, cut } from "../../src/cli/runs.js";
 import type { Evidence } from "../../src/runner/evidence.js";
 

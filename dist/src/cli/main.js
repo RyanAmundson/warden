@@ -24,13 +24,16 @@ import { runNewUnit } from "./new-unit.js";
 import { runPacks } from "./packs.js";
 import { publishReport } from "./publish.js";
 import { runLearningReport, runReport } from "./report.js";
-import { reviewOptions, runBrief, runReviewConfirm, runReviewHistory, runReviewProposals, runReviewRecord, runReviewRule, runTriage } from "./review.js";
+import { runBrief, runReviewRecord, runTriage } from "./review.js";
+import { runReviewConfirm, runReviewHistory, runReviewProposals, runReviewRule } from "./review-history.js";
+import { reviewOptions } from "./review-options.js";
 import { recordClaudeStalls } from "./session-end.js";
 import { runRuns } from "./runs.js";
 import { runWhere } from "./where.js";
 import { runTrust } from "./trust.js";
 import { MAX_KEYFRAMES, runVideoRecord } from "./video.js";
-import { liveView, loadView, plainDeterminism, plainLayers, plainView, plainViolations } from "./view.js";
+import { loadView, plainDeterminism, plainLayers, plainView, plainViolations } from "./view.js";
+import { liveView } from "./view-live.js";
 import { wardenHome } from "../runner/evidence.js";
 import { checkCandidate } from "../runner/enrollment.js";
 import { DEFAULT_PORT, isAuditOnlyCheckout } from "../runner/daemon.js";
@@ -230,7 +233,7 @@ program
     .option("--reason <reason>", "why the Guardrail does not fit")
     .option("--attempt <approaches...>", "compliant approaches you tried")
     .action(async (guardrail, path, options) => {
-    process.exitCode = await runDispute(root(), findWardenRoot(), guardrail, resolve(path), options);
+    process.exitCode = await runDispute(root(), findWardenRoot(), { guardrail, path: resolve(path) }, options);
 });
 program
     .command("report")
@@ -432,7 +435,7 @@ program
     const port = portOf("daemon", o.port, 0);
     const chosen = action === undefined ? "run" : oneOf("daemon", "action", action, ["install", "uninstall"]);
     if (chosen === "install")
-        process.exitCode = installDaemon(fileURLToPath(import.meta.url), port);
+        process.exitCode = await installDaemon(fileURLToPath(import.meta.url), port);
     else if (chosen === "uninstall")
         process.exitCode = uninstallDaemon();
     else

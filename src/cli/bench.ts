@@ -4,10 +4,26 @@ import { join } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
 import { LOCK_PATH, canonicalJson, readLock } from "../compiler/lock.js";
 import { RecordError, loadRecords } from "../records/load.js";
-import { type Guardrail, type RecordSet, benchSettings } from "../records/types.js";
+import { type BenchSettings, type Guardrail, type Pack, type RecordSet, benchSettings } from "../records/types.js";
 import { ESLINT_PASS, type Measurement, appendEvidence } from "../runner/evidence.js";
 
-const worst = (ms: Measurement[]): Measurement =>
+type Measured = Measurement & { previous?: Measurement };
+
+interface Row {
+  indent: string;
+  label: string;
+  m: Measurement;
+  id?: string;
+}
+
+interface BenchContext {
+  set: RecordSet;
+  cfg: BenchSettings;
+  signal: AbortSignal | undefined;
+  record: (key: { guardrail: string } | { pack: string }, m: Measurement) => void;
+}
+
+const worst = <M extends Measurement>(ms: M[]): M =>
   ms.reduce((a, b) => (RANK.indexOf(b.verdict) > RANK.indexOf(a.verdict) || (b.verdict === a.verdict && (b.k ?? 0) > (a.k ?? 0)) ? b : a));
 
 const select = (set: RecordSet, rule: string | undefined, pack: string | undefined): Guardrail[] => {
@@ -23,53 +39,68 @@ const select = (set: RecordSet, rule: string | undefined, pack: string | undefin
   return gs;
 };
 
+const refuseUnlockedSettings = (root: string, cfg: BenchSettings): void => {
+  if (!existsSync(join(root, LOCK_PATH)) || canonicalJson(readLock(root).config.bench ?? null) === canonicalJson(cfg)) return;
+  throw new RecordError(LOCK_PATH, "/config/bench", "holds bench settings that differ from .warden/config.yaml, which changed without a compile. Next action: run warden compile, then run warden bench again.");
+};
+
+const benchPack = async (pack: Pack, subjects: Subject[], { set, cfg, signal, record }: BenchContext): Promise<Row[]> => {
+  const own = subjects.filter((s) => s.pack === pack);
+  if (own.length === 0) return [];
+  const measured: Measured[] = [];
+  const inner: Row[] = [];
+  for (const s of own) {
+    const m = await benchSubject(set, s, cfg, "warden bench", signal);
+    record({ guardrail: s.id }, m);
+    measured.push(m);
+    inner.push({ indent: "    ", label: s.id, m, id: s.id });
+  }
+  const { previous: _, ...packM } = worst(measured);
+  record({ pack: pack.id }, packM);
+  return [{ indent: "  ", label: `pack ${pack.id}`, m: packM }, ...inner];
+};
+
+const benchLint = async (subjects: Subject[], { set, cfg, signal, record }: BenchContext): Promise<Row | undefined> => {
+  const lint = subjects.find((s) => prefixOf(s.g) === "eslint");
+  if (lint === undefined) return undefined;
+  const m = await benchSubject(set, { ...lint, id: ESLINT_PASS, time: (r) => r.ms - (r.ruleMs ?? 0) } satisfies Subject, cfg, "warden bench", signal);
+  record({ guardrail: ESLINT_PASS }, m);
+  return { indent: "  ", label: ESLINT_PASS, m, id: ESLINT_PASS };
+};
+
+const benchLine = ({ indent, label, m }: Row, width: number): string => {
+  const sample = m.timing === "live-model" ? " for the live model evaluation of the declared example" : " on the declared example";
+  const k = m.verdict === "fixed-input" ? `${Math.round(m.f)}ms${sample}` : m.k === undefined ? "" : `k=${m.k.toFixed(2)}`;
+  return `${`${indent}${label}`.padEnd(width)}${m.verdict.padEnd(13)}${k}${m.verdict === "superlinear" ? "  DEFECT" : ""}`.trimEnd();
+};
+
+const defectsOf = (rows: Row[]): Row[] => rows.filter((r) => r.id !== undefined && r.m.verdict === "superlinear");
+
+const report = (rows: Row[], warden: string, at: string): string => {
+  const width = Math.max(0, ...rows.map((r) => r.indent.length + r.label.length)) + 2;
+  const defects = defectsOf(rows);
+  const lines = [`scaling (warden bench at ${warden}, ${at.slice(0, 10)})`, ...rows.map((r) => benchLine(r, width))];
+  for (const { id, m } of defects) lines.push(`${id} points: ${pointsText(m)}`);
+  if (defects.length > 0) lines.push(`Next action: make ${defects.map((d) => d.id).join(", ")} linear in files; see the four points above.`);
+  return lines.join("\n");
+};
+
 export async function runBench(root: string, wardenRoot: string, opts: { rule?: string; pack?: string; signal?: AbortSignal }): Promise<number> {
   try {
     const set = await loadRecords(root, wardenRoot);
     const cfg = benchSettings(set.config);
-    if (existsSync(join(root, LOCK_PATH)) && canonicalJson(readLock(root).config.bench ?? null) !== canonicalJson(cfg)) {
-      throw new RecordError(LOCK_PATH, "/config/bench", "holds bench settings that differ from .warden/config.yaml, which changed without a compile. Next action: run warden compile, then run warden bench again.");
-    }
+    refuseUnlockedSettings(root, cfg);
     const subjects = subjectsOf(set, select(set, opts.rule, opts.pack));
     const warden = await wardenVersion(wardenRoot);
     const at = new Date().toISOString();
-    const rows: { indent: string; label: string; m: Measurement; id?: string }[] = [];
     const record = (key: { guardrail: string } | { pack: string }, m: Measurement): void => appendEvidence(set.config.project, { at, kind: "scaling", ...key, ...m, warden });
-    for (const pack of set.packs) {
-      const own = subjects.filter((s) => s.pack === pack);
-      if (own.length === 0) continue;
-      const measured: Measurement[] = [];
-      const inner: typeof rows = [];
-      for (const s of own) {
-        const m = await benchSubject(set, s, cfg, "warden bench", opts.signal);
-        record({ guardrail: s.id }, m);
-        measured.push(m);
-        inner.push({ indent: "    ", label: s.id, m, id: s.id });
-      }
-      const { previous: _, ...packM } = worst(measured) as Measurement & { previous?: Measurement };
-      record({ pack: pack.id }, packM);
-      rows.push({ indent: "  ", label: `pack ${pack.id}`, m: packM }, ...inner);
-    }
-    const lint = opts.rule === undefined && opts.pack === undefined ? subjects.find((s) => prefixOf(s.g) === "eslint") : undefined;
-    if (lint !== undefined) {
-      const m = await benchSubject(set, { ...lint, id: ESLINT_PASS, time: (r) => r.ms - (r.ruleMs ?? 0) } satisfies Subject, cfg, "warden bench", opts.signal);
-      record({ guardrail: ESLINT_PASS }, m);
-      rows.push({ indent: "  ", label: ESLINT_PASS, m, id: ESLINT_PASS });
-    }
-    const width = Math.max(0, ...rows.map((r) => r.indent.length + r.label.length)) + 2;
-    const lines = [`scaling (warden bench at ${warden}, ${at.slice(0, 10)})`];
-    for (const { indent, label, m } of rows) {
-      const sample = m.timing === "live-model" ? " for the live model evaluation of the declared example" : " on the declared example";
-      const k = m.verdict === "fixed-input" ? `${Math.round(m.f)}ms${sample}` : m.k === undefined ? "" : `k=${m.k.toFixed(2)}`;
-      lines.push(`${`${indent}${label}`.padEnd(width)}${m.verdict.padEnd(13)}${k}${m.verdict === "superlinear" ? "  DEFECT" : ""}`.trimEnd());
-    }
-    const defects = rows.filter((r) => r.id !== undefined && r.m.verdict === "superlinear");
-    for (const { id, m } of defects) {
-      lines.push(`${id} points: ${pointsText(m)}`);
-    }
-    if (defects.length > 0) lines.push(`Next action: make ${defects.map((d) => d.id).join(", ")} linear in files; see the four points above.`);
-    process.stdout.write(`${lines.join("\n")}\n`);
-    return defects.length > 0 ? 1 : 0;
+    const ctx = { set, cfg, signal: opts.signal, record };
+    const rows: Row[] = [];
+    for (const pack of set.packs) rows.push(...(await benchPack(pack, subjects, ctx)));
+    const pass = opts.rule === undefined && opts.pack === undefined ? await benchLint(subjects, ctx) : undefined;
+    if (pass !== undefined) rows.push(pass);
+    process.stdout.write(`${report(rows, warden, at)}\n`);
+    return defectsOf(rows).length > 0 ? 1 : 0;
   } catch (cause) {
     if (!(cause instanceof RecordError)) throw cause;
     process.stderr.write(`${cause.file} ${cause.pointer}: ${cause.message}\n`);

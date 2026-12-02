@@ -3,173 +3,176 @@ import { kindRank } from "../records/types.js";
 import { learningScorecard } from "../review/learning.js";
 import { readBaseline } from "../runner/baseline.js";
 import { ESLINT_PASS, RUN_TOTAL, readEvidence } from "../runner/evidence.js";
+import { textLines } from "./report-text.js";
 const TIERS = ["edit", "commit", "boundary"];
+const isTimed = (e) => e.kind === "cost" && e.ms !== undefined;
+const isCost = (e) => isTimed(e) && e.run !== undefined;
+const isPass = (e) => e.kind === "cost" && e.shared !== undefined && e.members !== undefined;
+const hasRules = (e) => e.rules !== undefined;
 const median = (xs) => {
     if (xs.length === 0)
         return 0;
     const s = [...xs].sort((a, b) => a - b);
     const mid = Math.floor(s.length / 2);
-    return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+    const upper = s[mid] ?? 0;
+    const lower = s[mid - 1];
+    return lower === undefined || s.length % 2 === 1 ? upper : (lower + upper) / 2;
 };
 const round = (n) => Math.round(n);
 const spread = (xs) => ({ medianMs: round(median(xs)), slowestMs: round(Math.max(0, ...xs)), runs: xs.length });
-export async function buildReport(root, wardenRoot) {
-    const set = await loadRecords(root, wardenRoot);
-    const evidence = readEvidence(set.config.project);
-    const baseline = readBaseline(root);
-    const pairs = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.map((g) => ({ g, x }))));
-    const known = new Set(pairs.map(({ g }) => g.id));
-    const keyOf = (members) => [...members].sort().join("\0");
-    const passes = evidence.filter((e) => e.kind === "cost" && e.shared !== undefined && e.members !== undefined && e.members.length > 1 && e.members.every((m) => known.has(m)));
+const keyOf = (members) => [...members].sort().join("\0");
+const sharedPasses = (evidence, known) => evidence.filter((e) => isPass(e) && e.members.length > 1 && e.members.every((m) => known.has(m)));
+const latestKeys = (evidence, passSet) => {
     const latest = new Map();
-    const passRows = new Set(passes);
     for (const e of evidence) {
-        if (passRows.has(e))
+        if (isPass(e) && passSet.has(e)) {
             for (const m of e.members)
                 latest.set(m, keyOf(e.members));
+        }
         else if (e.kind === "cost" && e.shared === undefined && e.guardrail !== undefined)
             latest.delete(e.guardrail);
     }
+    return latest;
+};
+const sharedRows = (passes, current) => [...current].flatMap((key) => {
+    const rows = passes.filter((e) => keyOf(e.members) === key);
+    const [first] = rows;
+    if (first === undefined)
+        return [];
+    const ms = rows.flatMap((e) => (e.ms === undefined ? [] : [e.ms]));
+    return [{ shared: first.shared, guardrails: first.members.length, members: first.members, medianMs: round(median(ms)), slowestMs: round(Math.max(0, ...ms)) }];
+});
+const reportSource = (set, evidence, baseline) => {
+    const pairs = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.map((g) => ({ g, x }))));
+    const passes = sharedPasses(evidence, new Set(pairs.map(({ g }) => g.id)));
+    const passSet = new Set(passes);
+    const latest = latestKeys(evidence, passSet);
     const current = new Set(latest.values());
-    const shared = [...current].map((key) => {
-        const rows = passes.filter((e) => keyOf(e.members) === key);
-        const ms = rows.filter((e) => e.ms !== undefined).map((e) => e.ms);
-        return { shared: rows[0]?.shared, guardrails: (rows[0]?.members).length, members: rows[0]?.members, medianMs: round(median(ms)), slowestMs: round(Math.max(0, ...ms)) };
-    });
-    const sharedFor = (id) => shared.find((s) => s.members.includes(id) && keyOf(s.members) === latest.get(id));
-    const guardrails = pairs.map(({ g, x }) => {
-        const costShared = sharedFor(g.id)?.shared;
-        const rows = evidence.filter((e) => e.kind === "cost" && e.guardrail === g.id && e.outcome === undefined && e.ms !== undefined);
-        const ms = rows.map((e) => e.ms);
-        const perFile = rows.filter((e) => (e.files ?? 0) > 0).map((e) => e.ms / e.files);
-        const own = costShared === undefined ? { medianMs: round(median(ms)), slowestMs: round(Math.max(0, ...ms)), ...(perFile.length === 0 ? {} : { medianMsPerFile: Math.round(median(perFile) * 100) / 100 }) } : { costShared };
-        return {
-            guardrail: g.id,
-            practice: x.id,
-            kind: g.kind,
-            strength: g.kind === "instruction" ? "prose" : "proven",
-            baselineRemaining: Object.values(baseline[g.id] ?? {}).reduce((a, b) => a + b, 0),
-            fired: evidence.filter((e) => e.kind === "fired" && e.guardrail === g.id).length,
-            ...own,
-        };
-    });
+    return { set, evidence, baseline, pairs, passSet, latest, current, shared: sharedRows(passes, current) };
+};
+const sharedFor = ({ shared, latest }, id) => shared.find((s) => s.members.includes(id) && keyOf(s.members) === latest.get(id));
+const guardrailRow = (source, { g, x }) => {
+    const { evidence, baseline } = source;
+    const costShared = sharedFor(source, g.id)?.shared;
+    const rows = evidence.filter((e) => isTimed(e) && e.guardrail === g.id && e.outcome === undefined);
+    const ms = rows.map((e) => e.ms);
+    const perFile = rows.flatMap((e) => ((e.files ?? 0) > 0 ? [e.ms / (e.files ?? 0)] : []));
+    const own = costShared === undefined
+        ? { medianMs: round(median(ms)), slowestMs: round(Math.max(0, ...ms)), ...(perFile.length === 0 ? {} : { medianMsPerFile: Math.round(median(perFile) * 100) / 100 }) }
+        : { costShared };
+    return {
+        guardrail: g.id,
+        practice: x.id,
+        kind: g.kind,
+        strength: g.kind === "instruction" ? "prose" : "proven",
+        baselineRemaining: Object.values(baseline[g.id] ?? {}).reduce((a, b) => a + b, 0),
+        fired: evidence.filter((e) => e.kind === "fired" && e.guardrail === g.id).length,
+        ...own,
+    };
+};
+const charge = (byPack, pack, run, ms) => {
+    if (pack === undefined)
+        return;
+    const runs = byPack.get(pack) ?? new Map();
+    runs.set(run, (runs.get(run) ?? 0) + ms);
+    byPack.set(pack, runs);
+};
+const packRows = (inTier, set) => {
     const packOf = new Map(set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.map((g) => [g.id, p.id]))));
-    const tiers = TIERS.map((tier) => {
-        const inTier = evidence.filter((e) => e.kind === "cost" && e.tier === tier && e.run !== undefined && e.ms !== undefined);
-        const totals = inTier.filter((e) => e.guardrail === RUN_TOTAL && e.outcome !== undefined);
-        const ran = totals.filter((e) => e.outcome === "ran");
-        const byPack = new Map();
-        const charge = (pack, run, ms) => {
-            if (pack === undefined)
-                return;
-            const runs = byPack.get(pack) ?? new Map();
-            runs.set(run, (runs.get(run) ?? 0) + ms);
-            byPack.set(pack, runs);
-        };
-        for (const e of inTier) {
-            if (e.outcome !== undefined)
-                continue;
-            if (e.shared === undefined)
-                charge(e.pack, e.run, e.ms);
-            else
-                for (const [id, ms] of Object.entries(e.rules ?? {}))
-                    charge(packOf.get(id), e.run, ms);
-        }
-        const packs = set.packs.flatMap((p) => {
-            const runs = byPack.get(p.id);
-            return runs === undefined ? [] : [{ pack: p.id, ...spread([...runs.values()]) }];
-        });
-        const passes = [...current].flatMap((key) => {
-            const rows = inTier.filter((e) => passRows.has(e) && e.rules !== undefined && keyOf(e.members) === key);
-            if (rows.length === 0)
-                return [];
-            const overhead = new Map();
-            for (const e of rows) {
-                const run = e.run;
-                const rulesMs = Object.values(e.rules).reduce((a, b) => a + b, 0);
-                overhead.set(run, (overhead.get(run) ?? 0) + e.ms - rulesMs);
-            }
-            return [{ shared: rows[0]?.shared, members: rows[0]?.members, ...spread([...overhead.values()]) }];
-        });
-        const budgetMs = set.config.tierBudgetMs[tier];
-        const durations = ran.map((e) => e.ms);
-        const combined = spread(durations);
-        const baseTimes = totals.flatMap((e) => e.baseVerificationMs === undefined ? [] : [e.baseVerificationMs]);
-        return {
-            tier, ...combined, earlyExits: totals.length - ran.length, budgetMs,
-            withinBudget: ran.length === 0 ? null : combined.medianMs <= budgetMs,
-            overBudgetRuns: durations.filter((ms) => ms > budgetMs).length,
-            ...(baseTimes.length === 0 ? {} : { baseVerification: spread(baseTimes) }),
-            packs, passes,
-        };
+    const byPack = new Map();
+    for (const e of inTier) {
+        if (e.outcome !== undefined)
+            continue;
+        if (e.shared === undefined)
+            charge(byPack, e.pack, e.run, e.ms);
+        else
+            for (const [id, ms] of Object.entries(e.rules ?? {}))
+                charge(byPack, packOf.get(id), e.run, ms);
+    }
+    return set.packs.flatMap((p) => {
+        const runs = byPack.get(p.id);
+        return runs === undefined ? [] : [{ pack: p.id, ...spread([...runs.values()]) }];
     });
-    const practices = set.packs
-        .flatMap((p) => p.practices)
-        .filter((x) => x.guardrails.length > 0)
-        .map((x) => {
-        const strongestKind = x.guardrails.map((g) => g.kind).sort((a, b) => kindRank(a) - kindRank(b))[0];
-        return { practice: x.id, strongestKind, promote: strongestKind === "review" || strongestKind === "instruction", guardrails: x.guardrails.map((g) => g.id) };
-    })
-        .sort((a, b) => kindRank(a.strongestKind) - kindRank(b.strongestKind));
+};
+const passRows = (inTier, { current, passSet }) => [...current].flatMap((key) => {
+    const rows = inTier.filter((e) => isPass(e) && hasRules(e) && passSet.has(e) && keyOf(e.members) === key);
+    const [first] = rows;
+    if (first === undefined)
+        return [];
+    const overhead = new Map();
+    for (const e of rows) {
+        const rulesMs = Object.values(e.rules).reduce((a, b) => a + b, 0);
+        overhead.set(e.run, (overhead.get(e.run) ?? 0) + e.ms - rulesMs);
+    }
+    return [{ shared: first.shared, members: first.members, ...spread([...overhead.values()]) }];
+});
+const tierRow = (source, tier) => {
+    const { set, evidence } = source;
+    const inTier = evidence.filter((e) => isCost(e) && e.tier === tier);
+    const totals = inTier.filter((e) => e.guardrail === RUN_TOTAL && e.outcome !== undefined);
+    const ran = totals.filter((e) => e.outcome === "ran");
+    const budgetMs = set.config.tierBudgetMs[tier];
+    const durations = ran.map((e) => e.ms);
+    const combined = spread(durations);
+    const baseTimes = totals.flatMap((e) => (e.baseVerificationMs === undefined ? [] : [e.baseVerificationMs]));
+    return {
+        tier, ...combined, earlyExits: totals.length - ran.length, budgetMs,
+        withinBudget: ran.length === 0 ? null : combined.medianMs <= budgetMs,
+        overBudgetRuns: durations.filter((ms) => ms > budgetMs).length,
+        ...(baseTimes.length === 0 ? {} : { baseVerification: spread(baseTimes) }),
+        packs: packRows(inTier, set),
+        passes: passRows(inTier, source),
+    };
+};
+const practiceRows = (set) => set.packs
+    .flatMap((p) => p.practices)
+    .filter((x) => x.guardrails.length > 0)
+    .map((x) => {
+    const strongestKind = x.guardrails.map((g) => g.kind).reduce((a, b) => (kindRank(b) < kindRank(a) ? b : a));
+    return { practice: x.id, strongestKind, promote: strongestKind === "review" || strongestKind === "instruction", guardrails: x.guardrails.map((g) => g.id) };
+})
+    .sort((a, b) => kindRank(a.strongestKind) - kindRank(b.strongestKind));
+const scalingKey = (e) => (e.pack === undefined ? (e.guardrail === undefined ? {} : { guardrail: e.guardrail }) : { pack: e.pack });
+const newestScaling = (evidence) => {
     const newest = new Map();
     for (const e of evidence) {
         if (e.kind !== "scaling" || e.verdict === undefined || e.warden === undefined)
             continue;
-        const key = e.pack === undefined ? { guardrail: e.guardrail } : { pack: e.pack };
+        const key = scalingKey(e);
         const flipped = e.previous !== undefined && e.previous.verdict !== e.verdict ? { flippedFrom: e.previous.verdict } : {};
         newest.set(JSON.stringify(key), { ...key, verdict: e.verdict, ...(e.k === undefined ? {} : { k: e.k }), warden: e.warden, at: e.at, ...flipped });
     }
+    return newest;
+};
+const scalingRows = ({ set, evidence }) => {
+    const newest = newestScaling(evidence);
     const scalingOf = (key) => {
         const row = newest.get(JSON.stringify(key));
         return row === undefined ? [] : [row];
     };
-    const scaling = [
+    return [
         ...set.packs.flatMap((p) => [...scalingOf({ pack: p.id }), ...p.practices.flatMap((x) => x.guardrails.flatMap((g) => scalingOf({ guardrail: g.id })))]),
         ...scalingOf({ guardrail: ESLINT_PASS }),
     ];
-    return { practices, guardrails, shared, tiers, scaling };
+};
+export async function buildReport(root, wardenRoot) {
+    const set = await loadRecords(root, wardenRoot);
+    const source = reportSource(set, readEvidence(set.config.project), readBaseline(root));
+    return {
+        practices: practiceRows(set),
+        guardrails: source.pairs.map((pair) => guardrailRow(source, pair)),
+        shared: source.shared,
+        tiers: TIERS.map((tier) => tierRow(source, tier)),
+        scaling: scalingRows(source),
+    };
 }
 export async function runReport(root, wardenRoot, json) {
     const report = await buildReport(root, wardenRoot);
-    const { practices, guardrails, shared, tiers, scaling } = report;
     if (json) {
         process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
         return 0;
     }
-    const lines = practices.flatMap((p) => [
-        `practice ${p.practice}  strongest=${p.strongestKind}${p.promote ? "  promote" : ""}`,
-        ...p.guardrails.map((id) => {
-            const r = guardrails.find((x) => x.guardrail === id);
-            const perFile = r.medianMsPerFile === undefined ? "" : `  perFile=${r.medianMsPerFile}ms`;
-            return `  ${r.guardrail}  kind=${r.kind}  ${r.strength}  baseline=${r.baselineRemaining}  fired=${r.fired}  median=${r.costShared === undefined ? `${r.medianMs}ms` : "shared"}  slowest=${r.costShared === undefined ? `${r.slowestMs}ms` : "shared"}${perFile}`;
-        }),
-    ]);
-    lines.push(...shared.map((s) => `cost ${s.shared} (shared, ${s.guardrails} guardrails)  median=${s.medianMs}ms  slowest=${s.slowestMs}ms`));
-    for (const t of tiers) {
-        const exits = t.earlyExits === 0 ? "" : `, ${t.earlyExits} early exits`;
-        if (t.withinBudget === null)
-            lines.push(`tier ${t.tier}: no completed runs${exits}`);
-        else {
-            const overruns = t.overBudgetRuns === 0 ? "" : `, ${t.overBudgetRuns} of ${t.runs} runs over budget`;
-            lines.push(`tier ${t.tier}: median ${t.medianMs}ms, slowest ${t.slowestMs}ms of ${t.budgetMs}ms over ${t.runs} runs${exits}${overruns}${t.withinBudget ? "" : "  OVER"}`);
-        }
-        if (t.baseVerification !== undefined) {
-            const base = t.baseVerification;
-            lines.push(`  base verification  median ${base.medianMs}ms  slowest ${base.slowestMs}ms  runs ${base.runs}`);
-        }
-        lines.push(...t.packs.map((p) => `  pack ${p.pack}  median ${p.medianMs}ms  slowest ${p.slowestMs}ms  runs ${p.runs}`));
-        lines.push(...t.passes.map((p) => `  pass ${p.shared} (${p.members.length} guardrails, parse and setup)  median ${p.medianMs}ms  slowest ${p.slowestMs}ms  runs ${p.runs}`));
-    }
-    if (scaling.length > 0)
-        lines.push("scaling (warden bench)");
-    for (const r of scaling) {
-        const label = r.pack === undefined ? `${r.guardrail === ESLINT_PASS ? "  " : "    "}${r.guardrail}` : `  pack ${r.pack}`;
-        const k = r.k === undefined ? "" : `  k=${r.k.toFixed(2)}`;
-        const defect = r.verdict === "superlinear" ? "  DEFECT" : "";
-        const flip = r.flippedFrom === undefined ? "" : `  flipped from ${r.flippedFrom}`;
-        lines.push(`${label}  ${r.verdict}${k}${defect}${flip}  (warden ${r.warden}, ${r.at.slice(0, 10)})`);
-    }
-    process.stdout.write(`${lines.join("\n")}\n`);
+    process.stdout.write(`${textLines(report).join("\n")}\n`);
     return 0;
 }
 export async function runLearningReport(root, wardenRoot, json) {
