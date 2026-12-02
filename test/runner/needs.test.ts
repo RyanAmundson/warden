@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -83,7 +83,10 @@ it("a path the project sets is a claim, so its rule runs and reports when the pa
 });
 
 it("a rule waits for a setting, a Unit, a TypeScript config, and a tool", async () => {
-  vi.stubEnv("PATH", "/usr/bin:/bin");
+  const bin = join(root, ".bin");
+  mkdirSync(bin);
+  symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), join(bin, "git"));
+  vi.stubEnv("PATH", `${bin}:/usr/bin:/bin`);
   vi.stubEnv("WARDEN_TLC_JAR", "");
   write("Token.tla", "---- MODULE Token ----\n====\n");
   write(".warden/config.yaml", config(["folder-contents", "generators", "unit-layout", "typescript", "tla"].map((id) => `  - id: ${id}\n    paths: ["**/*"]\n`).join("")));

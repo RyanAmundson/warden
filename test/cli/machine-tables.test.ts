@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
+import { withVerdict } from "../verdict.js";
 
 const cli = resolve(import.meta.dirname, "../../bin/warden.js");
 const model = {
@@ -22,7 +23,7 @@ const trace = {
 it("checks a declared workflow and its recorded transitions at the boundary", () => {
   const root = mkdtempSync(join(tmpdir(), "warden-machines-"));
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: root, stdio: "pipe" });
-  const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: "utf8" });
+  const run = (...args: string[]) => withVerdict(args, spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: "utf8", env: { ...process.env, WARDEN_HOME: join(root, ".git", "warden-home"), WARDEN_DAEMON: "off" } }));
   const modelFile = "workflows/publish.machine.json";
   const traceFile = "workflows/publish.trace.json";
   const write = (file: string, value: unknown) => writeFileSync(join(root, file), JSON.stringify(value));

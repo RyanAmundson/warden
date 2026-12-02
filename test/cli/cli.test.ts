@@ -4,6 +4,7 @@ import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile }
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { adapters } from "../../src/runner/run.js";
 import { verdictOf, withVerdict } from "../verdict.js";
 
 const wardenRoot = resolve(import.meta.dirname, "../..");
@@ -178,7 +179,7 @@ describe("warden CLI", () => {
     expect(text).toContain(`eslint (shared, ${lint.length} guardrails)  median=200ms  slowest=300ms`);
     expect(text).toMatch(/local-a  kind=lint.*median=shared  slowest=shared/);
     expect(text).toMatch(/local-rev  kind=review.*median=60ms  slowest=70ms/);
-    expect(text).toContain("tier edit: median 0ms, slowest 0ms of 2000ms over 0 runs");
+    expect(text).toContain("tier edit: no completed runs");
   });
 
   it("check in a never-compiled project says to run warden compile", async () => {
@@ -420,7 +421,9 @@ describe("warden CLI", () => {
     );
     const r = warden("compile");
     expect(r.code).toBe(2);
-    expect(r.err).toMatch(/^unknown-adapter local-no-x: .*Next action: set implementation to one of eslint:<\.\.\.>, tsc:<\.\.\.>, cmd:<\.\.\.>, fs:<\.\.\.>, graph:<\.\.\.> in \S*\/\.warden\/packs\/local\/pack\.yaml, then run warden compile\.$/m);
+    const known = [...adapters.keys()].map((id) => `${id}:<...>`).join(", ");
+    expect(r.err).toMatch(/^unknown-adapter local-no-x: .*Next action: set implementation to one of (.+) in \S*\/\.warden\/packs\/local\/pack\.yaml, then run warden compile\.$/m);
+    expect(/set implementation to one of (.+) in /.exec(r.err)?.[1]).toBe(known);
     expect(existsSync(join(root, ".warden/lock.json"))).toBe(false);
   });
 

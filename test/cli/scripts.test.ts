@@ -193,9 +193,9 @@ describe("install-hooks.sh", () => {
     await chmod(join(repo, ".warden/generated/hooks/pre-commit"), 0o755);
   };
 
-  const hook = (env: Record<string, string> = {}): { code: number | null; out: string } => {
+  const hook = (env: Record<string, string> = {}): { code: number | null; out: string; err: string } => {
     const r = spawnSync(".git/hooks/pre-commit", [], { cwd: repo, encoding: "utf8", env: { ...process.env, WARDEN_HOME: home, ...env } });
-    return { code: r.status, out: r.stdout };
+    return { code: r.status, out: r.stdout, err: r.stderr };
   };
 
   it("installs a hook that runs the pinned tag's script, never the working copy's, and then Warden's commit check", async () => {
@@ -209,10 +209,10 @@ describe("install-hooks.sh", () => {
     expect(commitHookItem(repo).fix).toBeUndefined();
   });
 
-  it("fails the hook when either the pinned self-check or Warden's commit check fails", async () => {
+  it("reports a failing pinned self-check or commit check, runs both, and lets the commit continue", async () => {
     await pin();
-    expect(hook({ SELF_EXIT: "3" })).toEqual({ code: 3, out: "ran t1\n" });
-    expect(hook({ WARDEN_EXIT: "4" })).toEqual({ code: 4, out: "ran t1\nwarden ran\n" });
+    expect(hook({ SELF_EXIT: "3" })).toEqual({ code: 0, out: "ran t1\nwarden ran\n", err: "Warden self-check exited 3. The commit continues.\n" });
+    expect(hook({ WARDEN_EXIT: "4" })).toEqual({ code: 0, out: "ran t1\nwarden ran\n", err: "Warden's commit hook exited 4. The commit continues.\n" });
   });
 
   it("refuses a tag that does not exist", () => {

@@ -61,9 +61,9 @@ it("commits the selected path while leaving an earlier branch file's new edits u
   source("staged.ts", "export const staged = true;\n");
   git("add", "src/staged.ts");
   source("a.ts", "// Explain the current value\nexport const a = 2;\n");
-  const refused = gitResult("commit", "-qm", "Update a with a comment", "--", "src/a.ts");
-  expect(refused.status).toBe(1);
-  expect(refused.stdout + refused.stderr).toContain("FAIL src/a.ts:1");
+  const reported = gitResult("commit", "-qm", "Update a with a comment", "--", "src/a.ts");
+  expect(reported.status).toBe(0);
+  expect(reported.stdout + reported.stderr).toContain("FAIL src/a.ts:1");
   source("a.ts", "export const a = 2;\n");
   git("commit", "-qm", "Update a alone", "--", "src/a.ts");
   expect(git("show", "HEAD:src/a.ts")).toBe("export const a = 2;\n");

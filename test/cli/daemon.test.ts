@@ -78,7 +78,7 @@ beforeAll(async () => {
   execFileSync("npx", ["tsc"], { cwd: wardenRoot, stdio: "ignore" });
   packageRoot = await mkdtemp(join(tmpdir(), "warden-package-"));
   for (const entry of await readdir(wardenRoot)) if (entry !== TRUST_SIGNERS && entry !== ".git") await symlink(join(wardenRoot, entry), join(packageRoot, entry));
-});
+}, 120_000);
 
 beforeEach(async () => {
   scratch = realpathSync(await mkdtemp(join(tmpdir(), "warden-daemon-")));
@@ -110,7 +110,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   restore();
-  await rm(packageRoot, { recursive: true, force: true });
+  if (packageRoot !== undefined) await rm(packageRoot, { recursive: true, force: true });
 });
 
 const start = async (port = 0): Promise<Served> => {

@@ -107,7 +107,7 @@ describe("record a completed review", () => {
     expect(exact.code).toBe(0);
     expect(JSON.parse(exact.out)).toMatchObject({
       id, number: 1, input: {
-        base, head, previous: null, warden: "0.1.14",
+        base, head, previous: null, warden: (JSON.parse(await readFile(resolve(import.meta.dirname, "../../package.json"), "utf8")) as { version: string }).version,
         settings: { adapter: "superpowers-review", model: "opus", roundLimit: 4 },
         requirements: [{ path: "requirements.md", sha256: expect.stringMatching(/^[a-f0-9]{64}$/) }],
         report: { text: await readFile(report, "utf8") },
