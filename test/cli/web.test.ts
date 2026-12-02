@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -965,7 +965,7 @@ loopBreakerRepeats: 3
     const project = "watch-fixture";
     execFileSync("git", ["init", "-q", root]);
     await mkdir(join(root, ".warden"));
-    const config = await readFile(join(wardenRoot, ".warden", "config.yaml"), "utf8");
+    const config = await readFile(join(wardenRoot, "test/fixtures/project-valid/.warden/config.yaml"), "utf8");
     await writeFile(join(root, ".warden", "config.yaml"), config.replace(/^project: .*$/m, `project: ${project}`));
 
     const post = (body: object, trusted = true): Promise<Response> => {
@@ -1068,6 +1068,7 @@ loopBreakerRepeats: 3
     const bare = join(scratch, "bare-warden");
     await mkdir(bare, { recursive: true });
     await writeFile(join(bare, "package.json"), JSON.stringify({ version: "0.0.0" }));
+    await symlink(join(wardenRoot, "packs"), join(bare, "packs"), "dir");
     const other = await serve(bare, 0);
     try {
       const res = await new Promise<{ status: number; body: string }>((done, fail) => {

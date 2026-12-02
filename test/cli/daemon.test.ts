@@ -1325,26 +1325,39 @@ it("ends event streams and closes the port before waiting for the daemon to stop
   }
 });
 
-it("a commit-tier check reports, exits 0, and still runs with a missing, stale, future, dead, or malformed heartbeat", async () => {
-  const check = (): { code: number | null; err: string } => warden(root, { WARDEN_DAEMON: undefined }, "check", "--base", "main");
-  const missing = check();
+const checkWithHeartbeat = (...args: string[]): ReturnType<typeof warden> => {
+  const result = warden(root, { WARDEN_DAEMON: undefined }, "check", "--base", "main", ...args);
+  expect(readEvidence(PROJECT).filter((e) => e.outcome === "refused")).toEqual([]);
+  return result;
+};
+
+it("a commit-tier check reports a missing or malformed heartbeat and exits 0", async () => {
+  const missing = checkWithHeartbeat();
   expect(missing).toMatchObject({ code: 0, err: expect.stringContaining(`Warden's daemon is not running: ${heartbeatFile()} is missing. Next action: start the daemon: warden daemon install\n`) });
-  await beat({ at: new Date(Date.now() - STALE_MS - 5000).toISOString() });
-  expect(check()).toMatchObject({ code: 0, err: expect.stringMatching(/heartbeat is 3\d s old; it is stale after 30 s\. Next action: start the daemon: warden daemon install\n/) });
-  await beat({ at: "2099-01-01T00:00:00Z" });
-  expect(check()).toMatchObject({ code: 0, err: expect.stringContaining("in the future, so the daemon did not write it. Next action: start the daemon") });
-  const dead = spawnSync("true").pid as number;
-  await beat({ pid: dead });
-  expect(check()).toMatchObject({ code: 0, err: expect.stringContaining(`names process ${dead}, which is not a running daemon. Next action: start the daemon`) });
   await mkdir(join(home, "daemon"), { recursive: true });
   await writeFile(heartbeatFile(), "null");
-  expect(check()).toMatchObject({ code: 0, err: expect.stringContaining(`${heartbeatFile()} does not hold a heartbeat. Next action: start the daemon: warden daemon install\n`) });
+  expect(checkWithHeartbeat()).toMatchObject({ code: 0, err: expect.stringContaining(`${heartbeatFile()} does not hold a heartbeat. Next action: start the daemon: warden daemon install\n`) });
+});
+
+it("a commit-tier check reports a stale or future heartbeat and exits 0", async () => {
+  await beat({ at: new Date(Date.now() - STALE_MS - 5000).toISOString() });
+  expect(checkWithHeartbeat()).toMatchObject({ code: 0, err: expect.stringMatching(/heartbeat is 3\d s old; it is stale after 30 s\. Next action: start the daemon: warden daemon install\n/) });
+  await beat({ at: "2099-01-01T00:00:00Z" });
+  expect(checkWithHeartbeat()).toMatchObject({ code: 0, err: expect.stringContaining("in the future, so the daemon did not write it. Next action: start the daemon") });
+});
+
+it("a commit-tier check reports a heartbeat with a dead or reserved process ID and exits 0", async () => {
+  const dead = spawnSync("true").pid as number;
+  await beat({ pid: dead });
+  expect(checkWithHeartbeat()).toMatchObject({ code: 0, err: expect.stringContaining(`names process ${dead}, which is not a running daemon. Next action: start the daemon`) });
   await beat({ pid: 1 });
-  expect(check()).toMatchObject({ code: 0, err: expect.stringContaining("names process 1, which is not a running daemon") });
-  expect(readEvidence(PROJECT).filter((e) => e.outcome === "refused")).toEqual([]);
+  expect(checkWithHeartbeat()).toMatchObject({ code: 0, err: expect.stringContaining("names process 1, which is not a running daemon") });
+});
+
+it("commit- and edit-tier checks exit 0 with a fresh heartbeat", async () => {
   await beat({});
-  expect(check().code).toBe(0);
-  expect(warden(root, { WARDEN_DAEMON: undefined }, "check", "--tier", "edit", "--base", "main").code).toBe(0);
+  expect(checkWithHeartbeat().code).toBe(0);
+  expect(checkWithHeartbeat("--tier", "edit").code).toBe(0);
 });
 
 it("heartbeatProblem accepts only a fresh, live heartbeat", async () => {

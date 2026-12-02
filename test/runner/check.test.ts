@@ -671,7 +671,7 @@ describe("review fixes", () => {
     await write("package.json", "{}\n");
     await write(
       "tsconfig.json",
-      JSON.stringify({ compilerOptions: { strict: true, module: "NodeNext", moduleResolution: "NodeNext", skipLibCheck: true }, include: ["c.ts", "d.ts"] }),
+      JSON.stringify({ compilerOptions: { strict: true, module: "NodeNext", moduleResolution: "NodeNext", skipLibCheck: true, types: [], lib: ["ES5"] }, include: ["c.ts", "d.ts"] }),
     );
     await write("c.ts", "export type T = { n: number };\n");
     await write("d.ts", 'import type { T } from "./c.js";\nexport const x: T = { n: 1 };\n');
