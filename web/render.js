@@ -39,7 +39,7 @@ const DETAIL_TEXT = {
   "plugin-missing": "The Warden Claude plugin was enabled here before and is no longer installed.",
   "plugin-disabled": "The Warden Claude plugin was enabled here before and is now turned off.",
   "gate-off": "A commit check ran with WARDEN_DAEMON=off, so it skipped the daemon gate.",
-  "unchecked-commit": "A commit landed without a passing commit check for its tree.",
+  "unchecked-commit": "A commit landed without a commit check that judged its tree.",
   "untrusted-trust": "A trust entry for a commit is not signed by the owner's trust key.",
   "record-error": "A record no longer loads.",
   removed: ".warden/config.yaml was removed.",

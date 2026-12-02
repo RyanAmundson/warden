@@ -194,6 +194,9 @@ const now = (): string => new Date().toISOString();
 
 const isRun = (e: Evidence): boolean => e.kind === "cost" && e.guardrail === RUN_TOTAL;
 
+const judgedEveryRule = (e: Evidence): boolean =>
+  e.outcome === "ran" && e.result === "fail" && (e.erroredRules ?? []).length === 0 && (e.killedRules ?? []).length === 0;
+
 interface Index {
   offset: number;
   stamps: Evidence[];
@@ -221,7 +224,7 @@ const refresh = (index: Index, project: string): Index => {
     }
     if (e.kind === "plugin" && e.status === "enabled" && e.root !== undefined) ix.enabledRoots.add(e.root);
     if (!isRun(e) || e.tier !== "commit") continue;
-    if (e.tree !== undefined && e.scope === "full" && (e.result === "pass" || e.outcome === "empty" || (e.mode === "audit" && e.outcome === "ran"))) ix.stamps.push(e);
+    if (e.tree !== undefined && e.scope === "full" && (e.result === "pass" || e.outcome === "empty" || (e.mode === "audit" && e.outcome === "ran") || judgedEveryRule(e))) ix.stamps.push(e);
     if (e.root !== undefined && e.outcome !== "refused" && !ix.offRuns.has(e.run)) ix.lastGated.set(e.root, e.at);
   }
   return ix;

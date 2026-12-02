@@ -210,7 +210,7 @@ it("records each commit, flags one that no full check stamped, and closes the al
   await until("the commit's own check closes the alert", () => unchecked(s).length === 0);
 });
 
-it("clears the old alert before the owner commits a corrected change", async () => {
+it("a check that finds violations still closes the alert, and the fix lands in a new commit", async () => {
   delete process.env.WARDEN_DAEMON;
   const s = await start();
   const file = "src/counter.ts";
@@ -222,10 +222,7 @@ it("clears the old alert before the owner commits a corrected change", async () 
   const check = warden(root, {}, "check", "--base", `${original}^`);
   expect(check.code).toBe(1);
   expect(check.out + check.err).toContain("no-comments");
-
-  git(root, "reset", "--mixed", "HEAD^");
-  await s.daemon.rescan();
-  expect(unchecked(s)).toEqual([]);
+  await until("the check that judged every rule closes the alert", () => unchecked(s).length === 0);
 
   await writeFile(join(root, file), "export const counter = 1;\n");
   git(root, "add", file);
@@ -233,6 +230,20 @@ it("clears the old alert before the owner commits a corrected change", async () 
   expect(result.status, result.out).toBe(0);
   const corrected = git(root, "rev-parse", "HEAD").trim();
   await until("the corrected commit is checked", () => readEvidence(PROJECT).some((e) => e.kind === "commit" && e.commit === corrected && e.status === "checked"));
+  expect(unchecked(s)).toEqual([]);
+});
+
+it("a commit the hook checked is not flagged, even when the check found violations", async () => {
+  delete process.env.WARDEN_DAEMON;
+  const s = await start();
+  await writeFile(join(root, "src/noted.ts"), "// a comment\nexport const noted = 1;\n");
+  git(root, "add", "-A");
+  const result = await hooked("commit", "-m", "noted");
+  expect(result.status, result.out).toBe(0);
+  expect(result.out).toContain("no-comments");
+  const noted = git(root, "rev-parse", "HEAD").trim();
+  await until("the hooked commit is recorded as checked", () => readEvidence(PROJECT).some((e) => e.kind === "commit" && e.commit === noted && e.status === "checked"));
+  await s.daemon.rescan();
   expect(unchecked(s)).toEqual([]);
 });
 
@@ -253,9 +264,8 @@ it("a path-limited check does not stamp a commit whose other staged files were n
   const s = await start();
   await writeFile(join(root, "src/bad.ts"), "// a comment\nexport const bad = 1;\n");
   git(root, "add", "-A");
-  expect(warden(root, { WARDEN_DAEMON: undefined }, "check", "--base", "main").code).toBe(1);
   expect(warden(root, { WARDEN_DAEMON: undefined }, "check", "--base", "main", "src/a.ts").code).toBe(0);
-  expect(readEvidence(PROJECT).filter((e) => e.guardrail === "run" && e.tier === "commit").map((e) => e.scope)).toEqual(["full", "partial"]);
+  expect(readEvidence(PROJECT).filter((e) => e.guardrail === "run" && e.tier === "commit").map((e) => e.scope)).toEqual(["partial"]);
   commitUnhooked("bypass");
   const bypass = git(root, "rev-parse", "HEAD").trim();
   await until("the bypass is flagged", () => unchecked(s).includes(bypass));

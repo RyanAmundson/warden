@@ -143,6 +143,7 @@ export const SELF_CHECK_MARKER = ".warden-self-check";
 const HISTORY = "git history";
 const now = () => new Date().toISOString();
 const isRun = (e) => e.kind === "cost" && e.guardrail === RUN_TOTAL;
+const judgedEveryRule = (e) => e.outcome === "ran" && e.result === "fail" && (e.erroredRules ?? []).length === 0 && (e.killedRules ?? []).length === 0;
 const emptyIndex = () => ({ offset: 0, stamps: [], gateOff: [], offRuns: new Set(), lastGated: new Map(), unchecked: new Set(), enabledRoots: new Set() });
 const refresh = (index, project) => {
     const { events, offset } = readEvidenceFrom(project, index.offset);
@@ -163,7 +164,7 @@ const refresh = (index, project) => {
             ix.enabledRoots.add(e.root);
         if (!isRun(e) || e.tier !== "commit")
             continue;
-        if (e.tree !== undefined && e.scope === "full" && (e.result === "pass" || e.outcome === "empty" || (e.mode === "audit" && e.outcome === "ran")))
+        if (e.tree !== undefined && e.scope === "full" && (e.result === "pass" || e.outcome === "empty" || (e.mode === "audit" && e.outcome === "ran") || judgedEveryRule(e)))
             ix.stamps.push(e);
         if (e.root !== undefined && e.outcome !== "refused" && !ix.offRuns.has(e.run))
             ix.lastGated.set(e.root, e.at);

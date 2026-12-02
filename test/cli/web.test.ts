@@ -494,7 +494,7 @@ describe("pages render from API responses", () => {
     const html = renderApp(state("tamper", { tamper: { open, recent: [] } }));
     expect(nextActions(html)).toEqual([open[0]?.next]);
     expect(html).toContain("skipped the daemon gate");
-    expect(html).toContain("without a passing commit check");
+    expect(html).toContain("without a commit check that judged its tree");
     expect(html).not.toContain("The key no longer fits");
   });
 

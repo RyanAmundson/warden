@@ -786,8 +786,11 @@ cherry-pick, rebase, or `git am`. Tamper detections cover:
 - a commit hook that git no longer runs;
 - `.warden/` contents that no longer match the lock;
 - a Claude plugin that was enabled and is now disabled or removed;
-- a commit whose tree no full commit-tier check passed on, measured from the
-  commit's parent or an ancestor of it. A merge whose tree equals the
+- a commit whose tree no full commit-tier check judged, measured from the
+  commit's parent or an ancestor of it. A check judges a tree when it passes,
+  or when every rule runs and some report violations. The violations stay in
+  that run's record; fix them in a new commit. A check with a rule that could
+  not run or ran out of time judges nothing. A merge whose tree equals the
   automatic merge of its two parents needs no check; any other merge does;
 - a check that ran with `WARDEN_DAEMON=off`.
 
