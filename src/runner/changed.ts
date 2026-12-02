@@ -81,9 +81,9 @@ export function hasPathCommitIndex(root: string): boolean {
 export const stagedFiles = (root: string): string[] => names(must(root, ["diff", "-z", "--name-only", "--relative", "--cached", "HEAD"]));
 
 export function lastCommittedText(root: string, path: string): string | undefined {
-  if (!isRepository(root)) return undefined;
   const head = git(root, ["show", `HEAD:./${path}`]);
   if (head.ok) return head.out;
+  if (!isRepository(root)) return undefined;
   const last = git(root, ["log", "-1", "--format=%H", "--", path]);
   if (!last.ok || last.out.trim() === "") return undefined;
   const before = git(root, ["show", `${last.out.trim()}^:./${path}`]);
@@ -123,6 +123,8 @@ export async function skippedIndexPaths(root: string, paths?: Set<string>): Prom
 
 export function showAtCommit(root: string, commit: string, path: string): string | undefined {
   const spec = `${commit}:./${path}`;
+  const result = git(root, ["show", spec]);
+  if (result.ok) return result.out;
   if (!git(root, ["cat-file", "-e", spec]).ok) return undefined;
   return must(root, ["show", spec]);
 }

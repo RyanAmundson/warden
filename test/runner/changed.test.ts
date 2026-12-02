@@ -2,8 +2,38 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
-import { changesSinceMergeBase, fetchedTips, newCommits, reachable } from "../../src/runner/changed.js";
+import { expect, it, vi } from "vitest";
+import { changesSinceMergeBase, fetchedTips, lastCommittedText, newCommits, reachable, showAtCommit } from "../../src/runner/changed.js";
+
+it("reads a committed file in one Git call and preserves empty and missing results", () => {
+  const root = mkdtempSync(join(tmpdir(), "warden-committed-file-"));
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root });
+  try {
+    git("init", "-qb", "main");
+    writeFileSync(join(root, "record"), "original\n");
+    writeFileSync(join(root, "empty"), "");
+    git("add", "record", "empty");
+    git("commit", "-qm", "Add records");
+
+    const trace = join(root, "git-trace.jsonl");
+    vi.stubEnv("GIT_TRACE2_EVENT", trace);
+    expect(lastCommittedText(root, "record")).toBe("original\n");
+    expect(showAtCommit(root, "HEAD", "empty")).toBe("");
+    const commands = readFileSync(trace, "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { event: string; argv?: string[] })
+      .filter(({ event }) => event === "start")
+      .map(({ argv }) => argv?.slice(1));
+    expect(commands).toHaveLength(2);
+
+    git("rm", "-q", "record");
+    git("commit", "-qm", "Remove record");
+    expect(showAtCommit(root, "HEAD", "record")).toBeUndefined();
+    expect(lastCommittedText(root, "record")).toBe("original\n");
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 it("keeps history checks accurate when tips stay put, advance, or disappear", async () => {
   const root = mkdtempSync(join(tmpdir(), "warden-history-"));
