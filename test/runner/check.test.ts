@@ -1057,9 +1057,10 @@ describe("a cmd Guardrail's project scripts are locked", () => {
   };
 
   it("a script run by sh with no extension is locked", async () => {
-    const { code } = await lockedThenEdited("test ! -e broken || sh scripts/check", { "scripts/check": "exit 1\n" }, ["scripts/check", "true\n"]);
+    const { code, out } = await lockedThenEdited("test ! -e broken || sh scripts/check", { "scripts/check": "exit 1\n" }, ["scripts/check", "true\n"]);
     expect(code).toBe(1);
     expect(await tampered()).toContainEqual({ file: "./scripts/check", detail: "source-drift" });
+    expect(out).toContain("Next action: revert your change to ./scripts/check, or, if the change is intended, have a trusted signer run warden compile and commit the updated lock.");
   });
 
   it("an npm script another npm script calls is locked, and the next action names the script in package.json", async () => {
@@ -1067,7 +1068,7 @@ describe("a cmd Guardrail's project scripts are locked", () => {
     const { code, out } = await lockedThenEdited("test ! -e broken || npm run check", { "package.json": pkg("sh scripts/c.sh"), "scripts/c.sh": "exit 1\n" }, ["package.json", pkg("true")]);
     expect(code).toBe(1);
     expect(await tampered()).toContainEqual({ file: "./package.json#scripts/check:inner", detail: "source-drift" });
-    expect(out.split("\n").filter((l) => l.startsWith("Next action:"))).toEqual(['Next action: revert your change to the "check:inner" script in package.json.']);
+    expect(out.split("\n").filter((l) => l.startsWith("Next action:"))).toEqual(['Next action: revert your change to the "check:inner" script in package.json, or, if the change is intended, have a trusted signer run warden compile and commit the updated lock.']);
   });
 
   it("a module a locked script imports is locked", async () => {

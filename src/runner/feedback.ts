@@ -3,6 +3,7 @@ import { runIt } from "../adapters/cmd.js";
 import { PARSE_ERROR, type Violation } from "../adapters/types.js";
 import type { Guardrail, Practice, RecordSet } from "../records/types.js";
 import type { SparseMode } from "./changed.js";
+import { PROJECT_SOURCE } from "../compiler/lock.js";
 import type { Tamper } from "./tamper.js";
 
 const sourceName = (file: string): string => {
@@ -99,7 +100,9 @@ const nextAction = (failures: Violation[], set: RecordSet, notes: Notes): string
     if (sources.length === 0) {
       const strays = [...new Set(others.filter((t) => t.untracked === true).map((t) => t.file))];
       const reverts = [...new Set(others.filter((t) => t.untracked !== true).map((t) => t.file))];
-      return [...(strays.length === 0 ? [] : [`delete ${strays.join(", ")}`]), ...(reverts.length === 0 ? [] : [`revert your change to ${reverts.map(sourceName).join(", ")}`])].join(", then ") + ".";
+      const approvable = strays.length === 0 && reverts.length > 0 && reverts.every((file) => file.startsWith(PROJECT_SOURCE));
+      const approve = approvable ? ", or, if the change is intended, have a trusted signer run warden compile and commit the updated lock" : "";
+      return [...(strays.length === 0 ? [] : [`delete ${strays.join(", ")}`]), ...(reverts.length === 0 ? [] : [`revert your change to ${reverts.map(sourceName).join(", ")}${approve}`])].join(", then ") + ".";
     }
     const files = [...new Set([...sources, ...others.filter((t) => t.sources === undefined && t.file !== ".warden/lock.json").map((t) => t.file)])];
     return `revert your change to ${files.map(sourceName).join(", ")}, then run warden compile.`;
