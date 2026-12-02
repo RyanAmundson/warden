@@ -1,10 +1,13 @@
-export const fields = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+const isFields = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+export const fields = (value) => (isFields(value) ? value : {});
+const isCount = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const isReport = (value) => value.version === 1 && Array.isArray(value.files) && value.files.length > 0 && Array.isArray(value.findings);
 export function readExternalReport(raw, commit, tracked) {
-    const { version, commit: checkedCommit, files, warnings, findings } = fields(raw);
-    if (version !== 1 || !Array.isArray(files) || files.length === 0 || !Array.isArray(findings) ||
-        typeof warnings !== "number" || !Number.isSafeInteger(warnings) || warnings < 0) {
+    const report = fields(raw);
+    if (!isCount(report.warnings) || !isReport(report)) {
         throw new Error("Expected a version 1 Warden report with checked files, a warning count, and findings.");
     }
+    const { commit: checkedCommit, files, warnings, findings } = report;
     if (checkedCommit !== commit)
         throw new Error("Report commit does not match the checked snapshot.");
     const seen = new Set();

@@ -39,15 +39,14 @@ registerHooks({
   },
 });
 
-const exportsAsData = (value: unknown, path = new Set<object>()): unknown => {
-  if (typeof value === "function") return { $function: (value as { name?: string }).name ?? "" };
-  if (typeof value === "bigint") return value.toString();
-  if (typeof value !== "object" || value === null) return typeof value === "symbol" ? undefined : value;
+const isCallable = (value: unknown): value is (...args: unknown[]) => unknown => typeof value === "function";
+
+const walk = (value: object, path: Set<object>): unknown => {
   if (path.has(value)) return "[Circular]";
-  const json = (value as { toJSON?: unknown }).toJSON;
-  if (typeof json === "function") {
+  const json: unknown = "toJSON" in value ? value.toJSON : undefined;
+  if (isCallable(json)) {
     path.add(value);
-    const serialized = exportsAsData((json as () => unknown).call(value), path);
+    const serialized = exportsAsData(json.call(value), path);
     path.delete(value);
     return serialized;
   }
@@ -59,9 +58,16 @@ const exportsAsData = (value: unknown, path = new Set<object>()): unknown => {
   return data;
 };
 
+const exportsAsData = (value: unknown, path = new Set<object>()): unknown => {
+  if (typeof value === "function") return { $function: value.name ?? "" };
+  if (typeof value === "bigint") return value.toString();
+  if (typeof value !== "object" || value === null) return typeof value === "symbol" ? undefined : value;
+  return walk(value, path);
+};
+
 const file = process.argv[2];
 if (file === undefined) throw new Error("module-loader needs the absolute path of the module to load");
-const exported = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
+const exported: Record<string, unknown> = await import(pathToFileURL(file).href);
 const RESULT_FD = 3;
 const result = Buffer.from(JSON.stringify(exportsAsData({ ...exported })));
 for (let at = 0; at < result.length; ) at += writeSync(RESULT_FD, result, at);

@@ -4,7 +4,8 @@ import { parentPort } from "node:worker_threads";
 import ts from "typescript";
 import type { LockedTscConfig } from "./tsc-config.js";
 
-const { readTscConfig, TscConfigError } = await import(new URL(`./tsc-config${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href) as typeof import("./tsc-config.js");
+const { readTscConfig, TscConfigError }: typeof import("./tsc-config.js") =
+  await import(new URL(`./tsc-config${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href);
 
 export interface TscRequest {
   cwd: string;
@@ -21,11 +22,16 @@ export interface TscReply {
   configError?: { file: string; message: string };
 }
 
+const isTypeParameters = (value: unknown): value is ts.NodeArray<ts.TypeParameterDeclaration> => Array.isArray(value);
+
+const typeParametersOf = (node: ts.Node): ts.NodeArray<ts.TypeParameterDeclaration> | undefined =>
+  "typeParameters" in node && (node.typeParameters === undefined || isTypeParameters(node.typeParameters)) ? node.typeParameters : undefined;
+
 const parameterNames = (file: ts.SourceFile): [number, number][] => {
   const out: [number, number][] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isParameter(node)) out.push([node.name.getStart(file), node.name.end]);
-    const types = (node as { typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> }).typeParameters;
+    const types = typeParametersOf(node);
     if (types !== undefined) out.push([types.pos - 1, types.end]);
     if (ts.isInferTypeNode(node)) out.push([node.getStart(file), node.end]);
     ts.forEachChild(node, visit);
@@ -34,12 +40,21 @@ const parameterNames = (file: ts.SourceFile): [number, number][] => {
   return out;
 };
 
-const atParameter = (d: ts.Diagnostic): boolean =>
-  d.file !== undefined && d.start !== undefined && parameterNames(d.file).some(([from, to]) => (d.start as number) >= from && (d.start as number) < to);
+const atParameter = ({ file, start }: ts.Diagnostic): boolean =>
+  file !== undefined && start !== undefined && parameterNames(file).some(([from, to]) => start >= from && start < to);
 
 const registry = ts.createDocumentRegistry();
 
 export const parseKey = (options: ts.CompilerOptions): string => registry.getKeyForCompilationSettings(options);
+
+const programOf = (config: ts.ParsedCommandLine, host: ts.CompilerHost): ts.Program =>
+  ts.createProgram({
+    rootNames: config.fileNames,
+    options: config.options,
+    host,
+    ...(config.projectReferences === undefined ? {} : { projectReferences: config.projectReferences }),
+    configFileParsingDiagnostics: ts.getConfigFileParsingDiagnostics(config),
+  });
 
 let reusedFor = "";
 const parsed = new Map<string, { text: string; file: ts.SourceFile }>();
@@ -49,7 +64,7 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
     ts.formatDiagnostics(ds, { getCanonicalFileName: (f) => f, getCurrentDirectory: () => cwd, getNewLine: () => "\n" });
   let parsedConfig: ReturnType<typeof readTscConfig>;
   try {
-    parsedConfig = readTscConfig(ts, cwd, project, lockedConfig);
+    parsedConfig = readTscConfig(ts, cwd, project, { locked: lockedConfig });
   } catch (cause) {
     if (!(cause instanceof TscConfigError)) throw cause;
     return { stdout: "", code: 2, parameters: [], configError: { file: cause.file, message: cause.message } };
@@ -74,13 +89,7 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
     if (file !== undefined && text !== undefined) parsed.set(at, { text, file });
     return file;
   };
-  const program = ts.createProgram({
-    rootNames: config.fileNames,
-    options: config.options,
-    host,
-    projectReferences: config.projectReferences,
-    configFileParsingDiagnostics: ts.getConfigFileParsingDiagnostics(config),
-  });
+  const program = programOf(config, host);
   const all = [...program.getConfigFileParsingDiagnostics()];
   const fromConfig = all.length;
   all.push(...program.getSyntacticDiagnostics());

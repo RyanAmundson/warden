@@ -11,7 +11,7 @@ export interface Violation {
   doThis?: string;
 }
 
-export interface SharedPass {
+interface SharedPass {
   id: string;
   guardrails: number;
   members: string[];

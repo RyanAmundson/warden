@@ -3,12 +3,14 @@ import { fileURLToPath } from "node:url";
 import { parentPort } from "node:worker_threads";
 import ts from "typescript";
 const { readTscConfig, TscConfigError } = await import(new URL(`./tsc-config${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href);
+const isTypeParameters = (value) => Array.isArray(value);
+const typeParametersOf = (node) => "typeParameters" in node && (node.typeParameters === undefined || isTypeParameters(node.typeParameters)) ? node.typeParameters : undefined;
 const parameterNames = (file) => {
     const out = [];
     const visit = (node) => {
         if (ts.isParameter(node))
             out.push([node.name.getStart(file), node.name.end]);
-        const types = node.typeParameters;
+        const types = typeParametersOf(node);
         if (types !== undefined)
             out.push([types.pos - 1, types.end]);
         if (ts.isInferTypeNode(node))
@@ -18,16 +20,23 @@ const parameterNames = (file) => {
     visit(file);
     return out;
 };
-const atParameter = (d) => d.file !== undefined && d.start !== undefined && parameterNames(d.file).some(([from, to]) => d.start >= from && d.start < to);
+const atParameter = ({ file, start }) => file !== undefined && start !== undefined && parameterNames(file).some(([from, to]) => start >= from && start < to);
 const registry = ts.createDocumentRegistry();
 export const parseKey = (options) => registry.getKeyForCompilationSettings(options);
+const programOf = (config, host) => ts.createProgram({
+    rootNames: config.fileNames,
+    options: config.options,
+    host,
+    ...(config.projectReferences === undefined ? {} : { projectReferences: config.projectReferences }),
+    configFileParsingDiagnostics: ts.getConfigFileParsingDiagnostics(config),
+});
 let reusedFor = "";
 const parsed = new Map();
 const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize }) => {
     const format = (ds) => ts.formatDiagnostics(ds, { getCanonicalFileName: (f) => f, getCurrentDirectory: () => cwd, getNewLine: () => "\n" });
     let parsedConfig;
     try {
-        parsedConfig = readTscConfig(ts, cwd, project, lockedConfig);
+        parsedConfig = readTscConfig(ts, cwd, project, { locked: lockedConfig });
     }
     catch (cause) {
         if (!(cause instanceof TscConfigError))
@@ -58,13 +67,7 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
             parsed.set(at, { text, file });
         return file;
     };
-    const program = ts.createProgram({
-        rootNames: config.fileNames,
-        options: config.options,
-        host,
-        projectReferences: config.projectReferences,
-        configFileParsingDiagnostics: ts.getConfigFileParsingDiagnostics(config),
-    });
+    const program = programOf(config, host);
     const all = [...program.getConfigFileParsingDiagnostics()];
     const fromConfig = all.length;
     all.push(...program.getSyntacticDiagnostics());

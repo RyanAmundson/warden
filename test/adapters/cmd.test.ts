@@ -98,7 +98,7 @@ describe("cmd adapter", () => {
     const dir = await mkdtemp(join(tmpdir(), "warden-it's here-"));
     try {
       await writeFile(join(dir, "s.cjs"), 'console.log(process.pid, process.cwd(), process.argv.slice(2).join(","), process.env.WARDEN_PACK_DIR);\nconsole.error("to stderr");\nprocess.exit(3);\n');
-      const r = await runInProcess([join(dir, "s.cjs"), "a", "b"], dir, undefined, undefined, { WARDEN_PACK_DIR: "/p" });
+      const r = await runInProcess([join(dir, "s.cjs"), "a", "b"], { cwd: dir, budgetMs: undefined, env: { WARDEN_PACK_DIR: "/p" }, signal: undefined });
       expect(r).toMatchObject({ code: 3, killed: false, output: `${process.pid} ${dir} a,b /p\nto stderr\n` });
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -109,11 +109,11 @@ describe("cmd adapter", () => {
     const dir = await mkdtemp(join(tmpdir(), "warden-node-"));
     try {
       await writeFile(join(dir, "spin.cjs"), "setInterval(() => {}, 1000);\n");
-      const r = await runInProcess([join(dir, "spin.cjs")], dir, 200);
+      const r = await runInProcess([join(dir, "spin.cjs")], { cwd: dir, budgetMs: 200, env: {}, signal: undefined });
       expect(r.killed).toBe(true);
       expect(r.ms).toBeLessThan(1000);
       const controller = new AbortController();
-      const run = runInProcess([join(dir, "spin.cjs")], dir, undefined, controller.signal);
+      const run = runInProcess([join(dir, "spin.cjs")], { cwd: dir, budgetMs: undefined, env: {}, signal: controller.signal });
       controller.abort();
       await expect(run).rejects.toMatchObject({ name: "AbortError" });
     } finally {

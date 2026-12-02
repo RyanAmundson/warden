@@ -21,6 +21,31 @@ export interface LockedTscConfig {
   sources: Record<string, string>;
 }
 
+interface Attest {
+  locked?: LockedTscConfig | undefined;
+  collect?: boolean | undefined;
+}
+
+interface ReadConfig {
+  config: ts.ParsedCommandLine | undefined;
+  fatal: ts.Diagnostic | undefined;
+  sources: Record<string, string>;
+}
+
+interface State {
+  tsc: typeof ts;
+  root: string;
+  attest: boolean;
+  physicalRoot: string;
+  locked: LockedTscConfig | undefined;
+  collect: boolean;
+  sources: Record<string, string>;
+  aliases: Map<string, string>;
+  unread: Set<string>;
+  fatal: ts.Diagnostic | undefined;
+  readError: unknown;
+}
+
 const configDrift = (file: string): TscConfigError => new TscConfigError(
   file,
   "TypeScript configuration differs from the signed Warden lock. Next action: restore the locked configuration, or have a trusted signer recompile and commit the approved change.",
@@ -32,90 +57,110 @@ const decode = (bytes: Buffer): string => {
   return bytes.toString("utf8", bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0);
 };
 
-export function readTscConfig(
-  tsc: typeof ts, root: string, project: string, locked?: LockedTscConfig, collect = false,
-): { config: ts.ParsedCommandLine | undefined; fatal: ts.Diagnostic | undefined; sources: Record<string, string> } {
-  const sources: Record<string, string> = {};
+const codeOf = (cause: unknown): unknown => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
+
+const isMissing = (cause: unknown): boolean => {
+  const code = codeOf(cause);
+  return code === "ENOENT" || code === "ENOTDIR";
+};
+
+const logicalPath = (aliases: ReadonlyMap<string, string>, path: string): string => {
+  let logical = path;
+  let matchedLength = 0;
+  for (const [physical, original] of aliases) {
+    if (physical.length <= matchedLength || !path.startsWith(`${physical}${sep}`)) continue;
+    logical = resolve(original, relative(physical, path));
+    matchedLength = physical.length;
+  }
+  return logical;
+};
+
+const packageOf = (logical: string): string | undefined => {
+  const parts = logical.split(sep);
+  const start = parts.lastIndexOf("node_modules") + 1;
+  if (start === 0 || start >= parts.length) return undefined;
+  return parts.slice(0, start + (parts[start]?.startsWith("@") ? 2 : 1)).join(sep);
+};
+
+const aliasPackage = (s: State, path: string, physical: string): void => {
+  const logical = logicalPath(s.aliases, path);
+  const logicalPackage = packageOf(logical);
+  if (logicalPackage === undefined) return;
+  const physicalPackage = s.tsc.sys.realpath?.(logicalPackage) ?? logicalPackage;
+  if (physical === resolve(physicalPackage, relative(logicalPackage, logical))) s.aliases.set(physicalPackage, logicalPackage);
+  else s.readError ??= new TscConfigError(path, "TypeScript resolves this package config through a file symlink, so Warden cannot lock its relative inputs portably. Next action: link the package directory or use the actual config path in extends, then run warden compile.");
+};
+
+const resolveReal = (s: State, path: string): string => {
+  const physical = s.tsc.sys.realpath?.(path) ?? path;
+  if (s.attest && physical !== path) aliasPackage(s, path, physical);
+  return physical;
+};
+
+const sourceName = (s: State, path: string): string => {
+  const logical = logicalPath(s.aliases, path);
+  const local = relative(s.root, logical);
+  return (local.startsWith(`..${sep}`) ? relative(s.physicalRoot, logical) : local).split(sep).join("/");
+};
+
+const drifts = (locked: LockedTscConfig, name: string, bytes: Buffer | undefined): boolean => {
+  const generated = name === GENERATED_TSCONFIG;
+  const want = generated ? locked.generated : locked.sources[`${TSC_CONFIG_SOURCE}${name}`];
+  const actual = bytes === undefined ? undefined : createHash("sha256").update(generated ? bytes : bytes.toString("latin1")).digest("hex");
+  return want !== actual || (generated && actual === undefined);
+};
+
+const bytesOf = (s: State, path: string): Buffer | undefined => {
+  try {
+    return readFileSync(path);
+  } catch (cause) {
+    if (!isMissing(cause)) s.readError ??= cause;
+    return undefined;
+  }
+};
+
+const readSource = (s: State, path: string): string | undefined => {
+  if (!s.attest) return s.tsc.sys.readFile(path);
+  const name = sourceName(s, path);
+  const key = `${TSC_CONFIG_SOURCE}${name}`;
+  const bytes = bytesOf(s, path);
+  if (s.locked !== undefined && drifts(s.locked, name, bytes)) {
+    s.readError ??= configDrift(path);
+    return undefined;
+  }
+  s.unread.delete(key);
+  const source = bytes?.toString("latin1");
+  if (s.collect && source !== undefined) s.sources[key] = source;
+  return bytes === undefined ? undefined : decode(bytes);
+};
+
+const hostOf = (s: State): ts.ParseConfigFileHost => ({
+  ...s.tsc.sys,
+  getCurrentDirectory: () => s.root,
+  ...(s.collect ? { readDirectory: () => [] } : {}),
+  onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
+    s.fatal = diagnostic;
+  },
+  realpath: (path) => resolveReal(s, path),
+  readFile: (path) => readSource(s, path),
+});
+
+export function readTscConfig(tsc: typeof ts, root: string, project: string, { locked, collect = false }: Attest): ReadConfig {
   const attest = locked !== undefined || collect;
-  const physicalRoot = attest ? realpathSync(root) : root;
-  const packageAliases = new Map<string, string>();
-  const logicalPath = (path: string): string => {
-    let logical = path;
-    let matchedLength = 0;
-    for (const [physical, original] of packageAliases) {
-      if (physical.length <= matchedLength || !path.startsWith(`${physical}${sep}`)) continue;
-      logical = resolve(original, relative(physical, path));
-      matchedLength = physical.length;
-    }
-    return logical;
+  const s: State = {
+    tsc, root, attest, physicalRoot: attest ? realpathSync(root) : root, locked, collect,
+    sources: {}, aliases: new Map(), unread: new Set(Object.keys(locked?.sources ?? {})), fatal: undefined, readError: undefined,
   };
-  const unread = new Set(Object.keys(locked?.sources ?? {}));
-  let fatal: ts.Diagnostic | undefined;
-  let readError: unknown;
-  const config = tsc.getParsedCommandLineOfConfigFile(resolve(root, project), undefined, {
-    ...tsc.sys,
-    getCurrentDirectory: () => root,
-    ...(collect ? { readDirectory: () => [] } : {}),
-    onUnRecoverableConfigFileDiagnostic: (diagnostic) => { fatal = diagnostic; },
-    realpath(path) {
-      const physical = tsc.sys.realpath?.(path) ?? path;
-      if (attest && physical !== path) {
-        const logical = logicalPath(path);
-        const parts = logical.split(sep);
-        const packageStart = parts.lastIndexOf("node_modules") + 1;
-        if (packageStart > 0 && packageStart < parts.length) {
-          const packageEnd = packageStart + (parts[packageStart]?.startsWith("@") ? 2 : 1);
-          const logicalPackage = parts.slice(0, packageEnd).join(sep);
-          const physicalPackage = tsc.sys.realpath?.(logicalPackage) ?? logicalPackage;
-          if (physical === resolve(physicalPackage, relative(logicalPackage, logical))) {
-            packageAliases.set(physicalPackage, logicalPackage);
-          } else {
-            readError ??= new TscConfigError(path, "TypeScript resolves this package config through a file symlink, so Warden cannot lock its relative inputs portably. Next action: link the package directory or use the actual config path in extends, then run warden compile.");
-          }
-        }
-      }
-      return physical;
-    },
-    readFile(path) {
-      if (!attest) return tsc.sys.readFile(path);
-      const logical = logicalPath(path);
-      const local = relative(root, logical);
-      const name = (local.startsWith(`..${sep}`) ? relative(physicalRoot, logical) : local).split(sep).join("/");
-      const key = `${TSC_CONFIG_SOURCE}${name}`;
-      let bytes: Buffer | undefined;
-      try {
-        bytes = readFileSync(path);
-      } catch (cause) {
-        const code = (cause as NodeJS.ErrnoException).code;
-        if (code !== "ENOENT" && code !== "ENOTDIR") {
-          readError ??= cause;
-          return undefined;
-        }
-      }
-      const source = bytes?.toString("latin1");
-      if (locked !== undefined) {
-        const generated = name === GENERATED_TSCONFIG;
-        const want = generated ? locked.generated : locked.sources[key];
-        const actual = bytes === undefined ? undefined : createHash("sha256").update(generated ? bytes : bytes.toString("latin1")).digest("hex");
-        if (want !== actual || (generated && actual === undefined)) {
-          readError ??= configDrift(path);
-          return undefined;
-        }
-      }
-      unread.delete(key);
-      if (collect && source !== undefined) sources[key] = source;
-      return bytes === undefined ? undefined : decode(bytes);
-    },
-  });
-  if (readError !== undefined) throw readError;
-  const [unreadConfig] = unread;
+  const config = tsc.getParsedCommandLineOfConfigFile(resolve(root, project), undefined, hostOf(s));
+  if (s.readError !== undefined) throw s.readError;
+  const [unreadConfig] = s.unread;
   if (unreadConfig !== undefined) throw configDrift(resolve(root, unreadConfig.slice(TSC_CONFIG_SOURCE.length)));
-  return { config, fatal, sources };
+  return { config, fatal: s.fatal, sources: s.sources };
 }
 
 export async function tscConfigSources(root: string): Promise<Record<string, string>> {
   const { default: tsc } = await import("typescript");
-  const { config, fatal, sources } = readTscConfig(tsc, root, PROJECT_TSCONFIG, undefined, true);
+  const { config, fatal, sources } = readTscConfig(tsc, root, PROJECT_TSCONFIG, { collect: true });
   const problem = fatal ?? config?.errors.find((diagnostic) => diagnostic.code !== 18003);
   if (problem !== undefined) {
     const path = problem.file?.fileName ?? resolve(root, PROJECT_TSCONFIG);

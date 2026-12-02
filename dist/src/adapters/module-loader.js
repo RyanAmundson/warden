@@ -39,17 +39,12 @@ registerHooks({
         return { format: "module", source: outputText, shortCircuit: true };
     },
 });
-const exportsAsData = (value, path = new Set()) => {
-    if (typeof value === "function")
-        return { $function: value.name ?? "" };
-    if (typeof value === "bigint")
-        return value.toString();
-    if (typeof value !== "object" || value === null)
-        return typeof value === "symbol" ? undefined : value;
+const isCallable = (value) => typeof value === "function";
+const walk = (value, path) => {
     if (path.has(value))
         return "[Circular]";
-    const json = value.toJSON;
-    if (typeof json === "function") {
+    const json = "toJSON" in value ? value.toJSON : undefined;
+    if (isCallable(json)) {
         path.add(value);
         const serialized = exportsAsData(json.call(value), path);
         path.delete(value);
@@ -62,10 +57,19 @@ const exportsAsData = (value, path = new Set()) => {
     path.delete(value);
     return data;
 };
+const exportsAsData = (value, path = new Set()) => {
+    if (typeof value === "function")
+        return { $function: value.name ?? "" };
+    if (typeof value === "bigint")
+        return value.toString();
+    if (typeof value !== "object" || value === null)
+        return typeof value === "symbol" ? undefined : value;
+    return walk(value, path);
+};
 const file = process.argv[2];
 if (file === undefined)
     throw new Error("module-loader needs the absolute path of the module to load");
-const exported = (await import(pathToFileURL(file).href));
+const exported = await import(pathToFileURL(file).href);
 const RESULT_FD = 3;
 const result = Buffer.from(JSON.stringify(exportsAsData({ ...exported })));
 for (let at = 0; at < result.length;)

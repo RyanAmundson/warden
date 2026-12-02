@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
-import type { ESLint, Linter, Rule } from "eslint";
+import type { ESLint, Linter } from "eslint";
 import { sha256 } from "../compiler/lock.js";
 import { RecordError } from "../records/load.js";
 import { pathGroups } from "../records/paths.js";
 import type { Guardrail, Practice, RecordSet } from "../records/types.js";
+import { BOM, NO_COMMENTS, NO_SUPPRESSIONS, doThisFor, rewrite, shippedDoThis } from "./eslint-hints.js";
 import { packEntry, targetOf } from "./pack-code.js";
 import { inSandbox } from "./sandbox.js";
 import { type Adapter, PARSE_ERROR, type RunContext, type RunResult, type Violation } from "./types.js";
@@ -27,7 +28,7 @@ const owner = (g: Guardrail, set: RecordSet): { practice?: Practice; paths: (str
     for (const practice of pack.practices) {
       if (!practice.guardrails.some((x) => x.id === g.id)) continue;
       const entry = set.config.packs.find((p) => p.id === pack.id);
-      const paths = pathGroups(practice.paths, entry ? entry.paths : []).map((grp) => (grp.length === 1 ? (grp[0] as string) : grp));
+      const paths = pathGroups(practice.paths, entry ? entry.paths : []).map((grp) => (grp.length === 1 ? (grp[0] ?? "") : grp));
       return { practice, paths, file: pack.file, ...(entry?.settings === undefined ? {} : { settings: entry.settings }) };
     }
   }
@@ -62,86 +63,18 @@ const emit = (gs: Guardrail[], set: RecordSet): Record<string, string> => {
   return { [RULES_PATH]: `${JSON.stringify({ entries }, null, 2)}\n` };
 };
 
-const NO_COMMENTS = "warden/no-comments";
-const NO_SUPPRESSIONS = "warden/no-suppressions";
-const BOM = /^\uFEFF/;
-
-const annotatedLine = (lines: string[]): string | undefined => {
-  let inBlock = false;
-  for (const line of lines) {
-    const text = line.trim();
-    if (inBlock || text.startsWith("/*")) {
-      inBlock = !text.slice(inBlock ? 0 : 2).includes("*/");
-      continue;
-    }
-    if (text !== "" && !text.startsWith("//")) return line;
-  }
-  return undefined;
-};
-
-const joined = (before: string, after: string): string => {
-  const head = before.trimEnd();
-  const tail = after.trimStart();
-  if (head === "") return `${before}${tail}`;
-  if (tail === "" || /[([]$/.test(head) || /^[)\],;.]/.test(tail)) return `${head}${tail}`;
-  return `${head} ${tail}`;
-};
-
-const hiddenRules = (removed: string): string[] => {
-  const body = removed.replace(/^\/[/*]/, "").replace(/\*\/$/, "");
-  const rest = /^\s*eslint-(?:disable|enable)(?:-next-line|-line)?(?=\s|$)(.*)$/s.exec(body)?.[1] ?? "";
-  return (rest.split("--")[0] as string).split(",").map((r) => r.trim()).filter((r) => r !== "");
-};
-
-const HINTS: Record<string, (removed: string) => string> = {
-  [NO_COMMENTS]: () => "Put any meaning in a name.",
-  [NO_SUPPRESSIONS]: (removed) => {
-    const named = hiddenRules(removed);
-    if (named.length > 0) return `Fix the ${named.join(", ")} problem it hid.`;
-    if (/@ts-(?:ignore|expect-error|nocheck)/.test(removed)) return "Fix the type error it hid.";
-    return "Fix the rule it hid.";
-  },
-};
-
-const rewrite = (source: string, m: Linter.LintMessage, id: string): string | undefined => {
-  const hint = HINTS[id];
-  if (hint === undefined) return undefined;
-  const lines = source.split("\n");
-  const endLine = m.endLine ?? m.line;
-  const offset = (line: number, column: number): number => lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + column - 1;
-  const from = offset(m.line, m.column);
-  const to = offset(endLine, m.endColumn ?? (lines[endLine - 1] as string).length + 1);
-  const removed = source.slice(from, to);
-  if (!/^(\/\/|\/\*)/.test(removed)) return undefined;
-  const before = (lines[m.line - 1] as string).slice(0, m.column - 1);
-  const after = source.slice(to).split("\n")[0] as string;
-  if (before.trim() === "" && after.trim() === "") {
-    const annotated = id === NO_SUPPRESSIONS ? annotatedLine(lines.slice(endLine)) : undefined;
-    if (annotated !== undefined) return `${annotated.trimEnd()}\n${hint(removed)}`;
-    return `${endLine === m.line ? "Delete this line." : `Delete lines ${m.line} to ${endLine}.`}\n${hint(removed)}`;
-  }
-  return `${joined(before, after).trimEnd()}\n${hint(removed)}`;
-};
-
-const shippedDoThis = (shipped: Set<string>, id: string, message: string): string | undefined => {
-  const at = message.indexOf(". ");
-  return shipped.has(id.slice(0, id.indexOf("/"))) && at !== -1 ? message.slice(at + 2) : undefined;
-};
-
-const doThisFor = (doThis: string | undefined): { doThis?: string } => (doThis === undefined ? {} : { doThis });
-
 const shippedRule = (g: Guardrail): boolean => isPluginRule(targetOf(g)) && !targetOf(g).startsWith("warden/");
 
 interface Linted {
   results: ESLint.LintResult[];
   ms: number;
-  inputShas?: ReadonlyMap<string, string>;
+  inputShas?: ReadonlyMap<string, string> | undefined;
 }
 
 const makeLinter = async (gs: Guardrail[], entries: Linter.Config[], ctx: RunContext): Promise<{ eslint: ESLint; inputShas: Map<string, string> }> => {
   const [{ ESLint: Linting }, { default: tseslint }, { plugin }, { builtinRules }] = await Promise.all([import("eslint"), import("typescript-eslint"), import("../../eslint-plugin/index.js"), import("eslint/use-at-your-own-risk")]);
   const require = createRequire(import.meta.url);
-  const espree = createRequire(require.resolve("eslint/package.json"))("espree") as { parse(source: string, options: Linter.ParserOptions): unknown };
+  const espree: { parse(source: string, options: Linter.ParserOptions): unknown } = createRequire(require.resolve("eslint/package.json"))("espree");
   const workflowParser: Linter.Parser = {
     parse(source: string, options: Linter.ParserOptions) {
       return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
@@ -220,81 +153,131 @@ const lintInSandbox = async (gs: Guardrail[], entries: Linter.Config[], files: s
   const start = performance.now();
   const results: ESLint.LintResult[] = [];
   for (const pack of byPack.values()) {
+    const first = pack[0];
+    if (first === undefined) continue;
     const ids = new Set(pack.map((c) => `${c.namespace}/${c.name}`));
     const config = entries.filter((e) => Object.keys(e.rules ?? {}).every((r) => ids.has(r)));
-    results.push(...(await inSandbox<{ results: ESLint.LintResult[] }>(pack[0] as (typeof codes)[number], { kind: "eslint", root: ctx.root, entries: pack, config, texts }, unread, ctx.signal)).results);
+    results.push(...(await inSandbox<{ results: ESLint.LintResult[] }>(first, { kind: "eslint", root: ctx.root, entries: pack, config, texts }, unread, { signal: ctx.signal })).results);
   }
   const ms = performance.now() - start;
   const inputShas = ctx.captureLintSource === true ? new Map(Object.entries(texts).map(([file, source]) => [file, sha256(source)])) : undefined;
   return { results, ms, ...(inputShas === undefined ? {} : { inputShas }) };
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isSeverity = (value: unknown): value is Linter.Severity => value === "error" || value === "warn" || value === "off" || value === 0 || value === 1 || value === 2;
+
+const isRuleValue = (value: unknown): value is Linter.RuleEntry => isSeverity(value) || (Array.isArray(value) && isSeverity(value[0]));
+
+const isConfig = (value: unknown): value is Linter.Config => isRecord(value) && (value.rules === undefined || isRecord(value.rules)) && Object.values(value.rules ?? {}).every(isRuleValue);
+
+const rulesOf = async (ctx: RunContext): Promise<Linter.Config[]> => {
+  const parsed: unknown = JSON.parse(await readFile(join(ctx.generatedDir, "eslint.rules.json"), "utf8"));
+  const entries = isRecord(parsed) ? parsed.entries : undefined;
+  if (!Array.isArray(entries) || !entries.every(isConfig)) throw new RecordError(RULES_PATH, "", "is not a rule file Warden compiled. Next action: run warden compile.");
+  return entries;
+};
+
+const entriesFor = (all: Linter.Config[], subset: Guardrail[]): Linter.Config[] => {
+  const owned = new Set(subset.map(ruleId));
+  return all.filter((e) => Object.keys(e.rules ?? {}).every((r) => owned.has(r)));
+};
+
+interface Bucket {
+  guardrail: string;
+  violations: Violation[];
+}
+
+interface Tally {
+  namespaces: Set<string>;
+  byRule: Map<string, Bucket>;
+  parseErrors: Violation[];
+  ruleMs: Map<string, number>;
+  judgedFiles: Map<string, Map<string, string>>;
+}
+
+interface Lined {
+  result: ESLint.LintResult;
+  file: string;
+  source: string;
+}
+
+const tallyOf = (gs: Guardrail[], shipped: Guardrail[]): Tally => ({
+  namespaces: new Set(shipped.map((g) => targetOf(g).split("/", 1)[0] ?? "")),
+  byRule: new Map(gs.map((g): [string, Bucket] => [ruleId(g), { guardrail: g.id, violations: [] }])),
+  parseErrors: [],
+  ruleMs: new Map(),
+  judgedFiles: new Map(),
+});
+
+const shaOf = (result: ESLint.LintResult, inputShas: Linted["inputShas"], file: string): string | undefined =>
+  result.messages.some((m) => m.fatal === true) ? undefined : inputShas?.get(file);
+
+const judge = (tally: Tally, result: ESLint.LintResult, file: string, sha: string | undefined): void => {
+  for (const pass of result.stats?.times.passes ?? []) {
+    for (const [id, t] of Object.entries(pass.rules ?? {})) {
+      tally.ruleMs.set(id, (tally.ruleMs.get(id) ?? 0) + t.total);
+      if (sha === undefined) continue;
+      const judged = tally.judgedFiles.get(id) ?? new Map<string, string>();
+      judged.set(file, sha);
+      tally.judgedFiles.set(id, judged);
+    }
+  }
+};
+
+const rememberParseError = (parseErrors: Violation[], file: string, m: Linter.LintMessage): void => {
+  const parsed: Violation = { guardrail: PARSE_ERROR, file, line: m.line, message: m.message };
+  if (!parseErrors.some((p) => p.file === parsed.file && p.line === parsed.line)) parseErrors.push(parsed);
+};
+
+const addViolation = (tally: Tally, lined: Lined, m: Linter.LintMessage): void => {
+  const id = m.ruleId ?? undefined;
+  const bucket = id === undefined ? undefined : tally.byRule.get(id);
+  if (id === undefined || bucket === undefined) throw new Error(`eslint reported ${id ?? "a fatal error"} in ${lined.result.filePath}: ${m.message}`);
+  bucket.violations.push({
+    guardrail: bucket.guardrail,
+    file: lined.file,
+    line: m.line,
+    endLine: m.endLine ?? m.line,
+    message: m.message,
+    ...doThisFor(rewrite(lined.source, m, id) ?? shippedDoThis(tally.namespaces, id, m.message)),
+  });
+};
+
+const collect = (tally: Tally, ctx: RunContext, result: ESLint.LintResult, inputShas: Linted["inputShas"]): void => {
+  const file = relative(ctx.root, result.filePath);
+  judge(tally, result, file, shaOf(result, inputShas, file));
+  if (result.messages.length > 0 && result.source === undefined) throw new Error(`eslint returned messages for ${result.filePath} without its source`);
+  const lined: Lined = { result, file, source: (result.source ?? "").replace(BOM, "") };
+  const suppressed = new Set(result.messages.filter((m) => m.ruleId === NO_SUPPRESSIONS).map((m) => `${m.line}:${m.column}`));
+  for (const m of result.messages) {
+    if (m.ruleId === NO_COMMENTS && suppressed.has(`${m.line}:${m.column}`)) continue;
+    if (m.ruleId === null && m.fatal === true) rememberParseError(tally.parseErrors, file, m);
+    else addViolation(tally, lined, m);
+  }
+};
+
 const run = async (gs: Guardrail[], files: string[], ctx: RunContext): Promise<RunResult[]> => {
-  const all = (JSON.parse(await readFile(join(ctx.generatedDir, "eslint.rules.json"), "utf8")) as { entries: Linter.Config[] }).entries;
-  const entriesFor = (subset: Guardrail[]): Linter.Config[] => {
-    const owned = new Set(subset.map(ruleId));
-    return all.filter((e) => Object.keys(e.rules ?? {}).every((r) => owned.has(r)));
-  };
+  const all = await rulesOf(ctx);
   const local = gs.filter((g) => !shippedRule(g));
   const shipped = gs.filter(shippedRule);
-  const shippedNamespaces = new Set(shipped.map((g) => targetOf(g).split("/", 1)[0] as string));
-  const localRun = local.length === 0 ? undefined : await lintInProcess(local, entriesFor(local), files, ctx);
-  const shippedRun = shipped.length === 0 ? undefined : await lintInSandbox(shipped, entriesFor(shipped), files, ctx);
+  const localRun = local.length === 0 ? undefined : await lintInProcess(local, entriesFor(all, local), files, ctx);
+  const shippedRun = shipped.length === 0 ? undefined : await lintInSandbox(shipped, entriesFor(all, shipped), files, ctx);
   const runs = [localRun, shippedRun].filter((r) => r !== undefined);
   const results = runs.flatMap(({ results, inputShas }) => results.map((result) => ({ result, inputShas })));
   const ms = runs.reduce((sum, r) => sum + r.ms, 0);
-  const byRule = new Map<string, Violation[]>();
-  for (const g of gs) byRule.set(ruleId(g), []);
-  const owner = new Map(gs.map((g) => [ruleId(g), g.id]));
-  const parseErrors: Violation[] = [];
-  const ruleMs = new Map<string, number>();
-  const judgedFiles = new Map<string, Map<string, string>>();
-  for (const { result, inputShas } of results) {
-    const file = relative(ctx.root, result.filePath);
-    const sha = result.messages.some((m) => m.fatal === true) ? undefined : inputShas?.get(file);
-    for (const pass of result.stats?.times.passes ?? []) {
-      for (const [id, t] of Object.entries(pass.rules ?? {})) {
-        ruleMs.set(id, (ruleMs.get(id) ?? 0) + t.total);
-        if (sha === undefined) continue;
-        const judged = judgedFiles.get(id) ?? new Map<string, string>();
-        judged.set(file, sha);
-        judgedFiles.set(id, judged);
-      }
-    }
-    if (result.messages.length > 0 && result.source === undefined) throw new Error(`eslint returned messages for ${result.filePath} without its source`);
-    const source = (result.source ?? "").replace(BOM, "");
-    const suppressed = new Set(result.messages.filter((m) => m.ruleId === NO_SUPPRESSIONS).map((m) => `${m.line}:${m.column}`));
-    for (const m of result.messages) {
-      if (m.ruleId === NO_COMMENTS && suppressed.has(`${m.line}:${m.column}`)) continue;
-      if (m.ruleId === null && m.fatal === true) {
-        const parsed = { guardrail: PARSE_ERROR, file, line: m.line, message: m.message };
-        if (!parseErrors.some((p) => p.file === parsed.file && p.line === parsed.line)) parseErrors.push(parsed);
-        continue;
-      }
-      const id = m.ruleId === null ? undefined : m.ruleId;
-      const bucket = id === undefined ? undefined : byRule.get(id);
-      if (bucket === undefined) {
-        throw new Error(`eslint reported ${id ?? "a fatal error"} in ${result.filePath}: ${m.message}`);
-      }
-      bucket.push({
-        guardrail: owner.get(id as string) as string,
-        file,
-        line: m.line,
-        endLine: m.endLine ?? m.line,
-        message: m.message,
-        ...doThisFor(rewrite(source, m, id as string) ?? shippedDoThis(shippedNamespaces, id as string, m.message)),
-      });
-    }
-  }
+  const tally = tallyOf(gs, shipped);
+  for (const { result, inputShas } of results) collect(tally, ctx, result, inputShas);
   const shared = { id: "eslint", guardrails: gs.length, members: gs.map((g) => g.id) };
   const out = gs.map((g): RunResult => {
     const id = ruleId(g);
-    const violations = byRule.get(id) as Violation[];
-    const judged = judgedFiles.get(id);
+    const violations = tally.byRule.get(id)?.violations ?? [];
+    const judged = tally.judgedFiles.get(id);
     const inputShas = (shippedRule(g) ? shippedRun : localRun)?.inputShas;
-    return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms, shared, ruleMs: ruleMs.get(id) ?? 0, ...(inputShas === undefined ? {} : { inputShas }), ...(judged === undefined ? {} : { judgedFiles: judged }) };
+    return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms, shared, ruleMs: tally.ruleMs.get(id) ?? 0, ...(inputShas === undefined ? {} : { inputShas }), ...(judged === undefined ? {} : { judgedFiles: judged }) };
   });
-  return parseErrors.length > 0 ? [...out, { guardrail: PARSE_ERROR, status: "fail", violations: parseErrors, ms, shared }] : out;
+  return tally.parseErrors.length > 0 ? [...out, { guardrail: PARSE_ERROR, status: "fail", violations: tally.parseErrors, ms, shared }] : out;
 };
 
 export const eslintAdapter: Adapter = { id: "eslint", emit, run };

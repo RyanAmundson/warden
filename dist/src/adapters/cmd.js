@@ -3,18 +3,21 @@ import { dirname, join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { RecordError, findWardenRoot } from "../records/load.js";
 import { targetOf } from "./pack-code.js";
+const codeOf = (cause) => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
 const killGroup = (pid) => {
+    if (pid === undefined)
+        return;
     try {
         process.kill(-pid, "SIGKILL");
     }
     catch (cause) {
-        if (cause.code !== "ESRCH")
+        if (codeOf(cause) !== "ESRCH")
             throw cause;
     }
 };
-export const spawnBudgeted = (file, args, cwd, budgetMs, shell = false, env = {}, signal) => new Promise((resolve, reject) => {
+const spawnBudgeted = (file, args, shell, options) => new Promise((resolve, reject) => {
     const start = performance.now();
-    const child = spawn(file, args, { cwd, shell, env: { ...process.env, ...env }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(file, args, { cwd: options.cwd, shell, env: { ...process.env, ...options.env }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let output = "";
@@ -27,22 +30,22 @@ export const spawnBudgeted = (file, args, cwd, budgetMs, shell = false, env = {}
         stderr += chunk.toString();
         output += chunk.toString();
     });
-    const timer = budgetMs === undefined
+    const timer = options.budgetMs === undefined
         ? undefined
         : setTimeout(() => {
             killed = true;
             killGroup(child.pid);
-        }, budgetMs);
+        }, options.budgetMs);
     const abort = () => killGroup(child.pid);
-    signal?.addEventListener("abort", abort, { once: true });
+    options.signal?.addEventListener("abort", abort, { once: true });
     child.on("error", (err) => {
         clearTimeout(timer);
-        signal?.removeEventListener("abort", abort);
+        options.signal?.removeEventListener("abort", abort);
         reject(err);
     });
     child.on("close", (code, exitSignal) => {
         clearTimeout(timer);
-        signal?.removeEventListener("abort", abort);
+        options.signal?.removeEventListener("abort", abort);
         resolve({ stdout, stderr, output, code, signal: exitSignal, killed, ms: performance.now() - start });
     });
 });
@@ -52,11 +55,12 @@ const BOOT = [
     "process.argv[1] = workerData.script;",
     'import(require("node:url").pathToFileURL(workerData.script).href);',
 ].join("\n");
-export const runInProcess = (words, cwd, budgetMs, signal, env = {}) => new Promise((resolve, reject) => {
-    signal?.throwIfAborted();
+export const runInProcess = (words, options) => new Promise((resolve, reject) => {
+    options.signal?.throwIfAborted();
     const start = performance.now();
-    const [script, ...argv] = words;
-    const w = new Worker(BOOT, { eval: true, argv, env: { ...process.env, ...env }, stdout: true, stderr: true, workerData: { script, cwd } });
+    const script = words[0];
+    const argv = words.slice(1);
+    const w = new Worker(BOOT, { eval: true, argv, env: { ...process.env, ...options.env }, stdout: true, stderr: true, workerData: { script, cwd: options.cwd } });
     let output = "";
     let killed = false;
     const collect = (chunk) => {
@@ -69,22 +73,22 @@ export const runInProcess = (words, cwd, budgetMs, signal, env = {}) => new Prom
         w.unref();
         void w.terminate();
     };
-    const timer = budgetMs === undefined
+    const timer = options.budgetMs === undefined
         ? undefined
         : setTimeout(() => {
             killed = true;
             stop();
-        }, budgetMs);
+        }, options.budgetMs);
     const abort = () => {
         clearTimeout(timer);
         stop();
-        reject(signal?.reason);
+        reject(options.signal?.reason);
     };
-    signal?.addEventListener("abort", abort, { once: true });
+    options.signal?.addEventListener("abort", abort, { once: true });
     const ended = Promise.all([new Promise((r) => w.stdout.on("end", r)), new Promise((r) => w.stderr.on("end", r))]);
     w.on("exit", (code) => {
         clearTimeout(timer);
-        signal?.removeEventListener("abort", abort);
+        options.signal?.removeEventListener("abort", abort);
         void ended.then(() => resolve({ output, code, killed, ms: performance.now() - start }));
     });
 });
@@ -93,18 +97,18 @@ export const bundledScript = (command, packDir) => {
     const m = PACK_SCRIPT.exec(command);
     if (m === null || packDir === undefined || dirname(packDir) !== join(findWardenRoot(), "packs"))
         return undefined;
-    return [join(packDir, m[1]), ...m[2].split(" ").slice(1)];
+    return [join(packDir, m[1] ?? ""), ...(m[2] ?? "").split(" ").slice(1)];
 };
-export const OUTPUT_LINES = 20;
-export const PACK_DIR = "WARDEN_PACK_DIR";
-export const BASE_VAR = "WARDEN_BASE";
-export const SETTINGS_VAR = "WARDEN_SETTINGS";
+const OUTPUT_LINES = 20;
+const PACK_DIR = "WARDEN_PACK_DIR";
+const BASE_VAR = "WARDEN_BASE";
+const SETTINGS_VAR = "WARDEN_SETTINGS";
 export const PACK_VAR = /\$(?:\{WARDEN_PACK_DIR\}|WARDEN_PACK_DIR(?![A-Za-z0-9_]))/g;
 const shellWord = (path) => (/^[\w./-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`);
-export const withPackDir = (command, packDir) => (packDir === undefined ? command : `export ${PACK_DIR}=${shellWord(packDir)}; ${command}`);
+const withPackDir = (command, packDir) => (packDir === undefined ? command : `export ${PACK_DIR}=${shellWord(packDir)}; ${command}`);
 export const COMMAND_CHARS = 200;
 export const brief = (command) => {
-    const line = command.trim().split("\n")[0];
+    const line = command.trim().split("\n")[0] ?? "";
     return line.length > COMMAND_CHARS || line !== command.trim() ? `${line.slice(0, COMMAND_CHARS)} …` : line;
 };
 export const runIt = (g) => {
@@ -115,26 +119,36 @@ export const runIt = (g) => {
     return `run the implementation command of Guardrail ${g.id}${where}, and fix what it reports.`;
 };
 const tail = (output) => output.trimEnd().split("\n").filter((l) => l !== "").slice(-OUTPUT_LINES);
-const runOne = async (g, ctx) => {
-    const run = targetOf(g);
-    const command = withPackDir(run, g.packDir);
-    const budgetMs = ctx.unbudgeted === true ? undefined : g.budgetMs;
-    const env = {
+const spawnOptions = (g, ctx) => ({
+    cwd: ctx.root,
+    budgetMs: ctx.unbudgeted === true ? undefined : g.budgetMs,
+    env: {
         ...(g.packDir === undefined ? {} : { [PACK_DIR]: g.packDir }),
         ...(ctx.base === undefined ? {} : { [BASE_VAR]: ctx.base }),
         [SETTINGS_VAR]: JSON.stringify(ctx.settingsOf?.(g) ?? {}),
-    };
+    },
+    signal: ctx.signal,
+});
+const execute = (run, g, ctx) => {
+    const command = withPackDir(run, g.packDir);
+    const options = spawnOptions(g, ctx);
     const words = bundledScript(run, g.packDir);
-    const { code, killed, ms, output } = await (words === undefined ? spawnBudgeted(run, [], ctx.root, budgetMs, true, env, ctx.signal) : runInProcess(words, ctx.root, budgetMs, ctx.signal, env));
+    const ran = words === undefined ? spawnBudgeted(run, [], true, options) : runInProcess(words, options);
+    return ran.then((result) => ({ command, ...result }));
+};
+const usageError = (g, command, output) => {
+    const last = tail(output).at(-1) ?? "";
+    const said = last.includes("Next action:") ? last : `${last === "" ? "it printed nothing" : last}. Next action: ${runIt(g)}`;
+    return new RecordError(g.packDir === undefined ? "" : join(g.packDir, "pack.yaml"), `/guardrails/${g.id}/implementation`, `${command} exited with 2, an error in its environment or usage, not a violation: ${said}`);
+};
+const runOne = async (g, ctx) => {
+    const { command, code, killed, ms, output } = await execute(targetOf(g), g, ctx);
     if (killed)
         return { guardrail: g.id, status: "killed", violations: [], ms, command };
     if (code === 0)
         return { guardrail: g.id, status: "pass", violations: [], ms };
-    if (code === 2) {
-        const last = tail(output).at(-1) ?? "";
-        const said = last.includes("Next action:") ? last : `${last === "" ? "it printed nothing" : last}. Next action: ${runIt(g)}`;
-        throw new RecordError(g.packDir === undefined ? "" : join(g.packDir, "pack.yaml"), `/guardrails/${g.id}/implementation`, `${command} exited with 2, an error in its environment or usage, not a violation: ${said}`);
-    }
+    if (code === 2)
+        throw usageError(g, command, output);
     return {
         guardrail: g.id,
         status: "fail",

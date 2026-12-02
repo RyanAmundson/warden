@@ -6,15 +6,27 @@ export interface ExternalReport {
 
 type Fields = Record<string, unknown>;
 
-export const fields = (value: unknown): Fields =>
-  value !== null && typeof value === "object" && !Array.isArray(value) ? value as Fields : {};
+const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const fields = (value: unknown): Fields => (isFields(value) ? value : {});
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+interface Report {
+  version: unknown;
+  files: unknown[];
+  findings: unknown[];
+}
+
+const isReport = (value: Fields): value is Fields & Report =>
+  value.version === 1 && Array.isArray(value.files) && value.files.length > 0 && Array.isArray(value.findings);
 
 export function readExternalReport(raw: unknown, commit: string, tracked: ReadonlySet<string>): ExternalReport {
-  const { version, commit: checkedCommit, files, warnings, findings } = fields(raw);
-  if (version !== 1 || !Array.isArray(files) || files.length === 0 || !Array.isArray(findings) ||
-      typeof warnings !== "number" || !Number.isSafeInteger(warnings) || warnings < 0) {
+  const report = fields(raw);
+  if (!isCount(report.warnings) || !isReport(report)) {
     throw new Error("Expected a version 1 Warden report with checked files, a warning count, and findings.");
   }
+  const { commit: checkedCommit, files, warnings, findings } = report;
   if (checkedCommit !== commit) throw new Error("Report commit does not match the checked snapshot.");
   const seen = new Set<string>();
   for (const file of files) {

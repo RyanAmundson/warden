@@ -94,100 +94,145 @@ const ask = (request, budgetMs, signal) => new Promise((resolve, reject) => {
     w.on("message", onReply).on("error", onError).on("exit", onExit);
     w.postMessage(request);
 });
+const place = (m) => {
+    if (m === null)
+        return undefined;
+    const [, at = "", file = "", line = "", code = "", text = ""] = m;
+    return { at, file, line, code, text };
+};
+const isSyntax = (p) => Number(p.code) >= 1000 && Number(p.code) < 2000;
+const configSyntaxError = (r, p) => {
+    const config = resolve(r.ctx.root, p.file);
+    return new RecordError(config, "", `tsc could not parse the configuration at ${p.at}: TS${p.code}: ${p.text}. Next action: fix the syntax in ${config}:${p.line}, then run warden check again.`);
+};
+const refusalOf = (at, code, text) => `tsc refused the compiler options${at}: TS${code}: ${text}`;
+const bareRefusal = (r, line) => {
+    const bare = OPTIONS_DIAGNOSTIC.exec(line);
+    if (bare === null)
+        return undefined;
+    const tsconfig = join(r.ctx.root, "tsconfig.json");
+    return new RecordError(tsconfig, "/compilerOptions", `${refusalOf("", bare[1] ?? "", bare[2] ?? "")} Next action: change compilerOptions in ${tsconfig} so tsc accepts them, then run warden check again.`);
+};
+const optionKey = (r, p) => {
+    const line = readFileSync(join(r.ctx.root, r.project), "utf8").split("\n")[Number(p.line) - 1] ?? "";
+    return /"([^"]+)"\s*:/.exec(line)?.[1] ?? "";
+};
+const related = (flag, key) => flag === key || (PREREQUISITES[flag] ?? []).includes(key) || (PREREQUISITES[key] ?? []).includes(flag);
+const blames = (r, key, refusal) => {
+    const guilty = r.gs.filter((g) => g.options !== undefined && related(targetOf(g), key));
+    if (guilty.length === 0)
+        return undefined;
+    const names = guilty.map((g) => `${g.id} (${g.implementation} options ${JSON.stringify(g.options)})`).join(", ");
+    return new RecordError(join(r.ctx.root, r.project), `/compilerOptions/${key}`, `${refusal} The Guardrail options of ${names} produce it. Next action: change or remove the options of ${guilty.map((g) => g.id).join(", ")} so tsc accepts them, then run warden compile and warden check again.`);
+};
+const locatedRefusal = (r, p) => {
+    if (!p.file.endsWith(".json"))
+        return undefined;
+    const refusal = refusalOf(` at ${p.at}`, p.code, p.text);
+    if (p.file === r.project) {
+        const blamed = blames(r, optionKey(r, p), refusal);
+        if (blamed !== undefined)
+            return blamed;
+    }
+    const tsconfig = p.file === r.project ? join(r.ctx.root, "tsconfig.json") : resolve(r.ctx.root, p.file);
+    return new RecordError(tsconfig, "/compilerOptions", `${refusal} Next action: change compilerOptions in ${tsconfig} so tsc accepts them, then run warden check again.`);
+};
+const optionsError = (r, line, p) => p === undefined ? bareRefusal(r, line) : locatedRefusal(r, p);
+const assignsNull = (lines, from) => {
+    for (let i = from; i < lines.length; i++) {
+        const line = lines[i] ?? "";
+        if (i > from && !/^\s+\S/.test(line))
+            return false;
+        if (NULL_ASSIGNMENT.test(line))
+            return true;
+    }
+    return false;
+};
+const ownerOf = (r, p, at) => {
+    if (isSyntax(p))
+        return PARSE_ERROR;
+    const owner = r.owners.get(`${p.code}${r.parameters.has(p.at) ? "p" : ""}`);
+    return owner ?? (r.nullGuardrail !== undefined && assignsNull(r.lines, at) ? r.nullGuardrail : r.baseline);
+};
+const record = (r, guardrail, p) => {
+    const violations = r.byGuardrail.get(guardrail) ?? [];
+    violations.push({ guardrail, file: p.file, line: Number(p.line), message: `TS${p.code}: ${p.text}` });
+    r.byGuardrail.set(guardrail, violations);
+};
+const noteProgramLine = (r, line) => {
+    if (isAbsolute(line))
+        r.program.push(line);
+    else
+        throw new Error(`tsc printed an unparsable line: ${line}`);
+};
+const readLine = (r, at, line) => {
+    const p = place(DIAGNOSTIC.exec(line));
+    if (p !== undefined && isSyntax(p) && p.file.endsWith(".json"))
+        throw configSyntaxError(r, p);
+    const option = optionsError(r, line, p);
+    if (option !== undefined) {
+        r.refused ??= option;
+    }
+    else if (p === undefined) {
+        noteProgramLine(r, line);
+    }
+    else {
+        record(r, ownerOf(r, p, at), p);
+    }
+};
+const readOutput = (r, stdout) => {
+    r.lines = stdout.split("\n");
+    for (const [at, line] of r.lines.entries()) {
+        if (line.trim() === "" || /^\s/.test(line))
+            continue;
+        readLine(r, at, line);
+    }
+    if (r.refused !== undefined)
+        throw r.refused;
+};
+const ownersOf = (gs) => {
+    const owners = new Map();
+    for (const g of gs) {
+        for (const code of FLAG_CODES[targetOf(g)] ?? [])
+            owners.set(`${code}${targetOf(g) === "noUnusedParameters" ? "p" : ""}`, g.id);
+    }
+    return owners;
+};
+const baselineOf = (gs, flag) => gs.find((g) => targetOf(g) === flag)?.id;
+const tallyOf = (gs, baseline) => new Map([[baseline, []], ...gs.map((g) => [g.id, []])]);
+const readerOf = (gs, ctx, reply) => {
+    const project = join(relative(ctx.root, ctx.generatedDir), "tsconfig.json");
+    const baseline = baselineOf(gs, BASELINE) ?? BASELINE_ID;
+    return {
+        gs, ctx, project, lines: [], owners: ownersOf(gs), parameters: new Set(reply?.parameters ?? []),
+        baseline, nullGuardrail: baselineOf(gs, "strictNullChecks"), byGuardrail: tallyOf(gs, baseline), program: [], refused: undefined,
+    };
+};
+const killedResults = (r, ms) => [...r.byGuardrail].map(([guardrail, violations]) => ({ guardrail, status: "killed", violations, ms, command: `npx tsc -p ${r.project} --pretty false` }));
+const resultsOf = (r, ms) => {
+    const size = r.ctx.omitTscProgramSize === true ? {} : { files: r.program.length, bytes: r.program.reduce((n, f) => n + statSync(f).size, 0) };
+    return [...r.byGuardrail].map(([guardrail, violations]) => ({ guardrail, status: violations.length > 0 ? "fail" : "pass", violations, ms, ...size }));
+};
 const run = async (gs, _files, ctx) => {
     const budgetMs = ctx.unbudgeted === true ? undefined : Math.min(...gs.map((g) => g.budgetMs));
     const project = join(relative(ctx.root, ctx.generatedDir), "tsconfig.json");
     const { reply, ms } = await ask({
         cwd: ctx.root,
         project,
-        parameterCodes: FLAG_CODES.noUnusedParameters,
+        parameterCodes: FLAG_CODES.noUnusedParameters ?? [],
         lockedConfig: ctx.lockedTscConfig,
         includeProgramSize: ctx.omitTscProgramSize !== true,
     }, budgetMs, ctx.signal);
     if (reply?.configError !== undefined)
         throw new RecordError(reply.configError.file, "", reply.configError.message);
-    const killed = reply === undefined;
-    const stdout = reply?.stdout ?? "";
-    const owners = new Map();
-    for (const g of gs)
-        for (const code of FLAG_CODES[targetOf(g)] ?? [])
-            owners.set(`${code}${targetOf(g) === "noUnusedParameters" ? "p" : ""}`, g.id);
-    const parameters = new Set(reply?.parameters ?? []);
-    const baseline = gs.find((g) => targetOf(g) === BASELINE)?.id ?? BASELINE_ID;
-    const byGuardrail = new Map([[baseline, []], ...gs.map((g) => [g.id, []])]);
-    const program = [];
-    const optionsError = (line, m) => {
-        const bare = m === null ? OPTIONS_DIAGNOSTIC.exec(line) : null;
-        if (bare === null && (m === null || !m[2].endsWith(".json")))
-            return undefined;
-        const [at, code, text] = bare === null ? [` at ${m[1]}`, m[4], m[5]] : ["", bare[1], bare[2]];
-        const refusal = `tsc refused the compiler options${at}: TS${code}: ${text}`;
-        if (m !== null && m[2] === project) {
-            const key = /"([^"]+)"\s*:/.exec(readFileSync(join(ctx.root, project), "utf8").split("\n")[Number(m[3]) - 1] ?? "")?.[1] ?? "";
-            const related = (flag) => flag === key || (PREREQUISITES[flag] ?? []).includes(key) || (PREREQUISITES[key] ?? []).includes(flag);
-            const guilty = gs.filter((g) => g.options !== undefined && related(targetOf(g)));
-            if (guilty.length > 0) {
-                const names = guilty.map((g) => `${g.id} (${g.implementation} options ${JSON.stringify(g.options)})`).join(", ");
-                return new RecordError(join(ctx.root, project), `/compilerOptions/${key}`, `${refusal} The Guardrail options of ${names} produce it. Next action: change or remove the options of ${guilty.map((g) => g.id).join(", ")} so tsc accepts them, then run warden compile and warden check again.`);
-            }
-        }
-        const tsconfig = m === null || m[2] === project ? join(ctx.root, "tsconfig.json") : resolve(ctx.root, m[2]);
-        return new RecordError(tsconfig, "/compilerOptions", `${refusal} Next action: change compilerOptions in ${tsconfig} so tsc accepts them, then run warden check again.`);
-    };
-    if (!killed) {
-        let refused;
-        const lines = stdout.split("\n");
-        const nullGuardrail = gs.find((g) => targetOf(g) === "strictNullChecks")?.id;
-        const assignsNull = (at) => {
-            for (let i = at; i < lines.length; i++) {
-                if (i > at && !/^\s+\S/.test(lines[i]))
-                    return false;
-                if (NULL_ASSIGNMENT.test(lines[i]))
-                    return true;
-            }
-            return false;
-        };
-        for (const [at, line] of lines.entries()) {
-            if (line.trim() === "" || /^\s/.test(line))
-                continue;
-            const m = DIAGNOSTIC.exec(line);
-            const syntax = m !== null && Number(m[4]) >= 1000 && Number(m[4]) < 2000;
-            if (syntax && m[2]?.endsWith(".json")) {
-                const config = resolve(ctx.root, m[2]);
-                throw new RecordError(config, "", `tsc could not parse the configuration at ${m[1]}: TS${m[4]}: ${m[5]}. Next action: fix the syntax in ${config}:${m[3]}, then run warden check again.`);
-            }
-            const option = optionsError(line, m);
-            if (option !== undefined) {
-                refused ??= option;
-                continue;
-            }
-            if (m === null && isAbsolute(line)) {
-                program.push(line);
-                continue;
-            }
-            if (m === null)
-                throw new Error(`tsc printed an unparsable line: ${line}`);
-            const code = Number(m[4]);
-            const guardrail = syntax ? PARSE_ERROR : (owners.get(`${code}${parameters.has(m[1]) ? "p" : ""}`) ?? (nullGuardrail !== undefined && assignsNull(at) ? nullGuardrail : baseline));
-            if (!byGuardrail.has(guardrail))
-                byGuardrail.set(guardrail, []);
-            byGuardrail.get(guardrail).push({
-                guardrail,
-                file: m[2],
-                line: Number(m[3]),
-                message: `TS${m[4]}: ${m[5]}`,
-            });
-        }
-        if (refused !== undefined)
-            throw refused;
-    }
-    const parsed = [...byGuardrail.values()].some((v) => v.length > 0);
-    if (!killed && reply.code !== 0 && !parsed) {
+    if (reply === undefined)
+        return killedResults(readerOf(gs, ctx, reply), ms);
+    const r = readerOf(gs, ctx, reply);
+    readOutput(r, reply.stdout);
+    const parsed = [...r.byGuardrail.values()].some((v) => v.length > 0);
+    if (reply.code !== 0 && !parsed) {
         throw new Error(`tsc exited with ${reply.code} and printed no diagnostics`);
     }
-    const size = ctx.omitTscProgramSize === true ? {} : { files: program.length, bytes: program.reduce((n, f) => n + statSync(f).size, 0) };
-    return [...byGuardrail].map(([guardrail, violations]) => killed
-        ? { guardrail, status: "killed", violations, ms, command: `npx tsc -p ${project} --pretty false` }
-        : { guardrail, status: violations.length > 0 ? "fail" : "pass", violations, ms, ...size });
+    return resultsOf(r, ms);
 };
 export const tscAdapter = { id: "tsc", needs: [{ file: "tsconfig.json" }], emit, run };

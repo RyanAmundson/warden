@@ -1,4 +1,4 @@
-export type AdapterType =
+type AdapterType =
   | "Linter"
   | "Type checker"
   | "Static analyzer"

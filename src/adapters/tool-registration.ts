@@ -1,8 +1,112 @@
 import { readFileSync } from "node:fs";
 import { RecordError } from "../records/load.js";
+import type { Guardrail } from "../records/types.js";
 import { LAUNCHER_HEADER_BYTES, declaredTools, launcherInterpreter, normalToolCommand, scriptCommand, toolFile, toolPath } from "../records/tools.js";
 import { blobHeader, mergeBase, showAtCommit, treeBlobsAt } from "../runner/changed.js";
-import type { Adapter, Violation } from "./types.js";
+import type { Adapter, RunContext, RunResult, Violation } from "./types.js";
+
+interface Registry {
+  ctx: RunContext;
+  files: string[];
+  available: Set<string>;
+  registrations: Set<string>;
+}
+
+interface Scene {
+  guardrail: Guardrail;
+  ctx: RunContext;
+  available: Set<string>;
+  registrations: Set<string>;
+  violations: Violation[];
+  reported: Set<string>;
+}
+
+interface BaseBlob {
+  mode: string;
+  oid: string;
+}
+
+const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+
+const listOr = (name: string, value: unknown, fallback: string[]): string[] => {
+  if (value === undefined) return fallback;
+  if (isList(value) && value.every((item): item is string => typeof item === "string")) return value;
+  throw new Error(`tool-registration setting ${name} must be a list of strings`);
+};
+
+const report = ({ guardrail, registrations, reported, violations }: Scene, file: string, tool: string, command: string): void => {
+  if (registrations.has(command) || reported.has(command)) return;
+  reported.add(command);
+  violations.push({
+    guardrail: guardrail.id, file, line: 1, message: `New ${tool} has no tool Capability.`,
+    doThis: `Register ${command} in an enabled tool Capability, then compile and sign the policy.`,
+  });
+};
+
+const newManifestTools = async (scene: Scene, at: string, file: string): Promise<void> => {
+  const { ctx } = scene;
+  const manifest = toolFile(ctx.root, file);
+  if (manifest === undefined) throw new RecordError(file, "", "A monitored npm manifest must be a regular file in the checkout. Next action: restore the regular file and rerun the check.");
+  const before = new Set(declaredTools(file, showAtCommit(ctx.root, at, file)).map(({ kind, name }) => `${kind}/${name}`));
+  const tools = declaredTools(file, readFileSync(manifest.path, "utf8"));
+  for (const entry of tools) {
+    const { kind, name } = entry;
+    if (before.has(`${kind}/${name}`)) continue;
+    const command = entry.kind === "script" ? entry.command : scriptCommand(ctx.root, entry.file, true);
+    if (command === undefined) throw new RecordError(file, `/bin/${name}`, "The new npm bin needs a local launcher. Next action: restore the executable or interpreter script named by the bin entry.");
+    report(scene, file, `npm ${kind} ${name}`, command);
+  }
+};
+
+const newLauncher = async (scene: Scene, file: string, before: BaseBlob | undefined): Promise<void> => {
+  const { ctx } = scene;
+  if (before?.mode === "100755") return;
+  const command = scriptCommand(ctx.root, file);
+  if (command === undefined) return;
+  if (before !== undefined && launcherInterpreter(await blobHeader(ctx.root, before.oid, LAUNCHER_HEADER_BYTES)) !== undefined) return;
+  if (!toolPath(file)) throw new RecordError(file, "", "A new launcher needs a portable path. Next action: rename it to use letters, digits, dots, dashes, or underscores.");
+  report(scene, file, "standalone script", command);
+};
+
+const scopedBy = (files: string[], folders: string[]): string[] => files.filter((file) => folders.some((folder) => file.startsWith(`${folder}/`)));
+
+interface Scope {
+  at: string;
+  manifests: string[];
+  scoped: string[];
+  baseFiles: Map<string, BaseBlob> | undefined;
+}
+
+const scopeOf = async (registry: Registry, g: Guardrail): Promise<Scope> => {
+  const { ctx } = registry;
+  if (ctx.base === undefined) throw new RecordError("", "/base", "Tool registration needs a comparison base. Next action: supply --base to warden check.");
+  const at = ctx.mergeBase ?? mergeBase(ctx.root, ctx.base);
+  const settings = ctx.settingsOf?.(g);
+  const manifests = listOr("manifests", settings?.manifests, ["package.json"]);
+  const folders = listOr("scriptFolders", settings?.scriptFolders, ["scripts"]);
+  const scoped = scopedBy(registry.files, folders);
+  return { at, manifests, scoped, baseFiles: scoped.length === 0 ? undefined : await treeBlobsAt(ctx.root, at, folders) };
+};
+
+const judge = async (scene: Scene, { at, manifests, scoped, baseFiles }: Scope): Promise<void> => {
+  for (const file of manifests) {
+    if (scene.available.has(file)) await newManifestTools(scene, at, file);
+  }
+  for (const file of scoped) await newLauncher(scene, file, baseFiles?.get(file));
+};
+
+const finished = (scene: Scene, start: number): RunResult => ({
+  guardrail: scene.guardrail.id, status: scene.violations.length === 0 ? "pass" : "fail", violations: scene.violations,
+  ms: performance.now() - start + (scene.ctx.projectInventory?.discoveryMs ?? 0),
+});
+
+const check = async (registry: Registry, g: Guardrail): Promise<RunResult> => {
+  const start = performance.now();
+  const scope = await scopeOf(registry, g);
+  const scene: Scene = { guardrail: g, ctx: registry.ctx, available: registry.available, registrations: registry.registrations, violations: [], reported: new Set() };
+  await judge(scene, scope);
+  return finished(scene, start);
+};
 
 export const toolRegistrationAdapter: Adapter = {
   id: "tool",
@@ -16,53 +120,9 @@ export const toolRegistrationAdapter: Adapter = {
     return {};
   },
   run: async (gs, files, ctx) => {
-    const available = new Set(files);
-    const registrations = new Set((ctx.toolCommands ?? []).map(normalToolCommand));
-    const results = [];
-    for (const g of gs) {
-      const start = performance.now();
-      if (ctx.base === undefined) throw new RecordError("", "/base", "Tool registration needs a comparison base. Next action: supply --base to warden check.");
-      const at = ctx.mergeBase ?? mergeBase(ctx.root, ctx.base);
-      const settings = ctx.settingsOf?.(g);
-      const manifests = (settings?.manifests ?? ["package.json"]) as string[];
-      const folders = (settings?.scriptFolders ?? ["scripts"]) as string[];
-      const scoped = files.filter((file) => folders.some((folder) => file.startsWith(`${folder}/`)));
-      const baseFiles = scoped.length === 0 ? undefined : await treeBlobsAt(ctx.root, at, folders);
-      const violations: Violation[] = [];
-      const reported = new Set<string>();
-      const report = (file: string, tool: string, command: string): void => {
-        if (registrations.has(command) || reported.has(command)) return;
-        reported.add(command);
-        violations.push({
-          guardrail: g.id, file, line: 1, message: `New ${tool} has no tool Capability.`,
-          doThis: `Register ${command} in an enabled tool Capability, then compile and sign the policy.`,
-        });
-      };
-      for (const file of manifests) {
-        if (!available.has(file)) continue;
-        const manifest = toolFile(ctx.root, file);
-        if (manifest === undefined) throw new RecordError(file, "", "A monitored npm manifest must be a regular file in the checkout. Next action: restore the regular file and rerun the check.");
-        const before = new Set(declaredTools(file, showAtCommit(ctx.root, at, file)).map(({ kind, name }) => `${kind}/${name}`));
-        const tools = declaredTools(file, readFileSync(manifest.path, "utf8"));
-        for (const entry of tools) {
-          const { kind, name } = entry;
-          if (before.has(`${kind}/${name}`)) continue;
-          const command = entry.kind === "script" ? entry.command : scriptCommand(ctx.root, entry.file, true);
-          if (command === undefined) throw new RecordError(file, `/bin/${name}`, "The new npm bin needs a local launcher. Next action: restore the executable or interpreter script named by the bin entry.");
-          report(file, `npm ${kind} ${name}`, command);
-        }
-      }
-      for (const file of scoped) {
-        const before = baseFiles?.get(file);
-        if (before?.mode === "100755") continue;
-        const command = scriptCommand(ctx.root, file);
-        if (command === undefined) continue;
-        if (before !== undefined && launcherInterpreter(await blobHeader(ctx.root, before.oid, LAUNCHER_HEADER_BYTES)) !== undefined) continue;
-        if (!toolPath(file)) throw new RecordError(file, "", "A new launcher needs a portable path. Next action: rename it to use letters, digits, dots, dashes, or underscores.");
-        report(file, "standalone script", command);
-      }
-      results.push({ guardrail: g.id, status: violations.length === 0 ? "pass" as const : "fail" as const, violations, ms: performance.now() - start + (ctx.projectInventory?.discoveryMs ?? 0) });
-    }
+    const registry: Registry = { ctx, files, available: new Set(files), registrations: new Set((ctx.toolCommands ?? []).map(normalToolCommand)) };
+    const results: RunResult[] = [];
+    for (const g of gs) results.push(await check(registry, g));
     return results;
   },
 };

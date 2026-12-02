@@ -2,8 +2,9 @@ import { readSync, writeSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import net, { Server, Socket } from "node:net";
 import os from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { extname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+const { markdownAnchors, markdownLinks, markdownListLabels, markdownProse, markdownSections } = await import(new URL(`./sandbox-markdown${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href);
 const refuse = (owner, key, what) => {
     Object.defineProperty(owner, key, {
         value: () => {
@@ -13,7 +14,9 @@ const refuse = (owner, key, what) => {
         configurable: false,
     });
 };
-const pipe = process.stderr._handle?.constructor;
+const isConstructed = (value) => typeof value === "object" && value !== null && typeof Reflect.get(value, "constructor") === "function";
+const stderrHandle = Reflect.get(process.stderr, "_handle");
+const pipe = isConstructed(stderrHandle) ? stderrHandle.constructor : undefined;
 if (pipe?.name !== "Pipe")
     throw new Error(`Warden's sandbox found stderr on ${pipe?.name ?? "no handle"}, not a Pipe, so it cannot lock raw sockets. Next action: spawn the sandbox child with stdio set to pipe.`);
 refuse(Socket.prototype, "connect", "socket connections");
@@ -34,6 +37,7 @@ const encode = Buffer.from.bind(Buffer);
 const writeReply = writeSync;
 const readInput = readSync;
 const block = Atomics.wait;
+const codeOf = (cause) => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
 const send = (tag, value) => {
     const line = encode(`${tag} ${stringify(value)}\n`);
     for (let at = 0; at < line.length;) {
@@ -41,13 +45,13 @@ const send = (tag, value) => {
             at += writeReply(3, line, at);
         }
         catch (cause) {
-            if (cause.code !== "EAGAIN")
+            if (codeOf(cause) !== "EAGAIN")
                 throw cause;
             block(pause, 0, 0, 1);
         }
     }
 };
-process.stdout.write = ((chunk) => process.stderr.write(chunk));
+process.stdout.write = (chunk) => process.stderr.write(chunk);
 let buffered = Buffer.alloc(0);
 const chunk = Buffer.alloc(1 << 16);
 const nextLine = () => {
@@ -63,7 +67,7 @@ const nextLine = () => {
             n = readInput(0, chunk, 0, chunk.length, null);
         }
         catch (cause) {
-            if (cause.code !== "EAGAIN")
+            if (codeOf(cause) !== "EAGAIN")
                 throw cause;
             block(pause, 0, 0, 1);
             continue;
@@ -78,145 +82,47 @@ const failed = (failure) => Object.assign(new Error(failure.message), { failure 
 const fail = (e, what, action = `fix ${e.name} in ${e.file}`) => {
     throw failed({ file: e.packFile, pointer: e.pointer, message: `Guardrail ${e.guardrail}: ${what}. Next action: ${action}, then run warden compile.` });
 };
+const isRecord = (value) => typeof value === "object" && value !== null;
 const load = async (e) => {
-    let shipped = {};
+    let shipped;
     try {
         shipped = (await import(pathToFileURL(e.real).href)).default ?? {};
     }
     catch (cause) {
         fail(e, `${e.file} does not load: ${causeOf(cause)}`, `fix ${e.file}`);
     }
-    if (typeof shipped !== "object" || !Object.hasOwn(shipped, e.name))
+    if (!isRecord(shipped) || !Object.hasOwn(shipped, e.name))
         fail(e, `${e.file} exports no ${e.name}`, `add ${e.name} to the default export of ${e.file}`);
-    return shipped[e.name];
+    return Reflect.get(shipped, e.name);
 };
+const isSpan = (line, endLine) => (line === undefined && endLine === undefined) ||
+    (typeof line === "number" && Number.isInteger(line) && (endLine === undefined || (typeof endLine === "number" && Number.isInteger(endLine) && endLine >= line)));
 const isFinding = (f) => {
-    if (typeof f !== "object" || f === null)
+    if (!isRecord(f))
         return false;
     const { file, message, line, endLine, doThis } = f;
-    const lines = (line === undefined && endLine === undefined) || (Number.isInteger(line) && (endLine === undefined || (Number.isInteger(endLine) && endLine >= line)));
-    return typeof file === "string" && typeof message === "string" && lines && (doThis === undefined || typeof doThis === "string");
+    return typeof file === "string" && typeof message === "string" && isSpan(line, endLine) && (doThis === undefined || typeof doThis === "string");
 };
 const tree = async ({ entry, input }, reply) => {
     const check = await load(entry);
     if (typeof check !== "function")
         fail(entry, `${entry.implementation} in ${entry.file} is not a function`);
+    const ask = (kind, file) => {
+        reply({ [kind]: file });
+        const parsed = parse(nextLine() ?? "{}");
+        return isRecord(parsed) ? parsed : {};
+    };
     const read = (file) => {
-        reply({ read: file });
-        const answer = parse(nextLine() ?? "{}");
-        if (answer.text === undefined)
-            throw new Error(answer.error ?? `no text for ${file}`);
-        return answer.text;
+        const { text, error } = ask("read", file);
+        if (typeof text !== "string")
+            throw new Error(String(error ?? `no text for ${file}`));
+        return text;
     };
     const loadModule = (file) => {
-        reply({ load: file });
-        const answer = parse(nextLine() ?? "{}");
+        const answer = ask("load", file);
         if (answer.error !== undefined || !Object.hasOwn(answer, "value"))
-            throw new Error(answer.error ?? `no value for ${file}`);
+            throw new Error(String(answer.error ?? `no value for ${file}`));
         return answer.value;
-    };
-    const markdownSections = (text) => {
-        const { marked } = require("marked");
-        return marked.lexer(text)
-            .filter((token) => token.type === "heading" && token.depth === 2)
-            .map((token) => token.text);
-    };
-    const markdownListLabels = (text, section) => {
-        const { marked } = require("marked");
-        const labels = [];
-        let inside = false;
-        for (const token of marked.lexer(text)) {
-            if (token.type === "heading" && token.depth <= 2) {
-                inside = token.depth === 2 && token.text === section;
-            }
-            if (!inside || token.type !== "list")
-                continue;
-            for (const item of token.items) {
-                const firstBlock = item.tokens[0];
-                if (firstBlock?.type !== "text" && firstBlock?.type !== "paragraph")
-                    continue;
-                const firstLabel = firstBlock.tokens?.[0];
-                if (firstLabel?.type === "codespan")
-                    labels.push(firstLabel.text);
-            }
-        }
-        return labels;
-    };
-    const markdownLinks = (text) => {
-        const { marked } = require("marked");
-        const { decodeHTMLAttribute } = require("entities");
-        const links = [];
-        marked.walkTokens(marked.lexer(text), (token) => {
-            if (token.type === "link" || token.type === "image") {
-                const { href } = token;
-                links.push(decodeHTMLAttribute(href));
-            }
-        });
-        return links;
-    };
-    const markdownProse = (text, canonicalDefinition = false) => {
-        const { marked } = require("marked");
-        const { decodeHTML } = require("entities");
-        const inlineText = (tokens) => tokens.map((token) => {
-            if (token.type === "html")
-                return canonicalDefinition ? token.raw : "";
-            if (token.type === "image")
-                return "";
-            if (token.type === "br")
-                return " ";
-            if ("tokens" in token && Array.isArray(token.tokens))
-                return inlineText(token.tokens);
-            if ("text" in token && typeof token.text === "string") {
-                return token.type === "codespan" ? token.text : decodeHTML(token.text);
-            }
-            return "";
-        }).join("");
-        if (canonicalDefinition)
-            return [inlineText(marked.Lexer.lexInline(text))];
-        const blocks = [];
-        marked.walkTokens(marked.lexer(text), (token) => {
-            if (token.type === "paragraph")
-                blocks.push(inlineText(token.tokens ?? []));
-            if (token.type === "text" && Array.isArray(token.tokens))
-                blocks.push(inlineText(token.tokens));
-            if (token.type === "table") {
-                for (const row of [token.header, ...token.rows]) {
-                    for (const cell of row)
-                        blocks.push(inlineText(cell.tokens));
-                }
-            }
-        });
-        return blocks;
-    };
-    const markdownAnchors = (text) => {
-        const { Marked } = require("marked");
-        const { default: GithubSlugger } = require("github-slugger");
-        const { parseFragment, defaultTreeAdapter } = require("parse5");
-        const slugger = new GithubSlugger();
-        const anchors = [];
-        const renderer = new Marked({
-            renderer: {
-                html: ({ text }) => text.replace(/<(\/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext))(?=[\s/>])/gi, "&lt;$1"),
-            },
-        });
-        const headingText = (node) => {
-            if (defaultTreeAdapter.isTextNode(node))
-                return node.value;
-            return "childNodes" in node ? node.childNodes.map(headingText).join("") : "";
-        };
-        const visit = (node) => {
-            if (defaultTreeAdapter.isElementNode(node)) {
-                if (/^h[1-6]$/.test(node.tagName))
-                    anchors.push(slugger.slug(headingText(node).trim()));
-                const name = node.tagName === "a" ? node.attrs.find((attribute) => attribute.name === "name") : undefined;
-                if (name !== undefined)
-                    anchors.push(name.value);
-            }
-            if ("childNodes" in node)
-                node.childNodes.forEach(visit);
-        };
-        visit(parseFragment(renderer.parse(text, { async: false })));
-        return anchors;
     };
     const start = performance.now();
     let found;
@@ -235,6 +141,21 @@ const tree = async ({ entry, input }, reply) => {
     }
     return { found, ms };
 };
+const isRule = (value) => isRecord(value) && typeof value.create === "function";
+const pluginsOf = async (entries) => {
+    const plugins = {};
+    for (const e of entries) {
+        const rule = await load(e);
+        if (!isRule(rule))
+            fail(e, `${e.implementation} in ${e.file} is not an ESLint rule`);
+        (plugins[e.namespace] ??= { meta: { name: e.namespace }, rules: {} }).rules[e.name] = rule;
+    }
+    return plugins;
+};
+const blamedRule = (cause) => {
+    const said = /Rule: "([^"]+)"|loading rule '([^']+)'/.exec(cause instanceof Error ? cause.message : "");
+    return said?.[1] ?? said?.[2];
+};
 const lint = async ({ root, entries, config, texts }) => {
     const [{ Linter }, { default: tseslint }] = await Promise.all([import("eslint"), import("typescript-eslint")]);
     const espree = createRequire(require.resolve("eslint/package.json"))("espree");
@@ -243,9 +164,7 @@ const lint = async ({ root, entries, config, texts }) => {
             return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
         },
     };
-    const plugins = {};
-    for (const e of entries)
-        (plugins[e.namespace] ??= { meta: { name: e.namespace }, rules: {} }).rules[e.name] = await load(e);
+    const plugins = await pluginsOf(entries);
     const linter = new Linter({ cwd: root });
     const configs = [
         { plugins },
@@ -264,9 +183,7 @@ const lint = async ({ root, entries, config, texts }) => {
             messages = linter.verifyAndFix(text, configs, options).messages;
         }
         catch (cause) {
-            const said = /Rule: "([^"]+)"|loading rule '([^']+)'/.exec(cause instanceof Error ? cause.message : "");
-            const rule = said?.[1] ?? said?.[2];
-            const e = entries.find((x) => `${x.namespace}/${x.name}` === rule);
+            const e = entries.find((x) => `${x.namespace}/${x.name}` === blamedRule(cause));
             if (e === undefined)
                 throw cause;
             fail(e, `${e.implementation} in ${e.file} threw while linting ${file}: ${causeOf(cause)}`);
@@ -277,14 +194,17 @@ const lint = async ({ root, entries, config, texts }) => {
     }
     return { results };
 };
+const isMessage = (value) => isRecord(value) && typeof value.tag === "string" && isRecord(value.job) && (value.job.kind === "tree" || value.job.kind === "eslint");
 for (let line = nextLine(); line !== undefined; line = nextLine()) {
-    const { tag, job } = parse(line);
-    const reply = (value) => send(tag, value);
+    const message = parse(line);
+    if (!isMessage(message))
+        throw new Error("Warden's sandbox received a job it cannot read. Next action: rerun the same warden command.");
+    const reply = (value) => send(message.tag, value);
     try {
-        reply({ done: await (job.kind === "tree" ? tree(job, reply) : lint(job)) });
+        reply({ done: await (message.job.kind === "tree" ? tree(message.job, reply) : lint(message.job)) });
     }
     catch (cause) {
-        const failure = cause.failure;
+        const failure = isRecord(cause) ? cause.failure : undefined;
         reply(failure === undefined ? { crash: `${cause instanceof Error ? cause.name : "Error"}: ${causeOf(cause)}` } : { failure });
     }
 }

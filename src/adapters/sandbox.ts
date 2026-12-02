@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join, resolve } from "node:path";
+import { Socket } from "node:net";
 import { createInterface } from "node:readline";
-import { Readable, type Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { RecordError, findWardenRoot } from "../records/load.js";
 import type { PackEntry } from "./pack-code.js";
@@ -13,24 +13,49 @@ const CHILD = fileURLToPath(new URL(`./sandbox-child${extname(fileURLToPath(impo
 
 const STDERR_LINES = 20;
 
-interface Reply {
-  read?: string;
-  load?: string;
-  done?: unknown;
-  failure?: { file: string; pointer: string; message: string };
-  crash?: string;
+interface Failure {
+  file: string;
+  pointer: string;
+  message: string;
 }
 
+type Reply<T> = { read: string } | { load: string } | { crash: string } | { failure: Failure } | { done: T };
+
+type Reader = (file: string) => string;
+
+type Loader = (file: string) => unknown;
+
 interface Box {
-  proc: ChildProcessByStdio<Writable, null, Readable>;
-  replies: Readable;
+  proc: ChildProcessByStdio<Socket, null, Socket>;
+  replies: Socket;
   guard: ChildProcess;
   packDir: string;
   stderr: string[];
   exited: boolean;
-  onReply?: (line: string) => void;
-  onExit?: () => void;
+  onReply?: ((line: string) => void) | undefined;
+  onExit?: (() => void) | undefined;
   queue: Promise<unknown>;
+}
+
+interface SandboxCall {
+  signal?: AbortSignal | undefined;
+  load?: Loader | undefined;
+}
+
+interface Run {
+  box: Box;
+  blamed: PackEntry;
+  job: object;
+  read: Reader;
+  signal: AbortSignal | undefined;
+  load: Loader | undefined;
+  tag: string;
+}
+
+interface Setter<T> {
+  finish: () => void;
+  resolve: (value: T) => void;
+  reject: (reason: unknown) => void;
 }
 
 const GUARD = 'process.stdin.on("end", () => { try { process.kill(Number(process.argv[1]), "SIGKILL"); } catch {} process.exit(0); }); process.stdin.resume();';
@@ -57,7 +82,7 @@ const installDirs = (): string[] => {
 };
 
 const idle = (b: Box, quiet: boolean): void => {
-  for (const handle of [b.proc, b.proc.stdin, b.replies, b.proc.stderr] as unknown as { ref(): void; unref(): void }[]) {
+  for (const handle of [b.proc, b.proc.stdin, b.replies, b.proc.stderr]) {
     if (quiet) handle.unref();
     else handle.ref();
   }
@@ -74,17 +99,20 @@ process.on("exit", () => {
   for (const b of boxes.values()) stop(b);
 });
 
+const isPiped = (proc: ChildProcess): proc is ChildProcessByStdio<Socket, null, Socket> => proc.stdin instanceof Socket && proc.stderr instanceof Socket;
+
 const start = (packDir: string): Box => {
   const dirs = new Set([...installDirs(), ...hops(packDir)]);
-  const proc = spawn(process.execPath, ["--permission", "--no-experimental-sqlite", ...[...dirs].map((d) => `--allow-fs-read=${d}`), CHILD], { stdio: ["pipe", "ignore", "pipe", "pipe"], env: {} }) as ChildProcessByStdio<Writable, null, Readable>;
-  const replies = proc.stdio[3];
-  if (!(replies instanceof Readable)) {
-    proc.kill("SIGKILL");
+  const child = spawn(process.execPath, ["--permission", "--no-experimental-sqlite", ...[...dirs].map((d) => `--allow-fs-read=${d}`), CHILD], { stdio: ["pipe", "ignore", "pipe", "pipe"], env: {} });
+  const replies = child.stdio[3];
+  if (!isPiped(child) || !(replies instanceof Socket)) {
+    child.kill("SIGKILL");
     throw new Error("Warden could not open the sandbox reply pipe");
   }
+  const proc = child;
   const guard = spawn(process.execPath, ["-e", GUARD, String(proc.pid)], { stdio: ["pipe", "ignore", "ignore"], env: {} });
   guard.unref();
-  (guard.stdin as unknown as { unref(): void }).unref();
+  if (guard.stdin instanceof Socket) guard.stdin.unref();
   guard.stdin.on("error", () => undefined);
   const b: Box = { proc, replies, guard, packDir, stderr: [], exited: false, queue: Promise.resolve() };
   createInterface({ input: replies }).on("line", (line) => b.onReply?.(line)).on("close", () => {
@@ -113,84 +141,102 @@ const crashed = (entry: PackEntry, detail: string): RecordError =>
 
 const oneLine = (text: string): string => text.trim().replace(/\s*\n\s*/g, " ").replace(/\.$/, "");
 
-const decodeReply = (line: string, tag: string): Reply | undefined => {
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isFailure = (value: unknown): value is Failure =>
+  isRecord(value) && typeof value.file === "string" && typeof value.pointer === "string" && typeof value.message === "string";
+
+const isReply = <T>(reply: Reply<T>): boolean =>
+  "read" in reply ? typeof reply.read === "string"
+  : "load" in reply ? typeof reply.load === "string"
+  : "crash" in reply ? typeof reply.crash === "string"
+  : "failure" in reply ? isFailure(reply.failure)
+  : "done" in reply;
+
+const replyTo = <T>(text: string): Reply<T> | undefined => {
+  const reply: Reply<T> | null = JSON.parse(text);
+  if (reply === null || typeof reply !== "object" || Object.keys(reply).length !== 1) return undefined;
+  return isReply(reply) ? reply : undefined;
+};
+
+const decodeReply = <T>(line: string, tag: string): Reply<T> | undefined => {
   const prefix = `${tag} `;
   if (!line.startsWith(prefix)) return undefined;
   try {
-    const reply = JSON.parse(line.slice(prefix.length)) as Reply | null;
-    if (reply === null || typeof reply !== "object" || Object.keys(reply).length !== 1) return undefined;
-    if (typeof reply.read === "string" || typeof reply.load === "string" || typeof reply.crash === "string" || Object.hasOwn(reply, "done")) return reply;
-    const failure = reply.failure;
-    return typeof failure?.file === "string" && typeof failure.pointer === "string" && typeof failure.message === "string" ? reply : undefined;
+    return replyTo<T>(line.slice(prefix.length));
   } catch {
     return undefined;
   }
 };
 
-export function inSandbox<T>(blamed: PackEntry, job: object, read: (file: string) => string, signal?: AbortSignal, load?: (file: string) => unknown): Promise<T> {
-  const b = boxFor(realpathSync(blamed.packDir));
-  const run = (): Promise<T> =>
-    new Promise<T>((resolve, reject) => {
-      signal?.throwIfAborted();
-      if (b.exited) {
-        reject(crashed(blamed, b.stderr.at(-1) ?? "it exited"));
-        return;
-      }
-      const finish = (): void => {
-        b.onReply = undefined;
-        b.onExit = undefined;
-        signal?.removeEventListener("abort", abort);
-        idle(b, true);
-      };
-      const abort = (): void => {
-        finish();
-        stop(b);
-        reject(signal?.reason);
-      };
-      signal?.addEventListener("abort", abort, { once: true });
-      b.onExit = () => {
-        finish();
-        reject(crashed(blamed, b.stderr.at(-1) ?? "it exited"));
-      };
-      const tag = randomUUID();
-      b.onReply = (line) => {
-        const reply = decodeReply(line, tag);
-        if (reply === undefined) {
-          finish();
-          stop(b);
-          reject(crashed(blamed, "it sent an invalid reply for the active request"));
-          return;
-        }
-        if (reply.read !== undefined) {
-          let answer: { text: string } | { error: string };
-          try {
-            answer = { text: read(reply.read) };
-          } catch (cause) {
-            answer = { error: (cause as Error).message };
-          }
-          b.proc.stdin.write(`${JSON.stringify(answer)}\n`);
-          return;
-        }
-        if (reply.load !== undefined) {
-          let answer: { value: unknown } | { error: string };
-          try {
-            if (load === undefined) throw new Error("this adapter loads no modules");
-            answer = { value: load(reply.load) };
-          } catch (cause) {
-            answer = { error: (cause as Error).message };
-          }
-          b.proc.stdin.write(`${JSON.stringify(answer)}\n`);
-          return;
-        }
-        finish();
-        if (reply.failure !== undefined) reject(new RecordError(reply.failure.file, reply.failure.pointer, reply.failure.message));
-        else if (reply.crash !== undefined) reject(crashed(blamed, reply.crash));
-        else resolve(reply.done as T);
-      };
-      idle(b, false);
-      b.proc.stdin.write(`${JSON.stringify({ tag, job })}\n`);
-    });
-  const next = b.queue.then(run, run);
-  b.queue = next.catch(() => undefined);
+const messageOf = (cause: unknown): unknown => (isRecord(cause) ? cause.message : undefined);
+
+const textOf = (read: Reader, file: string): { text: string } | { error: unknown } => {
+  try {
+    return { text: read(file) };
+  } catch (cause) {
+    return { error: messageOf(cause) };
+  }
+};
+
+const valueOf = (load: Loader | undefined, file: string): { value: unknown } | { error: unknown } => {
+  try {
+    if (load === undefined) throw new Error("this adapter loads no modules");
+    return { value: load(file) };
+  } catch (cause) {
+    return { error: messageOf(cause) };
+  }
+};
+
+const settle = <T>(line: string, run: Run, s: Setter<T>): void => {
+  const reply = decodeReply<T>(line, run.tag);
+  if (reply === undefined) {
+    s.finish();
+    stop(run.box);
+    s.reject(crashed(run.blamed, "it sent an invalid reply for the active request"));
+  } else if ("read" in reply) run.box.proc.stdin.write(`${JSON.stringify(textOf(run.read, reply.read))}\n`);
+  else if ("load" in reply) run.box.proc.stdin.write(`${JSON.stringify(valueOf(run.load, reply.load))}\n`);
+  else {
+    s.finish();
+    if ("failure" in reply) s.reject(new RecordError(reply.failure.file, reply.failure.pointer, reply.failure.message));
+    else if ("crash" in reply) s.reject(crashed(run.blamed, reply.crash));
+    else s.resolve(reply.done);
+  }
+};
+
+const ask = <T>(run: Run): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const b = run.box;
+    run.signal?.throwIfAborted();
+    if (b.exited) {
+      reject(crashed(run.blamed, b.stderr.at(-1) ?? "it exited"));
+      return;
+    }
+    const finish = (): void => {
+      b.onReply = undefined;
+      b.onExit = undefined;
+      run.signal?.removeEventListener("abort", abort);
+      idle(b, true);
+    };
+    const abort = (): void => {
+      finish();
+      stop(b);
+      reject(run.signal?.reason);
+    };
+    run.signal?.addEventListener("abort", abort, { once: true });
+    b.onExit = () => {
+      finish();
+      reject(crashed(run.blamed, b.stderr.at(-1) ?? "it exited"));
+    };
+    run.tag = randomUUID();
+    b.onReply = (line) => settle(line, run, { finish, resolve, reject });
+    idle(b, false);
+    b.proc.stdin.write(`${JSON.stringify({ tag: run.tag, job: run.job })}\n`);
+  });
+
+export function inSandbox<T>(blamed: PackEntry, job: object, read: Reader, call: SandboxCall = {}): Promise<T> {
+  const run: Run = { box: boxFor(realpathSync(blamed.packDir)), blamed, job, read, signal: call.signal, load: call.load, tag: "" };
+  const next = run.box.queue.then(() => ask<T>(run), () => ask<T>(run));
+  run.box.queue = next.catch(() => undefined);
   return next;
 }

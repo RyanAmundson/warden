@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url";
 import { RecordError } from "../records/load.js";
 import { enabledOn, pathGroups } from "../records/paths.js";
 import { unitLookup } from "../records/units.js";
-import type { Guardrail, RecordSet, Term } from "../records/types.js";
-import { packEntry } from "./pack-code.js";
+import type { Guardrail, Term } from "../records/types.js";
+import { type PackEntry, packEntry } from "./pack-code.js";
 import { inSandbox } from "./sandbox.js";
 import type { Adapter, RunContext, RunResult, Violation } from "./types.js";
 
-export interface Edge {
+interface Edge {
   target: string;
   specifier: string;
   line: number;
@@ -31,6 +31,30 @@ interface Entry {
   settings?: Record<string, unknown>;
 }
 
+type TreeId = "fs" | "graph" | "module";
+
+interface Rules {
+  terms: Pick<Term, "id" | "bans">[];
+  entries: Entry[];
+}
+
+type Structure = NonNullable<RunContext["unitStructure"]> & { owners: Record<string, string | null> };
+
+interface Scene {
+  id: TreeId;
+  ctx: RunContext;
+  files: string[];
+  rules: Rules;
+  read: (file: string) => string;
+  imports: Map<string, Edge[]> | undefined;
+  known: Set<string>;
+  nonRegular: Set<string>;
+  projectRoot: string | undefined;
+  structure: Structure | undefined;
+  loadModule: ((file: string) => unknown) | undefined;
+  prepMs: number;
+}
+
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
 const lineStarts = (text: string): number[] => {
@@ -43,7 +67,7 @@ const lineAt = (starts: number[], pos: number): number => {
   let [low, high] = [0, starts.length - 1];
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    if ((starts[mid] as number) <= pos) low = mid;
+    if ((starts[mid] ?? 0) <= pos) low = mid;
     else high = mid - 1;
   }
   return low + 1;
@@ -62,10 +86,14 @@ const compilerOptions = async (root: string): Promise<import("typescript").Compi
 };
 
 const memoizePath = <T>(lookup: (path: string) => T): ((path: string) => T) => {
-  const values = new Map<string, T>();
+  const values = new Map<string, { value: T }>();
   return (path) => {
-    if (!values.has(path)) values.set(path, lookup(path));
-    return values.get(path) as T;
+    let found = values.get(path);
+    if (found === undefined) {
+      found = { value: lookup(path) };
+      values.set(path, found);
+    }
+    return found.value;
   };
 };
 
@@ -115,11 +143,11 @@ const moduleLoader = (root: string): ((file: string) => unknown) => {
     let result = loaded.get(file);
     if (result === undefined) {
       const child = spawnSync(process.execPath, [LOADER, join(root, file)], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: LOAD_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe", "pipe"] });
-      const written = (child.output[3] ?? "") as string;
+      const written = typeof child.output[3] === "string" ? child.output[3] : "";
       if (child.error !== undefined) result = { error: `${file} did not load: ${child.error.message}` };
       else if (child.status !== 0) result = { error: `${file} did not load: ${loadError(child.stderr)}` };
       else if (written === "") result = { error: `${file} did not load: it exited before Warden's loader wrote its exports` };
-      else result = { value: JSON.parse(written) as unknown };
+      else result = { value: JSON.parse(written) };
       loaded.set(file, result);
     }
     if ("error" in result) throw new Error(result.error);
@@ -127,78 +155,133 @@ const moduleLoader = (root: string): ((file: string) => unknown) => {
   };
 };
 
-const treeAdapter = (id: "fs" | "graph" | "module"): Adapter => ({
-  id,
-  wholeTree: true,
-  emit(gs: Guardrail[], set: RecordSet): Record<string, string> {
-    const entries = gs.map((g): Entry => {
-      const pack = set.packs.find((p) => p.practices.some((x) => x.guardrails.includes(g)));
-      const practice = pack?.practices.find((x) => x.guardrails.includes(g));
-      if (pack === undefined || practice === undefined) throw new Error(`guardrail ${g.id} belongs to no practice`);
-      const settings = set.config.packs.find((p) => p.id === pack.id)?.settings;
-      return { guardrail: g.id, groups: pathGroups(practice.paths, set.config.packs.find((p) => p.id === pack.id)?.paths ?? []), ...(settings === undefined ? {} : { settings }) };
-    });
-    const terms = set.packs.flatMap((p) => p.terms.map(({ id: term, bans }) => ({ id: term, bans })));
-    return { [generated(id)]: `${JSON.stringify({ terms, entries }, null, 2)}\n` };
-  },
-  async run(gs: Guardrail[], files: string[], ctx: RunContext): Promise<RunResult[]> {
-    const { terms, entries } = JSON.parse(await readFile(join(ctx.generatedDir, `${id}.rules.json`), "utf8")) as { terms: Pick<Term, "id" | "bans">[]; entries: Entry[] };
-    const texts = new Map<string, string>();
-    const read = (file: string): string => {
-      if (!texts.has(file)) texts.set(file, readFileSync(join(ctx.root, file), "utf8"));
-      return texts.get(file) as string;
-    };
-    const start = performance.now();
-    const imports = id === "graph" ? await importGraph(ctx.root, files, read) : undefined;
-    const known = new Set(files);
-    const nonRegular = new Set(ctx.projectInventory?.nonRegular);
-    const projectRoot = ctx.projectInventory === undefined ? undefined : realpathSync(ctx.root);
-    const unitStructure = ctx.unitStructure;
-    const owner = unitStructure === undefined ? undefined : unitLookup(unitStructure.units, unitStructure.ignoreCase);
-    const structure = owner === undefined ? undefined : {
-      ...unitStructure,
-      owners: Object.fromEntries(files.map((file) => [file, owner(posix.dirname(file))?.id ?? null])),
-    };
-    const prepMs = performance.now() - start + (ctx.projectInventory?.discoveryMs ?? 0);
-    const loadModule = id === "module" ? moduleLoader(ctx.root) : undefined;
-    const out: RunResult[] = [];
-    for (const g of gs) {
-      const entry = entries.find((e) => e.guardrail === g.id);
-      if (entry === undefined) throw new RecordError(generated(id), "", `has no entry for Guardrail ${g.id}. Next action: run warden compile.`);
-      const code = await packEntry(g, id);
-      const input = { files: g.scope === "project" ? files : files.filter((f) => enabledOn(f, entry.groups)), ...(nonRegular.size > 0 ? { nonRegular: [...nonRegular] } : {}), all: files, ...(imports === undefined ? {} : { imports: [...imports] }), settings: entry.settings ?? {}, options: g.options ?? null, terms, ...(loadModule === undefined ? {} : { loads: true }), ...(g.scope === "project" && structure !== undefined ? { unitStructure: structure } : {}) };
-      const insideWorktree = (file: string, verb: string): void => {
-        if (!known.has(file)) throw new Error(`${file} is not one of the files the check was given`);
-        const root = projectRoot ?? realpathSync(ctx.root);
-        const path = join(root, file);
-        const rel = relative(root, realpathSync(path));
-        if (nonRegular.has(file) || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || (projectRoot !== undefined && !lstatSync(path).isFile())) {
-          throw new Error(`${file} must be a regular file in the worktree to be ${verb}`);
-        }
-      };
-      const given = (file: string): string => {
-        if (projectRoot === undefined) {
-          if (!known.has(file)) throw new Error(`${file} is not one of the files the check was given`);
-        } else insideWorktree(file, "read");
-        return read(file);
-      };
-      const load = loadModule === undefined ? undefined : (file: string): unknown => {
-        insideWorktree(file, "loaded");
-        return loadModule(file);
-      };
-      const { found, ms } = await inSandbox<{ found: Found[]; ms: number }>(code, { kind: "tree", entry: code, input }, given, ctx.signal, load);
-      const violations = found.map((v): Violation => {
-        if (!known.has(v.file) && !(g.scope === "project" && v.file === "")) {
-          const file = join(g.packDir as string, `${id}.js`);
-          throw new RecordError(file, "", `${g.implementation} reported ${v.file}, which is not one of the files it was given. Next action: make ${g.implementation} in ${file} report only files from its input, then run warden compile.`);
-        }
-        return { guardrail: g.id, file: v.file, line: v.line ?? 1, ...(v.endLine === undefined ? {} : { endLine: v.endLine }), message: v.message, ...(v.doThis === undefined ? {} : { doThis: v.doThis }) };
-      });
-      out.push({ guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: prepMs + ms });
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
+
+const isEntry = (value: unknown): value is Entry =>
+  isRecord(value) && typeof value.guardrail === "string" && Array.isArray(value.groups) && value.groups.every(isStringList) && (value.settings === undefined || isRecord(value.settings));
+
+const isTerm = (value: unknown): value is Pick<Term, "id" | "bans"> => isRecord(value) && typeof value.id === "string" && isStringList(value.bans);
+
+const isRules = (value: unknown): value is Rules =>
+  isRecord(value) && Array.isArray(value.terms) && value.terms.every(isTerm) && Array.isArray(value.entries) && value.entries.every(isEntry);
+
+const rulesOf = async (id: TreeId, ctx: RunContext): Promise<Rules> => {
+  const parsed: unknown = JSON.parse(await readFile(join(ctx.generatedDir, `${id}.rules.json`), "utf8"));
+  if (!isRules(parsed)) throw new RecordError(generated(id), "", "is not a rule file Warden compiled. Next action: run warden compile.");
+  return parsed;
+};
+
+const sourceCache = (ctx: RunContext): ((file: string) => string) => {
+  const texts = new Map<string, string>();
+  return (file) => {
+    let text = texts.get(file);
+    if (text === undefined) {
+      text = readFileSync(join(ctx.root, file), "utf8");
+      texts.set(file, text);
     }
-    return out;
-  },
+    return text;
+  };
+};
+
+const structureOf = (files: string[], unitStructure: RunContext["unitStructure"]): Structure | undefined => {
+  if (unitStructure === undefined) return undefined;
+  const owner = unitLookup(unitStructure.units, unitStructure.ignoreCase);
+  return { ...unitStructure, owners: Object.fromEntries(files.map((file) => [file, owner(posix.dirname(file))?.id ?? null])) };
+};
+
+const sceneOf = async (id: TreeId, files: string[], ctx: RunContext): Promise<Scene> => {
+  const rules = await rulesOf(id, ctx);
+  const read = sourceCache(ctx);
+  const start = performance.now();
+  const imports = id === "graph" ? await importGraph(ctx.root, files, read) : undefined;
+  const projectRoot = ctx.projectInventory === undefined ? undefined : realpathSync(ctx.root);
+  const structure = structureOf(files, ctx.unitStructure);
+  const prepMs = performance.now() - start + (ctx.projectInventory?.discoveryMs ?? 0);
+  const loadModule = id === "module" ? moduleLoader(ctx.root) : undefined;
+  return { id, ctx, files, rules, read, imports, known: new Set(files), nonRegular: new Set(ctx.projectInventory?.nonRegular), projectRoot, structure, loadModule, prepMs };
+};
+
+const filesFor = (g: Guardrail, entry: Entry, scene: Scene): string[] =>
+  g.scope === "project" ? scene.files : scene.files.filter((f) => enabledOn(f, entry.groups));
+
+const inputOf = (g: Guardrail, entry: Entry, scene: Scene): Record<string, unknown> => ({
+  files: filesFor(g, entry, scene),
+  ...(scene.nonRegular.size > 0 ? { nonRegular: [...scene.nonRegular] } : {}),
+  all: scene.files,
+  ...(scene.imports === undefined ? {} : { imports: [...scene.imports] }),
+  settings: entry.settings ?? {},
+  options: g.options ?? null,
+  terms: scene.rules.terms,
+  ...(scene.loadModule === undefined ? {} : { loads: true }),
+  ...(g.scope === "project" && scene.structure !== undefined ? { unitStructure: scene.structure } : {}),
 });
+
+const insideWorktree = (scene: Scene, file: string, verb: string): void => {
+  if (!scene.known.has(file)) throw new Error(`${file} is not one of the files the check was given`);
+  const root = scene.projectRoot ?? realpathSync(scene.ctx.root);
+  const path = join(root, file);
+  const rel = relative(root, realpathSync(path));
+  if (scene.nonRegular.has(file) || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || (scene.projectRoot !== undefined && !lstatSync(path).isFile())) {
+    throw new Error(`${file} must be a regular file in the worktree to be ${verb}`);
+  }
+};
+
+const given = (scene: Scene, file: string): string => {
+  if (scene.projectRoot === undefined) {
+    if (!scene.known.has(file)) throw new Error(`${file} is not one of the files the check was given`);
+  } else insideWorktree(scene, file, "read");
+  return scene.read(file);
+};
+
+const loadFor = (scene: Scene): ((file: string) => unknown) | undefined => {
+  const loader = scene.loadModule;
+  if (loader === undefined) return undefined;
+  return (file) => {
+    insideWorktree(scene, file, "loaded");
+    return loader(file);
+  };
+};
+
+const violationsOf = (g: Guardrail, code: PackEntry, scene: Scene, found: Found[]): Violation[] =>
+  found.map((v): Violation => {
+    if (!scene.known.has(v.file) && !(g.scope === "project" && v.file === "")) {
+      throw new RecordError(code.file, "", `${g.implementation} reported ${v.file}, which is not one of the files it was given. Next action: make ${g.implementation} in ${code.file} report only files from its input, then run warden compile.`);
+    }
+    return { guardrail: g.id, file: v.file, line: v.line ?? 1, ...(v.endLine === undefined ? {} : { endLine: v.endLine }), message: v.message, ...(v.doThis === undefined ? {} : { doThis: v.doThis }) };
+  });
+
+const runGuardrail = async (g: Guardrail, scene: Scene): Promise<RunResult> => {
+  const entry = scene.rules.entries.find((e) => e.guardrail === g.id);
+  if (entry === undefined) throw new RecordError(generated(scene.id), "", `has no entry for Guardrail ${g.id}. Next action: run warden compile.`);
+  const code = await packEntry(g, scene.id);
+  const job = { kind: "tree", entry: code, input: inputOf(g, entry, scene) };
+  const { found, ms } = await inSandbox<{ found: Found[]; ms: number }>(code, job, (file) => given(scene, file), { signal: scene.ctx.signal, load: loadFor(scene) });
+  const violations = violationsOf(g, code, scene, found);
+  return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: scene.prepMs + ms };
+};
+
+const emitTree = (id: TreeId): Adapter["emit"] => (gs, set) => {
+  const entries = gs.map((g): Entry => {
+    const pack = set.packs.find((p) => p.practices.some((x) => x.guardrails.includes(g)));
+    const practice = pack?.practices.find((x) => x.guardrails.includes(g));
+    if (pack === undefined || practice === undefined) throw new Error(`guardrail ${g.id} belongs to no practice`);
+    const settings = set.config.packs.find((p) => p.id === pack.id)?.settings;
+    return { guardrail: g.id, groups: pathGroups(practice.paths, set.config.packs.find((p) => p.id === pack.id)?.paths ?? []), ...(settings === undefined ? {} : { settings }) };
+  });
+  const terms = set.packs.flatMap((p) => p.terms.map(({ id: term, bans }) => ({ id: term, bans })));
+  return { [generated(id)]: `${JSON.stringify({ terms, entries }, null, 2)}\n` };
+};
+
+const runTree = (id: TreeId): Adapter["run"] => async (gs, files, ctx) => {
+  const scene = await sceneOf(id, files, ctx);
+  const out: RunResult[] = [];
+  for (const g of gs) out.push(await runGuardrail(g, scene));
+  return out;
+};
+
+const treeAdapter = (id: TreeId): Adapter => ({ id, wholeTree: true, emit: emitTree(id), run: runTree(id) });
 
 export const fsAdapter = treeAdapter("fs");
 

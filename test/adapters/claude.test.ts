@@ -6,6 +6,12 @@ import { guardFinding, hookTriggers, shellCommands, skipsCommitHook } from "../.
 
 const skips = (command: string): (string | undefined)[] => shellCommands(command).map(skipsCommitHook).filter((f) => f !== undefined);
 
+describe("the shell command splitter", () => {
+  it("keeps an escaped quote inside double quotes", () => {
+    expect(shellCommands('echo "say \\"hi\\" now" rest')).toEqual([["echo", 'say "hi" now', "rest"]]);
+  });
+});
+
 describe("the commit flag parser", () => {
   it.each([
     ["git commit -n", "-n"],
