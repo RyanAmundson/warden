@@ -2,9 +2,11 @@ import { findWardenRoot } from "../records/load.js";
 import { root } from "./command-context.js";
 import { runNewCapability } from "./new-capability.js";
 import { runNewPack } from "./new-pack.js";
+import { newRuleCommand } from "./new-rule.js";
 import { runNewUnit } from "./new-unit.js";
 export function newCommands(program) {
     const newRecord = program.command("new").description("scaffold Warden records");
+    newRuleCommand(newRecord);
     newRecord.command("pack <id>")
         .description("create a pack manifest and its Unit document")
         .option("--bundled", "create a bundled pack in the Warden source checkout")

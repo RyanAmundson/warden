@@ -206,7 +206,7 @@ const packed = (file: string, pack: PackRecord): Pack => ({
   capabilities: (pack.capabilities ?? []).map((capability) => ({ ...capability, pack: pack.id })),
 });
 
-function parsePack(id: string, file: string, text: string): PackRecord {
+export function parsePack(id: string, file: string, text: string): PackRecord {
   const pack = parseYaml(file, text);
   const validate = recordValidator("pack");
   if (!validate(pack)) throw invalid(file, validate);

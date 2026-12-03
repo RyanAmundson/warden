@@ -191,7 +191,7 @@ const packed = (file, pack) => ({
     practices: pack.practices.map((practice) => ({ ...practice, pack: pack.id, guardrails: practice.guardrails.map((g) => ({ ...g, packDir: resolve(dirname(file)) })) })),
     capabilities: (pack.capabilities ?? []).map((capability) => ({ ...capability, pack: pack.id })),
 });
-function parsePack(id, file, text) {
+export function parsePack(id, file, text) {
     const pack = parseYaml(file, text);
     const validate = recordValidator("pack");
     if (!validate(pack))

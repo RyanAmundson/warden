@@ -14,7 +14,7 @@ function directory(path) {
     if (!snapshot(existingLinkStatus(path))?.isDirectory())
         throw new Error(`Use a real directory at ${path}.`);
 }
-async function destination(root, wardenRoot, bundled) {
+export async function packDestination(root, wardenRoot, bundled) {
     if (!bundled)
         return { folder: ".warden/packs", source: wardenRoot };
     const manifest = await readText(join(root, "package.json"));
@@ -93,7 +93,7 @@ async function writePack(root, { source, folder }, id, kind) {
 export async function runNewPack(root, wardenRoot, id, options) {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
         throw new RecordError(id, "", "Use lowercase letters, digits, and hyphens for the pack ID.");
-    const target = await destination(root, wardenRoot, options.bundled === true);
+    const target = await packDestination(root, wardenRoot, options.bundled === true);
     const control = join(root, ".warden");
     directory(control);
     directory(join(root, target.folder));

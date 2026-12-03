@@ -50,6 +50,23 @@ Run `warden new pack my-pack` in a project checkout to create `.warden/packs/my-
 
 Warden registers the folder as a Unit of kind `pack` and generates its README. The default headings are `Configure the pack` and `What the checks report`. Use `--unit-kind <kind>` for another declared layout. If you create a local pack before `warden init`, init registers its README when it has the default headings.
 
+### Add a rule to a pack
+
+Run `warden new rule` with a Practice statement, a Guardrail implementation, and examples of compliant and violating input. For example, save these examples in `examples.yaml`:
+
+```yaml
+mustPass: "export const ready = true;"
+mustFail: "debugger;"
+```
+
+```sh
+warden new rule check-debugger --pack my-pack \
+  --statement "Remove debugger statements from source files." \
+  --implementation eslint:no-debugger --examples examples.yaml
+```
+
+The command creates a Practice and a version 1 lint Guardrail with a 5,000 ms edit-tier budget. Use `--practice` to add a Guardrail to an existing Practice, or `--bundled` to edit a pack in Warden’s source checkout. For multi-file examples, map file paths to contents under each example key. Select the pack and run `warden compile` to execute its examples.
+
 ## Upgrade a project from Warden 0.1.7 or earlier
 
 Warden 0.1.7 and earlier wrote Claude Code hooks and deny rules into the
