@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join, sep } from "node:path";
 import { LOCK_PATH, readLockFile, type LockedGuardrail, PROJECT_SOURCE, type Lock, canonicalJson } from "../compiler/lock.js";
 import { RecordError } from "../records/load.js";
@@ -227,7 +228,7 @@ export const loosenedBaselines = async (w: Weakening, at: string): Promise<Tampe
   for (const [id, entries] of Object.entries(carryRenames(readBaseline(w.root), renames))) {
     if (id in w.lock.guardrails && !(id in w.before.guardrails)) continue;
     for (const [file, n] of Object.entries(entries)) {
-      if (!existsSync(join(w.root, file))) continue;
+      if (!readSnapshot(pathExists(join(w.root, file)))) continue;
       if (n > (baseBaseline[id]?.[file] ?? 0)) found.push({ file: BASELINE_PATH, detail: "loosened", guardrail: id });
     }
   }

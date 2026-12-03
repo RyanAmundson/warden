@@ -1,5 +1,8 @@
-import { mkdir } from "node:fs/promises";
-import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
+import { clockTicks } from "../runner/sources/clock.js";
+import { requestServer } from "./sources/request-server.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { mkdir } from "../io/sinks/files.js";
+import { type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { RecordError } from "../records/load.js";
 import { type Daemon } from "../runner/daemon-runtime.js";
@@ -131,7 +134,7 @@ export async function serve(wardenRoot: string, port: number, opts: ServeOptions
   const send = (event: string, data: unknown): void => {
     for (const res of clients) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
-  const server: Server = createServer((req, res) => {
+  const server: Server = readSnapshot(requestServer((req, res) => {
     void ready.then(({ daemon, bound }) => {
       if (res.destroyed) return;
       if (!server.listening) {
@@ -140,22 +143,22 @@ export async function serve(wardenRoot: string, port: number, opts: ServeOptions
       }
       answer({ req, res, daemon, wardenRoot, url: new URL(req.url ?? "/", `http://127.0.0.1:${bound}`), bound, clients });
     }, () => sendJson(res, 503, { error: "The daemon could not start.", next: "check the daemon log and retry" }));
-  });
+  }));
   const ready = startDaemon(server, { wardenRoot, port, opts, send });
   const { daemon, bound } = await ready.catch(async (cause: unknown) => {
     await closeServer(server);
     throw cause;
   });
-  const beat = setInterval(() => {
+  const beat = clockTicks(opts.intervalMs ?? HEARTBEAT_MS).subscribe(() => {
     void readHeartbeat().then((beat) => send("heartbeat", beat ?? null)).catch((cause: unknown) => process.stderr.write(`${String(cause)}\n`));
-  }, opts.intervalMs ?? HEARTBEAT_MS);
+  });
   return {
     server,
     daemon,
     port: bound,
     close: async () => {
       const closed = closeServer(server);
-      clearInterval(beat);
+      beat.unsubscribe();
       for (const res of clients) res.end();
       clients.clear();
       await Promise.all([closed, daemon.stop()]);

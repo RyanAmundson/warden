@@ -1,4 +1,6 @@
-import { readFileSync, writeSync } from "node:fs";
+import { writeSync } from "../io/sinks/files.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -31,7 +33,7 @@ registerHooks({
   load(url, context, next) {
     if (!url.startsWith("file:") || !TS.test(new URL(url).pathname)) return next(url, context);
     const file = fileURLToPath(url);
-    const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+    const { outputText } = ts.transpileModule(readSnapshot(fileText(file, "utf8")), {
       fileName: file,
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
     });

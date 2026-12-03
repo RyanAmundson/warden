@@ -1,3 +1,4 @@
+import { afterDelay } from "./heartbeat.js";
 import { q } from "./dashboard-data.js";
 import { expandRule } from "./bridges/dashboard.js";
 import { changePublishedPack, saveWatchChange, submitSettings } from "./settings-actions.js";
@@ -34,7 +35,7 @@ const clickCopy = async (el) => {
   await navigator.clipboard.writeText(el.dataset.copy);
   const label = el.textContent;
   el.textContent = "Copied";
-  setTimeout(() => (el.textContent = label), 1500);
+  afterDelay(1500).subscribe(() => (el.textContent = label));
 };
 const clickSort = (app, el) => {
   const { view, render } = app;

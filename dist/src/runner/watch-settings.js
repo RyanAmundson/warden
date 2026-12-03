@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { isAbsolute, join } from "node:path";
 import { RecordError } from "../records/load.js";
 import { wardenHome, writeAtomic } from "./evidence.js";
@@ -15,7 +16,7 @@ export function readWatchSettings() {
     const file = settingsFile();
     let text;
     try {
-        text = readFileSync(file, "utf8");
+        text = readSnapshot(fileText(file, "utf8"));
     }
     catch (cause) {
         if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")

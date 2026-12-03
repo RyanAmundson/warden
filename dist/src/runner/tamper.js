@@ -1,5 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { directoryItems, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes, fileText } from "../io/sources/file-contents.js";
+import { processResult } from "../io/sources/process-output.js";
 import { dirname, join } from "node:path";
 import { TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
 import { expectedOutputs } from "../compiler/compile.js";
@@ -15,9 +17,9 @@ export const SIGNERS_FILE = "allowed_signers";
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const field = (value, key) => (isObject(value) ? value[key] : undefined);
 const tempsIn = (root, dir, recursive) => {
-    if (!existsSync(join(root, dir)))
+    if (!readSnapshot(pathExists(join(root, dir))))
         return [];
-    return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    return readSnapshot(directoryItems(join(root, dir), { withFileTypes: true })).flatMap((entry) => {
         const path = dir === "." ? entry.name : `${dir}/${entry.name}`;
         if (entry.isDirectory())
             return recursive ? tempsIn(root, path, true) : [];
@@ -84,12 +86,12 @@ const loosened = async ({ set, wardenRoot, comparison, at, lock }) => {
 };
 const unsignedChanges = ({ root, at, head, wardenRoot, staged }) => {
     const signers = join(wardenRoot, SIGNERS_FILE);
-    const listed = existsSync(signers) && readFileSync(signers, "utf8").trim() !== "";
+    const listed = readSnapshot(pathExists(signers)) && readSnapshot(fileText(signers, "utf8")).trim() !== "";
     const { files, restore } = changeSignaturesAt({ root, at, head, dir: ".warden", allowedSignersFile: signers, staged, alongside: [BASELINE_PATH] });
     const failed = [...files].filter(([file]) => file !== BASELINE_PATH);
     if (!listed)
         return failed.map(([file]) => ({ file, detail: "no-allowed-signers" }));
-    if (failed.some(([, status]) => status !== "N") && spawnSync("ssh-keygen", ["-?"]).error !== undefined) {
+    if (failed.some(([, status]) => status !== "N") && readSnapshot(processResult("ssh-keygen", ["-?"])).error !== undefined) {
         throw new RecordError("", "", "ssh-keygen is not on PATH, so signatures on .warden changes cannot be checked. Next action: install OpenSSH so ssh-keygen is on PATH, then run warden check again.");
     }
     return failed.map(([file, status]) => ({ file, detail: status === "N" ? "unsigned" : "untrusted-signature", restore }));
@@ -98,7 +100,7 @@ const committedByOlder = (root, head, lock, expected) => {
     if (head === undefined || !/^\d+\.\d+\.\d+$/.test(lock.warden) || !olderThan(lock.warden, expected.warden))
         return false;
     const committed = showAtCommit(root, head, LOCK_PATH);
-    return committed !== undefined && committed === readFileSync(join(root, LOCK_PATH), "utf8") &&
+    return committed !== undefined && committed === readSnapshot(fileText(join(root, LOCK_PATH), "utf8")) &&
         canonicalJson(lock) === canonicalJson(JSON.parse(committed));
 };
 const samePolicy = (lock, expected) => {
@@ -117,21 +119,21 @@ const disabledHooks = async (root) => {
 };
 const unchanged = (s, file) => file.startsWith(PROJECT_SOURCE) &&
     s.expected.sources[file] === undefined &&
-    existsSync(join(s.root, file)) &&
-    sha256(readFileSync(join(s.root, file)).toString("latin1")) === s.lock.sources[file];
+    readSnapshot(pathExists(join(s.root, file))) &&
+    sha256(readSnapshot(fileBytes(join(s.root, file))).toString("latin1")) === s.lock.sources[file];
 const differingSources = (s) => [...new Set([...Object.keys(s.lock.sources), ...Object.keys(s.expected.sources)])].sort()
     .filter((file) => s.lock.sources[file] !== s.expected.sources[file] && !unchanged(s, file));
 const inheritanceOf = async (d, differing, historical) => {
     const older = historical && committedByOlder(d.root, d.head, d.lock, d.expected);
     return { older, at: older && differing.some((file) => file.startsWith(BUNDLED_SOURCE)) ? await mergeBaseForScan(d.root, d.comparison, d.head) : undefined };
 };
-const inheritedLock = (d, at) => at !== undefined && showAtCommit(d.root, at, LOCK_PATH) === readFileSync(join(d.root, LOCK_PATH), "utf8");
+const inheritedLock = (d, at) => at !== undefined && showAtCommit(d.root, at, LOCK_PATH) === readSnapshot(fileText(join(d.root, LOCK_PATH), "utf8"));
 const driftTampering = (d, differing, inherited) => {
     const drift = differing.filter((file) => !inherited || !file.startsWith(BUNDLED_SOURCE));
-    const tracked = trackedFiles(d.root, drift.filter((file) => file.startsWith(".warden/") && existsSync(join(d.root, file))));
+    const tracked = trackedFiles(d.root, drift.filter((file) => file.startsWith(".warden/") && readSnapshot(pathExists(join(d.root, file)))));
     return drift.map((file) => file.startsWith(TSC_CONFIG_SOURCE)
         ? { file: file.slice(TSC_CONFIG_SOURCE.length), detail: "typescript-config-drift" }
-        : { file, detail: "source-drift", ...(file.startsWith(".warden/") && existsSync(join(d.root, file)) && !tracked.has(file) ? { untracked: true } : {}) });
+        : { file, detail: "source-drift", ...(file.startsWith(".warden/") && readSnapshot(pathExists(join(d.root, file))) && !tracked.has(file) ? { untracked: true } : {}) });
 };
 const lockDrift = (d, drift, inheritance, inherited) => {
     const lockDiffers = canonicalJson({ ...d.lock, tools: null }) !== canonicalJson({ ...d.expected, tools: null });
@@ -149,7 +151,7 @@ const generatedDrift = async (d) => {
 export async function findTampering(set, wardenRoot, base, { staged, historicalLock = false }) {
     const root = set.root;
     const head = headCommit(root);
-    const lock = existsSync(join(root, LOCK_PATH)) ? readLock(root) : undefined;
+    const lock = readSnapshot(pathExists(join(root, LOCK_PATH))) ? readLock(root) : undefined;
     const found = leftoverTemps(root, lock).map((file) => ({ file, detail: "leftover-temp" }));
     found.push(...await disabledHooks(root));
     if (lock === undefined)

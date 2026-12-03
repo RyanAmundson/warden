@@ -1,5 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "../io/sinks/files.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { commandText } from "../io/sources/process-output.js";
+import { existingLinkStatus, pathExists, pathStatus } from "../io/sources/paths.js";
 import { dirname, join } from "node:path";
 import { PARSE_ERROR } from "../adapters/types.js";
 import { matchesPath } from "../records/paths.js";
@@ -18,7 +21,7 @@ export function parseBaseline(text, file = BASELINE_PATH) {
 }
 export function readBaseline(root) {
     try {
-        return parseBaseline(readFileSync(join(root, BASELINE_PATH), "utf8"));
+        return parseBaseline(readSnapshot(fileText(join(root, BASELINE_PATH), "utf8")));
     }
     catch (cause) {
         if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
@@ -92,17 +95,17 @@ export function applyBaseline(results, baseline, scanned, { existing, touched = 
             delete next[g];
     return { failures, next };
 }
-const gitFiles = (root, untracked) => execFileSync("git", ["ls-files", "-z", "--cached", ...(untracked ? ["--others", "--exclude-standard"] : [])], { cwd: root, encoding: "utf8" })
+const gitFiles = (root, untracked) => readSnapshot(commandText("git", ["ls-files", "-z", "--cached", ...(untracked ? ["--others", "--exclude-standard"] : [])], { cwd: root, encoding: "utf8" }))
     .split("\0")
     .filter((file) => file !== "");
-export const projectFiles = (root, globs, untracked = true) => gitFiles(root, untracked).filter((file) => (existsSync(join(root, file)) && statSync(join(root, file)).isFile() && globs.some((glob) => matchesPath(file, glob))));
+export const projectFiles = (root, globs, untracked = true) => gitFiles(root, untracked).filter((file) => (readSnapshot(pathExists(join(root, file))) && readSnapshot(pathStatus(join(root, file))).isFile() && globs.some((glob) => matchesPath(file, glob))));
 export async function projectInventory(root) {
     const parents = new Map([[".", true]]);
     const isDirectory = (folder) => {
         const cached = parents.get(folder);
         if (cached !== undefined)
             return cached;
-        const directory = isDirectory(dirname(folder)) && lstatSync(join(root, folder), { throwIfNoEntry: false })?.isDirectory() === true;
+        const directory = isDirectory(dirname(folder)) && readSnapshot(existingLinkStatus(join(root, folder)))?.isDirectory() === true;
         parents.set(folder, directory);
         return directory;
     };
@@ -112,7 +115,7 @@ export async function projectInventory(root) {
     for (const [file, submodule] of await listWorktreeEntries(root)) {
         if (!isDirectory(dirname(file)))
             continue;
-        const stat = lstatSync(join(root, file), { throwIfNoEntry: false });
+        const stat = readSnapshot(existingLinkStatus(join(root, file)));
         if (stat === undefined && !submodule)
             continue;
         entries.push(file);

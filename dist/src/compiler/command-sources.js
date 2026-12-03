@@ -1,11 +1,13 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { canonicalPath } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes } from "../io/sources/file-contents.js";
 import { resolve } from "node:path";
 import { RecordError } from "../records/load.js";
 import { projectKey } from "./command-files.js";
 import { walk } from "./command-walk.js";
 import { scriptsOf } from "./lock.js";
 export const commandSources = (root, command, sources, { scripts = scriptsOf(root), owner = { file: "", id: "" } } = {}) => {
-    const w = { root, realRoot: realpathSync(root), scripts, out: {}, strict: true, listed: new Set(), strictScripts: new Set(), nodeModules: new Set(), owner };
+    const w = { root, realRoot: readSnapshot(canonicalPath(root)), scripts, out: {}, strict: true, listed: new Set(), strictScripts: new Set(), nodeModules: new Set(), owner };
     const keys = sources.map((path) => {
         const key = projectKey(w, resolve(root, path));
         if (key === undefined)
@@ -15,6 +17,6 @@ export const commandSources = (root, command, sources, { scripts = scriptsOf(roo
     });
     walk(w, command, root);
     for (const [key, full] of keys)
-        w.out[key] = readFileSync(full).toString("latin1");
+        w.out[key] = readSnapshot(fileBytes(full)).toString("latin1");
     return w.out;
 };

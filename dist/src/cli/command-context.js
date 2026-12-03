@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { commandText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { errnoCode } from "./type-guards.js";
 export function oneOf(command, name, value, allowed) {
     const match = allowed.find((candidate) => candidate === value);
@@ -8,7 +9,7 @@ export function oneOf(command, name, value, allowed) {
 }
 export function root() {
     try {
-        return execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+        return readSnapshot(commandText("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim();
     }
     catch (cause) {
         if (errnoCode(cause) === "ENOENT") {

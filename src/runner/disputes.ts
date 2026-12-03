@@ -1,5 +1,8 @@
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { directoryNames } from "../io/sources/paths.js";
+import { wallTime } from "./sources/clock.js";
 import { randomUUID } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { appendEvidence, linkRecord, readEvidence, wardenHome } from "./evidence.js";
@@ -50,7 +53,7 @@ const hasLocation = (entry: Record<string, unknown>): boolean =>
 const readRecord = <T extends object>(path: string, valid: (record: object) => record is T): T | undefined => {
   let text: string;
   try {
-    text = readFileSync(path, "utf8");
+    text = readSnapshot(fileText(path, "utf8"));
   } catch (cause) {
     if (hasCode(cause, "ENOENT")) return undefined;
     throw cause;
@@ -91,7 +94,7 @@ const unreadableHere = (intake: DisputeIntake | undefined, project: string, root
 export function listDisputeRulings(project: string, root: string): DisputeRuling[] {
   let names: string[];
   try {
-    names = readdirSync(directory());
+    names = readSnapshot(directoryNames(directory()));
   } catch (cause) {
     if (hasCode(cause, "ENOENT")) return [];
     throw cause;
@@ -114,7 +117,7 @@ export function listDisputeRulings(project: string, root: string): DisputeRuling
 export function fileDispute(location: DisputeLocation, reason: string, attempts: string[]): string {
   const dispute = randomUUID();
   const { project, ...subject } = location;
-  const at = new Date().toISOString();
+  const at = new Date(readSnapshot(wallTime())).toISOString();
   const intake: DisputeIntake = { ...location, dispute, at, reason, attempts };
   linkRecord(pathOf(dispute, ".open.json"), intake);
   try {
@@ -155,7 +158,7 @@ export function ruleDispute(project: string, root: string, dispute: string, deci
 
   const open = findIntake(project, root, dispute);
   if (open === undefined) throw absent();
-  const ruling: DisputeRuling = { ...reviewed, dispute, project, root, guardrail: open.guardrail, pack: open.pack, file: open.file, at: new Date().toISOString() };
+  const ruling: DisputeRuling = { ...reviewed, dispute, project, root, guardrail: open.guardrail, pack: open.pack, file: open.file, at: new Date(readSnapshot(wallTime())).toISOString() };
   try {
     linkRecord(path, ruling);
     return ruling;

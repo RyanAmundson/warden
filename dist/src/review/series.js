@@ -1,11 +1,14 @@
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { commandText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { canonicalPath, directoryNames } from "../io/sources/paths.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { wallTime } from "../runner/sources/clock.js";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
 import { linkRecord, wardenHome } from "../runner/evidence.js";
 export function reviewRepository(root) {
-    const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trimEnd();
-    return realpathSync(common);
+    const common = readSnapshot(commandText("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, encoding: "utf8" })).trimEnd();
+    return readSnapshot(canonicalPath(common));
 }
 export const seriesPath = (key) => join(wardenHome(), "review", sha256(canonicalJson([key.repository, key.series, key.target, key.capability])));
 export const failedWith = (cause, code) => typeof cause === "object" && cause !== null && "code" in cause && cause.code === code;
@@ -14,7 +17,7 @@ export function readSeriesOwner(directory) {
     const path = ownerPath(directory);
     let text;
     try {
-        text = readFileSync(path, "utf8");
+        text = readSnapshot(fileText(path, "utf8"));
     }
     catch (cause) {
         if (failedWith(cause, "ENOENT"))
@@ -56,7 +59,7 @@ export const readRuling = (directory, round, finding) => {
     const path = rulingPath(directory, round, finding);
     let text;
     try {
-        text = readFileSync(path, "utf8");
+        text = readSnapshot(fileText(path, "utf8"));
     }
     catch (cause) {
         if (failedWith(cause, "ENOENT"))
@@ -77,7 +80,7 @@ export const readRuling = (directory, round, finding) => {
 };
 export function recordReviewerError(round, input) {
     const directory = seriesPath(round.input);
-    const ruling = { ...input, round: round.id, ruledAt: new Date().toISOString() };
+    const ruling = { ...input, round: round.id, ruledAt: new Date(readSnapshot(wallTime())).toISOString() };
     try {
         linkRecord(rulingPath(directory, round, input.finding), ruling);
         return ruling;
@@ -97,7 +100,7 @@ const confirms = (escape, name, round) => typeof escape.practice === "string" &&
     round.result.findings.some(({ n }) => n === escape.finding) && escapeKey(escape.finding, escape.practice) === name;
 const readEscape = (directory, name, round) => {
     const path = join(directory, name);
-    const source = readFileSync(path, "utf8");
+    const source = readSnapshot(fileText(path, "utf8"));
     try {
         const escape = JSON.parse(source);
         if (escape.kind === "escaped" && escape.round === round.id && escape.head === round.input.head && confirms(escape, name, round) &&
@@ -113,7 +116,7 @@ const readEscape = (directory, name, round) => {
 export const listEscapes = (directory, round) => {
     let names;
     try {
-        names = readdirSync(directory);
+        names = readSnapshot(directoryNames(directory));
     }
     catch (cause) {
         if (failedWith(cause, "ENOENT"))
@@ -130,7 +133,7 @@ export function recordEscape(round, input) {
     recordSeriesOwner(series, round.input);
     const directory = escapeDirectory(series, round);
     const name = escapeKey(input.finding, input.practice);
-    const escape = { ...input, kind: "escaped", round: round.id, head: round.input.head, confirmedAt: new Date().toISOString() };
+    const escape = { ...input, kind: "escaped", round: round.id, head: round.input.head, confirmedAt: new Date(readSnapshot(wallTime())).toISOString() };
     try {
         linkRecord(join(directory, name), escape);
         return escape;

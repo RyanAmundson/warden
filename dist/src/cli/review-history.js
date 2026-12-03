@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join } from "node:path";
 import { RecordError, loadRecords } from "../records/load.js";
 import { getRound, listRepositoryEscapeRounds, listRounds, reviewHistoryState, reviewSignals, } from "../review/history.js";
@@ -86,7 +87,7 @@ export async function runReviewProposals(root, wardenRoot, query) {
     const publish = (proposals) => {
         printRecord(query.record === true ? recordProposals(proposalScope(repository ?? reviewRepository(root), query), proposals) : proposals);
     };
-    if (repository === undefined || !existsSync(join(root, ".warden/config.yaml"))) {
+    if (repository === undefined || !readSnapshot(pathExists(join(root, ".warden/config.yaml")))) {
         publish(add);
         return 0;
     }

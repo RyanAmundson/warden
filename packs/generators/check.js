@@ -1,6 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { fileText, pathExists, pathStatus, processText, shellResult, snapshot as readSnapshot } from "./dist/io.js";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
 import { matchesGlob } from "node:path";
 
 // Only comment punctuation may come before a marker, so a quoted string that mentions one is not a marker.
@@ -83,10 +82,10 @@ export function printed({ findings, output = [] }) {
   return [...output.slice(Math.max(0, output.length - room)), ...shown];
 }
 
-const shell = (command) => spawnSync(command, { shell: true, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+const shell = (command) => readSnapshot(shellResult(command, { shell: true, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }));
 
 const git = (...args) => {
-  const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const result = readSnapshot(processText("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
   if (result.error !== undefined || result.status !== 0) throw new Error(`git ${args.join(" ")} failed with ${result.error?.message ?? `exit ${result.status}`}: ${result.stderr.trim() || "no output"}`);
   return result.stdout.split("\0").filter((f) => f !== "");
 };
@@ -110,8 +109,8 @@ export function runSelected(modes) {
   const { generators = [] } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
   const results = Object.fromEntries(modes.map((mode) => [mode, { findings: [] }]));
   for (const file of changedInputs()) {
-    if (!existsSync(file) || !statSync(file).isFile()) continue;
-    const text = readFileSync(file, "utf8");
+    if (!readSnapshot(pathExists(file)) || !readSnapshot(pathStatus(file)).isFile()) continue;
+    const text = readSnapshot(fileText(file, "utf8"));
     if (!text.includes("warden:generated-")) continue;
     const findings = inspectRegion(file, text, generators, modes);
     for (const mode of modes) results[mode].findings.push(...findings[mode]);

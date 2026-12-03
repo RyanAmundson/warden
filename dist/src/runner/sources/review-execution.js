@@ -1,3 +1,11 @@
+var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExtension) || function (path, preserveJsx) {
+    if (typeof path === "string" && /^\.\.?\//.test(path)) {
+        return path.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function (m, tsx, d, ext, cm) {
+            return tsx ? preserveJsx ? ".jsx" : ".js" : d && (!ext || !cm) ? m : (d + ext + "." + cm.toLowerCase() + "js");
+        });
+    }
+    return path;
+};
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Observable } from "rxjs";
@@ -25,7 +33,7 @@ function outcome(g, review) {
 async function verify(g, ctx, spawn, signal) {
     if (g.packDir === undefined)
         throw new Error("The review pack directory is missing.");
-    const runner = await import(pathToFileURL(join(g.packDir, "verify.js")).href);
+    const runner = await import(__rewriteRelativeImportExtension(pathToFileURL(join(g.packDir, "verify.js")).href));
     const head = commitOf(ctx.root, "HEAD");
     if (!head)
         throw new Error("The review candidate has no commit.");

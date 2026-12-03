@@ -1,5 +1,8 @@
-import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { monotonicTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { readFileText } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import { sha256 } from "../compiler/lock.js";
@@ -118,22 +121,22 @@ const lintInProcess = async (gs, entries, files, ctx) => {
     const results = [];
     let ms = 0;
     for (let i = 0; i < files.length; i += BATCH_FILES) {
-        const start = performance.now();
+        const start = readSnapshot(monotonicTime());
         results.push(...(await eslint.lintFiles(files.slice(i, i + BATCH_FILES))));
-        ms += performance.now() - start;
+        ms += readSnapshot(monotonicTime()) - start;
     }
     return { results, ms, ...(ctx.captureLintSource === true ? { inputShas } : {}) };
 };
 const lintInSandbox = async (gs, entries, files, ctx) => {
     const codes = await Promise.all(gs.map((g) => packEntry(g, "eslint")));
-    const texts = Object.fromEntries(files.map((file) => [file, readFileSync(join(ctx.root, file), "utf8")]));
+    const texts = Object.fromEntries(files.map((file) => [file, readSnapshot(fileText(join(ctx.root, file), "utf8"))]));
     const unread = (file) => {
         throw new Error(`pack ESLint rules read no files, but one asked for ${file}`);
     };
     const byPack = new Map();
     for (const c of codes)
         byPack.set(c.packDir, [...(byPack.get(c.packDir) ?? []), c]);
-    const start = performance.now();
+    const start = readSnapshot(monotonicTime());
     const results = [];
     for (const pack of byPack.values()) {
         const first = pack[0];
@@ -143,7 +146,7 @@ const lintInSandbox = async (gs, entries, files, ctx) => {
         const config = entries.filter((e) => Object.keys(e.rules ?? {}).every((r) => ids.has(r)));
         results.push(...(await inSandbox(first, { kind: "eslint", root: ctx.root, entries: pack, config, texts }, unread, { signal: ctx.signal })).results);
     }
-    const ms = performance.now() - start;
+    const ms = readSnapshot(monotonicTime()) - start;
     const inputShas = ctx.captureLintSource === true ? new Map(Object.entries(texts).map(([file, source]) => [file, sha256(source)])) : undefined;
     return { results, ms, ...(inputShas === undefined ? {} : { inputShas }) };
 };
@@ -152,7 +155,7 @@ const isSeverity = (value) => value === "error" || value === "warn" || value ===
 const isRuleValue = (value) => isSeverity(value) || (Array.isArray(value) && isSeverity(value[0]));
 const isConfig = (value) => isRecord(value) && (value.rules === undefined || isRecord(value.rules)) && Object.values(value.rules ?? {}).every(isRuleValue);
 const rulesOf = async (ctx) => {
-    const parsed = JSON.parse(await readFile(join(ctx.generatedDir, "eslint.rules.json"), "utf8"));
+    const parsed = JSON.parse(await firstValueFrom(readFileText(join(ctx.generatedDir, "eslint.rules.json"), "utf8")));
     const entries = isRecord(parsed) ? parsed.entries : undefined;
     if (!Array.isArray(entries) || !entries.every(isConfig))
         throw new RecordError(RULES_PATH, "", "is not a rule file Warden compiled. Next action: run warden compile.");

@@ -1,4 +1,6 @@
-import { accessSync, constants, existsSync, statSync } from "node:fs";
+import * as constants from "node:constants";
+import { pathAccess, pathExists, pathStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { posix, delimiter, isAbsolute, join } from "node:path";
 import { LOCK_PATH, canonicalJson, locksTypes, readLockFile } from "../compiler/lock.js";
 import { bundledTlcRule, missingTlcJar } from "./tlc.js";
@@ -7,8 +9,8 @@ import { isRepository, treeFiles, worktreeFiles } from "./changed.js";
 import { adapters, prefixOf } from "./run.js";
 export function accessibleFile(file, mode) {
     try {
-        accessSync(file, mode);
-        return statSync(file).isFile();
+        readSnapshot(pathAccess(file, mode));
+        return readSnapshot(pathStatus(file)).isFile();
     }
     catch {
         return false;
@@ -72,7 +74,7 @@ const missingFile = (pattern, w) => {
     const globs = fileGlobs(pattern, w.pack, w.settings);
     if (globs === undefined)
         return undefined;
-    const found = (files, onDisk) => globs.some((glob) => files.some((file) => matchesPath(file, glob) && (!onDisk || existsSync(join(w.root, file)))));
+    const found = (files, onDisk) => globs.some((glob) => files.some((file) => matchesPath(file, glob) && (!onDisk || readSnapshot(pathExists(join(w.root, file))))));
     return found(w.now(), true) || found(w.before(), false) ? undefined : named(globs);
 };
 const missingNeed = (g, need, w) => {
@@ -107,7 +109,7 @@ const notePack = (pack, state) => {
         noteWaits(g, w);
 };
 export function waitingRules(set, root, { mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true } = {}) {
-    const untyped = existsSync(lockFile) && !locksTypes(readLockFile(lockFile));
+    const untyped = readSnapshot(pathExists(lockFile)) && !locksTypes(readLockFile(lockFile));
     const state = { set, root, applies, untyped, waiting: new Map(), ...lazyFiles(root, mergeBase) };
     for (const pack of set.packs)
         notePack(pack, state);

@@ -1,5 +1,5 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { firstValueFrom } from "rxjs";
+import { commandReply } from "../io/sources/command-reply.js";
 import { isFields } from "../records/load.js";
 import { onPath } from "../runner/needs.js";
 export async function availableRoutes() {
@@ -8,7 +8,7 @@ export async function availableRoutes() {
         return [{ provider: "custom", command }];
     if (!onPath("agent-pool"))
         return ["codex", "claude"].filter(onPath).map(provider => ({ provider }));
-    const { stdout } = await promisify(execFile)("agent-pool", ["status", "--json"], { timeout: 30000 });
+    const { stdout } = await firstValueFrom(commandReply("agent-pool", ["status", "--json"], { timeout: 30000 }));
     const report = JSON.parse(stdout);
     if (!isFields(report) || !isFields(report.routing) || !Array.isArray(report.routing.routes))
         throw new Error("Agent pool returned no routing inventory.");

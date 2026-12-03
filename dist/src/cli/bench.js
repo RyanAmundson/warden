@@ -1,6 +1,8 @@
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { wallTime } from "../runner/sources/clock.js";
 import { prefixOf } from "../runner/run.js";
 import { RANK, benchSubject, pointsText, subjectsOf } from "../compiler/bench.js";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
 import { LOCK_PATH, canonicalJson, readLock } from "../compiler/lock.js";
@@ -21,7 +23,7 @@ const select = (set, rule, pack) => {
     return gs;
 };
 const refuseUnlockedSettings = (root, cfg) => {
-    if (!existsSync(join(root, LOCK_PATH)) || canonicalJson(readLock(root).config.bench ?? null) === canonicalJson(cfg))
+    if (!readSnapshot(pathExists(join(root, LOCK_PATH))) || canonicalJson(readLock(root).config.bench ?? null) === canonicalJson(cfg))
         return;
     throw new RecordError(LOCK_PATH, "/config/bench", "holds bench settings that differ from .warden/config.yaml, which changed without a compile. Next action: run warden compile, then run warden bench again.");
 };
@@ -72,7 +74,7 @@ export async function runBench(root, wardenRoot, opts) {
         refuseUnlockedSettings(root, cfg);
         const subjects = subjectsOf(set, select(set, opts.rule, opts.pack));
         const warden = await wardenVersion(wardenRoot);
-        const at = new Date().toISOString();
+        const at = new Date(readSnapshot(wallTime())).toISOString();
         const record = (key, m) => appendEvidence(set.config.project, { at, kind: "scaling", ...key, ...m, warden });
         const ctx = { set, cfg, signal: opts.signal, record };
         const rows = [];

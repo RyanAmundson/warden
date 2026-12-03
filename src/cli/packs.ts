@@ -1,4 +1,5 @@
-import { existsSync, readdirSync } from "node:fs";
+import { directoryItems, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join } from "node:path";
 import { VERDICT_BEHAVIORS, type NamedAdapter, type VerdictBehavior } from "../adapters/metadata.js";
 import { skillGenerationAdapter } from "../compiler/skills.js";
@@ -18,7 +19,7 @@ interface PackRow {
   paths: string[];
 }
 
-const ids = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
+const ids = (dir: string): string[] => (readSnapshot(pathExists(dir)) ? readSnapshot(directoryItems(dir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name) : []);
 
 export async function packCatalog(root: string, wardenRoot: string, source?: string, policyDir = join(root, ".warden")): Promise<{ row: PackRow; pack: Pack }[]> {
   const configFile = join(policyDir, "config.yaml");
@@ -139,6 +140,6 @@ export async function runPacks(root: string, wardenRoot: string, json: boolean):
   for (const r of rows) {
     process.stdout.write(`${r.id}  ${r.source}  ${r.practices} practices  ${Object.entries(r.kinds).map(([k, n]) => `${k}=${n}`).join(" ")}  ${r.on ? `on  ${r.paths.join(", ")}` : "off"}\n`);
   }
-  if (!existsSync(join(root, ".warden", "config.yaml"))) process.stdout.write("Next action: run warden init\n");
+  if (!readSnapshot(pathExists(join(root, ".warden", "config.yaml")))) process.stdout.write("Next action: run warden init\n");
   return 0;
 }

@@ -1,3 +1,5 @@
+import { wallTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join } from "node:path";
 import { runMutations } from "../compiler/example-mutations.js";
 import { LOCK_PATH, bundledTools, canonicalJson, readLock, sha256 } from "../compiler/lock.js";
@@ -30,7 +32,7 @@ export async function runMutationReview(
   if (rows.length > 0 && (await assertPolicy()).policy !== policy) {
     throw new RecordError(join(root, LOCK_PATH), "", "The policy changed while the examples ran. Next action: measure the mutations again with the current policy.");
   }
-  const at = new Date().toISOString();
+  const at = new Date(readSnapshot(wallTime())).toISOString();
   for (const { pack, guardrail, caught, missed } of rows) {
     appendEvidence(records.config.project, { at, kind: missed.length === 0 ? "mutation" : "hollow", root, pack, guardrail, policy, mutations: { caught, missed } });
   }

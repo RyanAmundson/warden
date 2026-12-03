@@ -1,6 +1,6 @@
+import { directoryItems, snapshot as readSnapshot } from "./dist/io.js";
 // Edit packs/idempotency/cases.js and run cp packs/idempotency/cases.js packs/proofs/cases.js.
 // Each standalone pack ships the helper in its own signed folder.
-import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspect, isDeepStrictEqual } from "node:util";
@@ -10,7 +10,7 @@ const SKIP = new Set(["node_modules", ".git", ".lake", ".warden", "dist", "build
 function findSpecs(root, suffix) {
   const found = [];
   const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of readSnapshot(directoryItems(dir, { withFileTypes: true }))) {
       if (SKIP.has(entry.name)) continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);

@@ -1,4 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "../io/sinks/files.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
@@ -11,7 +13,7 @@ const isRecord = (value) => typeof value === "object" && value !== null;
 const isCached = (value) => isRecord(value) && Array.isArray(value.violations);
 export function readCache(project, key) {
     try {
-        const cached = JSON.parse(readFileSync(join(cacheDir(project), `${key}.json`), "utf8"));
+        const cached = JSON.parse(readSnapshot(fileText(join(cacheDir(project), `${key}.json`), "utf8")));
         if (Array.isArray(cached))
             return { violations: cached };
         return isCached(cached) ? cached : undefined;
@@ -36,7 +38,7 @@ export function readBenchCache(key) {
     const file = join(benchDir(), `${key}.json`);
     let text;
     try {
-        text = readFileSync(file, "utf8");
+        text = readSnapshot(fileText(file, "utf8"));
     }
     catch (cause) {
         if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")

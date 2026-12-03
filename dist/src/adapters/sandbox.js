@@ -1,23 +1,22 @@
-import { spawn } from "node:child_process";
+import { canonicalPath, linkStatus, linkTarget, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { sandboxPipes } from "./sources/sandbox-pipes.js";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join, resolve } from "node:path";
-import { Socket } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { RecordError, findWardenRoot } from "../records/load.js";
 const CHILD = fileURLToPath(new URL(`./sandbox-child${extname(fileURLToPath(import.meta.url))}`, import.meta.url));
 const STDERR_LINES = 20;
-const GUARD = 'process.stdin.on("end", () => { try { process.kill(Number(process.argv[1]), "SIGKILL"); } catch {} process.exit(0); }); process.stdin.resume();';
 const boxes = new Map();
 const hops = (path) => {
     const seen = [path];
-    for (let at = path; lstatSync(at).isSymbolicLink();) {
-        at = resolve(dirname(at), readlinkSync(at));
+    for (let at = path; readSnapshot(linkStatus(at)).isSymbolicLink();) {
+        at = resolve(dirname(at), readSnapshot(linkTarget(at)));
         seen.push(at);
     }
-    return [...seen, realpathSync(path)];
+    return [...seen, readSnapshot(canonicalPath(path))];
 };
 const TOOLS = ["eslint", "typescript-eslint", "typescript", "marked"];
 const installDirs = () => {
@@ -25,7 +24,7 @@ const installDirs = () => {
     const require = createRequire(import.meta.url);
     const modules = join(root, "node_modules");
     const toolDirs = TOOLS.map((name) => dirname(dirname(require.resolve(`${name}/package.json`))));
-    return [root, ...(existsSync(modules) ? [modules] : []), ...toolDirs].flatMap(hops);
+    return [root, ...(readSnapshot(pathExists(modules)) ? [modules] : []), ...toolDirs].flatMap(hops);
 };
 const idle = (b, quiet) => {
     for (const handle of [b.proc, b.proc.stdin, b.replies, b.proc.stderr]) {
@@ -46,21 +45,9 @@ process.on("exit", () => {
     for (const b of boxes.values())
         stop(b);
 });
-const isPiped = (proc) => proc.stdin instanceof Socket && proc.stderr instanceof Socket;
 const start = (packDir) => {
     const dirs = new Set([...installDirs(), ...hops(packDir)]);
-    const child = spawn(process.execPath, ["--permission", "--no-experimental-sqlite", ...[...dirs].map((d) => `--allow-fs-read=${d}`), CHILD], { stdio: ["pipe", "ignore", "pipe", "pipe"], env: {} });
-    const replies = child.stdio[3];
-    if (!isPiped(child) || !(replies instanceof Socket)) {
-        child.kill("SIGKILL");
-        throw new Error("Warden could not open the sandbox reply pipe");
-    }
-    const proc = child;
-    const guard = spawn(process.execPath, ["-e", GUARD, String(proc.pid)], { stdio: ["pipe", "ignore", "ignore"], env: {} });
-    guard.unref();
-    if (guard.stdin instanceof Socket)
-        guard.stdin.unref();
-    guard.stdin.on("error", () => undefined);
+    const { proc, guard, replies } = readSnapshot(sandboxPipes(dirs, CHILD));
     const b = { proc, replies, guard, packDir, stderr: [], exited: false, queue: Promise.resolve() };
     createInterface({ input: replies }).on("line", (line) => b.onReply?.(line)).on("close", () => {
         if (!b.exited)
@@ -179,7 +166,7 @@ const ask = (run) => new Promise((resolve, reject) => {
     b.proc.stdin.write(`${JSON.stringify({ tag: run.tag, job: run.job })}\n`);
 });
 export function inSandbox(blamed, job, read, call = {}) {
-    const run = { box: boxFor(realpathSync(blamed.packDir)), blamed, job, read, signal: call.signal, load: call.load, tag: "" };
+    const run = { box: boxFor(readSnapshot(canonicalPath(blamed.packDir))), blamed, job, read, signal: call.signal, load: call.load, tag: "" };
     const next = run.box.queue.then(() => ask(run), () => ask(run));
     run.box.queue = next.catch(() => undefined);
     return next;

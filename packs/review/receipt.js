@@ -1,6 +1,6 @@
+import { canonicalPath, directoryItems, existingLinkStatus, fileBytes, fileText, mkdirSync, pathExists, renameSync, rmSync, snapshot as readSnapshot, writeFileSync } from "./dist/io.js";
 import { fileScopes } from "./cases.js";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -11,38 +11,38 @@ const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const pack = dirname(fileURLToPath(import.meta.url));
 const installed = join(pack, "../..");
 const scopeVars = new Set(["WARDEN_BASE", "WARDEN_SETTINGS", "WARDEN_CHECK_PATHS", "WARDEN_PACK_DIR", "SHLVL", "_", "PWD", "OLDPWD"]);
-const hashFile = (path) => digest(readFileSync(path));
+const hashFile = (path) => digest(readSnapshot(fileBytes(path)));
 
 function resolvedDestination(path) {
-  if (existsSync(path)) return realpathSync(path);
+  if (readSnapshot(pathExists(path))) return readSnapshot(canonicalPath(path));
   return join(resolvedDestination(dirname(path)), basename(path));
 }
 
 function outsideProject(project, path) {
-  const where = relative(realpathSync(project), resolvedDestination(resolve(path)));
+  const where = relative(readSnapshot(canonicalPath(project)), resolvedDestination(resolve(path)));
   return where === ".." || where.startsWith(".." + sep) || isAbsolute(where);
 }
 
 function cacheDirectory(project, create) {
   const dir = join(process.env.WARDEN_HOME ?? join(homedir(), ".warden"), "cache", "review-verification");
-  if (!create && !existsSync(dir) || !outsideProject(project, dir)) return;
+  if (!create && !readSnapshot(pathExists(dir)) || !outsideProject(project, dir)) return;
   if (create) mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
 
 function verifierIdentity(project) {
   const fromProject = createRequire(join(project, "package.json"));
-  const sources = ["dist/src", "packs/review"].flatMap((dir) => readdirSync(join(installed, dir), { withFileTypes: true, recursive: true })
+  const sources = ["dist/src", "packs/review"].flatMap((dir) => readSnapshot(directoryItems(join(installed, dir), { withFileTypes: true, recursive: true }))
     .filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))).sort();
   return { installed: sources.map(hashFile),
     vitest: hashFile(fromProject.resolve("vitest/package.json")),
-    dependencies: existsSync(join(project, "node_modules/.package-lock.json")) ? hashFile(join(project, "node_modules/.package-lock.json")) : null,
+    dependencies: readSnapshot(pathExists(join(project, "node_modules/.package-lock.json"))) ? hashFile(join(project, "node_modules/.package-lock.json")) : null,
     node: [process.execPath, process.version, process.platform, process.arch] };
 }
 
 function identity({ project, head, base, settings }) {
   const env = Object.keys(process.env).sort().filter((key) => !scopeVars.has(key)).map((key) => [key, process.env[key]]);
-  return digest(JSON.stringify({ project: realpathSync(project), head, base, settings, policy: hashFile(join(project, ".warden/lock.json")),
+  return digest(JSON.stringify({ project: readSnapshot(canonicalPath(project)), head, base, settings, policy: hashFile(join(project, ".warden/lock.json")),
     tools: verifierIdentity(project), environment: digest(JSON.stringify(env)) }));
 }
 
@@ -55,16 +55,16 @@ export function cleanCandidate(cwd, head, snapshot = false) {
 
 function secret(dir, create) {
   const path = join(dir, "receipt-key");
-  if (!existsSync(path) && create) {
+  if (!readSnapshot(pathExists(path)) && create) {
     try {
       writeFileSync(path, randomBytes(32), { flag: "wx", mode: 0o600, flush: true });
     } catch (cause) {
       if (cause.code !== "EEXIST") throw cause;
     }
   }
-  const info = lstatSync(path, { throwIfNoEntry: false });
+  const info = readSnapshot(existingLinkStatus(path));
   if (!info?.isFile() || (info.mode & 0o077) !== 0 || info.size !== 32) return;
-  return readFileSync(path);
+  return readSnapshot(fileBytes(path));
 }
 
 function seal(key, id, report) {
@@ -109,8 +109,8 @@ export function receiptFor(context, create = false) {
   const dir = cacheDirectory(context.project, create);
   if (!dir || !cleanCandidate(context.project, context.head)) return;
   const key = secret(dir, create);
-  if (!key || !existsSync(join(context.project, ".warden/lock.json"))) return;
-  const budgetMs = JSON.parse(readFileSync(join(context.project, ".warden/lock.json"), "utf8")).guardrails["review-candidate-tests"].budgetMs;
+  if (!key || !readSnapshot(pathExists(join(context.project, ".warden/lock.json")))) return;
+  const budgetMs = JSON.parse(readSnapshot(fileText(join(context.project, ".warden/lock.json"), "utf8"))).guardrails["review-candidate-tests"].budgetMs;
   const id = identity(context);
   const path = join(dir, id + ".json");
   return {
@@ -124,7 +124,7 @@ export function receiptFor(context, create = false) {
     covers(expected) { return Boolean(this.read(expected)); },
     read(expected) {
       try {
-        const saved = JSON.parse(readFileSync(path, "utf8"));
+        const saved = JSON.parse(readSnapshot(fileText(path, "utf8")));
         if (!saved || typeof saved !== "object") return false;
         const { report, mac } = saved;
         return typeof mac === "string" && /^[a-f0-9]{64}$/.test(mac) &&

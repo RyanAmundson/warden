@@ -1,5 +1,8 @@
+import { renameSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { canonicalPath, linkStatus, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { type IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
@@ -20,7 +23,7 @@ const revisionOf = (text: string): string => createHash("sha256").update(text).d
 
 function readConfig(root: string, project: string) {
   const folder = join(root, ".warden");
-  if (!lstatSync(root).isDirectory() || realpathSync(root) !== root || !lstatSync(folder).isDirectory()) {
+  if (!readSnapshot(linkStatus(root)).isDirectory() || readSnapshot(canonicalPath(root)) !== root || !readSnapshot(linkStatus(folder)).isDirectory()) {
     throw new PackSettingsError(422, "Use a real project checkout and a regular .warden directory.");
   }
   return readPolicyConfig(folder, project);
@@ -28,9 +31,9 @@ function readConfig(root: string, project: string) {
 
 function readPolicyConfig(folder: string, project: string) {
   const file = join(folder, "config.yaml");
-  const stat = lstatSync(file);
+  const stat = readSnapshot(linkStatus(file));
   if (!stat.isFile() || stat.nlink !== 1) throw new PackSettingsError(422, "Use a regular project-owned config file.");
-  const text = readFileSync(file, "utf8");
+  const text = readSnapshot(fileText(file, "utf8"));
   const config = parseConfig(file, text);
   if (config.project !== project) throw new PackSettingsError(409, "The configuration belongs to a different Warden project.");
   return { file, folder, text, config, stat, revision: revisionOf(text) };
@@ -40,7 +43,7 @@ export async function packSettings(root: string, project: string, wardenRoot: st
   const { text, revision } = publishedPolicy === undefined ? readConfig(root, project) : readPolicyConfig(publishedPolicy, project);
   const catalog = await packCatalog(root, wardenRoot, text, publishedPolicy);
   const details = catalog.map(({ pack }) => packDetails(root, pack));
-  const waiting = existsSync(root) ? waitingRules(await loadRecords(root, wardenRoot, text, publishedPolicy), root, { lockFile: join(publishedPolicy ?? join(root, ".warden"), "lock.json") }) : new Map<string, string>();
+  const waiting = readSnapshot(pathExists(root)) ? waitingRules(await loadRecords(root, wardenRoot, text, publishedPolicy), root, { lockFile: join(publishedPolicy ?? join(root, ".warden"), "lock.json") }) : new Map<string, string>();
   const jevPackIds = details.filter(({ checks }) => checks.some(({ model }) => model?.startsWith("jev-"))).map(({ id }) => id);
   return {
     root,
@@ -149,12 +152,12 @@ export async function savePackSettings(root: string, project: string, wardenRoot
   if (latest.revision !== current.revision || latest.stat.ino !== current.stat.ino || latest.stat.dev !== current.stat.dev) {
     throw new PackSettingsError(409, "The config changed. Reload Checks before saving again.");
   }
-  const fd = openSync(temp, "wx", current.stat.mode & 0o777);
+  const fd = readSnapshot(fileDescriptor(temp, "wx", current.stat.mode & 0o777));
   try {
     try {
       writeFileSync(fd, output);
     } finally {
-      closeSync(fd);
+      readSnapshot(releaseDescriptor(fd));
     }
     renameSync(temp, current.file);
   } catch (error) {

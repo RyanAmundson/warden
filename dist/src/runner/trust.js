@@ -1,6 +1,9 @@
-import { spawnSync } from "node:child_process";
+import { rmSync, writeFileSync } from "../io/sinks/files.js";
+import { processResult, processText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { directoryNames, pathExists, temporaryDirectory } from "../io/sources/paths.js";
+import { fileText } from "../io/sources/file-contents.js";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { wardenHome, writeAtomic } from "./evidence.js";
@@ -9,13 +12,13 @@ export const TRUST_SIGNERS = "trust_signers";
 export const trustDir = () => join(wardenHome(), "daemon", "trust");
 const message = (t) => `${JSON.stringify({ repo: t.repo, commit: t.commit, reason: t.reason, at: t.at })}\n`;
 export const keygen = (args, input) => {
-    const r = spawnSync("ssh-keygen", args, { input, encoding: "utf8", stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+    const r = readSnapshot(processText("ssh-keygen", args, { input, encoding: "utf8", stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] }));
     if (r.error !== undefined)
         throw new Error(`ssh-keygen could not run, so trust signatures cannot be checked: ${r.error.message}. Next action: install OpenSSH so ssh-keygen is on PATH`);
     return { status: r.status, stdout: r.stdout };
 };
 const inTemp = (run) => {
-    const dir = mkdtempSync(join(tmpdir(), "warden-trust-"));
+    const dir = readSnapshot(temporaryDirectory(join(tmpdir(), "warden-trust-")));
     try {
         return run(dir);
     }
@@ -23,7 +26,7 @@ const inTemp = (run) => {
         rmSync(dir, { recursive: true, force: true });
     }
 };
-export const signerLines = (signers) => existsSync(signers) ? readFileSync(signers, "utf8").split("\n").filter((l) => l.trim() !== "" && !l.trim().startsWith("#")) : [];
+export const signerLines = (signers) => readSnapshot(pathExists(signers)) ? readSnapshot(fileText(signers, "utf8")).split("\n").filter((l) => l.trim() !== "" && !l.trim().startsWith("#")) : [];
 export function signedBy(signers, namespace, text, signature) {
     return inTemp((dir) => {
         const sig = join(dir, "signed.sig");
@@ -39,10 +42,10 @@ export function signText(key, namespace, text, again) {
     return inTemp((dir) => {
         const file = join(dir, "signed");
         writeFileSync(file, text);
-        const r = spawnSync("ssh-keygen", ["-q", "-Y", "sign", "-f", key, "-n", namespace, file], { stdio: ["inherit", "ignore", "inherit"] });
+        const r = readSnapshot(processResult("ssh-keygen", ["-q", "-Y", "sign", "-f", key, "-n", namespace, file], { stdio: ["inherit", "ignore", "inherit"] }));
         if (r.error !== undefined || r.status !== 0)
             throw new Error(`ssh-keygen could not sign with ${key}${r.error === undefined ? "" : `: ${r.error.message}`}. Next action: ${again} in a terminal and enter the key's passphrase`);
-        return readFileSync(`${file}.sig`, "utf8");
+        return readSnapshot(fileText(`${file}.sig`, "utf8"));
     });
 }
 export const signTrust = (key, t) => ({ ...t, signature: signText(key, TRUST_NAMESPACE, message(t), "run warden trust again") });
@@ -56,13 +59,13 @@ const isRecord = (v) => typeof v === "object" && v !== null;
 const isTrust = (v) => isRecord(v) && [v.repo, v.commit, v.reason, v.at, v.signature].every((f) => typeof f === "string");
 export function readTrustFiles() {
     const dir = trustDir();
-    if (!existsSync(dir))
+    if (!readSnapshot(pathExists(dir)))
         return [];
-    return readdirSync(dir)
+    return readSnapshot(directoryNames(dir))
         .filter((name) => name.endsWith(".json"))
         .map((name) => {
         const file = join(dir, name);
-        const text = readFileSync(file, "utf8");
+        const text = readSnapshot(fileText(file, "utf8"));
         let value;
         try {
             value = JSON.parse(text);

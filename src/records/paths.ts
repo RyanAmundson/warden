@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { commandText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { matchesGlob } from "node:path";
 
 export const pathGroups = (practicePaths: string[], configPaths: string[]): string[][] => {
@@ -49,7 +50,7 @@ export const backslashFix = (glob: string): string => glob.replace(/\\([[\]])|\\
 
 export function ignoresPathCase(root: string): boolean {
   try {
-    return execFileSync("git", ["config", "--bool", "--get", "core.ignorecase"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim() === "true";
+    return readSnapshot(commandText("git", ["config", "--bool", "--get", "core.ignorecase"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim() === "true";
   } catch (cause) {
     if (cause instanceof Error && "status" in cause && cause.status === 1) return false;
     throw cause;

@@ -1,4 +1,5 @@
-import { existsSync, readdirSync } from "node:fs";
+import { directoryItems, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join } from "node:path";
 import { VERDICT_BEHAVIORS } from "../adapters/metadata.js";
 import { skillGenerationAdapter } from "../compiler/skills.js";
@@ -8,7 +9,7 @@ import { builtInReviewAdapters } from "../review/adapter.js";
 import { describeRule } from "../runner/rule-details.js";
 import { builtInAdapters, prefixOf } from "../runner/run.js";
 import { packDescriptions } from "./pack-catalog-copy.js";
-const ids = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
+const ids = (dir) => (readSnapshot(pathExists(dir)) ? readSnapshot(directoryItems(dir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name) : []);
 export async function packCatalog(root, wardenRoot, source, policyDir = join(root, ".warden")) {
     const configFile = join(policyDir, "config.yaml");
     const text = source ?? await readText(configFile);
@@ -105,7 +106,7 @@ export async function runPacks(root, wardenRoot, json) {
     for (const r of rows) {
         process.stdout.write(`${r.id}  ${r.source}  ${r.practices} practices  ${Object.entries(r.kinds).map(([k, n]) => `${k}=${n}`).join(" ")}  ${r.on ? `on  ${r.paths.join(", ")}` : "off"}\n`);
     }
-    if (!existsSync(join(root, ".warden", "config.yaml")))
+    if (!readSnapshot(pathExists(join(root, ".warden", "config.yaml"))))
         process.stdout.write("Next action: run warden init\n");
     return 0;
 }

@@ -1,0 +1,15 @@
+import { accessSync, copyFileSync, cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { defer, of } from "rxjs";
+export const pathExists = (path) => defer(() => of(existsSync(path)));
+export const pathAccess = (path, mode) => defer(() => of(accessSync(path, mode)));
+export const pathStatus = (path) => defer(() => of(statSync(path)));
+export const existingPathStatus = (path) => defer(() => of(statSync(path, { throwIfNoEntry: false })));
+export const linkStatus = (path) => defer(() => of(lstatSync(path)));
+export const existingLinkStatus = (path) => defer(() => of(lstatSync(path, { throwIfNoEntry: false })));
+export const directoryNames = (path) => defer(() => of(readdirSync(path)));
+export const directoryItems = (path, options) => defer(() => of(readdirSync(path, options)));
+export const canonicalPath = (path) => defer(() => of(realpathSync(path)));
+export const linkTarget = (path) => defer(() => of(readlinkSync(path)));
+export const temporaryDirectory = (prefix) => defer(() => of(mkdtempSync(prefix)));
+export const fileCopy = (...args) => defer(() => of(copyFileSync(...args)));
+export const directoryCopy = (...args) => defer(() => of(cpSync(...args)));

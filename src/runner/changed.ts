@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync } from "node:fs";
+import { existingLinkStatus, linkStatus, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { commandBytes } from "../io/sources/process-output.js";
 import { join, resolve } from "node:path";
 import { RecordError } from "../records/load.js";
 import { type BaseCommit, type BaseRef, comparisonCommit, env, fileList, git, gitLines, gitRecords, hasCommit, mergeBase, must, names, resolveBaseCommit } from "./changed-git.js";
@@ -75,7 +76,7 @@ export function hasPathCommitIndex(root: string): boolean {
   const file = resolve(root, index);
   const gitDir = must(root, ["rev-parse", "--absolute-git-dir"]).trim();
   const selected = join(gitDir, `next-index-${process.env.WARDEN_GIT_PID ?? process.ppid}.lock`);
-  return file === selected && lstatSync(selected, { throwIfNoEntry: false })?.isFile() === true;
+  return file === selected && readSnapshot(existingLinkStatus(selected))?.isFile() === true;
 }
 
 export const stagedFiles = (root: string): string[] => names(must(root, ["diff", "-z", "--name-only", "--relative", "--cached", "HEAD"]));
@@ -255,7 +256,7 @@ export interface StagedMismatch {
 }
 
 export function checkoutBlobs(root: string, paths: string[], dir: string): string {
-  execFileSync("git", ["--literal-pathspecs", "checkout-index", `--prefix=${dir}/`, "--ignore-skip-worktree-bits", "-z", "--stdin"], { cwd: root, env: env(), input: paths.map((p) => `${p}\0`).join(""), stdio: ["pipe", "ignore", "pipe"] });
+  readSnapshot(commandBytes("git", ["--literal-pathspecs", "checkout-index", `--prefix=${dir}/`, "--ignore-skip-worktree-bits", "-z", "--stdin"], { cwd: root, env: env(), input: paths.map((p) => `${p}\0`).join(""), stdio: ["pipe", "ignore", "pipe"] }));
   return join(dir, must(root, ["rev-parse", "--show-prefix"]).trim());
 }
 
@@ -282,10 +283,10 @@ export function stagedMismatch(root: string, base: BaseRef, readInherited = fals
   );
   const tags = new Map(literal(["ls-files", "-v", "-z", "--", ...staged]).map((line) => [line.slice(2), line[0]] as const));
   const regular = staged.filter((p) => index.get(p)?.mode === "100644" || index.get(p)?.mode === "100755");
-  const present = regular.filter((p) => existsSync(join(root, p)) && lstatSync(join(root, p)).isFile());
+  const present = regular.filter((p) => readSnapshot(pathExists(join(root, p))) && readSnapshot(linkStatus(join(root, p))).isFile());
   const hashes = present.length === 0 ? [] : must(root, ["--literal-pathspecs", "hash-object", "--", ...present]).trim().split("\n");
   const work = new Map(present.map((p, i) => [p, hashes[i]]));
-  const absent = new Set(regular.filter((p) => tags.get(p)?.toUpperCase() === "S" && !existsSync(join(root, p))));
+  const absent = new Set(regular.filter((p) => tags.get(p)?.toUpperCase() === "S" && !readSnapshot(pathExists(join(root, p)))));
   const paths = regular.filter((p) => !absent.has(p) && work.get(p) !== index.get(p)?.sha);
   const hidden = paths.filter((p) => tags.get(p) === "S" || /^[a-z]$/.test(tags.get(p) ?? ""));
   const inherited = new Set(readInherited ? paths.filter((p) => !selected.has(p) && !hidden.includes(p)) : []);

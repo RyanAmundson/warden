@@ -7,7 +7,7 @@
     "node": ">=25"
   },
   "scripts": {
-    "build:dist": "tsc && rolldown web/heartbeat.js --platform browser --format esm --minify --transform.define ngDevMode:false --file web-dist/heartbeat.js",
+    "build:dist": "tsc && rolldown web/heartbeat.js --platform browser --format esm --minify --transform.define ngDevMode:false --file web-dist/heartbeat.js && rolldown -c rolldown.config.mjs",
     "test": "tsc && vitest run --maxWorkers=2",
     "typecheck": "tsc --noEmit",
     "release": "sh scripts/release.sh"

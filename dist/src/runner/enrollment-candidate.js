@@ -1,4 +1,6 @@
-import { cpSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { canonicalPath, directoryCopy, directoryItems, linkStatus, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileText } from "../io/sources/file-contents.js";
 import { join } from "node:path";
 import { parseConfig } from "../records/load.js";
 import { runEnrolledTier } from "./enrollment-audit.js";
@@ -10,12 +12,12 @@ const enrollmentsFor = async (checkout, ref, signal) => {
     return worktrees.split("\0")
         .filter((field) => field.startsWith("worktree "))
         .map((field) => enrollmentDir(field.slice("worktree ".length), ref))
-        .filter((dir) => existsSync(join(dir, "enrollment.json")));
+        .filter((dir) => readSnapshot(pathExists(join(dir, "enrollment.json"))));
 };
 const copiedEnrollment = (enrollment, scratch) => {
     const dir = join(scratch, "enrollment");
-    cpSync(enrollment, dir, { recursive: true });
-    if (!lstatSync(dir).isDirectory() || readdirSync(dir, { recursive: true, withFileTypes: true }).some((entry) => entry.isSymbolicLink())) {
+    readSnapshot(directoryCopy(enrollment, dir, { recursive: true }));
+    if (!readSnapshot(linkStatus(dir)).isDirectory() || readSnapshot(directoryItems(dir, { recursive: true, withFileTypes: true })).some((entry) => entry.isSymbolicLink())) {
         throw new Error("The signed enrollment must contain only regular files and directories.");
     }
     return dir;
@@ -31,7 +33,7 @@ const enrolledCandidate = (dir, subject, signers) => {
 };
 const assertShared = async (checkout, e, signal) => {
     const common = (root) => git(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal);
-    if (realpathSync(await common(checkout)) !== realpathSync(await common(e.root))) {
+    if (readSnapshot(canonicalPath(await common(checkout))) !== readSnapshot(canonicalPath(await common(e.root)))) {
         throw new Error("The candidate checkout does not share the enrolled repository's Git objects.");
     }
 };
@@ -43,7 +45,7 @@ const assertCommits = async (checkout, subject, signal) => {
     await git(checkout, ["merge-base", "--is-ancestor", base, candidate], signal);
 };
 const policyPacks = (dir, project) => {
-    const config = parseConfig(join(dir, POLICY, "config.yaml"), readFileSync(join(dir, POLICY, "config.yaml"), "utf8"));
+    const config = parseConfig(join(dir, POLICY, "config.yaml"), readSnapshot(fileText(join(dir, POLICY, "config.yaml"), "utf8")));
     if (config.project !== project)
         throw new Error("The signed policy names a different project.");
     return config.packs.filter((pack) => pack.enabled !== false).map((pack) => pack.id);

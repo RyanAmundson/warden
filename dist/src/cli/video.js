@@ -1,5 +1,7 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync } from "../io/sinks/files.js";
+import { directoryNames, pathExists, pathStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { commandText, processResult } from "../io/sources/process-output.js";
 import { join, resolve } from "node:path";
 import { loadRecords } from "../records/load.js";
 import { DEFAULT_PORT, readHeartbeat } from "../runner/daemon-state.js";
@@ -15,7 +17,7 @@ const KEYFRAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.jpg$/;
 export const videosRoot = (project) => join(wardenHome(), "videos", project);
 const list = (dir) => {
     try {
-        return readdirSync(dir);
+        return readSnapshot(directoryNames(dir));
     }
     catch (cause) {
         if (errnoCode(cause) === "ENOENT")
@@ -26,7 +28,7 @@ const list = (dir) => {
 const keyframesIn = (dir) => list(dir).filter((f) => f !== VIDEO).sort();
 export function recordingOf(project, run) {
     const dir = join(videosRoot(project), run);
-    return SAFE_NAME.test(run) && existsSync(join(dir, VIDEO)) ? { file: VIDEO, keyframes: keyframesIn(dir).filter((f) => KEYFRAME.test(f)) } : undefined;
+    return SAFE_NAME.test(run) && readSnapshot(pathExists(join(dir, VIDEO))) ? { file: VIDEO, keyframes: keyframesIn(dir).filter((f) => KEYFRAME.test(f)) } : undefined;
 }
 function replayTarget(opts) {
     const url = URL.canParse(opts.url) ? new URL(opts.url) : undefined;
@@ -34,13 +36,13 @@ function replayTarget(opts) {
         throw new Error(`--url must be an http or https URL, not ${opts.url}. Next action: pass the dev server page your change affects, such as --url http://localhost:5173/settings`);
     }
     const steps = resolve(opts.steps);
-    if (!existsSync(steps))
+    if (!readSnapshot(pathExists(steps)))
         throw new Error(`${steps} does not exist. Next action: write the replay steps there; run warden video record --help for the format`);
     return { url, steps };
 }
 function checkedRun(project, root, base) {
     const run = runRecords(readEvidence(project)).filter((r) => r.root === root).at(-1);
-    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+    const head = readSnapshot(commandText("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" })).trim();
     if (run?.run === undefined || run.commit !== head) {
         throw new Error(`${run === undefined ? `no Warden run is recorded for ${root}` : `this checkout's latest run checked ${run.commit ?? "an unrecorded commit"}, not HEAD ${head}`}, so the video has no run to belong to. Next action: run warden check --base ${base}, then run warden video record again`);
     }
@@ -85,17 +87,17 @@ export async function runVideoRecord(root, wardenRoot, opts) {
     rmSync(partial, { recursive: true, force: true });
     mkdirSync(partial, { recursive: true });
     try {
-        const replay = spawnSync("bash", [join(wardenRoot, "packs", PACK, "record.sh")], {
+        const replay = readSnapshot(processResult("bash", [join(wardenRoot, "packs", PACK, "record.sh")], {
             cwd: root,
             stdio: "inherit",
             env: { ...process.env, URL: url.href, OUT: partial, STEPS: steps, SESSION: `${PACK}-${process.pid}` },
-        });
+        }));
         if (replay.error !== undefined)
             throw replay.error;
         if (replay.status !== 0) {
             return reportFailure(`The replay exited ${replay.status ?? replay.signal}, so no video was kept. Next action: read the failing line above; fix the app when it is wrong, or the steps file only when a selector or expected text is wrong, then run warden video record again`);
         }
-        if (!existsSync(join(partial, VIDEO)) || statSync(join(partial, VIDEO)).size === 0) {
+        if (!readSnapshot(pathExists(join(partial, VIDEO))) || readSnapshot(pathStatus(join(partial, VIDEO))).size === 0) {
             return reportFailure(`The replay wrote no ${VIDEO}. Next action: keep ab record stop out of the steps file, then run warden video record again`);
         }
         const keyframes = keyframesIn(partial);

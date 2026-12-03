@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes } from "../io/sources/file-contents.js";
 import { join } from "node:path";
 import type { RunResult, Violation } from "../adapters/types.js";
 import { LOCK_PATH, canonicalJson, sha256 } from "../compiler/lock.js";
@@ -61,10 +63,10 @@ const baselinePaths = (carried: Baseline): string[] => Object.values(carried).fl
 
 const sparseOf = async (s: Ready, plan: Plan, carried: Baseline, outside: string[]): Promise<Sparse> => {
   const { live, root } = s;
-  const missing = new Set(baselinePaths(carried).filter((file) => !existsSync(join(root, file))));
+  const missing = new Set(baselinePaths(carried).filter((file) => !readSnapshot(pathExists(join(root, file)))));
   const needsProject = live.tier === "commit" && plan.chosen.some((g) => wholeTree(g) || /^(?:tsc|cmd):/.test(g.implementation)) && sparseMode(root) !== "off";
   const skipped = await skippedIndexPaths(root, needsProject ? undefined : missing);
-  const sparseProjectFiles = needsProject ? [...skipped].filter((file) => !existsSync(join(root, file))).length : 0;
+  const sparseProjectFiles = needsProject ? [...skipped].filter((file) => !readSnapshot(pathExists(join(root, file)))).length : 0;
   return { missing, skipped, sparseProjectFiles, incompleteSparse: outside.length > 0 || sparseProjectFiles > 0 };
 };
 
@@ -206,7 +208,7 @@ const cleanVerdict = (d: Decided): boolean => d.scope === "full" && d.code === 0
 
 const coveredHead = (s: Ready, run: Executed): string | undefined => {
   const before = run.beforeCoverage;
-  if (before === undefined || cleanHead(s.root) !== before || sha256(readFileSync(join(s.root, LOCK_PATH))) !== run.lockSha) return undefined;
+  if (before === undefined || cleanHead(s.root) !== before || sha256(readSnapshot(fileBytes(join(s.root, LOCK_PATH)))) !== run.lockSha) return undefined;
   return before;
 };
 

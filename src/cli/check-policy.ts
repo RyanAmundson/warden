@@ -1,4 +1,7 @@
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existingLinkStatus, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { monotonicTime } from "../runner/sources/clock.js";
+import { fileBytes, fileText } from "../io/sources/file-contents.js";
 import { join, relative, sep } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
 import { LOCK_FORMAT, LOCK_PATH, bundledTools, canonicalJson, olderThan, readLock, sha256, type Lock } from "../compiler/lock.js";
@@ -49,13 +52,13 @@ const auditSwitch = (root: string, at: string): string | undefined => {
 };
 
 const hookBase = (root: string): string => {
-  if (!existsSync(join(root, LOCK_PATH))) throw new RecordError(LOCK_PATH, "", "is missing, so the edit hook has no base branch. Next action: run warden compile");
+  if (!readSnapshot(pathExists(join(root, LOCK_PATH)))) throw new RecordError(LOCK_PATH, "", "is missing, so the edit hook has no base branch. Next action: run warden compile");
   return readLock(root).config.base;
 };
 
 const committedBase = (root: string, opts: Pick<CheckOptions, "base" | "hook">): string | undefined => {
   if (opts.base !== undefined) return opts.base;
-  if (opts.hook === "claude" && existsSync(join(root, LOCK_PATH))) return readLock(root).config.base;
+  if (opts.hook === "claude" && readSnapshot(pathExists(join(root, LOCK_PATH)))) return readLock(root).config.base;
   const lock = lastCommittedText(root, LOCK_PATH);
   return lock === undefined ? undefined : lockBase(lock);
 };
@@ -73,7 +76,7 @@ export const auditMode = async (root: string, opts: CheckOptions): Promise<boole
 };
 
 export const refuseSymlink = (root: string): void => {
-  if (lstatSync(join(root, ".warden"), { throwIfNoEntry: false })?.isSymbolicLink() === true) {
+  if (readSnapshot(existingLinkStatus(join(root, ".warden")))?.isSymbolicLink() === true) {
     throw new RecordError(".warden", "", "is a symbolic link. Next action: move the link aside, restore the tracked .warden directory, then run warden check again.");
   }
 };
@@ -84,13 +87,13 @@ export const requestedBase = ({ opts, root, audit }: Attempt): string | undefine
 };
 
 const removedWarden = (root: string, given: string | undefined): { set: RecordSet; tamper: Tamper } | undefined => {
-  if (existsSync(join(root, ".warden/config.yaml"))) return undefined;
+  if (readSnapshot(pathExists(join(root, ".warden/config.yaml")))) return undefined;
   const text = lastCommittedText(root, ".warden/config.yaml");
   if (text === undefined) return undefined;
   const config = parseConfig(".warden/config.yaml", text);
   const comparison = verifyCheckBase(root, given, config.base);
-  if (!existsSync(join(root, LOCK_PATH)) && showAtMergeBase(root, comparison, LOCK_PATH) === undefined) return undefined;
-  const file = existsSync(join(root, ".warden")) ? ".warden/config.yaml" : ".warden";
+  if (!readSnapshot(pathExists(join(root, LOCK_PATH))) && showAtMergeBase(root, comparison, LOCK_PATH) === undefined) return undefined;
+  const file = readSnapshot(pathExists(join(root, ".warden"))) ? ".warden/config.yaml" : ".warden";
   return { set: { config, packs: [], root }, tamper: { file, detail: "removed" } };
 };
 
@@ -114,13 +117,13 @@ interface Verified {
 
 const compared = (a: Attempt, requested: string | undefined, set: RecordSet): Verified => {
   const { live, root, opts } = a;
-  const started = performance.now();
+  const started = readSnapshot(monotonicTime());
   try {
     const comparison = verifyCheckBase(root, requested ?? (opts.hook === "claude" ? hookBase(root) : undefined), set.config.base);
     live.base = { base: comparison.name, mergeBase: mergeBase(root, comparison) };
     return { comparison, mergeBase: live.base.mergeBase };
   } finally {
-    live.baseVerificationMs = performance.now() - started;
+    live.baseVerificationMs = readSnapshot(monotonicTime()) - started;
   }
 };
 
@@ -133,7 +136,7 @@ interface Loaded extends Attempt {
 
 const load = async (a: Attempt, requested: string | undefined): Promise<Loaded> => {
   const { root, opts, live } = a;
-  if (!existsSync(join(root, ".warden/config.yaml"))) throw new RecordError(".warden/config.yaml", "", "not found. Next action: run warden init.");
+  if (!readSnapshot(pathExists(join(root, ".warden/config.yaml")))) throw new RecordError(".warden/config.yaml", "", "not found. Next action: run warden init.");
   const set = await loadRecords(root, opts.wardenRoot);
   const project = set.config.project;
   live.project = project;
@@ -182,7 +185,7 @@ const sourcesOf = (s: Loaded, working: Lock | undefined) => {
 const fileDrift = ({ working, based }: ReturnType<typeof sourcesOf>, file: string, key: string): { lockDrift: boolean; drift: Tamper } | undefined => {
   const recorded = working?.sources[key];
   if (recorded === undefined && based[key] === undefined) return undefined;
-  const forged = recorded === sha256(readFileSync(file, "utf8"));
+  const forged = recorded === sha256(readSnapshot(fileText(file, "utf8")));
   const dropped = working !== undefined && recorded === undefined;
   return { lockDrift: forged || dropped, drift: { file: key, detail: "source-drift" } };
 };
@@ -219,11 +222,11 @@ const verifyIntact = async (s: Loaded): Promise<Ready | number> => {
   const { live, root, opts, comparison, set } = s;
   const alerts = await openAlerts(root, s.audit);
   openStep(live, "rules-intact");
-  if (!existsSync(join(root, LOCK_PATH)) && showAtMergeBase(root, comparison, LOCK_PATH) === undefined) {
+  if (!readSnapshot(pathExists(join(root, LOCK_PATH))) && showAtMergeBase(root, comparison, LOCK_PATH) === undefined) {
     throw new RecordError(LOCK_PATH, "", "not found; this project was never compiled. Next action: run warden compile.");
   }
   const running = await wardenVersion(opts.wardenRoot);
-  const working = existsSync(join(root, LOCK_PATH)) ? readLock(root) : undefined;
+  const working = readSnapshot(pathExists(join(root, LOCK_PATH))) ? readLock(root) : undefined;
   refuseLockVersion(comparison.name, running, working);
   const drift = await driftOf(s, working);
   if (drift !== undefined) return drift;
@@ -232,7 +235,7 @@ const verifyIntact = async (s: Loaded): Promise<Ready | number> => {
   return { ...s, base: comparison.name, alerts, running, working };
 };
 
-const fileSha = (root: string, file: string): string => (existsSync(join(root, file)) ? sha256(readFileSync(join(root, file))) : "");
+const fileSha = (root: string, file: string): string => (readSnapshot(pathExists(join(root, file))) ? sha256(readSnapshot(fileBytes(join(root, file)))) : "");
 
 const doctorKey = (root: string): string => sha256(canonicalJson(["doctor", fileSha(root, LOCK_PATH), fileSha(root, "package.json")]));
 

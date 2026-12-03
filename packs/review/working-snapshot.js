@@ -1,4 +1,4 @@
-import { copyFileSync, rmSync } from "node:fs";
+import { fileCopy, rmSync, snapshot as readSnapshot } from "./dist/io.js";
 import { join } from "node:path";
 import { mustGit } from "./gate-runtime.js";
 
@@ -7,7 +7,7 @@ export function workingSnapshot(cwd, scratch, snapshot = false) {
   const indexFile = join(scratch, "input-index");
   const env = { GIT_INDEX_FILE: indexFile };
   const index = mustGit(["rev-parse", "--path-format=absolute", "--git-path", "index"], cwd).trim();
-  copyFileSync(index, indexFile);
+  readSnapshot(fileCopy(index, indexFile));
   try {
     const indexTree = mustGit(["write-tree"], cwd, env).trim();
     mustGit(["add", "-A", "--", "."], cwd, env);

@@ -1,6 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { canonicalPath, directoryNames, fileBytes, linkStatus, processText, rmSync, snapshot as readSnapshot, temporaryDirectory, writeFileSync } from "./dist/io.js";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -43,8 +42,8 @@ export function interpretTlc(model, result) {
 }
 
 const regularBytes = (file) => {
-  if (!lstatSync(file).isFile()) throw new Error(`Use a regular file at ${file}`);
-  return readFileSync(file);
+  if (!readSnapshot(linkStatus(file)).isFile()) throw new Error(`Use a regular file at ${file}`);
+  return readSnapshot(fileBytes(file));
 };
 
 function modelPath() {
@@ -62,7 +61,7 @@ export function pinnedTlcJar() {
   if (!isAbsolute(jar)) throw new Error("WARDEN_TLC_JAR must name an absolute path to the official TLC 1.7.4 JAR");
   let jarBytes;
   try {
-    jarBytes = regularBytes(realpathSync(jar));
+    jarBytes = regularBytes(readSnapshot(canonicalPath(jar)));
   } catch (error) {
     throw new Error(`The official TLC 1.7.4 JAR is unavailable at ${jar}: ${error.message}`);
   }
@@ -73,7 +72,7 @@ export function pinnedTlcJar() {
 }
 
 function modelDirectory(root, model) {
-  const directory = realpathSync(resolve(root, dirname(model)));
+  const directory = readSnapshot(canonicalPath(resolve(root, dirname(model))));
   const parent = relative(root, directory);
   if (parent === ".." || parent.startsWith(`..${sep}`) || isAbsolute(parent)) {
     throw new Error("Keep the model directory inside the project");
@@ -84,18 +83,18 @@ function modelDirectory(root, model) {
 function run() {
   const model = modelPath();
   const jarBytes = pinnedTlcJar();
-  const root = realpathSync(process.cwd());
+  const root = readSnapshot(canonicalPath(process.cwd()));
   const directory = modelDirectory(root, model);
   const module = basename(model);
-  const modules = readdirSync(directory).filter((file) => file.endsWith(".tla"));
+  const modules = readSnapshot(directoryNames(directory)).filter((file) => file.endsWith(".tla"));
   if (!modules.includes(`${module}.tla`)) throw new Error(`Add the selected module at ${model}.tla`);
   const config = `${module}.cfg`;
-  const scratch = mkdtempSync(join(tmpdir(), "warden-tlc-"));
+  const scratch = readSnapshot(temporaryDirectory(join(tmpdir(), "warden-tlc-")));
   try {
     const tool = join(scratch, "tla2tools.jar");
     writeFileSync(tool, jarBytes);
     for (const file of [...modules, config]) writeFileSync(join(scratch, file), regularBytes(join(directory, file)));
-    const result = spawnSync("java", [
+    const result = readSnapshot(processText("java", [
       "-Xmx512m", "-XX:+UseParallelGC", `-Duser.home=${scratch}`, "-cp", tool, "tlc2.TLC",
       "-tool", "-workers", "1", "-metadir", join(scratch, "states"), "-config", config, `${module}.tla`,
     ], {
@@ -105,7 +104,7 @@ function run() {
       maxBuffer: 8 * 1024 * 1024,
       timeout: TLC_TIMEOUT_MS,
       killSignal: "SIGKILL",
-    });
+    }));
     const verdict = interpretTlc(model, result);
     if (verdict.message !== undefined) console.log(verdict.message);
     return verdict.code;

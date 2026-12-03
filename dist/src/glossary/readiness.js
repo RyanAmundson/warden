@@ -1,6 +1,9 @@
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "../io/sinks/files.js";
+import { afterDelay, wallTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { createTempDir, fileStatus, listEntries } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { join } from "node:path";
-import { setTimeout as pause } from "node:timers/promises";
 import { sha256 } from "../compiler/lock.js";
 import { isFields, readText } from "../records/load.js";
 import { wardenHome, writeAtomic } from "../runner/evidence.js";
@@ -20,7 +23,7 @@ async function cached(dir) {
     if (!text)
         return;
     const state = JSON.parse(text);
-    if (Date.now() - state.checked >= lifetime)
+    if (readSnapshot(wallTime()) - state.checked >= lifetime)
         return;
     const ready = [];
     const issues = [...state.issues];
@@ -41,19 +44,19 @@ async function verifyRoute(route) {
     return route;
 }
 async function checkRoutes(dir) {
-    const generation = await mkdtemp(join(dir, "check-"));
-    const state = { generation, checked: Date.now(), ready: [], issues: [] };
+    const generation = await firstValueFrom(createTempDir(join(dir, "check-")));
+    const state = { generation, checked: readSnapshot(wallTime()), ready: [], issues: [] };
     try {
-        for (const entry of await readdir(dir, { withFileTypes: true })) {
+        for (const entry of await firstValueFrom(listEntries(dir, { withFileTypes: true }))) {
             if (!entry.isDirectory() || !/^check-[a-z0-9]{6}$/i.test(entry.name))
                 continue;
             const path = join(dir, entry.name);
-            if (Date.now() - (await stat(path)).mtimeMs > 24 * 60 * 60_000)
+            if (readSnapshot(wallTime()) - (await firstValueFrom(fileStatus(path))).mtimeMs > 24 * 60 * 60_000)
                 await rm(path, { recursive: true });
         }
         const routes = await availableRoutes();
         while (routes.length && state.ready.length < 2) {
-            if (Date.now() - state.checked > lease - 100_000) {
+            if (readSnapshot(wallTime()) - state.checked > lease - 100_000) {
                 state.issues.push("The startup time budget expired before all candidates could be checked.");
                 break;
             }
@@ -82,20 +85,20 @@ export async function prepareReviewers(refresh = false) {
     if (initial && !refresh)
         return initial;
     const lock = join(dir, "preparing");
-    const deadline = Date.now() + lease;
-    while (Date.now() < deadline) {
+    const deadline = readSnapshot(wallTime()) + lease;
+    while (readSnapshot(wallTime()) < deadline) {
         try {
             await mkdir(lock);
         }
         catch (error) {
             if (!(isFields(error) && error.code === "EEXIST"))
                 throw error;
-            const held = await stat(lock).catch((e) => { if (e.code !== "ENOENT")
+            const held = await firstValueFrom(fileStatus(lock)).catch((e) => { if (e.code !== "ENOENT")
                 throw e; });
-            if (held && Date.now() - held.mtimeMs > lease)
+            if (held && readSnapshot(wallTime()) - held.mtimeMs > lease)
                 await rm(lock, { recursive: true, force: true });
             else
-                await pause(250);
+                await firstValueFrom(afterDelay(250));
             const shared = await cached(dir);
             if (shared && shared.generation !== initial?.generation)
                 return shared;

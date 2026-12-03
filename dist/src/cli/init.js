@@ -1,5 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "../io/sinks/files.js";
+import { directoryNames, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { commandBytes } from "../io/sources/process-output.js";
+import { wallTime } from "../runner/sources/clock.js";
 import { basename, join } from "node:path";
 import { compile } from "../compiler/compile.js";
 import { RecordError, loadRecords } from "../records/load.js";
@@ -42,14 +45,14 @@ const validatePacks = (catalog, requested) => {
         throw new Error(`core is required because it carries the rules that protect every other rule. Next action: run warden init --packs core,${requested.join(",")}.`);
 };
 export async function runInit(root, wardenRoot, requested = ["core"], base = "main") {
-    if (existsSync(join(root, CONFIG_PATH)))
+    if (readSnapshot(pathExists(join(root, CONFIG_PATH))))
         throw new RecordError(join(root, ".warden"), "", "already exists; init refuses to overwrite it");
     verifyBase(root, base, ({ tracking }) => `run warden init --base ${tracking ?? "<an existing branch>"}`);
     const catalog = await packCatalog(root, wardenRoot);
     validatePacks(catalog, requested);
     const warden = join(root, ".warden");
-    const wardenExisted = existsSync(warden);
-    const extra = wardenExisted ? readdirSync(warden).filter((e) => e !== "packs").map((e) => `.warden/${e}`) : [];
+    const wardenExisted = readSnapshot(pathExists(warden));
+    const extra = wardenExisted ? readSnapshot(directoryNames(warden)).filter((e) => e !== "packs").map((e) => `.warden/${e}`) : [];
     if (extra.length > 0)
         throw new Error(`.warden already holds ${extra.join(", ")}, and init must not delete files it did not create. Next action: move or delete ${extra.join(", ")}, then run warden init again.`);
     try {
@@ -60,13 +63,13 @@ export async function runInit(root, wardenRoot, requested = ["core"], base = "ma
         throw cause;
     }
     if (hooksUnused(root))
-        execFileSync("git", ["config", "core.hooksPath", HOOKS_DIR], { cwd: root });
-    appendEvidence((await loadRecords(root, wardenRoot)).config.project, { at: new Date().toISOString(), kind: "registered", root });
+        readSnapshot(commandBytes("git", ["config", "core.hooksPath", HOOKS_DIR], { cwd: root }));
+    appendEvidence((await loadRecords(root, wardenRoot)).config.project, { at: new Date(readSnapshot(wallTime())).toISOString(), kind: "registered", root });
     return runDoctor(root, wardenRoot);
 }
 function removeCreated(warden, wardenExisted) {
     if (wardenExisted)
-        for (const entry of readdirSync(warden))
+        for (const entry of readSnapshot(directoryNames(warden)))
             if (entry !== "packs")
                 rmSync(join(warden, entry), { recursive: true, force: true });
     if (!wardenExisted)

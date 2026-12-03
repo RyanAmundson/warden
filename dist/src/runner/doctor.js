@@ -1,5 +1,8 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import * as constants from "node:constants";
+import { canonicalPath, directoryNames, existingLinkStatus, pathAccess, pathExists, pathStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { commandText, processText } from "../io/sources/process-output.js";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative, resolve } from "node:path";
@@ -13,8 +16,8 @@ export { SKILL_HARNESSES } from "../compiler/skills.js";
 const wardenRequire = createRequire(import.meta.url);
 const executable = (file) => {
     try {
-        accessSync(file, constants.X_OK);
-        return statSync(file).isFile();
+        readSnapshot(pathAccess(file, constants.X_OK));
+        return readSnapshot(pathStatus(file)).isFile();
     }
     catch {
         return false;
@@ -54,7 +57,7 @@ const commandItem = ({ id, command, root, scripts, packDir }) => {
     const name = `cmd ${id}: ${brief(command)}`;
     const raw = command.trim().split(/\s+/);
     const words = raw.map((w) => expandedWord(w, packDir));
-    const absent = words.find((w, i) => w !== raw[i] && !existsSync(w));
+    const absent = words.find((w, i) => w !== raw[i] && !readSnapshot(pathExists(w)));
     if (absent !== undefined)
         return { name, problem: `${absent} does not exist in the pack`, fix: `create ${absent}` };
     const kept = withoutAssignments(words);
@@ -76,7 +79,7 @@ const commandItem = ({ id, command, root, scripts, packDir }) => {
 };
 const real = (file) => {
     try {
-        return realpathSync(file);
+        return readSnapshot(canonicalPath(file));
     }
     catch {
         return undefined;
@@ -86,11 +89,11 @@ const skillItem = (id, root, harness) => {
     const { path, name: harnessName } = skillTargets[harness];
     const link = `${path}/${id}`;
     const target = real(join(root, SKILLS_DIR, id));
-    if (target === undefined || !existsSync(join(root, skillPath(id))))
+    if (target === undefined || !readSnapshot(pathExists(join(root, skillPath(id)))))
         return { name: `skill ${id}`, problem: `${skillPath(id)} does not exist`, fix: "run warden compile" };
     if (real(join(root, link)) === target)
         return { name: `skill ${id}` };
-    const entry = lstatSync(join(root, link), { throwIfNoEntry: false });
+    const entry = readSnapshot(existingLinkStatus(join(root, link)));
     const unlink = entry?.isSymbolicLink() === true ? `unlink ${link} && ` : "";
     const prepare = entry === undefined || unlink !== "" ? "run " : `move ${join(root, link)} to a different path, then run `;
     const repair = `(cd "$(git rev-parse --show-toplevel)" && ${unlink}mkdir -p ${path} && ln -s ../../${SKILLS_DIR}/${id} ${link})`;
@@ -112,10 +115,10 @@ const isRecord = (value) => typeof value === "object" && value !== null;
 const field = (value, key) => (isRecord(value) ? value[key] : undefined);
 const reason = (cause) => (cause instanceof Error ? cause.message : String(cause));
 const settingsOf = (file) => {
-    if (!existsSync(file))
+    if (!readSnapshot(pathExists(file)))
         return undefined;
     try {
-        return JSON.parse(readFileSync(file, "utf8"));
+        return JSON.parse(readSnapshot(fileText(file, "utf8")));
     }
     catch (cause) {
         throw new RecordError(file, "", `is not valid JSON (${reason(cause)}). Next action: fix the JSON in ${file}`);
@@ -154,7 +157,7 @@ const releaseVersion = (version) => {
     return version;
 };
 const expectedVersion = () => {
-    const version = field(JSON.parse(readFileSync(join(findWardenRoot(), "package.json"), "utf8")), "version");
+    const version = field(JSON.parse(readSnapshot(fileText(join(findWardenRoot(), "package.json"), "utf8"))), "version");
     if (typeof version !== "string")
         throw new Error(`Warden's package.json declares the version ${JSON.stringify(version)}`);
     return version;
@@ -164,7 +167,7 @@ const updateFix = (scope, expected) => scope === "managed"
     : `run claude plugin marketplace update warden, then claude plugin update ${PLUGIN}${typeof scope === "string" && PLUGIN_SCOPES.includes(scope) ? ` --scope ${scope}` : ""}, and restart Claude Code`;
 const pluginVersionItem = (root, plugin) => {
     const name = `Claude plugin ${PLUGIN}`;
-    const result = spawnSync("claude", ["plugin", "list", "--json"], { cwd: root, encoding: "utf8", timeout: 5_000 });
+    const result = readSnapshot(processText("claude", ["plugin", "list", "--json"], { cwd: root, encoding: "utf8", timeout: 5_000 }));
     if (result.status !== 0) {
         return { name, problem: `Claude Code could not list installed plugins (${result.error?.message ?? (result.stderr.trim() || result.signal || result.status)})`, fix: "run claude plugin list --json and fix the reported error" };
     }
@@ -189,19 +192,19 @@ const pluginVersionItem = (root, plugin) => {
     return { name, problem: `installed version ${released} is older than Warden CLI ${expected}`, fix: updateFix(field(actual, "scope"), expected) };
 };
 const hooksPath = (root) => {
-    const r = spawnSync("git", ["config", "--get", "core.hooksPath"], { cwd: root, encoding: "utf8" });
+    const r = readSnapshot(processText("git", ["config", "--get", "core.hooksPath"], { cwd: root, encoding: "utf8" }));
     return r.status === 0 ? r.stdout.trim() : undefined;
 };
 export const HOOKS_DIR = dirname(COMMIT_HOOK);
-const hooksDir = (root) => resolve(root, execFileSync("git", ["rev-parse", "--git-path", "hooks"], { cwd: root, encoding: "utf8" }).trim());
-export const hooksUnused = (root) => hooksPath(root) === undefined && (!existsSync(hooksDir(root)) || readdirSync(hooksDir(root)).every((f) => f.endsWith(".sample")));
+const hooksDir = (root) => resolve(root, readSnapshot(commandText("git", ["rev-parse", "--git-path", "hooks"], { cwd: root, encoding: "utf8" })).trim());
+export const hooksUnused = (root) => hooksPath(root) === undefined && (!readSnapshot(pathExists(hooksDir(root))) || readSnapshot(directoryNames(hooksDir(root))).every((f) => f.endsWith(".sample")));
 export const commitHookItem = (root) => {
     const name = `git pre-commit hook: ${COMMIT_HOOK}`;
     const dir = hooksDir(root);
     const chained = dir !== resolve(root, HOOKS_DIR);
     const preCommit = join(dir, "pre-commit");
     const shown = relative(root, preCommit).startsWith("..") ? preCommit : relative(root, preCommit);
-    if (chained && !(existsSync(preCommit) && readFileSync(preCommit, "utf8").includes(COMMIT_HOOK))) {
+    if (chained && !(readSnapshot(pathExists(preCommit)) && readSnapshot(fileText(preCommit, "utf8")).includes(COMMIT_HOOK))) {
         if (hooksUnused(root))
             return { name, problem: "git runs no Warden commit check", fix: `run git config core.hooksPath ${HOOKS_DIR}` };
         return { name, problem: `git runs hooks from ${dirname(shown)}, and its pre-commit does not run Warden's`, fix: `make ${shown} an executable script that runs ${COMMIT_HOOK}` };

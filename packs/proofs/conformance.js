@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { processText, snapshot as readSnapshot } from "./dist/io.js";
 import { isAbsolute, join } from "node:path";
 import cases from "./cases.js";
 
@@ -19,14 +19,14 @@ const modelCommand = (file, spec, project) => {
 };
 
 const modelOutput = (file, { argv, cwd }, cases, root) => {
-  const result = spawnSync(argv[0], argv.slice(1), {
+  const result = readSnapshot(processText(argv[0], argv.slice(1), {
     cwd: join(root, cwd),
     input: `${cases.map(({ input }) => JSON.stringify(input)).join("\n")}\n`,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     timeout: MODEL_TIMEOUT_MS,
     killSignal: "SIGKILL",
-  });
+  }));
   if (result.error) throw new Error(`${file}: the model command ${argv.join(" ")} did not start: ${result.error.message}`);
   if (result.status !== 0) throw new Error(`${file}: the model command ${argv.join(" ")} exited with ${result.status ?? result.signal}: ${result.stderr.trim().slice(0, 400)}`);
   return result.stdout;

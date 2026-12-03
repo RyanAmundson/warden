@@ -1,4 +1,6 @@
-import { mkdir, readFile, readdir, unlink } from "node:fs/promises";
+import { mkdir, unlink } from "../io/sinks/files.js";
+import { listNames, readFileText } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { basename, dirname, join } from "node:path";
 import { sha256 } from "../compiler/lock.js";
 import { isFields } from "../records/load.js";
@@ -17,7 +19,7 @@ export async function saveFeedback(path: string, text: string) {
 
 export async function takeFeedback(dir: string): Promise<string[]> {
   const inbox = join(dir, "feedback");
-  const files = await readdir(inbox).catch((e: unknown) => {
+  const files = await firstValueFrom(listNames(inbox)).catch((e: unknown) => {
     if (isFields(e) && e.code === "ENOENT") return [];
     throw e;
   });
@@ -25,7 +27,7 @@ export async function takeFeedback(dir: string): Promise<string[]> {
   for (const file of files.filter(f => f.endsWith(".json")).sort()) {
     const path = join(inbox, file);
     try {
-      const text = await readFile(path, "utf8");
+      const text = await firstValueFrom(readFileText(path, "utf8"));
       await unlink(path);
       messages.push(text);
     } catch (e) {

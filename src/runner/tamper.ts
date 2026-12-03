@@ -1,5 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { directoryItems, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes, fileText } from "../io/sources/file-contents.js";
+import { processResult } from "../io/sources/process-output.js";
 import { dirname, join } from "node:path";
 import { TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
 import { expectedOutputs } from "../compiler/compile.js";
@@ -32,8 +34,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const field = (value: unknown, key: string): unknown => (isObject(value) ? value[key] : undefined);
 
 const tempsIn = (root: string, dir: string, recursive: boolean): string[] => {
-  if (!existsSync(join(root, dir))) return [];
-  return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+  if (!readSnapshot(pathExists(join(root, dir)))) return [];
+  return readSnapshot(directoryItems(join(root, dir), { withFileTypes: true })).flatMap((entry) => {
     const path = dir === "." ? entry.name : `${dir}/${entry.name}`;
     if (entry.isDirectory()) return recursive ? tempsIn(root, path, true) : [];
     return entry.name.includes(".warden-tmp-") ? [path] : [];
@@ -120,11 +122,11 @@ interface UnsignedQuery {
 
 const unsignedChanges = ({ root, at, head, wardenRoot, staged }: UnsignedQuery): Tamper[] => {
   const signers = join(wardenRoot, SIGNERS_FILE);
-  const listed = existsSync(signers) && readFileSync(signers, "utf8").trim() !== "";
+  const listed = readSnapshot(pathExists(signers)) && readSnapshot(fileText(signers, "utf8")).trim() !== "";
   const { files, restore } = changeSignaturesAt({ root, at, head, dir: ".warden", allowedSignersFile: signers, staged, alongside: [BASELINE_PATH] });
   const failed = [...files].filter(([file]) => file !== BASELINE_PATH);
   if (!listed) return failed.map(([file]): Tamper => ({ file, detail: "no-allowed-signers" }));
-  if (failed.some(([, status]) => status !== "N") && spawnSync("ssh-keygen", ["-?"]).error !== undefined) {
+  if (failed.some(([, status]) => status !== "N") && readSnapshot(processResult("ssh-keygen", ["-?"])).error !== undefined) {
     throw new RecordError("", "", "ssh-keygen is not on PATH, so signatures on .warden changes cannot be checked. Next action: install OpenSSH so ssh-keygen is on PATH, then run warden check again.");
   }
   return failed.map(([file, status]): Tamper => ({ file, detail: status === "N" ? "unsigned" : "untrusted-signature", restore }));
@@ -133,7 +135,7 @@ const unsignedChanges = ({ root, at, head, wardenRoot, staged }: UnsignedQuery):
 const committedByOlder = (root: string, head: string | undefined, lock: Lock, expected: Lock): boolean => {
   if (head === undefined || !/^\d+\.\d+\.\d+$/.test(lock.warden) || !olderThan(lock.warden, expected.warden)) return false;
   const committed = showAtCommit(root, head, LOCK_PATH);
-  return committed !== undefined && committed === readFileSync(join(root, LOCK_PATH), "utf8") &&
+  return committed !== undefined && committed === readSnapshot(fileText(join(root, LOCK_PATH), "utf8")) &&
     canonicalJson(lock) === canonicalJson(JSON.parse(committed));
 }
 
@@ -163,8 +165,8 @@ interface Sources {
 const unchanged = (s: Sources, file: string): boolean =>
   file.startsWith(PROJECT_SOURCE) &&
   s.expected.sources[file] === undefined &&
-  existsSync(join(s.root, file)) &&
-  sha256(readFileSync(join(s.root, file)).toString("latin1")) === s.lock.sources[file];
+  readSnapshot(pathExists(join(s.root, file))) &&
+  sha256(readSnapshot(fileBytes(join(s.root, file))).toString("latin1")) === s.lock.sources[file];
 
 const differingSources = (s: Sources): string[] =>
   [...new Set([...Object.keys(s.lock.sources), ...Object.keys(s.expected.sources)])].sort()
@@ -186,14 +188,14 @@ const inheritanceOf = async (d: Drift, differing: string[], historical: boolean)
 };
 
 const inheritedLock = (d: Drift, at: string | undefined): boolean =>
-  at !== undefined && showAtCommit(d.root, at, LOCK_PATH) === readFileSync(join(d.root, LOCK_PATH), "utf8");
+  at !== undefined && showAtCommit(d.root, at, LOCK_PATH) === readSnapshot(fileText(join(d.root, LOCK_PATH), "utf8"));
 
 const driftTampering = (d: Drift, differing: string[], inherited: boolean): Tamper[] => {
   const drift = differing.filter((file) => !inherited || !file.startsWith(BUNDLED_SOURCE));
-  const tracked = trackedFiles(d.root, drift.filter((file) => file.startsWith(".warden/") && existsSync(join(d.root, file))));
+  const tracked = trackedFiles(d.root, drift.filter((file) => file.startsWith(".warden/") && readSnapshot(pathExists(join(d.root, file)))));
   return drift.map((file): Tamper => file.startsWith(TSC_CONFIG_SOURCE)
     ? { file: file.slice(TSC_CONFIG_SOURCE.length), detail: "typescript-config-drift" }
-    : { file, detail: "source-drift", ...(file.startsWith(".warden/") && existsSync(join(d.root, file)) && !tracked.has(file) ? { untracked: true } : {}) });
+    : { file, detail: "source-drift", ...(file.startsWith(".warden/") && readSnapshot(pathExists(join(d.root, file))) && !tracked.has(file) ? { untracked: true } : {}) });
 };
 
 const lockDrift = (d: Drift, drift: Tamper[], inheritance: Inheritance, inherited: boolean): boolean => {
@@ -213,7 +215,7 @@ const generatedDrift = async (d: Drift): Promise<Tamper[]> => {
 export async function findTampering(set: RecordSet, wardenRoot: string, base: BaseRef, { staged, historicalLock = false }: { staged: boolean; historicalLock?: boolean }): Promise<Tamper[]> {
   const root = set.root;
   const head = headCommit(root);
-  const lock = existsSync(join(root, LOCK_PATH)) ? readLock(root) : undefined;
+  const lock = readSnapshot(pathExists(join(root, LOCK_PATH))) ? readLock(root) : undefined;
   const found: Tamper[] = leftoverTemps(root, lock).map((file) => ({ file, detail: "leftover-temp" }));
   found.push(...await disabledHooks(root));
   if (lock === undefined) return [...found, { file: LOCK_PATH, detail: "missing-lock" }];

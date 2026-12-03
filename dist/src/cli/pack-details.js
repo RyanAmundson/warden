@@ -1,4 +1,4 @@
-import { constants } from "node:fs";
+import * as constants from "node:constants";
 import { join } from "node:path";
 import { describeRules } from "../runner/rule-details.js";
 import { accessibleFile, onPath } from "../runner/needs.js";

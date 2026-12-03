@@ -1,3 +1,5 @@
+import { monotonicTime, wallTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { RecordError } from "../records/load.js";
@@ -52,10 +54,10 @@ const failedRun = (attempt, cause) => {
 async function runCheckMode(opts, audit) {
     const live = {
         run: randomUUID(),
-        at: new Date().toISOString(),
+        at: new Date(readSnapshot(wallTime())).toISOString(),
         tier: opts.hook === "claude" ? "edit" : (opts.tier ?? "commit"),
         trigger: audit ? "audit" : opts.hook === "claude" ? "agent-edit" : (opts.trigger ?? "manual"),
-        started: performance.now(),
+        started: readSnapshot(monotonicTime()),
         open: undefined,
         steps: {},
     };

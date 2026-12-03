@@ -1,4 +1,6 @@
-import { statSync } from "node:fs";
+import { monotonicTime, wallTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { pathStatus } from "../io/sources/paths.js";
 import { join } from "node:path";
 import { agentNote } from "../adapters/claude.js";
 import { headCommit, indexTree } from "../runner/changed.js";
@@ -10,17 +12,17 @@ export const AUDIT_MODE = "Warden is in audit mode, so it recorded this and does
 export const closeStep = (live, state, extra = {}) => {
     if (live.open === undefined || live.project === undefined)
         return;
-    const ms = performance.now() - live.open.at;
+    const ms = readSnapshot(monotonicTime()) - live.open.at;
     live.steps[live.open.step] = (live.steps[live.open.step] ?? 0) + ms;
-    appendEvidence(live.project, { at: new Date().toISOString(), kind: "step", run: live.run, step: live.open.step, state, ms, ...extra });
+    appendEvidence(live.project, { at: new Date(readSnapshot(wallTime())).toISOString(), kind: "step", run: live.run, step: live.open.step, state, ms, ...extra });
     live.open = undefined;
 };
 export const openStep = (live, step, extra = {}) => {
     closeStep(live, "done");
     if (live.project === undefined)
         return;
-    appendEvidence(live.project, { at: new Date().toISOString(), kind: "step", run: live.run, step, state: "start", ms: 0, tier: live.tier, trigger: live.trigger, ...extra });
-    live.open = { step, at: performance.now() };
+    appendEvidence(live.project, { at: new Date(readSnapshot(wallTime())).toISOString(), kind: "step", run: live.run, step, state: "start", ms: 0, tier: live.tier, trigger: live.trigger, ...extra });
+    live.open = { step, at: readSnapshot(monotonicTime()) };
 };
 export const nextOf = (message) => {
     const at = message.indexOf("Next action: ");
@@ -121,7 +123,7 @@ const resultOf = (outcome, { audit, judged, failed, code }) => outcome === "refu
         : {};
 const sizesOf = (root, judged, done, failures) => {
     const inputs = [...done.files, ...(done.blobs?.paths ?? [])];
-    const bytes = done.files.reduce((n, f) => n + statSync(join(root, f)).size, done.blobs?.bytes ?? 0);
+    const bytes = done.files.reduce((n, f) => n + readSnapshot(pathStatus(join(root, f))).size, done.blobs?.bytes ?? 0);
     return { inputs, bytes, failed: judged === undefined ? false : failedOf(failures, judged.notes) };
 };
 const factsOf = ({ live, audit, root }, done, sizes, code) => {
@@ -132,7 +134,7 @@ const factsOf = ({ live, audit, root }, done, sizes, code) => {
         outcome: done.outcome,
         ...resultOf(done.outcome, { audit, judged: done.judged, failed: sizes.failed, code }),
         exit: code,
-        ms: performance.now() - live.started,
+        ms: readSnapshot(monotonicTime()) - live.started,
         steps: live.steps,
         ...(live.baseVerificationMs === undefined ? {} : { baseVerificationMs: live.baseVerificationMs }),
         files: inputs.length,
@@ -164,5 +166,5 @@ export const finish = ({ live, audit, root }, done, code) => {
 };
 export const recordFailure = ({ live, root }, project, next) => {
     const commit = headCommit(root);
-    appendEvidence(project, { at: live.at, kind: "cost", guardrail: RUN_TOTAL, run: live.run, tier: live.tier, trigger: live.trigger, attemptedRoot: root, outcome: "error", exit: live.advisory === true ? 0 : 2, ...(live.advisory === true ? { mode: "audit" } : {}), ms: performance.now() - live.started, steps: live.steps, ...(live.baseVerificationMs === undefined ? {} : { baseVerificationMs: live.baseVerificationMs }), files: 0, bytes: 0, ...(next === undefined ? {} : { next }), ...(commit === undefined ? {} : { commit }), ...live.base });
+    appendEvidence(project, { at: live.at, kind: "cost", guardrail: RUN_TOTAL, run: live.run, tier: live.tier, trigger: live.trigger, attemptedRoot: root, outcome: "error", exit: live.advisory === true ? 0 : 2, ...(live.advisory === true ? { mode: "audit" } : {}), ms: readSnapshot(monotonicTime()) - live.started, steps: live.steps, ...(live.baseVerificationMs === undefined ? {} : { baseVerificationMs: live.baseVerificationMs }), files: 0, bytes: 0, ...(next === undefined ? {} : { next }), ...(commit === undefined ? {} : { commit }), ...live.base });
 };

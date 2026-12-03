@@ -1,5 +1,7 @@
-import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { listEntries, readFileText } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Ajv, type ErrorObject, type ValidateFunction } from "ajv";
@@ -12,7 +14,7 @@ import type { Capability, Guardrail, Pack, ProjectConfig, RecordSet, UnitDeclara
 
 export const findWardenRoot = (): string => {
   let dir = dirname(fileURLToPath(import.meta.url));
-  while (!existsSync(join(dir, "packs")) || !existsSync(join(dir, "package.json"))) {
+  while (!readSnapshot(pathExists(join(dir, "packs"))) || !readSnapshot(pathExists(join(dir, "package.json")))) {
     const parent = dirname(dir);
     if (parent === dir) throw new Error("cannot locate the Warden package root");
     dir = parent;
@@ -31,7 +33,7 @@ export function fieldOf(value: unknown, key: string): unknown {
 
 export async function readText(file: string): Promise<string | undefined> {
   try {
-    return await readFile(file, "utf8");
+    return await firstValueFrom(readFileText(file, "utf8"));
   } catch (cause) {
     if (codeOf(cause) === "ENOENT") return undefined;
     throw cause;
@@ -153,10 +155,10 @@ export async function readPack(policyDir: string, wardenRoot: string, id: string
 
 export async function readBundledPacks(wardenRoot: string): Promise<Pack[]> {
   const folder = join(wardenRoot, "packs");
-  const entries = await readdir(folder, { withFileTypes: true });
+  const entries = await firstValueFrom(listEntries(folder, { withFileTypes: true }));
   return Promise.all(entries.filter((entry) => entry.isDirectory()).map(async ({ name }) => {
     const file = join(folder, name, "pack.yaml");
-    return bundledPack(name, file, await readFile(file, "utf8"));
+    return bundledPack(name, file, await firstValueFrom(readFileText(file, "utf8")));
   }));
 }
 

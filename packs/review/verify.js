@@ -1,3 +1,4 @@
+import { monotonicTime, snapshot as readSnapshot } from "./dist/io.js";
 import { join } from "node:path";
 import { groupedFile, runGroups } from "./cases.js";
 import { workingSnapshot, requireSnapshot, restoreSnapshot } from "./working-snapshot.js";
@@ -22,7 +23,7 @@ function executor(spawnBudgeted, budgetMs, signal) {
 
 async function measure(report, phase, file, operation) {
   const row = { phase, ...(file === undefined ? {} : { file }), outcome: "incomplete" };
-  const start = performance.now();
+  const start = readSnapshot(monotonicTime());
   report.scopes.push(row);
   try {
     row.outcome = await operation();
@@ -31,7 +32,7 @@ async function measure(report, phase, file, operation) {
     row.detail = cause.message;
     throw new Error(`${phase}${file === undefined ? "" : ` ${file}`}: ${cause.message}`);
   } finally {
-    row.ms = Math.round(performance.now() - start);
+    row.ms = Math.round(readSnapshot(monotonicTime()) - start);
   }
   if (row.ms > report.budgetMs) {
     row.timedOut = report.timedOut = true;
@@ -149,7 +150,7 @@ function finishReport(report, context, sides, finding) {
 }
 
 export async function verify({ project, base, head, settings, budgetMs, spawnBudgeted, signal, paths, working = false, sides = ["candidate", "base"], commandResults = false }) {
-  const started = performance.now();
+  const started = readSnapshot(monotonicTime());
   const report = { base, head, budgetMs, outcome: "incomplete", files: [], added: [], scopes: [], checks: {} };
   try {
     if (!working) requireCandidate(project, head);
@@ -173,7 +174,7 @@ export async function verify({ project, base, head, settings, budgetMs, spawnBud
     report.outcome = "incomplete";
     report.detail = cause.message;
   }
-  report.ms = Math.round(performance.now() - started);
+  report.ms = Math.round(readSnapshot(monotonicTime()) - started);
   return report;
 }
 

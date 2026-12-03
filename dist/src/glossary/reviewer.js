@@ -1,5 +1,7 @@
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "../io/sinks/files.js";
+import { createTempDir, readFileText } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
+import { commandReply } from "../io/sources/command-reply.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isFields } from "../records/load.js";
@@ -36,22 +38,15 @@ export function validatedFindings(output, input) {
     });
 }
 function invoke(command, args, cwd, prompt) {
-    return new Promise((resolve, reject) => {
-        const child = execFile(command, args, {
-            cwd, timeout: 90000, killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024,
-            env: { ...process.env, WARDEN_GLOSSARY_REVIEWER: "1" },
-        }, (error, stdout) => {
-            if (error)
-                reject(new Error(`${command} reviewer failed (${error.signal ?? error.code}). Check the CLI login, model access, and quota.`));
-            else
-                resolve(stdout);
-        });
-        child.stdin?.on("error", reject);
-        child.stdin?.end(prompt);
+    return firstValueFrom(commandReply(command, args, {
+        cwd, timeout: 90000, killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024,
+        env: { ...process.env, WARDEN_GLOSSARY_REVIEWER: "1" },
+    }, prompt)).then(({ stdout }) => stdout, (error) => {
+        throw new Error(`${command} reviewer failed (${error.signal ?? error.code}). Check the CLI login, model access, and quota.`);
     });
 }
 export async function review(input, route) {
-    const cwd = await mkdtemp(join(tmpdir(), "warden-review-glossary-"));
+    const cwd = await firstValueFrom(createTempDir(join(tmpdir(), "warden-review-glossary-")));
     try {
         const payload = JSON.stringify({ terms: input.terms, precedingPrompt: input.prompt, prose: input.prose });
         const prompt = instructions + "\n" + payload;
@@ -71,7 +66,7 @@ export async function review(input, route) {
             ? await invoke("agent-pool", ["run", "--provider", route.provider, "--account", route.account, "--", ...args], cwd, prompt)
             : await invoke(route.provider, args, cwd, prompt);
         if (route.provider === "codex")
-            return validatedFindings(await readFile(output, "utf8"), input);
+            return validatedFindings(await firstValueFrom(readFileText(output, "utf8")), input);
         const result = JSON.parse(stdout);
         if (!isFields(result) || result.is_error || !isFields(result.structured_output))
             throw new Error("The selected reviewer returned no structured review. Check agent availability.");

@@ -1,4 +1,6 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { canonicalPath, pathExists, pathStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileText } from "../io/sources/file-contents.js";
 import { builtinModules, createRequire } from "node:module";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { isOsJunk, packFiles } from "../compiler/lock.js";
@@ -23,10 +25,10 @@ const located = (w, file, spec, how) => {
             refuse(w, `${file} requires ${spec}, which names no file that Node can load`, `make ${spec} in ${file} name a file inside ${w.packDir}`);
         }
     }
-    else if (!existsSync(target)) {
+    else if (!readSnapshot(pathExists(target))) {
         refuse(w, `${file} imports ${spec}, which names no file`, `make ${spec} in ${file} name a file inside ${w.packDir}, with its extension`);
     }
-    else if (statSync(target).isDirectory()) {
+    else if (readSnapshot(pathStatus(target)).isDirectory()) {
         refuse(w, `${file} imports the folder ${spec}, which Node's ES module loader refuses`, `import the file inside it by its full name, such as ${spec}/index.js, in ${file}`);
     }
     return target;
@@ -37,7 +39,7 @@ const follow = (w, file, spec, how) => {
     if (!RELATIVE.test(spec) || !inside(w, resolve(dirname(file), spec)))
         outside(w, file, spec);
     const target = located(w, file, spec, how);
-    const real = realpathSync(target);
+    const real = readSnapshot(canonicalPath(target));
     if (!inside(w, real))
         outside(w, file, spec);
     if (isOsJunk(basename(real)) || isOsJunk(basename(target)) || !w.sources.has(real))
@@ -79,7 +81,7 @@ async function refuseEscapes(packDir, entry, packFile, pointer) {
         if (file === undefined || w.seen.has(file) || !/\.[cm]?js$/.test(file))
             continue;
         w.seen.add(file);
-        visit(w, file, ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS));
+        visit(w, file, ts.createSourceFile(file, readSnapshot(fileText(file, "utf8")), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS));
     }
     confined.add(entry);
 }
@@ -105,10 +107,10 @@ export async function packEntry(g, adapter) {
         throw new RecordError(packFile, pointer, `${adapter}:${target} names no code shipped by this pack. Next action: set implementation of Guardrail ${g.id} to ${adapter}:${pack ?? "<pack>"}/<name> in ${packFile}, then run warden compile.`);
     }
     const file = join(packDir, `${adapter}.js`);
-    if (!existsSync(file)) {
+    if (!readSnapshot(pathExists(file))) {
         throw new RecordError(packFile, pointer, `pack ${pack} ships no ${adapter}.js. Next action: add ${file} whose default export maps ${name} to its implementation, then run warden compile.`);
     }
-    const real = realpathSync(file);
-    await refuseEscapes(realpathSync(packDir), real, packFile, pointer);
+    const real = readSnapshot(canonicalPath(file));
+    await refuseEscapes(readSnapshot(canonicalPath(packDir)), real, packFile, pointer);
     return { file, real, name, namespace, guardrail: g.id, implementation: g.implementation, packDir, packFile, pointer };
 }

@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes } from "../io/sources/file-contents.js";
 import { join } from "node:path";
 import { LOCK_PATH, canonicalJson, sha256 } from "../compiler/lock.js";
 import { BASELINE_PATH, applyBaseline, carryRenames, readBaseline, writeBaseline } from "../runner/baseline.js";
@@ -27,10 +29,10 @@ const judgedOf = (plan, run) => {
 const baselinePaths = (carried) => Object.values(carried).flatMap((entries) => Object.keys(entries));
 const sparseOf = async (s, plan, carried, outside) => {
     const { live, root } = s;
-    const missing = new Set(baselinePaths(carried).filter((file) => !existsSync(join(root, file))));
+    const missing = new Set(baselinePaths(carried).filter((file) => !readSnapshot(pathExists(join(root, file)))));
     const needsProject = live.tier === "commit" && plan.chosen.some((g) => wholeTree(g) || /^(?:tsc|cmd):/.test(g.implementation)) && sparseMode(root) !== "off";
     const skipped = await skippedIndexPaths(root, needsProject ? undefined : missing);
-    const sparseProjectFiles = needsProject ? [...skipped].filter((file) => !existsSync(join(root, file))).length : 0;
+    const sparseProjectFiles = needsProject ? [...skipped].filter((file) => !readSnapshot(pathExists(join(root, file)))).length : 0;
     return { missing, skipped, sparseProjectFiles, incompleteSparse: outside.length > 0 || sparseProjectFiles > 0 };
 };
 const touched = (changes, v) => {
@@ -131,7 +133,7 @@ const extraOf = (costs, { run, judged, plan, applied }, decided) => ({
 const cleanVerdict = (d) => d.scope === "full" && d.code === 0 && d.alert === undefined && !d.failed;
 const coveredHead = (s, run) => {
     const before = run.beforeCoverage;
-    if (before === undefined || cleanHead(s.root) !== before || sha256(readFileSync(join(s.root, LOCK_PATH))) !== run.lockSha)
+    if (before === undefined || cleanHead(s.root) !== before || sha256(readSnapshot(fileBytes(join(s.root, LOCK_PATH)))) !== run.lockSha)
         return undefined;
     return before;
 };

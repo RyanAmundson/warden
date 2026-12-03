@@ -1,4 +1,6 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "../io/sinks/files.js";
+import { readBytes } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { basename, dirname, join } from "node:path";
 import type { RunContext, RunResult } from "../adapters/types.js";
 import type { Finding } from "./consistency.js";
@@ -240,7 +242,7 @@ const packCode = async (dir: string | undefined): Promise<string[][]> => {
   if (dir === undefined) return [];
   const base = dirname(dir);
   const files = (await packFiles(base, basename(dir))).sort();
-  return Promise.all(files.map(async (f) => [f, sha256(await readFile(join(base, f)))]));
+  return Promise.all(files.map(async (f) => [f, sha256(await firstValueFrom(readBytes(join(base, f))))]));
 };
 
 export async function benchKey(s: Subject, warden: string, cfg: BenchSettings): Promise<string> {

@@ -1,5 +1,6 @@
-import { firstValueFrom } from "rxjs";
 import { wallTime } from "./sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { firstValueFrom } from "rxjs";
 import { optionalRecordText } from "./sources/record-files.js";
 import { canonicalCheckout, legacyAuditPresent } from "./sources/watch-targets.js";
 import { join } from "node:path";
@@ -98,7 +99,7 @@ export async function isAuditOnlyCheckout(root) {
     return false;
 }
 export const HISTORY = "git history";
-export const now = () => new Date().toISOString();
+export const now = () => new Date(readSnapshot(wallTime())).toISOString();
 const isRun = (e) => e.kind === "cost" && e.guardrail === RUN_TOTAL;
 const judgedEveryRule = (e) => e.outcome === "ran" && e.result === "fail" && (e.erroredRules ?? []).length === 0 && (e.killedRules ?? []).length === 0;
 export const emptyIndex = () => ({ offset: 0, stamps: [], gateOff: [], offRuns: new Set(), lastGated: new Map(), unchecked: new Set(), enabledRoots: new Set() });

@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { monotonicTime } from "../runner/sources/clock.js";
 import { RecordError } from "../records/load.js";
 import type { Guardrail } from "../records/types.js";
 import { LAUNCHER_HEADER_BYTES, declaredTools, launcherInterpreter, normalToolCommand, scriptCommand, toolFile, toolPath } from "../records/tools.js";
@@ -48,7 +50,7 @@ const newManifestTools = async (scene: Scene, at: string, file: string): Promise
   const manifest = toolFile(ctx.root, file);
   if (manifest === undefined) throw new RecordError(file, "", "A monitored npm manifest must be a regular file in the checkout. Next action: restore the regular file and rerun the check.");
   const before = new Set(declaredTools(file, showAtCommit(ctx.root, at, file)).map(({ kind, name }) => `${kind}/${name}`));
-  const tools = declaredTools(file, readFileSync(manifest.path, "utf8"));
+  const tools = declaredTools(file, readSnapshot(fileText(manifest.path, "utf8")));
   for (const entry of tools) {
     const { kind, name } = entry;
     if (before.has(`${kind}/${name}`)) continue;
@@ -97,11 +99,11 @@ const judge = async (scene: Scene, { at, manifests, scoped, baseFiles }: Scope):
 
 const finished = (scene: Scene, start: number): RunResult => ({
   guardrail: scene.guardrail.id, status: scene.violations.length === 0 ? "pass" : "fail", violations: scene.violations,
-  ms: performance.now() - start + (scene.ctx.projectInventory?.discoveryMs ?? 0),
+  ms: readSnapshot(monotonicTime()) - start + (scene.ctx.projectInventory?.discoveryMs ?? 0),
 });
 
 const check = async (registry: Registry, g: Guardrail): Promise<RunResult> => {
-  const start = performance.now();
+  const start = readSnapshot(monotonicTime());
   const scope = await scopeOf(registry, g);
   const scene: Scene = { guardrail: g, ctx: registry.ctx, available: registry.available, registrations: registry.registrations, violations: [], reported: new Set() };
   await judge(scene, scope);

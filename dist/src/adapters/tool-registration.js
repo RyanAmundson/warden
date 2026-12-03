@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { monotonicTime } from "../runner/sources/clock.js";
 import { RecordError } from "../records/load.js";
 import { LAUNCHER_HEADER_BYTES, declaredTools, launcherInterpreter, normalToolCommand, scriptCommand, toolFile, toolPath } from "../records/tools.js";
 import { blobHeader, mergeBase, showAtCommit, treeBlobsAt } from "../runner/changed.js";
@@ -25,7 +27,7 @@ const newManifestTools = async (scene, at, file) => {
     if (manifest === undefined)
         throw new RecordError(file, "", "A monitored npm manifest must be a regular file in the checkout. Next action: restore the regular file and rerun the check.");
     const before = new Set(declaredTools(file, showAtCommit(ctx.root, at, file)).map(({ kind, name }) => `${kind}/${name}`));
-    const tools = declaredTools(file, readFileSync(manifest.path, "utf8"));
+    const tools = declaredTools(file, readSnapshot(fileText(manifest.path, "utf8")));
     for (const entry of tools) {
         const { kind, name } = entry;
         if (before.has(`${kind}/${name}`))
@@ -71,10 +73,10 @@ const judge = async (scene, { at, manifests, scoped, baseFiles }) => {
 };
 const finished = (scene, start) => ({
     guardrail: scene.guardrail.id, status: scene.violations.length === 0 ? "pass" : "fail", violations: scene.violations,
-    ms: performance.now() - start + (scene.ctx.projectInventory?.discoveryMs ?? 0),
+    ms: readSnapshot(monotonicTime()) - start + (scene.ctx.projectInventory?.discoveryMs ?? 0),
 });
 const check = async (registry, g) => {
-    const start = performance.now();
+    const start = readSnapshot(monotonicTime());
     const scope = await scopeOf(registry, g);
     const scene = { guardrail: g, ctx: registry.ctx, available: registry.available, registrations: registry.registrations, violations: [], reported: new Set() };
     await judge(scene, scope);

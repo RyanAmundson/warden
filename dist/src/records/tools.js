@@ -1,4 +1,7 @@
-import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
+import * as constants from "node:constants";
+import { canonicalPath, existingLinkStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { descriptorBytes, fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { join, posix } from "node:path";
 import { RecordError } from "./load.js";
 const safeName = /^[A-Za-z0-9_][A-Za-z0-9_.:-]*$/;
@@ -70,9 +73,9 @@ export function declaredTools(file, text) {
 export function toolFile(root, file) {
     if (!relativePath(file))
         return undefined;
-    const path = join(realpathSync(root), file);
-    const stat = lstatSync(path, { throwIfNoEntry: false });
-    return stat?.isFile() === true && realpathSync(path) === path ? { path, mode: stat.mode } : undefined;
+    const path = join(readSnapshot(canonicalPath(root)), file);
+    const stat = readSnapshot(existingLinkStatus(path));
+    return stat?.isFile() === true && readSnapshot(canonicalPath(path)) === path ? { path, mode: stat.mode } : undefined;
 }
 export const LAUNCHER_HEADER_BYTES = 128;
 const executable = (mode) => (mode & 0o111) !== 0;
@@ -87,15 +90,15 @@ export function scriptCommand(root, file, npmBin = false) {
         return undefined;
     if (executable(entry.mode))
         return `./${file}`;
-    const descriptor = openSync(entry.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const descriptor = readSnapshot(fileDescriptor(entry.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK));
     try {
         const header = Buffer.alloc(LAUNCHER_HEADER_BYTES);
-        const length = readSync(descriptor, header, 0, header.length, 0);
+        const length = readSnapshot(descriptorBytes(descriptor, header, header.length, 0));
         const shell = launcherInterpreter(header.toString("utf8", 0, length)) ?? (npmBin && nodeFile(file) ? "node" : undefined);
         return shell === undefined ? undefined : `${shell} ./${file}`;
     }
     finally {
-        closeSync(descriptor);
+        readSnapshot(releaseDescriptor(descriptor));
     }
 }
 function runsScript(root, normalized, prefix) {
@@ -105,7 +108,7 @@ function runsScript(root, normalized, prefix) {
     const manifest = toolFile(root, file);
     if (manifest === undefined)
         return false;
-    return declaredTools(file, readFileSync(manifest.path, "utf8")).some((entry) => entry.kind === "script" && entry.command === normalized);
+    return declaredTools(file, readSnapshot(fileText(manifest.path, "utf8"))).some((entry) => entry.kind === "script" && entry.command === normalized);
 }
 function launchesFile(root, command, launcher, file) {
     if (!toolPath(file))

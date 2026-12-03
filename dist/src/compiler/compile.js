@@ -1,5 +1,8 @@
-import { existsSync } from "node:fs";
-import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "../io/sinks/files.js";
+import { entryStatus, listEntries, readFileText } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { dirname, join, sep } from "node:path";
 import { PROJECT_TSCONFIG, TscConfigError, tscConfigSources } from "../adapters/tsc-config.js";
 import { targetOf } from "../adapters/pack-code.js";
@@ -128,12 +131,12 @@ const writeAll = async (root, outputs) => {
 };
 export const wardenVersion = async (wardenRoot) => {
     const file = join(wardenRoot, "package.json");
-    const version = packageVersion(file, JSON.parse(await readFile(file, "utf8")));
+    const version = packageVersion(file, JSON.parse(await firstValueFrom(readFileText(file, "utf8"))));
     if (typeof version !== "string")
         throw new Error(`${file} declares no version`);
     return version;
 };
-const hasTsConfig = (projectRoot) => existsSync(join(projectRoot, PROJECT_TSCONFIG));
+const hasTsConfig = (projectRoot) => readSnapshot(pathExists(join(projectRoot, PROJECT_TSCONFIG)));
 export async function expectedOutputs(set, projectRoot, wardenRoot, typed = true) {
     const version = await wardenVersion(wardenRoot);
     const sources = await sourceFiles(set, projectRoot, wardenRoot, typed && hasTsConfig(projectRoot));
@@ -178,7 +181,7 @@ const isSkillPath = (file) => {
     return file.startsWith(`${SKILLS_DIR}/`) && /^[a-z0-9][a-z0-9-]*$/.test(id ?? "") && name === "SKILL.md" && extra === undefined;
 };
 const isDirectory = async (directory) => {
-    const entry = await lstat(directory).catch((cause) => {
+    const entry = await firstValueFrom(entryStatus(directory)).catch((cause) => {
         if (cause.code === "ENOENT")
             return undefined;
         throw cause;
@@ -203,7 +206,7 @@ const retireOutputs = async (root, previous, outputs) => {
     }
 };
 const packDirs = async (dir) => {
-    const entries = await readdir(dir, { withFileTypes: true }).catch((error) => {
+    const entries = await firstValueFrom(listEntries(dir, { withFileTypes: true })).catch((error) => {
         if (error.code === "ENOENT")
             return [];
         throw error;

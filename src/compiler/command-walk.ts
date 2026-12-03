@@ -1,4 +1,6 @@
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { canonicalPath, existingPathStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes } from "../io/sources/file-contents.js";
 import { delimiter, dirname, join, posix, resolve } from "node:path";
 import { RecordError } from "../records/load.js";
 import { simple } from "./command-dispatch.js";
@@ -29,7 +31,7 @@ const isScript = (full: string, kind: ProgramKind | undefined, text: string): bo
 const addModule = (w: Walk, dir: string, spec: string): void => {
   const base = resolve(dir, spec);
   const candidates = [base, ...EXTENSIONS.map((e) => base + e), ...(/\.[cm]?js$/.test(base) ? [base.replace(/js$/, "ts"), base.replace(/\.js$/, ".tsx")] : []), ...EXTENSIONS.map((e) => join(base, `index${e}`))];
-  const found = candidates.find((f) => statSync(f, { throwIfNoEntry: false })?.isFile() === true);
+  const found = candidates.find((f) => readSnapshot(existingPathStatus(f))?.isFile() === true);
   if (found !== undefined) addFile(w, dir, found);
 };
 
@@ -46,7 +48,7 @@ export const addFile = (w: Walk, cwd: string, path: string, kind?: ProgramKind):
   if (key === undefined) return;
   const captured = key in w.out;
   if (captured && (kind !== "node" || w.nodeModules.has(key))) return;
-  const bytes = captured ? Buffer.from(w.out[key] ?? "", "latin1") : readFileSync(full);
+  const bytes = captured ? Buffer.from(w.out[key] ?? "", "latin1") : readSnapshot(fileBytes(full));
   w.out[key] = bytes.toString("latin1");
   const text = bytes.toString("utf8");
   if (isModule(full, kind, text)) {
@@ -120,7 +122,7 @@ export const addProgram = (w: Walk, program: Program): void => {
 export const resolveBare = (w: Walk, word: string): string[] =>
   [...(process.env.PATH ?? "").split(delimiter).filter((d) => d !== ""), join(w.root, "node_modules", ".bin")].flatMap((dir) => {
     const candidate = join(resolve(w.root, dir), word);
-    return statSync(candidate, { throwIfNoEntry: false })?.isFile() === true ? [realpathSync(candidate)] : [];
+    return readSnapshot(existingPathStatus(candidate))?.isFile() === true ? [readSnapshot(canonicalPath(candidate))] : [];
   });
 
 const alreadyTraced = (w: Walk, key: string): boolean => key in w.out && (!w.strict || w.strictScripts.has(key));

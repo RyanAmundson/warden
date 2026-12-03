@@ -1,3 +1,4 @@
+import { currentTime } from "../heartbeat.js";
 import { pageTitle, renderApp } from "../render.js";
 import { beatText } from "../dashboard-shell.js";
 
@@ -67,7 +68,7 @@ export const dashboardRoot = () => document.getElementById("app");
 
 export const drawDashboard = (root, state, navigating, { resetRuleScroll = false } = {}) => {
   if (state.view.ruleSearchComposing) return;
-  state.now = Date.now();
+  state.now = currentTime();
   const snapshot = redrawSnapshot(root, state.page === "rule-catalog" && !navigating, state.page);
   drawPage(root, state);
   restoreVideo(root, snapshot.playing);
@@ -123,5 +124,5 @@ export const expandRule = (el, view) => {
 
 export const drawHeartbeat = (health) => {
   const beat = document.getElementById("beat");
-  if (beat) beat.textContent = beatText(health, Date.now());
+  if (beat) beat.textContent = beatText(health, currentTime());
 };

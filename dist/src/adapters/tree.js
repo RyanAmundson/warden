@@ -1,6 +1,10 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { canonicalPath, linkStatus, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { processText } from "../io/sources/process-output.js";
+import { readFileText } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
+import { fileText } from "../io/sources/file-contents.js";
+import { monotonicTime } from "../runner/sources/clock.js";
 import { extname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RecordError } from "../records/load.js";
@@ -31,7 +35,7 @@ const compilerOptions = async (root) => {
     const { default: ts } = await import("typescript");
     const base = { allowJs: true, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler };
     const file = join(root, "tsconfig.json");
-    if (!existsSync(file))
+    if (!readSnapshot(pathExists(file)))
         return base;
     const { config, error } = ts.readConfigFile(file, ts.sys.readFile);
     if (error !== undefined) {
@@ -94,7 +98,7 @@ const moduleLoader = (root) => {
     return (file) => {
         let result = loaded.get(file);
         if (result === undefined) {
-            const child = spawnSync(process.execPath, [LOADER, join(root, file)], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: LOAD_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe", "pipe"] });
+            const child = readSnapshot(processText(process.execPath, [LOADER, join(root, file)], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: LOAD_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe", "pipe"] }));
             const written = typeof child.output[3] === "string" ? child.output[3] : "";
             if (child.error !== undefined)
                 result = { error: `${file} did not load: ${child.error.message}` };
@@ -117,7 +121,7 @@ const isEntry = (value) => isRecord(value) && typeof value.guardrail === "string
 const isTerm = (value) => isRecord(value) && typeof value.id === "string" && isStringList(value.bans);
 const isRules = (value) => isRecord(value) && Array.isArray(value.terms) && value.terms.every(isTerm) && Array.isArray(value.entries) && value.entries.every(isEntry);
 const rulesOf = async (id, ctx) => {
-    const parsed = JSON.parse(await readFile(join(ctx.generatedDir, `${id}.rules.json`), "utf8"));
+    const parsed = JSON.parse(await firstValueFrom(readFileText(join(ctx.generatedDir, `${id}.rules.json`), "utf8")));
     if (!isRules(parsed))
         throw new RecordError(generated(id), "", "is not a rule file Warden compiled. Next action: run warden compile.");
     return parsed;
@@ -127,7 +131,7 @@ const sourceCache = (ctx) => {
     return (file) => {
         let text = texts.get(file);
         if (text === undefined) {
-            text = readFileSync(join(ctx.root, file), "utf8");
+            text = readSnapshot(fileText(join(ctx.root, file), "utf8"));
             texts.set(file, text);
         }
         return text;
@@ -142,11 +146,11 @@ const structureOf = (files, unitStructure) => {
 const sceneOf = async (id, files, ctx) => {
     const rules = await rulesOf(id, ctx);
     const read = sourceCache(ctx);
-    const start = performance.now();
+    const start = readSnapshot(monotonicTime());
     const imports = id === "graph" ? await importGraph(ctx.root, files, read) : undefined;
-    const projectRoot = ctx.projectInventory === undefined ? undefined : realpathSync(ctx.root);
+    const projectRoot = ctx.projectInventory === undefined ? undefined : readSnapshot(canonicalPath(ctx.root));
     const structure = structureOf(files, ctx.unitStructure);
-    const prepMs = performance.now() - start + (ctx.projectInventory?.discoveryMs ?? 0);
+    const prepMs = readSnapshot(monotonicTime()) - start + (ctx.projectInventory?.discoveryMs ?? 0);
     const loadModule = id === "module" ? moduleLoader(ctx.root) : undefined;
     return { sequence: ++nextScene, id, ctx, files, rules, read, imports, known: new Set(files), nonRegular: new Set(ctx.projectInventory?.nonRegular), projectRoot, structure, loadModule, prepMs };
 };
@@ -165,10 +169,10 @@ const inputOf = (g, entry, scene) => ({
 const insideWorktree = (scene, file, verb) => {
     if (!scene.known.has(file))
         throw new Error(`${file} is not one of the files the check was given`);
-    const root = scene.projectRoot ?? realpathSync(scene.ctx.root);
+    const root = scene.projectRoot ?? readSnapshot(canonicalPath(scene.ctx.root));
     const path = join(root, file);
-    const rel = relative(root, realpathSync(path));
-    if (scene.nonRegular.has(file) || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || (scene.projectRoot !== undefined && !lstatSync(path).isFile())) {
+    const rel = relative(root, readSnapshot(canonicalPath(path)));
+    if (scene.nonRegular.has(file) || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || (scene.projectRoot !== undefined && !readSnapshot(linkStatus(path)).isFile())) {
         throw new Error(`${file} must be a regular file in the worktree to be ${verb}`);
     }
 };

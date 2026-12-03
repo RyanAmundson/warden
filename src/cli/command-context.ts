@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { commandText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { errnoCode } from "./type-guards.js";
 
 export function oneOf<T extends string>(command: string, name: string, value: string, allowed: readonly T[]): T {
@@ -9,7 +10,7 @@ export function oneOf<T extends string>(command: string, name: string, value: st
 
 export function root(): string {
   try {
-    return execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    return readSnapshot(commandText("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim();
   } catch (cause) {
     if (errnoCode(cause) === "ENOENT") {
       throw new Error("Git is not available. Next action: install git and put it on PATH, then run the command again");

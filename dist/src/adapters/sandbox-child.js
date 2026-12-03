@@ -1,82 +1,22 @@
-import { readSync, writeSync } from "node:fs";
-import { createRequire, syncBuiltinESMExports } from "node:module";
-import net, { Server, Socket } from "node:net";
-import os from "node:os";
+var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExtension) || function (path, preserveJsx) {
+    if (typeof path === "string" && /^\.\.?\//.test(path)) {
+        return path.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function (m, tsx, d, ext, cm) {
+            return tsx ? preserveJsx ? ".jsx" : ".js" : d && (!ext || !cm) ? m : (d + ext + "." + cm.toLowerCase() + "js");
+        });
+    }
+    return path;
+};
+import { sandboxTransport } from "./sources/sandbox-transport.js";
+import { monotonicTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { createRequire } from "node:module";
 import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-const { markdownAnchors, markdownLinks, markdownListLabels, markdownProse, markdownSections } = await import(new URL(`./sandbox-markdown${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href);
-const refuse = (owner, key, what) => {
-    Object.defineProperty(owner, key, {
-        value: () => {
-            throw new Error(`Warden's sandbox refuses ${what}: pack code may not use ${key}`);
-        },
-        writable: false,
-        configurable: false,
-    });
-};
-const isConstructed = (value) => typeof value === "object" && value !== null && typeof Reflect.get(value, "constructor") === "function";
-const stderrHandle = Reflect.get(process.stderr, "_handle");
-const pipe = isConstructed(stderrHandle) ? stderrHandle.constructor : undefined;
-if (pipe?.name !== "Pipe")
-    throw new Error(`Warden's sandbox found stderr on ${pipe?.name ?? "no handle"}, not a Pipe, so it cannot lock raw sockets. Next action: spawn the sandbox child with stdio set to pipe.`);
-refuse(Socket.prototype, "connect", "socket connections");
-refuse(pipe.prototype, "connect", "socket connections");
-refuse(Server.prototype, "listen", "socket servers");
-refuse(Server.prototype, "_listen2", "socket servers");
-refuse(net, "_createServerHandle", "socket servers");
-refuse(pipe.prototype, "bind", "socket servers");
-refuse(pipe.prototype, "listen", "socket servers");
-refuse(process, "kill", "process signals");
-refuse(process, "_kill", "process signals");
-refuse(os, "setPriority", "process priorities");
-syncBuiltinESMExports();
-const require = createRequire(import.meta.url);
-const pause = new Int32Array(new SharedArrayBuffer(4));
-const { parse, stringify } = JSON;
-const encode = Buffer.from.bind(Buffer);
-const writeReply = writeSync;
-const readInput = readSync;
-const block = Atomics.wait;
-const codeOf = (cause) => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
-const send = (tag, value) => {
-    const line = encode(`${tag} ${stringify(value)}\n`);
-    for (let at = 0; at < line.length;) {
-        try {
-            at += writeReply(3, line, at);
-        }
-        catch (cause) {
-            if (codeOf(cause) !== "EAGAIN")
-                throw cause;
-            block(pause, 0, 0, 1);
-        }
-    }
-};
+const { markdownAnchors, markdownLinks, markdownListLabels, markdownProse, markdownSections } = await import(__rewriteRelativeImportExtension(new URL(`./sandbox-markdown${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href));
+const { nextLine, send } = readSnapshot(sandboxTransport());
+const { parse } = JSON;
 process.stdout.write = (chunk) => process.stderr.write(chunk);
-let buffered = Buffer.alloc(0);
-const chunk = Buffer.alloc(1 << 16);
-const nextLine = () => {
-    for (;;) {
-        const at = buffered.indexOf(10);
-        if (at !== -1) {
-            const line = buffered.subarray(0, at).toString("utf8");
-            buffered = buffered.subarray(at + 1);
-            return line;
-        }
-        let n;
-        try {
-            n = readInput(0, chunk, 0, chunk.length, null);
-        }
-        catch (cause) {
-            if (codeOf(cause) !== "EAGAIN")
-                throw cause;
-            block(pause, 0, 0, 1);
-            continue;
-        }
-        if (n === 0)
-            return undefined;
-        buffered = Buffer.concat([buffered, chunk.subarray(0, n)]);
-    }
-};
+const require = createRequire(import.meta.url);
 const causeOf = (cause) => (cause instanceof Error ? cause.message : String(cause)).trim().replace(/\s*\n\s*/g, " ").replace(/\.$/, "");
 const failed = (failure) => Object.assign(new Error(failure.message), { failure });
 const fail = (e, what, action = `fix ${e.name} in ${e.file}`) => {
@@ -86,7 +26,7 @@ const isRecord = (value) => typeof value === "object" && value !== null;
 const load = async (e) => {
     let shipped;
     try {
-        shipped = (await import(pathToFileURL(e.real).href)).default ?? {};
+        shipped = (await import(__rewriteRelativeImportExtension(pathToFileURL(e.real).href))).default ?? {};
     }
     catch (cause) {
         fail(e, `${e.file} does not load: ${causeOf(cause)}`, `fix ${e.file}`);
@@ -126,7 +66,7 @@ const tree = async ({ entry, input, scope }, reply) => {
             throw new Error(String(answer.error ?? `no value for ${file}`));
         return answer.value;
     };
-    const start = performance.now();
+    const start = readSnapshot(monotonicTime());
     let found;
     let problem;
     const incomplete = (reason) => { problem ??= reason; };
@@ -143,7 +83,7 @@ const tree = async ({ entry, input, scope }, reply) => {
     catch (cause) {
         fail(entry, `${entry.implementation} in ${entry.file} threw: ${causeOf(cause)}`);
     }
-    const ms = performance.now() - start;
+    const ms = readSnapshot(monotonicTime()) - start;
     if (!Array.isArray(found) || !found.every(isFinding)) {
         fail(entry, `${entry.implementation} in ${entry.file} returned ${Array.isArray(found) ? "a list with an item" : typeof found} that is not a finding of the form { file, message, line?, endLine?, doThis? }`);
     }

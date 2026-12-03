@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import "./require-node.js";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command, CommanderError } from "commander";
@@ -115,7 +116,7 @@ program
       tier: oneOf("check", "tier", o.tier, ["edit", "commit", "boundary"] as const),
       format: oneOf("check", "format", o.format, ["text", "agent", "json"] as const),
       ...(o.hook === undefined ? {} : { hook: oneOf("check", "hook", o.hook, ["claude"] as const) }),
-      ...(o.hook === undefined ? {} : { hookInput: readFileSync(0, "utf8") }),
+      ...(o.hook === undefined ? {} : { hookInput: readSnapshot(fileText(0, "utf8")) }),
       trigger,
     }));
   });
@@ -159,7 +160,7 @@ program
   .action(async (options: { compiledReplacements?: boolean }) => {
     const checkout = root();
     if ((await isAuditOnlyCheckout(checkout))) return;
-    const finding = guardFinding(checkout, readFileSync(0, "utf8"), options.compiledReplacements === true);
+    const finding = guardFinding(checkout, readSnapshot(fileText(0, "utf8")), options.compiledReplacements === true);
     if (finding !== undefined) process.stdout.write(agentNote("PreToolUse", finding));
   });
 
@@ -186,7 +187,7 @@ program.command("glossary <harness>")
     const checkout = root();
     if (await isAuditOnlyCheckout(checkout)) return;
     const { checkReply } = await import("../glossary/check.js");
-    await checkReply(checkout, oneOf("glossary", "harness", harness, ["claude", "codex"] as const), readFileSync(0, "utf8"), options.feedback);
+    await checkReply(checkout, oneOf("glossary", "harness", harness, ["claude", "codex"] as const), readSnapshot(fileText(0, "utf8")), options.feedback);
   });
 
 program
@@ -194,7 +195,7 @@ program
   .action(async () => {
     const checkout = root();
     if ((await isAuditOnlyCheckout(checkout))) return;
-    recordClaudeStalls(checkout, readFileSync(0, "utf8"));
+    recordClaudeStalls(checkout, readSnapshot(fileText(0, "utf8")));
   });
 
 program

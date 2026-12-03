@@ -1,5 +1,8 @@
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { directoryNames } from "../io/sources/paths.js";
+import { wallTime } from "./sources/clock.js";
 import { randomUUID } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { appendEvidence, linkRecord, readEvidence, wardenHome } from "./evidence.js";
@@ -13,7 +16,7 @@ const hasLocation = (entry) => typeof entry.file === "string" && [entry.project,
 const readRecord = (path, valid) => {
     let text;
     try {
-        text = readFileSync(path, "utf8");
+        text = readSnapshot(fileText(path, "utf8"));
     }
     catch (cause) {
         if (hasCode(cause, "ENOENT"))
@@ -45,7 +48,7 @@ const unreadableHere = (intake, project, root) => intake === undefined || (intak
 export function listDisputeRulings(project, root) {
     let names;
     try {
-        names = readdirSync(directory());
+        names = readSnapshot(directoryNames(directory()));
     }
     catch (cause) {
         if (hasCode(cause, "ENOENT"))
@@ -74,7 +77,7 @@ export function listDisputeRulings(project, root) {
 export function fileDispute(location, reason, attempts) {
     const dispute = randomUUID();
     const { project, ...subject } = location;
-    const at = new Date().toISOString();
+    const at = new Date(readSnapshot(wallTime())).toISOString();
     const intake = { ...location, dispute, at, reason, attempts };
     linkRecord(pathOf(dispute, ".open.json"), intake);
     try {
@@ -119,7 +122,7 @@ export function ruleDispute(project, root, dispute, decision) {
     const open = findIntake(project, root, dispute);
     if (open === undefined)
         throw absent();
-    const ruling = { ...reviewed, dispute, project, root, guardrail: open.guardrail, pack: open.pack, file: open.file, at: new Date().toISOString() };
+    const ruling = { ...reviewed, dispute, project, root, guardrail: open.guardrail, pack: open.pack, file: open.file, at: new Date(readSnapshot(wallTime())).toISOString() };
     try {
         linkRecord(path, ruling);
         return ruling;

@@ -1,4 +1,5 @@
-import { statSync } from "node:fs";
+import { existingPathStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { resolve, sep } from "node:path";
 import { argumentFiles, NODE_ENTRY_EXTENSIONS, PACK_PROGRAM, pathInside, refuseCommand, scriptNamed } from "./command-files.js";
 import { addFile, addNodeImports, addProgram, resolveBare, runPackageScript, walk } from "./command-walk.js";
@@ -42,7 +43,7 @@ const nodeEntry = (cwd, path) => {
         return path;
     const full = resolve(cwd, path);
     return NODE_ENTRY_EXTENSIONS.map((extension) => full + extension)
-        .find((candidate) => statSync(candidate, { throwIfNoEntry: false })?.isFile() === true) ?? path;
+        .find((candidate) => readSnapshot(existingPathStatus(candidate))?.isFile() === true) ?? path;
 };
 const splitFlag = (a) => a.startsWith("--") && a.includes("=") ? [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)] : [a, undefined];
 const skipValue = (scan) => {

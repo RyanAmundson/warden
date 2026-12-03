@@ -1,8 +1,16 @@
+var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExtension) || function (path, preserveJsx) {
+    if (typeof path === "string" && /^\.\.?\//.test(path)) {
+        return path.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function (m, tsx, d, ext, cm) {
+            return tsx ? preserveJsx ? ".jsx" : ".js" : d && (!ext || !cm) ? m : (d + ext + "." + cm.toLowerCase() + "js");
+        });
+    }
+    return path;
+};
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parentPort } from "node:worker_threads";
+import { workerRequests } from "./sources/worker-requests.js";
 import ts from "typescript";
-const { readTscConfig, TscConfigError } = await import(new URL(`./tsc-config${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href);
+const { readTscConfig, TscConfigError } = await import(__rewriteRelativeImportExtension(new URL(`./tsc-config${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href));
 const isTypeParameters = (value) => Array.isArray(value);
 const typeParametersOf = (node) => "typeParameters" in node && (node.typeParameters === undefined || isTypeParameters(node.typeParameters)) ? node.typeParameters : undefined;
 const parameterNames = (file) => {
@@ -81,4 +89,4 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
     const parameters = diagnostics.filter((d) => parameterCodes.includes(d.code) && atParameter(d)).map((d) => format([d]).slice(0, format([d]).indexOf("): ") + 1));
     return { stdout: format(diagnostics) + files, code: diagnostics.some((d) => d.category === ts.DiagnosticCategory.Error) ? 1 : 0, parameters };
 };
-parentPort?.on("message", (request) => parentPort?.postMessage(check(request)));
+workerRequests().subscribe(({ request, reply }) => reply(check(request)));

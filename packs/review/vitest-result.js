@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { fileText, snapshot as readSnapshot, writeFileSync } from "./dist/io.js";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -33,7 +33,7 @@ export function directBodyAssertion(test, error, sources) {
   const file = test.module.moduleId;
   if (error.name !== "AssertionError" || frame?.file !== file || !test.location) return false;
   const ts = require("typescript");
-  if (!sources.has(file)) sources.set(file, ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true));
+  if (!sources.has(file)) sources.set(file, ts.createSourceFile(file, readSnapshot(fileText(file, "utf8")), ts.ScriptTarget.Latest, true));
   const source = sources.get(file);
   return registeredAt(ts, testCallback(ts, source, sourcePosition(source, frame)), test.location);
 }
@@ -59,7 +59,7 @@ function validModule(module) {
 }
 
 function readResult(file) {
-  const report = JSON.parse(readFileSync(file, "utf8"));
+  const report = JSON.parse(readSnapshot(fileText(file, "utf8")));
   if (!["passed", "failed", "interrupted"].includes(report?.reason) || typeof report.cancelled !== "boolean" ||
       !Number.isSafeInteger(report.errors) || report.errors < 0 || !Array.isArray(report.modules) ||
       !report.modules.every(validModule)) throw new Error("Vitest produced an invalid review report");

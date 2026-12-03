@@ -1,4 +1,14 @@
-import { readFileSync, writeSync } from "node:fs";
+var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExtension) || function (path, preserveJsx) {
+    if (typeof path === "string" && /^\.\.?\//.test(path)) {
+        return path.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function (m, tsx, d, ext, cm) {
+            return tsx ? preserveJsx ? ".jsx" : ".js" : d && (!ext || !cm) ? m : (d + ext + "." + cm.toLowerCase() + "js");
+        });
+    }
+    return path;
+};
+import { writeSync } from "../io/sinks/files.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -32,7 +42,7 @@ registerHooks({
         if (!url.startsWith("file:") || !TS.test(new URL(url).pathname))
             return next(url, context);
         const file = fileURLToPath(url);
-        const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+        const { outputText } = ts.transpileModule(readSnapshot(fileText(file, "utf8")), {
             fileName: file,
             compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
         });
@@ -69,7 +79,7 @@ const exportsAsData = (value, path = new Set()) => {
 const file = process.argv[2];
 if (file === undefined)
     throw new Error("module-loader needs the absolute path of the module to load");
-const exported = await import(pathToFileURL(file).href);
+const exported = await import(__rewriteRelativeImportExtension(pathToFileURL(file).href));
 const RESULT_FD = 3;
 const result = Buffer.from(JSON.stringify(exportsAsData({ ...exported })));
 for (let at = 0; at < result.length;)

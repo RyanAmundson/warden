@@ -1,4 +1,5 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import type { Subscription } from "rxjs";
+import { manualCheck } from "./sources/manual-check.js";
 import { ensureEvidenceDirectory } from "../runner/sinks/evidence-directory.js";
 import { Command } from "commander";
 import { findWardenRoot } from "../records/load.js";
@@ -69,16 +70,16 @@ export function dashboardCommands(program: Command, entry: string): void {
         return;
       }
       const watchDir = await ensureEvidenceDirectory(wardenHome());
-      let child: ChildProcess | undefined;
+      let child: Subscription | undefined;
       const rerun = (): void => {
-        if (child !== undefined && child.exitCode === null) return;
-        child = spawn(process.execPath, [entry, "check", "--base", model.base, "--trigger", "manual"], { cwd: project, stdio: "ignore" });
+        if (child !== undefined && !child.closed) return;
+        child = manualCheck(entry, model.base, project).subscribe({ error: (cause: unknown) => process.stderr.write(String(cause) + "\n") });
       };
       try {
         const { liveView } = await import("./view-live.js");
         process.exitCode = await liveView({ input: process.stdin, output: process.stdout, watchDir, file: `${model.project}.jsonl`, screen, rerun, load: async () => toViewModel(await view.loadView(project, wardenRoot)) });
       } finally {
-        if (child !== undefined && child.exitCode === null) child.kill();
+        child?.unsubscribe();
       }
     });
 }

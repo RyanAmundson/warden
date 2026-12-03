@@ -1,4 +1,5 @@
-import { realpathSync } from "node:fs";
+import { canonicalPath } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { loadRecords } from "../records/load.js";
 import { pathCaseKey } from "../records/paths.js";
@@ -17,7 +18,7 @@ const unitPath = (root, query) => {
     let prefix = path;
     for (;;) {
         try {
-            return relativeWithin(root, join(realpathSync(prefix), ...suffix));
+            return relativeWithin(root, join(readSnapshot(canonicalPath(prefix)), ...suffix));
         }
         catch (cause) {
             const code = codeOf(cause);

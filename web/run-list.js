@@ -1,3 +1,4 @@
+import { currentTime } from "./heartbeat.js";
 import { MODE, checkout, displayTime, esc, href, ms, num, pathTail, plural, shortRef, runFileLabel, trigger } from "./dashboard-format.js";
 import { quiet } from "./render-mode.js";
 import { notPassing, outcome, passed, tag } from "./run-outcome.js";
@@ -47,7 +48,7 @@ export const overviewPage = (state) => {
   const { data, view = {} } = state;
   const all = data.projects.flatMap((p) => (data.runs?.[p.project] ?? []).map((r) => ({ ...r, project: p.project })));
   const stream = all.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50);
-  const now = new Date(state.loadedAt ?? state.now ?? Date.now());
+  const now = new Date(state.loadedAt ?? state.now ?? currentTime());
   const auditOnlyCount = data.projects.filter((p) => p.auditOnly).length;
   const coverage = `${plural(data.projects.length - auditOnlyCount, "project")} watched${auditOnlyCount ? ` · ${plural(auditOnlyCount, "published audit")}` : ""}`;
   const controls = `<button class="btn" type="button" data-action="pause" aria-pressed="${view.paused ? "true" : "false"}">${view.paused ? "Resume live" : "Pause live"}</button>`;

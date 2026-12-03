@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { commandText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes, fileText } from "../io/sources/file-contents.js";
 import { relative, resolve } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
 import { sha256 } from "../compiler/lock.js";
@@ -14,7 +15,7 @@ import { printRecord, roundSummary, seriesKey } from "./review-history.js";
 const statusOf = (cause) => (typeof cause === "object" && cause !== null && "status" in cause ? cause.status : undefined);
 const resolveRef = (root, ref) => {
     try {
-        return execFileSync("git", ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+        return readSnapshot(commandText("git", ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim();
     }
     catch (cause) {
         if (typeof statusOf(cause) !== "number")
@@ -24,7 +25,7 @@ const resolveRef = (root, ref) => {
 };
 const readFile = (path) => {
     try {
-        return readFileSync(path, "utf8");
+        return readSnapshot(fileText(path, "utf8"));
     }
     catch {
         throw new Error(`${path} cannot be read. Next action: save the reviewer's report to ${path}, then run the command again`);
@@ -129,7 +130,7 @@ const previousFindings = ({ root, adapter, scope, head, report }) => {
 const refuseDirtyCheckout = (root, scope) => {
     if (scope.component === undefined)
         return;
-    const clean = resolveRef(root, "HEAD") === scope.head && execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }).trim() === "";
+    const clean = resolveRef(root, "HEAD") === scope.head && readSnapshot(commandText("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" })).trim() === "";
     if (!clean)
         throw new Error(`Component Quality needs a clean checkout at ${scope.head}. Next action: run the brief from a clean worktree at that commit`);
 };
@@ -178,7 +179,7 @@ export async function runTriage(root, wardenRoot, o) {
 }
 const reportBytes = (path) => {
     try {
-        return readFileSync(path);
+        return readSnapshot(fileBytes(path));
     }
     catch {
         throw new Error(`${path} cannot be read. Next action: save the reviewer's report to ${path} and rerun warden review record.`);
@@ -217,7 +218,7 @@ const roundEntry = async ({ root, wardenRoot, o, key, scope, settings, previous,
         warden: await wardenVersion(wardenRoot),
         settings,
         upholds: scope.upholds,
-        requirements: o.requirements.map((path) => ({ path: relative(root, resolve(path)), sha256: sha256(readFileSync(path)) })),
+        requirements: o.requirements.map((path) => ({ path: relative(root, resolve(path)), sha256: sha256(readSnapshot(fileBytes(path))) })),
         report: { sha256: sha256(bytes), text: report },
         ...(o.pullRequest === undefined ? {} : { pullRequest: o.pullRequest }),
         ...(o.component === undefined ? {} : { component: o.component }),

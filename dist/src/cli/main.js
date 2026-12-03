@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import "./require-node.js";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command, CommanderError } from "commander";
@@ -111,7 +112,7 @@ program
         tier: oneOf("check", "tier", o.tier, ["edit", "commit", "boundary"]),
         format: oneOf("check", "format", o.format, ["text", "agent", "json"]),
         ...(o.hook === undefined ? {} : { hook: oneOf("check", "hook", o.hook, ["claude"]) }),
-        ...(o.hook === undefined ? {} : { hookInput: readFileSync(0, "utf8") }),
+        ...(o.hook === undefined ? {} : { hookInput: readSnapshot(fileText(0, "utf8")) }),
         trigger,
     }));
 });
@@ -153,7 +154,7 @@ program
     const checkout = root();
     if ((await isAuditOnlyCheckout(checkout)))
         return;
-    const finding = guardFinding(checkout, readFileSync(0, "utf8"), options.compiledReplacements === true);
+    const finding = guardFinding(checkout, readSnapshot(fileText(0, "utf8")), options.compiledReplacements === true);
     if (finding !== undefined)
         process.stdout.write(agentNote("PreToolUse", finding));
 });
@@ -183,7 +184,7 @@ program.command("glossary <harness>")
     if (await isAuditOnlyCheckout(checkout))
         return;
     const { checkReply } = await import("../glossary/check.js");
-    await checkReply(checkout, oneOf("glossary", "harness", harness, ["claude", "codex"]), readFileSync(0, "utf8"), options.feedback);
+    await checkReply(checkout, oneOf("glossary", "harness", harness, ["claude", "codex"]), readSnapshot(fileText(0, "utf8")), options.feedback);
 });
 program
     .command("session-end", { hidden: true })
@@ -191,7 +192,7 @@ program
     const checkout = root();
     if ((await isAuditOnlyCheckout(checkout)))
         return;
-    recordClaudeStalls(checkout, readFileSync(0, "utf8"));
+    recordClaudeStalls(checkout, readSnapshot(fileText(0, "utf8")));
 });
 program
     .command("bench")

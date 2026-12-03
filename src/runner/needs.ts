@@ -1,4 +1,6 @@
-import { accessSync, constants, existsSync, statSync } from "node:fs";
+import * as constants from "node:constants";
+import { pathAccess, pathExists, pathStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { posix, delimiter, isAbsolute, join } from "node:path";
 import { LOCK_PATH, canonicalJson, locksTypes, readLockFile } from "../compiler/lock.js";
 import { bundledTlcRule, missingTlcJar } from "./tlc.js";
@@ -9,8 +11,8 @@ import { adapters, prefixOf } from "./run.js";
 
 export function accessibleFile(file: string, mode: number): boolean {
   try {
-    accessSync(file, mode);
-    return statSync(file).isFile();
+    readSnapshot(pathAccess(file, mode));
+    return readSnapshot(pathStatus(file)).isFile();
   } catch {
     return false;
   }
@@ -105,7 +107,7 @@ const missingFile = (pattern: string, w: Wait): string | undefined => {
   const globs = fileGlobs(pattern, w.pack, w.settings);
   if (globs === undefined) return undefined;
   const found = (files: string[], onDisk: boolean): boolean =>
-    globs.some((glob) => files.some((file) => matchesPath(file, glob) && (!onDisk || existsSync(join(w.root, file)))));
+    globs.some((glob) => files.some((file) => matchesPath(file, glob) && (!onDisk || readSnapshot(pathExists(join(w.root, file))))));
   return found(w.now(), true) || found(w.before(), false) ? undefined : named(globs);
 };
 
@@ -140,7 +142,7 @@ const notePack = (pack: Pack, state: PackWaits): void => {
 };
 
 export function waitingRules(set: RecordSet, root: string, { mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true }: Scope = {}): Waiting {
-  const untyped = existsSync(lockFile) && !locksTypes(readLockFile(lockFile));
+  const untyped = readSnapshot(pathExists(lockFile)) && !locksTypes(readLockFile(lockFile));
   const state: PackWaits = { set, root, applies, untyped, waiting: new Map<string, string>(), ...lazyFiles(root, mergeBase) };
   for (const pack of set.packs) notePack(pack, state);
   return state.waiting;

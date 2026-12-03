@@ -1,4 +1,5 @@
-import { stat } from "node:fs/promises";
+import { fileStatus } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { dirname, join } from "node:path";
 import { type AuditOnlyProject } from "../runner/daemon-state.js";
 import { type Daemon } from "../runner/daemon-runtime.js";
@@ -45,7 +46,7 @@ export const projectEvidence = ({ project, auditOnly }: ProjectEntry): Evidence[
     (run.trigger === "main audit" || run.trigger === "pack activation") && run.root === auditOnly.root && run.ref === auditOnly.ref);
 };
 
-const isPresent = (path: string): Promise<boolean> => stat(path).then(() => true, () => false);
+const isPresent = (path: string): Promise<boolean> => firstValueFrom(fileStatus(path)).then(() => true, () => false);
 
 const withConfig = async (roots: string[]): Promise<string[]> => {
   const found: string[] = [];

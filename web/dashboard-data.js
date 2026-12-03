@@ -1,5 +1,6 @@
+import { request } from "./heartbeat.js";
 export const api = async (path, options) => {
-  const res = await fetch(path, { cache: "no-store", ...options }).catch((cause) => {
+  const res = await request(path, { cache: "no-store", ...options }).catch((cause) => {
     throw Object.assign(cause, { network: true });
   });
   const body = await res.json();

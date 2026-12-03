@@ -1,4 +1,7 @@
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { canonicalPath, linkStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes, fileText } from "../io/sources/file-contents.js";
+import { wallTime } from "../runner/sources/clock.js";
 import { join, sep } from "node:path";
 import { claudeSession } from "../adapters/claude.js";
 import { sha256 } from "../compiler/lock.js";
@@ -13,7 +16,7 @@ function confirmed(event, completed) {
 const stillPresent = (root, { file, detail }) => {
     const path = join(root, file);
     try {
-        return lstatSync(path).isFile() && realpathSync(path).startsWith(root + sep) && sha256(readFileSync(path)) === detail;
+        return readSnapshot(linkStatus(path)).isFile() && readSnapshot(canonicalPath(path)).startsWith(root + sep) && sha256(readSnapshot(fileBytes(path))) === detail;
     }
     catch (cause) {
         if (codeOf(cause) === "ENOENT")
@@ -23,7 +26,7 @@ const stillPresent = (root, { file, detail }) => {
 };
 const projectOf = (root) => {
     const configPath = join(root, ".warden/config.yaml");
-    return parseConfig(configPath, readFileSync(configPath, "utf8")).project;
+    return parseConfig(configPath, readSnapshot(fileText(configPath, "utf8"))).project;
 };
 const relevantRows = (project, root, session) => {
     const location = `"root":${JSON.stringify(root)}`;
@@ -72,7 +75,7 @@ const recordStall = ({ project, root, session }, failure) => {
         return;
     const { pack, guardrail, file, detail, run, policy } = failure;
     appendEvidence(project, {
-        at: new Date().toISOString(), kind: "stalled", status: "fail", tier: "edit", root, session,
+        at: new Date(readSnapshot(wallTime())).toISOString(), kind: "stalled", status: "fail", tier: "edit", root, session,
         pack, guardrail, file, detail, sourceRun: run, policy,
     });
 };

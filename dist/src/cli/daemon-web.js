@@ -1,5 +1,7 @@
-import { createReadStream } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { fileStatus, readBytes } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
+import { fileStream } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join } from "node:path";
 import { pipeline } from "node:stream";
 import { HttpError, sendJson } from "./daemon-http.js";
@@ -41,10 +43,10 @@ export const assetOf = (pathname) => {
     return type === undefined ? undefined : { file: `web${pathname}`, type };
 };
 export const sendAsset = (res, wardenRoot, asset) => {
-    readFile(join(wardenRoot, asset.file)).then((body) => res.writeHead(200, { "content-type": asset.type, "cache-control": "no-cache" }).end(body), (cause) => sendJson(res, 500, { error: cause.message, next: "reinstall Warden so its web folder is present" }));
+    firstValueFrom(readBytes(join(wardenRoot, asset.file))).then((body) => res.writeHead(200, { "content-type": asset.type, "cache-control": "no-cache" }).end(body), (cause) => sendJson(res, 500, { error: cause.message, next: "reinstall Warden so its web folder is present" }));
 };
 const MEDIA = { webm: "video/webm", jpg: "image/jpeg" };
-const isPresent = (path) => stat(path).then(() => true, () => false);
+const isPresent = (path) => firstValueFrom(fileStatus(path)).then(() => true, () => false);
 const mediaType = (name) => {
     const type = MEDIA[name.slice(name.lastIndexOf(".") + 1)];
     if (type === undefined)
@@ -79,12 +81,12 @@ const rangeOf = (header, size) => {
     return start >= size ? { kind: "none" } : { kind: "part", start, end };
 };
 export const sendFile = async (req, res, { file, type }) => {
-    const size = (await stat(file)).size;
+    const size = (await firstValueFrom(fileStatus(file))).size;
     const head = { "content-type": type, "accept-ranges": "bytes", "cache-control": "no-cache" };
     const range = rangeOf(req.headers.range, size);
     if (range.kind === "full") {
         res.writeHead(200, { ...head, "content-length": size });
-        pipeline(createReadStream(file), res, () => { });
+        pipeline(readSnapshot(fileStream(file)), res, () => { });
         return;
     }
     if (range.kind === "none") {
@@ -92,5 +94,5 @@ export const sendFile = async (req, res, { file, type }) => {
         return;
     }
     res.writeHead(206, { ...head, "content-range": `bytes ${range.start}-${range.end}/${size}`, "content-length": range.end - range.start + 1 });
-    pipeline(createReadStream(file, { start: range.start, end: range.end }), res, () => { });
+    pipeline(readSnapshot(fileStream(file, { start: range.start, end: range.end })), res, () => { });
 };

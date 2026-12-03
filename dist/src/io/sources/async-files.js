@@ -1,0 +1,12 @@
+import { cp, lstat, mkdtemp, open, readFile, readdir, realpath, stat } from "node:fs/promises";
+import { defer } from "rxjs";
+export const openFile = (path, flags) => defer(() => open(path, flags));
+export const readBytes = (path) => defer(() => readFile(path));
+export const readFileText = (path, encoding) => defer(() => readFile(path, encoding));
+export const resolvePath = (path) => defer(() => realpath(path));
+export const fileStatus = (path) => defer(() => stat(path));
+export const entryStatus = (path) => defer(() => lstat(path));
+export const listNames = (path) => defer(() => readdir(path));
+export const listEntries = (path, options) => defer(() => readdir(path, options));
+export const createTempDir = (prefix) => defer(() => mkdtemp(prefix));
+export const copyDirectory = (...args) => defer(() => cp(...args));

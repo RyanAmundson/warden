@@ -1,5 +1,8 @@
-import { existsSync } from "node:fs";
-import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "../io/sinks/files.js";
+import { entryStatus, listEntries, readFileText } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { dirname, join, sep } from "node:path";
 import { PROJECT_TSCONFIG, TscConfigError, tscConfigSources } from "../adapters/tsc-config.js";
 import { targetOf } from "../adapters/pack-code.js";
@@ -143,12 +146,12 @@ interface Expected {
 
 export const wardenVersion = async (wardenRoot: string): Promise<string> => {
   const file = join(wardenRoot, "package.json");
-  const version = packageVersion(file, JSON.parse(await readFile(file, "utf8")));
+  const version = packageVersion(file, JSON.parse(await firstValueFrom(readFileText(file, "utf8"))));
   if (typeof version !== "string") throw new Error(`${file} declares no version`);
   return version;
 };
 
-const hasTsConfig = (projectRoot: string): boolean => existsSync(join(projectRoot, PROJECT_TSCONFIG));
+const hasTsConfig = (projectRoot: string): boolean => readSnapshot(pathExists(join(projectRoot, PROJECT_TSCONFIG)));
 
 export async function expectedOutputs(set: RecordSet, projectRoot: string, wardenRoot: string, typed = true): Promise<Expected> {
   const version = await wardenVersion(wardenRoot);
@@ -201,7 +204,7 @@ const isSkillPath = (file: string): boolean => {
 };
 
 const isDirectory = async (directory: string): Promise<boolean> => {
-  const entry = await lstat(directory).catch((cause: NodeJS.ErrnoException) => {
+  const entry = await firstValueFrom(entryStatus(directory)).catch((cause: NodeJS.ErrnoException) => {
     if (cause.code === "ENOENT") return undefined;
     throw cause;
   });
@@ -225,7 +228,7 @@ const retireOutputs = async (root: string, previous: PriorLock | undefined, outp
 };
 
 const packDirs = async (dir: string): Promise<string[]> => {
-  const entries = await readdir(dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+  const entries = await firstValueFrom(listEntries(dir, { withFileTypes: true })).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return [];
     throw error;
   });

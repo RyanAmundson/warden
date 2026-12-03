@@ -1,4 +1,6 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { existingLinkStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes } from "../io/sources/file-contents.js";
 import { join } from "node:path";
 import { claudeSession, hookTriggers } from "../adapters/claude.js";
 import { PARSE_ERROR } from "../adapters/types.js";
@@ -45,7 +47,7 @@ export const recordCosts = (s, execution) => {
     return log;
 };
 const triggersOf = (s, scanned) => new Set(s.opts.hook === "claude" ? (s.opts.hookInput === undefined ? [] : hookTriggers(s.root, s.opts.hookInput)) : s.opts.paths === undefined ? [] : scanned);
-const contentSha = (f, { guardrail, file }) => f.byRule.get(guardrail)?.get(file) ?? f.shas.get(file) ?? (file !== "" && lstatSync(join(f.root, file), { throwIfNoEntry: false })?.isFile() ? sha256(readFileSync(join(f.root, file))) : "");
+const contentSha = (f, { guardrail, file }) => f.byRule.get(guardrail)?.get(file) ?? f.shas.get(file) ?? (file !== "" && readSnapshot(existingLinkStatus(join(f.root, file)))?.isFile() ? sha256(readSnapshot(fileBytes(join(f.root, file)))) : "");
 const recordFire = (f, { guardrail, file }, detail) => {
     const judgedSha = f.byRule.get(guardrail)?.get(file);
     const pack = f.packOf.get(guardrail);

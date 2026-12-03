@@ -1,12 +1,11 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { firstValueFrom } from "rxjs";
+import { commandReply } from "../io/sources/command-reply.js";
 import { isProjectName } from "../runner/watch-settings.js";
 import { HttpError } from "./daemon-http.js";
 import { projectCheckout, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
 import { signReviewedEnrollment } from "./enrollment-signing.js";
 import { finishPackActivation, stagePackActivation } from "./pack-activation.js";
 import { PackSettingsError, savePackSettings, settingsBody } from "./pack-settings.js";
-const runFileDialog = promisify(execFile);
 let folderDialogOpen = false;
 const stderrOf = (cause) => (typeof cause === "object" && cause !== null && "stderr" in cause ? String(cause.stderr ?? "") : "");
 async function chooseProjectFolder() {
@@ -16,7 +15,7 @@ async function chooseProjectFolder() {
         throw new HttpError(409, "A project folder picker is already open.", "finish choosing a project folder");
     folderDialogOpen = true;
     try {
-        const { stdout } = await runFileDialog("/usr/bin/osascript", ["-e", 'POSIX path of (choose folder with prompt "Choose a project for Warden to watch")'], { timeout: 300_000 });
+        const { stdout } = await firstValueFrom(commandReply("/usr/bin/osascript", ["-e", 'POSIX path of (choose folder with prompt "Choose a project for Warden to watch")'], { timeout: 300_000 }));
         return stdout.replace(/\r?\n$/, "");
     }
     catch (cause) {

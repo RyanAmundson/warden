@@ -1,6 +1,6 @@
-import { execFile } from "node:child_process";
+import { firstValueFrom } from "rxjs";
+import { commandReply } from "../io/sources/command-reply.js";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { stringify } from "yaml";
 import { probeToolCommand } from "../records/tools.js";
 import { literalCommand } from "./emit.js";
@@ -12,7 +12,6 @@ export const skillTargets = {
     claude: { path: ".claude/skills", name: "Claude Code" },
     codex: { path: ".agents/skills", name: "Codex" },
 };
-const run = promisify(execFile);
 export const COMMAND_PROBE = "WARDEN_COMMAND_PROBE";
 export const UNKNOWN_COMMAND = 64;
 const inlineCommand = (command) => {
@@ -103,7 +102,7 @@ const helps = async (command, wardenRoot) => {
     if (path.length === 0 || path[0] === "")
         return "unknown";
     try {
-        await run(process.execPath, [join(wardenRoot, "bin/warden.js"), ...path, "--help"], { cwd: wardenRoot, env: { ...process.env, [COMMAND_PROBE]: "1" } });
+        await firstValueFrom(commandReply(process.execPath, [join(wardenRoot, "bin/warden.js"), ...path, "--help"], { cwd: wardenRoot, env: { ...process.env, [COMMAND_PROBE]: "1" } }));
         return "ok";
     }
     catch (error) {

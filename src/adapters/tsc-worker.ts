@@ -1,26 +1,11 @@
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parentPort } from "node:worker_threads";
+import { workerRequests } from "./sources/worker-requests.ts";
 import ts from "typescript";
-import type { LockedTscConfig } from "./tsc-config.js";
+import type { TscRequest, TscReply } from "./tsc-config.js";
 
 const { readTscConfig, TscConfigError }: typeof import("./tsc-config.js") =
   await import(new URL(`./tsc-config${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href);
-
-export interface TscRequest {
-  cwd: string;
-  project: string;
-  parameterCodes: number[];
-  lockedConfig?: LockedTscConfig | undefined;
-  includeProgramSize: boolean;
-}
-
-export interface TscReply {
-  stdout: string;
-  code: number;
-  parameters: string[];
-  configError?: { file: string; message: string };
-}
 
 const isTypeParameters = (value: unknown): value is ts.NodeArray<ts.TypeParameterDeclaration> => Array.isArray(value);
 
@@ -103,4 +88,4 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
   return { stdout: format(diagnostics) + files, code: diagnostics.some((d) => d.category === ts.DiagnosticCategory.Error) ? 1 : 0, parameters };
 };
 
-parentPort?.on("message", (request: TscRequest) => parentPort?.postMessage(check(request)));
+workerRequests<TscRequest>().subscribe(({ request, reply }) => reply(check(request)));

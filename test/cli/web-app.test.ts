@@ -784,3 +784,18 @@ it("loads the requested receipt from a legacy preview link", async () => {
   expect(html).toContain("Run details");
   expect(html).toContain("old-run");
 });
+
+it("closes the event stream and pending refresh when the page hides, and reconnects once when restored", async () => {
+  const stream = await boot("/");
+  stream.fire("evidence");
+  const before = fetches;
+  on.pagehide?.({});
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(stream.readyState).toBe(FakeSource.CLOSED);
+  expect(fetches).toBe(before);
+  on.pageshow?.({ persisted: true });
+  on.pageshow?.({ persisted: true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(FakeSource.all).toHaveLength(2);
+  expect(fetches).toBeGreaterThan(before);
+});

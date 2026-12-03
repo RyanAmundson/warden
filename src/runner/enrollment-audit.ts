@@ -1,3 +1,5 @@
+import { wallTime } from "./sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { firstValueFrom } from "rxjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -7,7 +9,6 @@ import { type Checkout, commitAt, enrolledCheckout, checkoutGit as git, withScra
 import { COMMIT, type EnrollmentTamper, type EnrolledProject, enrollmentTampering, readEnrollment } from "./enrollment-record.js";
 import { TRUST_SIGNERS } from "./trust.js";
 import { auditExecution } from "./sources/audit-execution.js";
-import { wallTime } from "./sources/clock.js";
 import { optionalRecordText } from "./sources/record-files.js";
 import { enabledAuditPacks } from "./sources/enrollment-policy.js";
 
@@ -152,7 +153,7 @@ export async function checkEnrollmentPack(entry: EnrolledProject, pack: string, 
 }
 
 export function recordAuditFailure(e: EnrolledProject, message: string): void {
-  const at = new Date().toISOString();
+  const at = new Date(readSnapshot(wallTime())).toISOString();
   for (const tier of TIERS) {
     const receipt: Evidence = { at, kind: "cost", guardrail: RUN_TOTAL, run: randomUUID(), tier, outcome: "error", exit: 2, ms: 0, files: 0, next: message, root: e.root, ref: e.ref, trigger: TRIGGER };
     appendEvidence(e.project, receipt);

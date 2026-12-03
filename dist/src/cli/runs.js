@@ -1,4 +1,7 @@
-import { existsSync, mkdirSync, watch, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "../io/sinks/files.js";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { directoryChanges } from "../runner/sources/directory-changes.js";
 import { dirname, join, resolve } from "node:path";
 import { RecordError, loadRecords } from "../records/load.js";
 import { RUN_TOTAL, readEvidence, wardenHome } from "../runner/evidence.js";
@@ -124,7 +127,7 @@ ${failures === "" ? "<p>No failures in these runs.</p>" : failures}
 export async function runRuns(root, wardenRoot, opts) {
     if (!Number.isInteger(opts.limit) || opts.limit < 1)
         throw new RecordError("", "/limit", "--limit must be a whole number above 0. Next action: run warden runs --limit 20");
-    if (!existsSync(join(root, ".warden/config.yaml")))
+    if (!readSnapshot(pathExists(join(root, ".warden/config.yaml"))))
         throw new RecordError(".warden/config.yaml", "", ".warden/config.yaml not found. Next action: run warden init");
     const set = await loadRecords(root, wardenRoot);
     const { project } = set.config;
@@ -157,16 +160,22 @@ export async function runRuns(root, wardenRoot, opts) {
     };
     if (opts.signal?.aborted === true)
         return 0;
-    const watcher = watch(dir, (_event, filename) => {
-        if (filename === null || filename === `${project}.jsonl`)
+    await new Promise((done, reject) => {
+        const watcher = directoryChanges(dir, false).subscribe({
+            next: ({ name }) => { if (name === null || name === `${project}.jsonl`)
+                scan(); },
+            error: reject,
+        });
+        const stop = () => { watcher.unsubscribe(); done(); };
+        opts.signal?.addEventListener("abort", stop, { once: true });
+        watcher.add(() => opts.signal?.removeEventListener("abort", stop));
+        try {
             scan();
+        }
+        catch (cause) {
+            watcher.unsubscribe();
+            reject(cause);
+        }
     });
-    try {
-        scan();
-        await new Promise((done) => opts.signal?.addEventListener("abort", () => done(), { once: true }));
-    }
-    finally {
-        watcher.close();
-    }
     return 0;
 }

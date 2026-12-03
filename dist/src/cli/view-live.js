@@ -1,4 +1,6 @@
-import { watch } from "node:fs";
+import { afterDelay, wallTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { directoryChanges } from "../runner/sources/directory-changes.js";
 import { runRecords } from "./runs.js";
 import { renderLayers, renderViolations } from "./view-packs.js";
 import { renderDeterminism } from "./view-determinism.js";
@@ -38,24 +40,19 @@ class LiveSession {
         this.io.input.resume();
         this.io.input.on("data", this.key);
         this.io.output.on("resize", this.draw);
-        try {
-            this.watcher = watch(this.io.watchDir, (_event, filename) => this.changed(filename));
-        }
-        catch (cause) {
-            this.fail(cause);
-            return;
-        }
-        this.refresh();
+        this.watcher = directoryChanges(this.io.watchDir, false).subscribe({ next: ({ name }) => this.changed(name), error: this.fail });
+        if (!this.closed)
+            this.refresh();
     }
     changed(filename) {
         if (filename === null || filename === this.io.file || (this.screen === "determinism" && filename.endsWith(".jsonl")))
             this.refresh();
     }
     schedule() {
-        clearTimeout(this.timer);
+        this.timer?.unsubscribe();
         const at = this.model === undefined ? undefined : liveDeadline(this.model);
         if (at !== undefined)
-            this.timer = setTimeout(this.refresh, Math.max(0, at - Date.now()) + 1);
+            this.timer = afterDelay(Math.max(0, at - readSnapshot(wallTime())) + 1).subscribe(this.refresh);
     }
     lines(model, size) {
         if (this.screen === "layers")
@@ -78,8 +75,8 @@ class LiveSession {
         if (this.closed)
             return;
         this.closed = true;
-        this.watcher?.close();
-        clearTimeout(this.timer);
+        this.watcher?.unsubscribe();
+        this.timer?.unsubscribe();
         this.io.output.off("resize", this.draw);
         this.io.input.off("data", this.key);
         process.off("exit", this.restore);

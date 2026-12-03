@@ -1,11 +1,11 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { fileText, snapshot as readSnapshot, writeFileSync } from "./dist/io.js";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { directBodyAssertion } from "./vitest-result.js";
 
 const [file, request, output] = process.argv.slice(2);
-const { group } = JSON.parse(readFileSync(request, "utf8"));
+const { group } = JSON.parse(readSnapshot(fileText(request, "utf8")));
 const fromProject = createRequire(join(process.cwd(), "package.json"));
 // Match Vitest CLI initialization before the project config reads its environment.
 process.env.TEST = "true";

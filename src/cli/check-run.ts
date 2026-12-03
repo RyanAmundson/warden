@@ -1,4 +1,8 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { rmSync } from "../io/sinks/files.js";
+import { canonicalPath, pathStatus, temporaryDirectory } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { monotonicTime } from "../runner/sources/clock.js";
+import { fileBytes } from "../io/sources/file-contents.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GENERATED_TSCONFIG, TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
@@ -16,7 +20,7 @@ import type { Ready } from "./check-policy.js";
 export const cacheableFileLint = (g: Guardrail): boolean => g.kind === "lint" && !wholeTree(g) && !g.implementation.startsWith("cmd:");
 
 const sized = async (set: RecordSet, gs: Guardrail[], files: string[], ctx: RunContext): Promise<RunResult[]> => {
-  const size = { files: files.length, bytes: files.reduce((n, f) => n + statSync(join(ctx.root, f)).size, 0) };
+  const size = { files: files.length, bytes: files.reduce((n, f) => n + readSnapshot(pathStatus(join(ctx.root, f))).size, 0) };
   return (await runGuardrails(set, gs, files, ctx)).map((r) => ({ ...size, ...r }));
 };
 
@@ -141,9 +145,9 @@ const sparseError = (g: Guardrail): RunResult => ({
 });
 
 const fullRun = async (run: CacheRun, full: Guardrail[]): Promise<RunResult[]> => {
-  const start = performance.now();
+  const start = readSnapshot(monotonicTime());
   const { entries, nonRegular, bytes } = await projectInventory(run.set.root);
-  const results = await runGuardrails(run.set, full, entries, { ...run.ctx, projectInventory: { nonRegular, discoveryMs: performance.now() - start } });
+  const results = await runGuardrails(run.set, full, entries, { ...run.ctx, projectInventory: { nonRegular, discoveryMs: readSnapshot(monotonicTime()) - start } });
   return results.map((result) => ({ files: entries.length, bytes, ...result }));
 };
 
@@ -199,7 +203,7 @@ interface BlobInput {
 
 const judgeBlobs = async ({ root, set, gs, blobs, ctx }: BlobInput): Promise<{ results: RunResult[]; shas: Map<string, string>; bytes: number }> => {
   if (blobs.length === 0) return { results: [], shas: new Map(), bytes: 0 };
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "warden-blobs-")));
+  const dir = readSnapshot(canonicalPath(readSnapshot(temporaryDirectory(join(tmpdir(), "warden-blobs-")))));
   const remove = (): void => rmSync(dir, { recursive: true, force: true });
   const signals: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
   const release = (): void => {
@@ -217,7 +221,7 @@ const judgeBlobs = async ({ root, set, gs, blobs, ctx }: BlobInput): Promise<{ r
     const shas = new Map<string, string>();
     let bytes = 0;
     for (const path of paths) {
-      const content = readFileSync(join(at, path));
+      const content = readSnapshot(fileBytes(join(at, path)));
       shas.set(path, sha256(content));
       bytes += content.length;
     }
@@ -268,9 +272,9 @@ const coverageRulesOf = (s: Ready, guardrails: Guardrail[]): Set<string> => {
 
 export const execute = async (s: Ready, plan: Plan, scope: Scope): Promise<Executed> => {
   const { live, project, root, running } = s;
-  const shas = new Map(scope.scanned.map((f) => [f, sha256(readFileSync(join(root, f)))]));
+  const shas = new Map(scope.scanned.map((f) => [f, sha256(readSnapshot(fileBytes(join(root, f))))]));
   const groups = { n: 0 };
-  const lockSha = sha256(readFileSync(join(root, LOCK_PATH)));
+  const lockSha = sha256(readSnapshot(fileBytes(join(root, LOCK_PATH))));
   const coverageRules = coverageRulesOf(s, plan.guardrails);
   const beforeCoverage = coverageRules.size === 0 ? undefined : cleanHead(root);
   const ctx = runContext(s, groupNote(live, groups, scope.scanned));

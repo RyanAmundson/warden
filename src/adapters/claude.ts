@@ -1,4 +1,7 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { canonicalPath, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { wallTime } from "../runner/sources/clock.js";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { COMMAND_REPLACEMENTS, literalCommand } from "../compiler/emit.js";
 import { LOCK_PATH, readLock, sha256 } from "../compiler/lock.js";
@@ -34,7 +37,7 @@ export function claudeSession(input: string, event: "PostToolUse" | "SessionEnd"
   return typeof session === "string" && session.trim() !== "" && session.length <= 200 ? session : undefined;
 }
 
-const real = (path: string): string => (existsSync(path) ? realpathSync(path) : join(real(dirname(path)), basename(path)));
+const real = (path: string): string => (readSnapshot(pathExists(path)) ? readSnapshot(canonicalPath(path)) : join(real(dirname(path)), basename(path)));
 
 const PATCH_FILE = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
 const CODEX_NEXT = ". Next action: update Codex, then retry the tool call";
@@ -215,7 +218,7 @@ const errnoCode = (cause: unknown): unknown => (typeof cause === "object" && cau
 
 const optionalText = (file: string): string | undefined => {
   try {
-    return readFileSync(file, "utf8");
+    return readSnapshot(fileText(file, "utf8"));
   } catch (cause) {
     if (errnoCode(cause) === "ENOENT") return undefined;
     throw cause;
@@ -263,7 +266,7 @@ const replacementRefusal = (root: string, source: string, required: boolean): st
   const rule = replacementsIn(text, file).find((entry) => entry.command === command);
   if (rule === undefined) return undefined;
   const next = `use the registered Capability, starting with ${rule.replacement}.`;
-  appendEvidence(project, { at: new Date().toISOString(), kind: "tampered", root, detail: `capability-replacement:${rule.capability}`, next });
+  appendEvidence(project, { at: new Date(readSnapshot(wallTime())).toISOString(), kind: "tampered", root, detail: `capability-replacement:${rule.capability}`, next });
   return `${rule.command} is replaced by Capability ${rule.capability}. Next action: ${next}`;
 };
 

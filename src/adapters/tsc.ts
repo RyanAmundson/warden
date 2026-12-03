@@ -1,12 +1,14 @@
-import { readFileSync, statSync } from "node:fs";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { Worker } from "node:worker_threads";
+import { firstValueFrom } from "rxjs";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { pathStatus } from "../io/sources/paths.js";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { compilerReply } from "../io/sources/compiler-reply.js";
 import { RecordError } from "../records/load.js";
 import type { Guardrail, RecordSet } from "../records/types.js";
 import { targetOf } from "./pack-code.js";
 import { GENERATED_TSCONFIG } from "./tsc-config.js";
-import type { TscReply, TscRequest } from "./tsc-worker.js";
+import type { TscReply } from "./tsc-config.js";
 import { type Adapter, PARSE_ERROR, type RunContext, type RunResult, type Violation } from "./types.js";
 
 const BASELINE = "baseline-errors";
@@ -51,55 +53,6 @@ const emit = (gs: Guardrail[], _set: RecordSet): Record<string, string> => {
   const config = { extends: "../../tsconfig.json", compilerOptions };
   return { [GENERATED_TSCONFIG]: `${JSON.stringify(config, null, 2)}\n` };
 };
-
-const WORKER = new URL(`./tsc-worker${extname(fileURLToPath(import.meta.url))}`, import.meta.url);
-
-let worker: Worker | undefined;
-let busy = false;
-
-const ask = (request: TscRequest, budgetMs: number | undefined, signal?: AbortSignal): Promise<{ reply?: TscReply; ms: number }> =>
-  new Promise((resolve, reject) => {
-    signal?.throwIfAborted();
-    if (busy) throw new Error("the tsc adapter checks one program at a time; await the previous run");
-    busy = true;
-    const w = (worker ??= new Worker(WORKER));
-    const start = performance.now();
-    const settle = (lost: boolean): number => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      w.off("message", onReply).off("error", onError).off("exit", onExit);
-      busy = false;
-      if (lost) worker = undefined;
-      else w.unref();
-      return performance.now() - start;
-    };
-    const onReply = (reply: TscReply): void => resolve({ reply, ms: settle(false) });
-    const onError = (cause: Error): void => {
-      settle(true);
-      reject(new Error(`tsc ended with ${cause.message}`));
-    };
-    const onExit = (code: number): void => {
-      settle(true);
-      reject(new Error(`tsc ended with exit code ${code}`));
-    };
-    const onAbort = (): void => {
-      settle(true);
-      void w.terminate();
-      reject(signal?.reason);
-    };
-    const timer =
-      budgetMs === undefined
-        ? undefined
-        : setTimeout(() => {
-            const ms = settle(true);
-            void w.terminate();
-            resolve({ ms });
-          }, budgetMs);
-    signal?.addEventListener("abort", onAbort, { once: true });
-    w.ref();
-    w.on("message", onReply).on("error", onError).on("exit", onExit);
-    w.postMessage(request);
-  });
 
 interface Placed {
   at: string;
@@ -146,7 +99,7 @@ const bareRefusal = (r: Reader, line: string): RecordError | undefined => {
 };
 
 const optionKey = (r: Reader, p: Placed): string => {
-  const line = readFileSync(join(r.ctx.root, r.project), "utf8").split("\n")[Number(p.line) - 1] ?? "";
+  const line = readSnapshot(fileText(join(r.ctx.root, r.project), "utf8")).split("\n")[Number(p.line) - 1] ?? "";
   return /"([^"]+)"\s*:/.exec(line)?.[1] ?? "";
 };
 
@@ -248,20 +201,20 @@ const killedResults = (r: Reader, ms: number): RunResult[] => [...r.byGuardrail]
   ({ guardrail, status: "killed", violations, ms, command: `npx tsc -p ${r.project} --pretty false` }));
 
 const resultsOf = (r: Reader, ms: number): RunResult[] => {
-  const size = r.ctx.omitTscProgramSize === true ? {} : { files: r.program.length, bytes: r.program.reduce((n, f) => n + statSync(f).size, 0) };
+  const size = r.ctx.omitTscProgramSize === true ? {} : { files: r.program.length, bytes: r.program.reduce((n, f) => n + readSnapshot(pathStatus(f)).size, 0) };
   return [...r.byGuardrail].map(([guardrail, violations]): RunResult => ({ guardrail, status: violations.length > 0 ? "fail" : "pass", violations, ms, ...size }));
 };
 
 const run = async (gs: Guardrail[], _files: string[], ctx: RunContext): Promise<RunResult[]> => {
   const budgetMs = ctx.unbudgeted === true ? undefined : Math.min(...gs.map((g) => g.budgetMs));
   const project = join(relative(ctx.root, ctx.generatedDir), "tsconfig.json");
-  const { reply, ms } = await ask({
+  const { reply, ms } = await firstValueFrom(compilerReply({
     cwd: ctx.root,
     project,
     parameterCodes: FLAG_CODES.noUnusedParameters ?? [],
     lockedConfig: ctx.lockedTscConfig,
     includeProgramSize: ctx.omitTscProgramSize !== true,
-  }, budgetMs, ctx.signal);
+  }, budgetMs, ctx.signal));
   if (reply?.configError !== undefined) throw new RecordError(reply.configError.file, "", reply.configError.message);
   if (reply === undefined) return killedResults(readerOf(gs, ctx, reply), ms);
   const r = readerOf(gs, ctx, reply);

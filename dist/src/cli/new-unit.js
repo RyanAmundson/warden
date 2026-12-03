@@ -1,27 +1,30 @@
-import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { linkStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { join, posix } from "node:path";
 import { parseDocument } from "yaml";
 import { RecordError, loadRecords, parseConfig, validateUnits } from "../records/load.js";
 import { errnoCode } from "./type-guards.js";
 const requireDirectory = (dir) => {
-    if (!lstatSync(dir).isDirectory())
+    if (!readSnapshot(linkStatus(dir)).isDirectory())
         throw new Error(`${dir} must be a real directory to scaffold a Unit.`);
 };
 function takeLock(lock) {
     try {
-        return openSync(lock, "wx");
+        return readSnapshot(fileDescriptor(lock, "wx"));
     }
     catch (cause) {
         if (errnoCode(cause) !== "EEXIST")
             throw cause;
-        const owner = readFileSync(lock, "utf8").trim();
+        const owner = readSnapshot(fileText(lock, "utf8")).trim();
         const processInfo = /^\d+$/.test(owner) ? `process ${owner}` : "the previous scaffold process";
         throw new Error(`A Unit scaffold already holds ${lock}. Next action: wait for ${processInfo} to exit. If it already exited, remove its leftover lock and rerun warden new unit.`);
     }
 }
 function createDocument(doc) {
     try {
-        return openSync(doc, "wx");
+        return readSnapshot(fileDescriptor(doc, "wx"));
     }
     catch (cause) {
         if (errnoCode(cause) !== "EEXIST")
@@ -46,10 +49,10 @@ function makeFolders(root, folder, created) {
 }
 async function planUnit(root, wardenRoot, unit, signal) {
     const config = join(root, ".warden", "config.yaml");
-    const mode = lstatSync(config);
+    const mode = readSnapshot(linkStatus(config));
     if (!mode.isFile() || mode.nlink !== 1)
         throw new RecordError(config, "", "Use a regular project-owned config file.");
-    const source = readFileSync(config, "utf8");
+    const source = readSnapshot(fileText(config, "utf8"));
     const { config: records, packs, unitIgnoreCase } = await loadRecords(root, wardenRoot);
     signal.throwIfAborted();
     if (records.units === undefined) {
@@ -70,7 +73,7 @@ const writeAndClose = (fd, text) => {
         writeFileSync(fd, text);
     }
     finally {
-        closeSync(fd);
+        readSnapshot(releaseDescriptor(fd));
     }
 };
 function undo(folders, written) {
@@ -90,7 +93,7 @@ function finish(stop, lockFd, lock) {
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
     if (lockFd !== undefined) {
-        closeSync(lockFd);
+        readSnapshot(releaseDescriptor(lockFd));
         unlinkSync(lock);
     }
 }
@@ -116,13 +119,13 @@ export async function runNewUnit(root, wardenRoot, unit) {
         documentPath = posix.join(unit.folder, plan.kind.document);
         const doc = join(root, documentPath);
         makeFolders(root, unit.folder, folders);
-        const stageFd = openSync(temp, "wx", plan.mode);
+        const stageFd = readSnapshot(fileDescriptor(temp, "wx", plan.mode));
         stagedConfig = true;
         writeAndClose(stageFd, plan.output);
         const docFd = createDocument(doc);
         writtenDocument = doc;
         writeAndClose(docFd, [`# ${unit.id}`, ...plan.kind.sections.map((section) => `## ${section}`), ""].join("\n\n"));
-        if (readFileSync(config, "utf8") !== plan.source) {
+        if (readSnapshot(fileText(config, "utf8")) !== plan.source) {
             throw new RecordError(config, "", "The config changed during scaffolding. Run the command again.");
         }
         renameSync(temp, config);

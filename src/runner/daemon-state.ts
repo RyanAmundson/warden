@@ -1,5 +1,6 @@
-import { firstValueFrom } from "rxjs";
 import { wallTime } from "./sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { firstValueFrom } from "rxjs";
 import { optionalRecordText } from "./sources/record-files.js";
 import { canonicalCheckout, legacyAuditPresent } from "./sources/watch-targets.js";
 import { join } from "node:path";
@@ -150,7 +151,7 @@ export async function isAuditOnlyCheckout(root: string): Promise<boolean> {
 
 export const HISTORY = "git history";
 
-export const now = (): string => new Date().toISOString();
+export const now = (): string => new Date(readSnapshot(wallTime())).toISOString();
 
 const isRun = (e: Evidence): boolean => e.kind === "cost" && e.guardrail === RUN_TOTAL;
 

@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { pathExists } from "../io/sources/paths.js";
 import { basename, dirname, extname, join } from "node:path";
 import { canonicalJson } from "../compiler/lock.js";
 import { matchesPath } from "../records/paths.js";
@@ -44,7 +46,7 @@ function detected(root: string, files: string[], setting: Setting, detect: Detec
   const values = files
     .filter((file) => matchesPath(file, detect.file) && !NOT_SOURCE.test(file))
     .filter((file) => detect.beside === undefined || tracked.has(join(dirname(file), detect.beside.replace("{stem}", () => basename(stemOf(file))))))
-    .filter((file) => detect.contains === undefined || readFileSync(join(root, file), "utf8").includes(detect.contains))
+    .filter((file) => detect.contains === undefined || readSnapshot(fileText(join(root, file), "utf8")).includes(detect.contains))
     .map((file) => valueOf(file, detect.value))
     .filter((value) => pattern === undefined || new RegExp(pattern).test(value));
   const unique = [...new Set(values)].sort();
@@ -66,7 +68,7 @@ export function configEntry(root: string, pack: Pack): { id: string; paths: stri
   const properties: Property[] = Object.entries(pack.settings?.properties ?? {});
   const entry = { id: pack.id, paths: ["**/*"] };
   if (!properties.some((property) => settingOf(pack, property).detect !== undefined) || !isRepository(root)) return entry;
-  const files = worktreeFiles(root).filter((file) => existsSync(join(root, file)));
+  const files = worktreeFiles(root).filter((file) => readSnapshot(pathExists(join(root, file))));
   const settings = Object.fromEntries(properties.flatMap((property) => {
     const setting = settingOf(pack, property);
     const value = setting.detect === undefined ? undefined : detected(root, files, setting, setting.detect);

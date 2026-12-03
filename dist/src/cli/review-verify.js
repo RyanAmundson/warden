@@ -1,3 +1,11 @@
+var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExtension) || function (path, preserveJsx) {
+    if (typeof path === "string" && /^\.\.?\//.test(path)) {
+        return path.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function (m, tsx, d, ext, cm) {
+            return tsx ? preserveJsx ? ".jsx" : ".js" : d && (!ext || !cm) ? m : (d + ext + "." + cm.toLowerCase() + "js");
+        });
+    }
+    return path;
+};
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnBudgeted } from "../adapters/cmd.js";
@@ -30,7 +38,7 @@ export async function runReviewVerify(root, wardenRoot, requestedBase) {
         if (canonicalJson(readLock(root).tools) !== canonicalJson(bundledTools()))
             throw new Error("the installed tools differ from the policy lock");
         const settings = set.config.packs.find((p) => p.id === "review")?.settings;
-        const { verifyAndRecord } = await import(pathToFileURL(join(wardenRoot, "packs/review/verify.js")).href);
+        const { verifyAndRecord } = await import(__rewriteRelativeImportExtension(pathToFileURL(join(wardenRoot, "packs/review/verify.js")).href));
         const report = await verifyAndRecord({ project: root, base, head, settings, budgetMs: rule.budgetMs, spawnBudgeted, signal: stop.signal });
         process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     }

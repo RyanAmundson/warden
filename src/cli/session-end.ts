@@ -1,4 +1,7 @@
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { canonicalPath, linkStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes, fileText } from "../io/sources/file-contents.js";
+import { wallTime } from "../runner/sources/clock.js";
 import { join, sep } from "node:path";
 import { claudeSession } from "../adapters/claude.js";
 import { sha256 } from "../compiler/lock.js";
@@ -27,7 +30,7 @@ function confirmed(event: Evidence, completed: ReadonlySet<string>): event is Fa
 const stillPresent = (root: string, { file, detail }: Failure): boolean => {
   const path = join(root, file);
   try {
-    return lstatSync(path).isFile() && realpathSync(path).startsWith(root + sep) && sha256(readFileSync(path)) === detail;
+    return readSnapshot(linkStatus(path)).isFile() && readSnapshot(canonicalPath(path)).startsWith(root + sep) && sha256(readSnapshot(fileBytes(path))) === detail;
   } catch (cause) {
     if (codeOf(cause) === "ENOENT") return false;
     throw cause;
@@ -36,7 +39,7 @@ const stillPresent = (root: string, { file, detail }: Failure): boolean => {
 
 const projectOf = (root: string): string => {
   const configPath = join(root, ".warden/config.yaml");
-  return parseConfig(configPath, readFileSync(configPath, "utf8")).project;
+  return parseConfig(configPath, readSnapshot(fileText(configPath, "utf8"))).project;
 };
 
 const relevantRows = (project: string, root: string, session: string): Evidence[] => {
@@ -93,7 +96,7 @@ const recordStall = ({ project, root, session }: { project: string; root: string
   if (!stillPresent(root, failure)) return;
   const { pack, guardrail, file, detail, run, policy } = failure;
   appendEvidence(project, {
-    at: new Date().toISOString(), kind: "stalled", status: "fail", tier: "edit", root, session,
+    at: new Date(readSnapshot(wallTime())).toISOString(), kind: "stalled", status: "fail", tier: "edit", root, session,
     pack, guardrail, file, detail, sourceRun: run, policy,
   });
 };

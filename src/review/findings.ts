@@ -1,5 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { commandText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { linkStatus, linkTarget } from "../io/sources/paths.js";
+import { fileText } from "../io/sources/file-contents.js";
 import { join } from "node:path";
 
 export type Severity = "critical" | "important" | "minor" | "environment";
@@ -36,7 +38,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 const git = (root: string, args: string[], missing?: string): string => {
   try {
-    return execFileSync("git", args, { cwd: root, env: { ...process.env, LC_ALL: "C" }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+    return readSnapshot(commandText("git", args, { cwd: root, env: { ...process.env, LC_ALL: "C" }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }));
   } catch (cause) {
     if (!isObject(cause) || typeof cause.status !== "number") throw new Error("install git and put it on PATH, then run the review again");
     const stale = args[0]?.startsWith("--attr-source=") && typeof cause.stderr === "string" && cause.stderr.includes("unknown option: --attr-source");
@@ -64,7 +66,7 @@ const pathOf = (header: string): string => {
 const untrackedText = (root: string, file: string): string => {
   const path = join(root, file);
   try {
-    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : readFileSync(path, "utf8");
+    return readSnapshot(linkStatus(path)).isSymbolicLink() ? readSnapshot(linkTarget(path)) : readSnapshot(fileText(path, "utf8"));
   } catch {
     throw new Error("Git listed " + file + " as untracked, but Warden could not read it. Next action: check that " + file + " is readable or remove it, then run the review again");
   }

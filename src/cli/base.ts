@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join } from "node:path";
 import { LOCK_PATH, readLock } from "../compiler/lock.js";
 import { RecordError } from "../records/load.js";
@@ -16,7 +17,7 @@ const refuseOwnBranch = (root: string, comparison: ReturnType<typeof verifyBase>
   const recorded = recordedBases(root);
   const original = recorded.at(-1);
   if (original === undefined || recorded.every((b) => b === base)) return;
-  const working = existsSync(join(root, LOCK_PATH)) ? readLock(root).config?.base : undefined;
+  const working = readSnapshot(pathExists(join(root, LOCK_PATH))) ? readLock(root).config?.base : undefined;
   if (original === base && working === base) return;
   const next =
     original === base

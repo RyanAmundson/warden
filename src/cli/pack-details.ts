@@ -1,4 +1,4 @@
-import { constants } from "node:fs";
+import * as constants from "node:constants";
 import { join } from "node:path";
 import { type Pack } from "../records/types.js";
 import { describeRules } from "../runner/rule-details.js";

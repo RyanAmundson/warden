@@ -1,4 +1,5 @@
-import { statSync } from "node:fs";
+import { existingPathStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { RecordError } from "../records/load.js";
 import { PROJECT_SOURCE } from "./lock.js";
@@ -11,7 +12,7 @@ export const pathInside = (base, full) => {
 };
 export const projectKey = (w, full) => {
     const key = pathInside(w.root, full) ?? pathInside(w.realRoot, full);
-    if (key === undefined || statSync(full, { throwIfNoEntry: false })?.isFile() !== true)
+    if (key === undefined || readSnapshot(existingPathStatus(full))?.isFile() !== true)
         return undefined;
     return `${PROJECT_SOURCE}${key.split(sep).join("/")}`;
 };

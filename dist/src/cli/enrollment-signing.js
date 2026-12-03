@@ -1,10 +1,13 @@
+import { mkdir, rename, rm, writeFile } from "../io/sinks/files.js";
+import { directoryItems, linkStatus, pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes, fileText } from "../io/sources/file-contents.js";
+import { copyDirectory, createTempDir, readFileText } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { isUtf8 } from "node:buffer";
-import { execFile } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { commandReply } from "../io/sources/command-reply.js";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { promisify } from "node:util";
 import { canonicalJson, readLockFile, sha256 } from "../compiler/lock.js";
 import { ENROLLMENT_NAMESPACE, enrollmentManifest, writeEnrollmentSignature } from "../runner/enrollment-record.js";
 import { wardenHome } from "../runner/evidence.js";
@@ -12,7 +15,6 @@ import { TRUST_SIGNERS, signedBy } from "../runner/trust.js";
 import { PackSettingsError } from "./pack-settings.js";
 import { isRecord } from "./type-guards.js";
 import { requireOwnerKey } from "./trust.js";
-const exec = promisify(execFile);
 let prompting = false;
 const isManifest = (value) => isRecord(value) && isRecord(value.enrollment) && isRecord(value.files) && Object.values(value.files).every((digest) => typeof digest === "string");
 function parseManifest(dir, text) {
@@ -25,13 +27,13 @@ export const stagedEnrollmentDir = (entry) => join(wardenHome(), "staged-enrollm
 const approvedParent = (entry) => join(wardenHome(), "approved-enrollments", basename(entry.dir));
 export const approvedEnrollmentDir = (entry, revision) => join(approvedParent(entry), revision);
 function validateDirectory(dir) {
-    if (!lstatSync(dirname(dir)).isDirectory() || !lstatSync(dir).isDirectory() || readdirSync(dir, { recursive: true, withFileTypes: true })
+    if (!readSnapshot(linkStatus(dirname(dir))).isDirectory() || !readSnapshot(linkStatus(dir)).isDirectory() || readSnapshot(directoryItems(dir, { recursive: true, withFileTypes: true }))
         .some((file) => !file.isFile() && !file.isDirectory())) {
         throw new PackSettingsError(422, "Enrollment review requires regular files and directories.");
     }
 }
 function stagedPolicy(entry, dir) {
-    if (!existsSync(dir))
+    if (!readSnapshot(pathExists(dir)))
         return undefined;
     validateDirectory(dir);
     const text = enrollmentManifest(dir);
@@ -53,7 +55,7 @@ function diffEntries(current, proposed) {
 }
 function reviewedFile(dir, name, digest) {
     const file = join(dir, name);
-    const bytes = readFileSync(file);
+    const bytes = readSnapshot(fileBytes(file));
     if (sha256(bytes) !== digest) {
         throw new PackSettingsError(409, "The policy files changed during review. Reload the project's Checks tab.");
     }
@@ -67,8 +69,8 @@ export function enrollmentReview(entry, wardenRoot, directory = stagedEnrollment
     const approved = approvedEnrollmentDir(entry, revision);
     const signed = join(approved, "signed.json");
     const signature = `${signed}.sig`;
-    const verified = existsSync(signed) && existsSync(signature) && readFileSync(signed, "utf8") === text &&
-        signedBy(join(wardenRoot, TRUST_SIGNERS), ENROLLMENT_NAMESPACE, text, readFileSync(signature, "utf8")) &&
+    const verified = readSnapshot(pathExists(signed)) && readSnapshot(pathExists(signature)) && readSnapshot(fileText(signed, "utf8")) === text &&
+        signedBy(join(wardenRoot, TRUST_SIGNERS), ENROLLMENT_NAMESPACE, text, readSnapshot(fileText(signature, "utf8"))) &&
         enrollmentManifest(approved) === text;
     validateDirectory(entry.dir);
     const active = parseManifest(entry.dir, enrollmentManifest(entry.dir));
@@ -88,7 +90,7 @@ export function enrollmentReview(entry, wardenRoot, directory = stagedEnrollment
 async function promptForSignature(text, key, entry, revision) {
     if (process.platform !== "darwin")
         throw new PackSettingsError(409, "The native signing prompt requires macOS.");
-    const scratch = await mkdtemp(join(tmpdir(), "warden-sign-"));
+    const scratch = await firstValueFrom(createTempDir(join(tmpdir(), "warden-sign-")));
     try {
         const message = join(scratch, "policy");
         const askpass = join(scratch, "askpass");
@@ -110,18 +112,18 @@ status=$?
         const env = { ...process.env };
         delete env.SSH_AUTH_SOCK;
         try {
-            await exec("/usr/bin/ssh-keygen", ["-q", "-Y", "sign", "-f", key, "-n", ENROLLMENT_NAMESPACE, message], {
+            await firstValueFrom(commandReply("/usr/bin/ssh-keygen", ["-q", "-Y", "sign", "-f", key, "-n", ENROLLMENT_NAMESPACE, message], {
                 env: { ...env, SSH_ASKPASS: askpass, SSH_ASKPASS_REQUIRE: "force", WARDEN_SIGN_PROJECT: entry.project,
                     WARDEN_SIGN_REF: entry.ref, WARDEN_SIGN_REVISION: revision, WARDEN_SIGN_APPROVAL: approval },
                 timeout: 100_000,
-            });
+            }));
         }
         catch {
             throw new PackSettingsError(409, "The signature was not created. Open the prompt again and unlock the owner key.");
         }
-        if (!existsSync(approval))
+        if (!readSnapshot(pathExists(approval)))
             throw new PackSettingsError(409, "The native signing prompt did not approve this revision.");
-        return await readFile(`${message}.sig`, "utf8");
+        return await firstValueFrom(readFileText(`${message}.sig`, "utf8"));
     }
     finally {
         await rm(scratch, { recursive: true, force: true });
@@ -144,16 +146,16 @@ function reviewedPolicy(entry, wardenRoot, revision, directory) {
 async function createSnapshot(entry) {
     const parent = approvedParent(entry);
     await mkdir(parent, { recursive: true, mode: 0o700 });
-    if (!lstatSync(dirname(parent)).isDirectory() || !lstatSync(parent).isDirectory()) {
+    if (!readSnapshot(linkStatus(dirname(parent))).isDirectory() || !readSnapshot(linkStatus(parent)).isDirectory()) {
         throw new PackSettingsError(422, "The approved enrollment store must be a local directory.");
     }
-    return await mkdtemp(join(parent, ".pending-"));
+    return await firstValueFrom(createTempDir(join(parent, ".pending-")));
 }
 async function copyPolicy(source, target) {
     for (const name of ["enrollment.json", "policy", "data"]) {
         const from = join(source, name);
-        if (existsSync(from))
-            await cp(from, join(target, name), { recursive: true });
+        if (readSnapshot(pathExists(from)))
+            await firstValueFrom(copyDirectory(from, join(target, name), { recursive: true }));
     }
 }
 function signingTarget(entry, options) {

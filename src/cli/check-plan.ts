@@ -1,4 +1,5 @@
-import { existsSync, statSync } from "node:fs";
+import { pathExists, pathStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join, relative, resolve } from "node:path";
 import { RecordError } from "../records/load.js";
 import { enabledOn, pathGroups } from "../records/paths.js";
@@ -22,10 +23,10 @@ const selectGuardrails = (set: RecordSet, rule: string | undefined): Guardrail[]
 const guardrailsOf = (set: RecordSet, implementation: string): Guardrail[] => selectGuardrails(set, undefined).filter((g) => g.implementation === implementation);
 
 const scannedFiles = (root: string, base: BaseRef, paths: string[] | undefined): string[] => {
-  if (paths === undefined) return changedFiles(root, base).filter((f) => existsSync(join(root, f)) && statSync(join(root, f)).isFile());
+  if (paths === undefined) return changedFiles(root, base).filter((f) => readSnapshot(pathExists(join(root, f))) && readSnapshot(pathStatus(join(root, f))).isFile());
   return paths.map((p) => {
     const file = relative(root, resolve(root, p));
-    if (file.startsWith("..") || !existsSync(join(root, file)) || !statSync(join(root, file)).isFile()) {
+    if (file.startsWith("..") || !readSnapshot(pathExists(join(root, file))) || !readSnapshot(pathStatus(join(root, file))).isFile()) {
       throw new RecordError("", "/paths", `${p} is not a file in ${root}`);
     }
     return file;

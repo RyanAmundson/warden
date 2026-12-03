@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { wallTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileText } from "../io/sources/file-contents.js";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
 import { linkRecord, wardenHome } from "../runner/evidence.js";
@@ -8,7 +10,7 @@ export function recordProposals(scope, proposals) {
         const content = JSON.parse(JSON.stringify({ scope, proposal }));
         const id = sha256(canonicalJson(content));
         const path = join(wardenHome(), "review", "proposals", sha256(scope.repository), `${id}.json`);
-        const record = { schema: 1, id, recordedAt: new Date().toISOString(), ...content };
+        const record = { schema: 1, id, recordedAt: new Date(readSnapshot(wallTime())).toISOString(), ...content };
         try {
             linkRecord(path, record);
             return record;
@@ -17,7 +19,7 @@ export function recordProposals(scope, proposals) {
             if (!exists(cause))
                 throw cause;
             try {
-                const existing = JSON.parse(readFileSync(path, "utf8"));
+                const existing = JSON.parse(readSnapshot(fileText(path, "utf8")));
                 const { schema, id: saved, recordedAt, ...payload } = existing;
                 if (schema === 1 && saved === id && Number.isFinite(Date.parse(recordedAt)) &&
                     canonicalJson(payload) === canonicalJson(content))

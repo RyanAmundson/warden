@@ -1,5 +1,7 @@
+import { fileBytes } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { canonicalPath } from "../io/sources/paths.js";
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 export const PROJECT_TSCONFIG = "tsconfig.json";
 export const GENERATED_TSCONFIG = ".warden/generated/tsconfig.json";
@@ -72,7 +74,7 @@ const drifts = (locked, name, bytes) => {
 };
 const bytesOf = (s, path) => {
     try {
-        return readFileSync(path);
+        return readSnapshot(fileBytes(path));
     }
     catch (cause) {
         if (!isMissing(cause))
@@ -109,7 +111,7 @@ const hostOf = (s) => ({
 export function readTscConfig(tsc, root, project, { locked, collect = false }) {
     const attest = locked !== undefined || collect;
     const s = {
-        tsc, root, attest, physicalRoot: attest ? realpathSync(root) : root, locked, collect,
+        tsc, root, attest, physicalRoot: attest ? readSnapshot(canonicalPath(root)) : root, locked, collect,
         sources: {}, aliases: new Map(), unread: new Set(Object.keys(locked?.sources ?? {})), fatal: undefined, readError: undefined,
     };
     const config = tsc.getParsedCommandLineOfConfigFile(resolve(root, project), undefined, hostOf(s));

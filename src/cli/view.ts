@@ -1,4 +1,6 @@
-import { existsSync } from "node:fs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { wallTime } from "../runner/sources/clock.js";
 import { join } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
 import { bundledTools } from "../compiler/lock.js";
@@ -56,7 +58,7 @@ const projectRun = (project: string, list: Evidence[]): { project: string; run?:
 };
 
 export async function loadView(root: string, wardenRoot: string) {
-  if (!existsSync(join(root, ".warden/config.yaml"))) throw new RecordError(".warden/config.yaml", "", ".warden/config.yaml not found. Next action: run warden init");
+  if (!readSnapshot(pathExists(join(root, ".warden/config.yaml")))) throw new RecordError(".warden/config.yaml", "", ".warden/config.yaml not found. Next action: run warden init");
   const set = await loadRecords(root, wardenRoot);
   const report = await buildReport(root, wardenRoot);
   const budget = new Map(set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.map((g) => [g.id, g.budgetMs] as const))));
@@ -74,7 +76,7 @@ export async function loadView(root: string, wardenRoot: string) {
     tools: bundledTools(),
     rules: report.guardrails.map((g) => ({ guardrail: g.guardrail, strength: g.strength, fired: g.fired, median: g.costShared === undefined ? `${g.medianMs ?? 0} ms` : "shared", budgetMs: budget.get(g.guardrail) ?? 0, baselined: g.baselineRemaining })),
     evidence,
-    now: Date.now(),
+    now: readSnapshot(wallTime()),
     layers: set.packs.flatMap((p) =>
       p.practices.flatMap((x) =>
         x.guardrails.map((g) => ({ pack: p.id, guardrail: g.id, practice: x.id, name: ruleDetails[g.id]?.name ?? g.id, statement: x.statement, kind: g.kind, adapter: g.implementation.slice(0, g.implementation.indexOf(":")), runs: g.runs, median: median(g.id) })),

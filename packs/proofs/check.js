@@ -1,5 +1,4 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { canonicalPath, fileText, linkStatus, pathExists, processText, snapshot as readSnapshot } from "./dist/io.js";
 import { isAbsolute, join, relative, sep } from "node:path";
 import cases from "./cases.js";
 
@@ -136,27 +135,27 @@ const projectSetting = () => {
 };
 
 const lakeProject = (project, needsBuild) => {
-  const root = realpathSync(process.cwd());
+  const root = readSnapshot(canonicalPath(process.cwd()));
   const where = join(root, project);
-  if (!existsSync(where) || !lstatSync(where).isDirectory()) throw new Error(`Add a Lean 4 Lake project at ${project}`);
-  const inside = relative(root, realpathSync(where));
+  if (!readSnapshot(pathExists(where)) || !readSnapshot(linkStatus(where)).isDirectory()) throw new Error(`Add a Lean 4 Lake project at ${project}`);
+  const inside = relative(root, readSnapshot(canonicalPath(where)));
   if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) throw new Error("Keep the Lean project inside the repository");
-  if (!["lakefile.toml", "lakefile.lean"].some((f) => existsSync(join(where, f)))) throw new Error(`Add lakefile.toml or lakefile.lean to ${project}`);
-  if (needsBuild && !existsSync(join(where, "lean-toolchain"))) throw new Error(`Pin the Lean version in ${project}/lean-toolchain`);
+  if (!["lakefile.toml", "lakefile.lean"].some((f) => readSnapshot(pathExists(join(where, f))))) throw new Error(`Add lakefile.toml or lakefile.lean to ${project}`);
+  if (needsBuild && !readSnapshot(pathExists(join(where, "lean-toolchain")))) throw new Error(`Pin the Lean version in ${project}/lean-toolchain`);
   const sources = findSpecs(where, [".lean"]).filter((f) => !f.startsWith("lakefile"));
   if (sources.length === 0) throw new Error(`Add the Lean sources of the proofs to ${project}`);
   return { where, sources };
 };
 
 const build = (project, where) => {
-  const result = spawnSync("lake", ["build"], {
+  const result = readSnapshot(processText("lake", ["build"], {
     cwd: where,
     env: { ...process.env, LEAN_ABORT_ON_PANIC: "1" },
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
     timeout: BUILD_TIMEOUT_MS,
     killSignal: "SIGKILL",
-  });
+  }));
   if (result.error?.code === "ENOENT") throw new Error("Install Lean with elan so lake is on PATH");
   if (result.signal === "SIGKILL") throw new Error(`lake build in ${project} ran past ${BUILD_TIMEOUT_MS / 1000} seconds`);
   return result;
@@ -167,7 +166,7 @@ export function runSelected(modes) {
   const { where, sources } = lakeProject(project, modes.includes("build") || modes.includes("complete"));
   const rows = Object.fromEntries(modes.map((mode) => [mode, { findings: [] }]));
   if (rows.complete || rows.axioms) {
-    for (const file of sources) scan(join(project, file), readFileSync(join(where, file), "utf8"), modes, (mode, detail) => rows[mode].findings.push(detail));
+    for (const file of sources) scan(join(project, file), readSnapshot(fileText(join(where, file), "utf8")), modes, (mode, detail) => rows[mode].findings.push(detail));
   }
   if (rows.build || rows.complete) {
     try {

@@ -1,4 +1,5 @@
-import { realpathSync } from "node:fs";
+import { canonicalPath } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join } from "node:path";
 import { enrollmentDir, enrollmentTampering, signEnrollment } from "../runner/enrollment-record.js";
 import { compileEnrollment, migrateEnrollment } from "../runner/enrollment-migration.js";
@@ -18,12 +19,12 @@ interface MigrationOptions {
 export async function runEnrollMigrate(repo: string, ref: string, options: MigrationOptions): Promise<number> {
   const { data, links, wardenRoot, from, initialBase } = options;
   const m = await migrateEnrollment(repo, { ref, from: from ?? ref, data, links, initialBase }, wardenRoot);
-  process.stdout.write(`Enrolled ${m.project} in ${m.dir}. Its baseline holds ${m.gaps} gaps, the same as the repository's .warden/baseline.json. Next action: review the enrollment, then run ${sign(realpathSync(repo), ref)} in a terminal.\n`);
+  process.stdout.write(`Enrolled ${m.project} in ${m.dir}. Its baseline holds ${m.gaps} gaps, the same as the repository's .warden/baseline.json. Next action: review the enrollment, then run ${sign(readSnapshot(canonicalPath(repo)), ref)} in a terminal.\n`);
   return 0;
 }
 
 export async function runEnrollCompile(repo: string, ref: string, wardenRoot: string): Promise<number> {
-  const root = realpathSync(repo);
+  const root = readSnapshot(canonicalPath(repo));
   const dir = enrollmentDir(root, ref);
   const { gaps } = await compileEnrollment(dir, wardenRoot);
   process.stdout.write(`Compiled the enrolled policy in ${dir}. Its baseline holds ${gaps} gaps. Next action: review the change, then run ${sign(root, ref)} in a terminal.\n`);
@@ -31,7 +32,7 @@ export async function runEnrollCompile(repo: string, ref: string, wardenRoot: st
 }
 
 export function runEnrollSign(repo: string, ref: string, key: string, wardenRoot: string): number {
-  const root = realpathSync(repo);
+  const root = readSnapshot(canonicalPath(repo));
   const dir = enrollmentDir(root, ref);
   const signers = join(wardenRoot, TRUST_SIGNERS);
   requireOwnerKey(key, signers, "run warden enroll sign again");

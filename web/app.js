@@ -1,4 +1,4 @@
-import { heartbeatClock } from "./heartbeat.js";
+import { afterDelay, clockTicks, currentTime, dashboardEvents, heartbeatClock } from "./heartbeat.js";
 import { api, pageLoaders } from "./dashboard-data.js";
 import { bindDashboardControls } from "./dashboard-controls.js";
 import { dashboardRoot, drawDashboard, drawHeartbeat, focusPage } from "./bridges/dashboard.js";
@@ -43,9 +43,9 @@ shown = at;
 if (typeof history.state?.n !== "number") history.replaceState({ n: 0 }, "", location.href);
 shownAt = position();
 let last = shownAt;
-const state = { page, project, health: null, projects: [], data: null, error: null, lost: false, frozen: "", frozenAt: null, now: Date.now(), view };
+const heartbeat = heartbeatClock(currentTime());
+const state = { page, project, health: null, projects: [], data: null, error: null, get lost() { return heartbeat.lost(); }, frozen: "", frozenAt: null, now: currentTime(), view };
 const seen = new Set();
-const heartbeat = heartbeatClock(Date.now());
 let events;
 let pending;
 let loads = 0;
@@ -64,8 +64,8 @@ const goLost = () => {
   } catch {
     state.frozen = "";
   }
-  state.frozenAt = new Date().toISOString();
-  state.lost = true;
+  state.frozenAt = new Date(currentTime()).toISOString();
+  heartbeat.disconnected();
   render();
 };
 
@@ -98,7 +98,7 @@ const loadOpening = async (seq) => {
 const unknownProject = (projects, needsProject) => needsProject && project !== undefined && (page === "project" || projects.length > 0) && !projects.some((p) => p.project === project);
 const reportUnknownProject = () => {
   state.data = null;
-  state.lost = false;
+  heartbeat.recovered();
   state.error = { status: 404, error: `The daemon has no project named ${project}`, next: "pick a project in the sidebar" };
   return commit();
 };
@@ -138,15 +138,15 @@ const load = async () => {
     markFresh(data);
     state.data = data;
     state.error = null;
-    state.lost = false;
+    heartbeat.recovered();
     state.streamClosed = false;
-    state.loadedAt = Date.now();
-    heartbeat.received(Date.now());
+    state.loadedAt = currentTime();
+    heartbeat.received(currentTime());
     return commit();
   } catch (cause) {
     if (seq !== loads) return;
     if (cause.network) return goLost();
-    state.lost = false;
+    heartbeat.recovered();
     state.error = loadFailure(cause);
   }
   commit();
@@ -176,7 +176,7 @@ const go = (url, push = true) => {
   last = position();
   next = route(url);
   seen.clear();
-  clearTimeout(pending);
+  pending?.unsubscribe();
   load();
 };
 
@@ -192,30 +192,26 @@ window.addEventListener("popstate", () => {
 const schedule = () => {
   if (page === "project" && params.get("tab") === "checks" && state.projects.some((entry) => entry.project === project && entry.auditOnly)) return;
   if (state.view.paused || state.view.packDraft.size || state.view.packSaving || state.view.watchSaving) return;
-  clearTimeout(pending);
-  pending = setTimeout(load, 250);
+  pending?.unsubscribe();
+  pending = afterDelay(250).subscribe(load);
 };
 
 const connect = () => {
-  events?.close();
-  events = new EventSource("/api/events");
-  events.addEventListener("open", () => {
-    heartbeat.received(Date.now());
-    if (state.lost) load();
-  });
-  events.addEventListener("error", () => {
-    state.streamClosed = events.readyState === EventSource.CLOSED;
-    if (events.readyState === EventSource.OPEN) return;
-    if (state.lost) render();
-    else goLost();
-  });
-  events.addEventListener("evidence", schedule);
-  events.addEventListener("tamper", schedule);
-  events.addEventListener("heartbeat", (e) => {
-    heartbeat.received(Date.now());
-    const beat = JSON.parse(e.data);
-    if (beat && state.health) state.health.heartbeatAt = beat.at;
-    if (state.lost) load();
+  events?.unsubscribe();
+  events = dashboardEvents("/api/events").subscribe((event) => {
+    if (event.type === "open" || event.type === "heartbeat") {
+      heartbeat.received(currentTime());
+      if (event.type === "heartbeat") {
+        const beat = JSON.parse(event.data);
+        if (beat && state.health) state.health.heartbeatAt = beat.at;
+      }
+      if (state.lost) load();
+    } else if (event.type === "error") {
+      state.streamClosed = event.closed;
+      if (event.open) return;
+      if (state.lost) render();
+      else goLost();
+    } else schedule();
   });
 };
 
@@ -232,16 +228,30 @@ const leavesToBrowser = (url) => {
 
 bindDashboardControls({
   state, view, root, render, load, go, connect, leavesToBrowser,
-  cancelRefresh: () => clearTimeout(pending),
+  cancelRefresh: () => pending?.unsubscribe(),
   invalidateLoad: () => { loads += 1; },
   cancelNavigation: () => { if (next !== undefined) stay(); },
 });
 
-setInterval(() => {
+const monitorHeartbeat = () => clockTicks(1000).subscribe(() => {
   const stale = state.health?.staleAfterMs ?? 30000;
-  if (!state.lost && state.health && heartbeat.isStale(Date.now(), stale)) goLost();
+  if (!state.lost && state.health && heartbeat.isStale(currentTime(), stale)) goLost();
   drawHeartbeat(state.health);
-}, 1000);
+});
+
+let ticks = monitorHeartbeat();
+window.addEventListener("pagehide", () => {
+  loads += 1;
+  pending?.unsubscribe();
+  events?.unsubscribe();
+  ticks.unsubscribe();
+});
+window.addEventListener("pageshow", (event) => {
+  if (!event.persisted || !ticks.closed) return;
+  ticks = monitorHeartbeat();
+  connect();
+  load();
+});
 
 connect();
 load();

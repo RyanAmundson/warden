@@ -1,5 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { commandText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { canonicalPath } from "../io/sources/paths.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { wallTime } from "../runner/sources/clock.js";
 import { join } from "node:path";
 import { readESLintReport } from "../adapters/eslint-report.js";
 import { readExternalReport } from "../adapters/external-report.js";
@@ -7,7 +10,7 @@ import { sha256 } from "../compiler/lock.js";
 import { enrollmentTampering, readEnrollments } from "../runner/enrollment-record.js";
 import { RUN_TOTAL, appendEvidence, readEvidence } from "../runner/evidence.js";
 import { TRUST_SIGNERS } from "../runner/trust.js";
-const git = (cwd, ...args) => execFileSync("git", ["--no-optional-locks", ...args], { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+const git = (cwd, ...args) => readSnapshot(commandText("git", ["--no-optional-locks", ...args], { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }));
 function enrolledFor(project, wardenRoot, format, adapter) {
     const enrolled = readEnrollments().get(project);
     if (enrolled === undefined)
@@ -23,13 +26,13 @@ function enrolledFor(project, wardenRoot, format, adapter) {
 export function publishReport(format, adapter, publication) {
     const { project, report, snapshot, wardenRoot } = publication;
     const enrolled = enrolledFor(project, wardenRoot, format, adapter);
-    const root = realpathSync(git(snapshot, "rev-parse", "--show-toplevel").trim());
+    const root = readSnapshot(canonicalPath(git(snapshot, "rev-parse", "--show-toplevel").trim()));
     const commit = git(root, "rev-parse", "--verify", "HEAD^{commit}").trim();
     if (git(root, "status", "--porcelain", "--untracked-files=normal") !== "") {
         throw new Error("Publish from the clean Git checkout that produced the report.");
     }
     const tracked = new Set(git(root, "ls-tree", "-rz", "--name-only", commit).split("\0").slice(0, -1));
-    const raw = JSON.parse(readFileSync(report, "utf8"));
+    const raw = JSON.parse(readSnapshot(fileText(report, "utf8")));
     const result = format === "eslint" ? readESLintReport(raw, root, tracked) : readExternalReport(raw, commit, tracked);
     if (commit !== git(enrolled.root, "rev-parse", "--verify", "--end-of-options", `${enrolled.ref}^{commit}`).trim()) {
         throw new Error(`The report's checkout does not match ${project}'s current ${enrolled.ref}.`);
@@ -39,7 +42,7 @@ export function publishReport(format, adapter, publication) {
     if (existing !== undefined)
         return existing;
     const receipt = {
-        at: new Date().toISOString(), kind: "cost", guardrail: RUN_TOTAL, run, trigger: "main audit",
+        at: new Date(readSnapshot(wallTime())).toISOString(), kind: "cost", guardrail: RUN_TOTAL, run, trigger: "main audit",
         outcome: "ran", mode: "audit", result: result.findings.length === 0 ? "pass" : "fail", exit: 0, scope: "partial",
         root: enrolled.root, ref: enrolled.ref, commit, files: result.files.length, kinds: { lint: result.findings.length },
         report: { adapter, warnings: result.warnings },

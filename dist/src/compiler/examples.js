@@ -1,5 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "../io/sinks/files.js";
+import { commandText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { createTempDir } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { missingTools } from "../runner/needs.js";
@@ -82,10 +85,10 @@ const git = (project, args) => {
     delete env["GIT_WORK_TREE"];
     delete env["GIT_INDEX_FILE"];
     delete env["GIT_COMMON_DIR"];
-    return execFileSync("git", args, { cwd: project, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return readSnapshot(commandText("git", args, { cwd: project, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
 };
 export async function withExampleScaffold(fn) {
-    const project = await mkdtemp(join(tmpdir(), "warden-examples-"));
+    const project = await firstValueFrom(createTempDir(join(tmpdir(), "warden-examples-")));
     try {
         await writeFile(join(project, "package.json"), "{}\n");
         await writeFile(join(project, "tsconfig.json"), TSCONFIG);

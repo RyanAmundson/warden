@@ -1,4 +1,7 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "../io/sinks/files.js";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { directoryCopy, directoryNames, fileCopy, pathExists, temporaryDirectory } from "../io/sources/paths.js";
 import { basename, dirname, join } from "node:path";
 import { readLockFile, sha256 } from "../compiler/lock.js";
 import { parseConfig } from "../records/load.js";
@@ -33,14 +36,14 @@ async function withPackChange(entry, action) {
 }
 function enabledIn(dir) {
     const path = join(enrollmentPolicyDir(dir), "config.yaml");
-    const config = parseConfig(path, readFileSync(path, "utf8"));
+    const config = parseConfig(path, readSnapshot(fileText(path, "utf8")));
     return config.packs.some((pack) => pack.id === ACTIVATABLE_PACK && pack.enabled !== false);
 }
 export function packActivation(entry, wardenRoot) {
     const dir = stagePath(entry);
     const review = enrollmentReview(entry, wardenRoot, dir);
     const change = review.stage === null ? null : {
-        base: readFileSync(join(dir, metadata), "utf8"),
+        base: readSnapshot(fileText(join(dir, metadata), "utf8")),
         enabled: enabledIn(dir),
     };
     const receipt = readEvidence(entry.project).filter((run) => run.trigger === "pack activation" && run.root === entry.root && run.ref === entry.ref && run.packs?.includes(ACTIVATABLE_PACK)).at(-1);
@@ -56,18 +59,18 @@ export function stagePackActivation(entry, wardenRoot, revision, input) {
         assertActivatable(input);
         assertTrusted(entry, wardenRoot);
         const dir = stagePath(entry);
-        if (existsSync(dir))
+        if (readSnapshot(pathExists(dir)))
             throw new PackSettingsError(409, "Finish or discard the pending pack change.");
         const base = activeRevision(entry);
         const draft = await draftPackSettings(entry.root, wardenRoot, enrollmentPolicyDir(entry.dir), { project: entry.project, revision, input });
         if (draft.config === undefined)
             return { changed: false };
         mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
-        const scratch = mkdtempSync(join(dirname(dir), ".prepare-"));
+        const scratch = readSnapshot(temporaryDirectory(join(dirname(dir), ".prepare-")));
         try {
             for (const name of ["enrollment.json", "policy", "data"]) {
-                if (existsSync(join(entry.dir, name)))
-                    cpSync(join(entry.dir, name), join(scratch, name), { recursive: true });
+                if (readSnapshot(pathExists(join(entry.dir, name))))
+                    readSnapshot(directoryCopy(join(entry.dir, name), join(scratch, name), { recursive: true }));
             }
             writeFileSync(join(enrollmentPolicyDir(scratch), "config.yaml"), draft.config);
             await compileEnrollment(scratch, wardenRoot);
@@ -85,9 +88,9 @@ export function stagePackActivation(entry, wardenRoot, revision, input) {
 const installRoot = () => join(wardenHome(), "pack-install");
 function recordInstall(project, journal) {
     const path = join(journal, "receipt.json");
-    if (!existsSync(path))
+    if (!readSnapshot(pathExists(path)))
         return;
-    const receipt = JSON.parse(readFileSync(path, "utf8"));
+    const receipt = JSON.parse(readSnapshot(fileText(path, "utf8")));
     const runOf = (value) => {
         if (value === null || value === undefined)
             throw new Error(`${path} holds ${value} instead of a Warden receipt.`);
@@ -97,21 +100,21 @@ function recordInstall(project, journal) {
         appendEvidenceJson(project, receipt);
 }
 export function recoverPackInstallations() {
-    if (!existsSync(installRoot()))
+    if (!readSnapshot(pathExists(installRoot())))
         return;
-    for (const name of readdirSync(installRoot()).filter((item) => /^[a-f0-9]{16}$/.test(item))) {
+    for (const name of readSnapshot(directoryNames(installRoot())).filter((item) => /^[a-f0-9]{16}$/.test(item))) {
         const journal = join(installRoot(), name);
         const target = join(enrollmentsDir(), name);
         const backup = join(journal, "previous");
-        if (!existsSync(backup)) {
+        if (!readSnapshot(pathExists(backup))) {
             rmSync(journal, { recursive: true, force: true });
             continue;
         }
-        if (!existsSync(target)) {
+        if (!readSnapshot(pathExists(target))) {
             renameSync(backup, target);
         }
         else {
-            const { project } = JSON.parse(readFileSync(join(target, "enrollment.json"), "utf8"));
+            const { project } = JSON.parse(readSnapshot(fileText(join(target, "enrollment.json"), "utf8")));
             recordInstall(project, journal);
             rmSync(join(wardenHome(), "staged-pack-enrollments", name), { recursive: true, force: true });
         }
@@ -121,8 +124,8 @@ export function recoverPackInstallations() {
 function promote(entry, scratch, receipt) {
     const proposed = join(scratch, "proposed");
     const checkpoint = "checkpoint.json";
-    if (existsSync(join(entry.dir, checkpoint)))
-        copyFileSync(join(entry.dir, checkpoint), join(proposed, checkpoint));
+    if (readSnapshot(pathExists(join(entry.dir, checkpoint))))
+        readSnapshot(fileCopy(join(entry.dir, checkpoint), join(proposed, checkpoint)));
     if (receipt !== undefined)
         writeFileSync(join(scratch, "receipt.json"), JSON.stringify(receipt), { flush: true });
     const journal = join(installRoot(), basename(entry.dir));
@@ -134,8 +137,8 @@ function promote(entry, scratch, receipt) {
         recordInstall(entry.project, journal);
     }
     catch (error) {
-        if (existsSync(backup)) {
-            if (existsSync(entry.dir))
+        if (readSnapshot(pathExists(backup))) {
+            if (readSnapshot(pathExists(entry.dir)))
                 renameSync(entry.dir, join(journal, "proposed"));
             renameSync(backup, entry.dir);
         }
@@ -147,7 +150,7 @@ function promote(entry, scratch, receipt) {
 }
 const editRules = (proposed) => {
     const lock = join(enrollmentPolicyDir(proposed), "lock.json");
-    return Object.entries(readLockFile(lock, readFileSync(lock, "utf8")).guardrails)
+    return Object.entries(readLockFile(lock, readSnapshot(fileText(lock, "utf8"))).guardrails)
         .filter(([, rule]) => rule.implementation.startsWith("fs:collection-folders/") && rule.runs.includes("edit"))
         .map(([id]) => id);
 };
@@ -188,10 +191,10 @@ export function finishPackActivation(entry, wardenRoot, { revision, discard }, e
             if (activeRevision(entry) !== change.base)
                 throw new PackSettingsError(409, "The active policy changed while signing. Prepare the pack again.");
             mkdirSync(installRoot(), { recursive: true, mode: 0o700 });
-            const scratch = mkdtempSync(join(installRoot(), ".activate-"));
+            const scratch = readSnapshot(temporaryDirectory(join(installRoot(), ".activate-")));
             try {
                 const proposed = join(scratch, "proposed");
-                cpSync(approvedEnrollmentDir(entry, revision), proposed, { recursive: true });
+                readSnapshot(directoryCopy(approvedEnrollmentDir(entry, revision), proposed, { recursive: true }));
                 if (sha256(enrollmentManifest(proposed)) !== revision)
                     throw new PackSettingsError(409, "The approved policy files changed. Prepare the pack again.");
                 const receipt = await firstRun(entry, wardenRoot, proposed, signal);
@@ -202,7 +205,7 @@ export function finishPackActivation(entry, wardenRoot, { revision, discard }, e
                 return { changed: true };
             }
             finally {
-                if (existsSync(entry.dir))
+                if (readSnapshot(pathExists(entry.dir)))
                     rmSync(scratch, { recursive: true, force: true });
             }
         });

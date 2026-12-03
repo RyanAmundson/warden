@@ -1,4 +1,5 @@
-import { stat } from "node:fs/promises";
+import { fileStatus } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { dirname, join } from "node:path";
 import { readEvidence } from "../runner/evidence.js";
 import { HttpError } from "./daemon-http.js";
@@ -27,7 +28,7 @@ export const projectEvidence = ({ project, auditOnly }) => {
     const evidence = readEvidence(project);
     return auditOnly === undefined ? evidence : evidence.filter((run) => (run.trigger === "main audit" || run.trigger === "pack activation") && run.root === auditOnly.root && run.ref === auditOnly.ref);
 };
-const isPresent = (path) => stat(path).then(() => true, () => false);
+const isPresent = (path) => firstValueFrom(fileStatus(path)).then(() => true, () => false);
 const withConfig = async (roots) => {
     const found = [];
     for (const root of roots) {

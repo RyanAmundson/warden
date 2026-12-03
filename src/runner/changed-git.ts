@@ -1,4 +1,8 @@
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { firstValueFrom } from "rxjs";
+import { commandBytes, commandText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { commandReply } from "../io/sources/command-reply.js";
+import { gitRecordScan, type GitRecords } from "./sources/git-record-scan.js";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +25,7 @@ const textOf = (value: unknown): string => (typeof value === "string" ? value : 
 
 export const git = (root: string, args: string[], input?: string): { ok: boolean; out: string; err: string } => {
   try {
-    return { ok: true, out: execFileSync("git", args, { cwd: root, env: env(), encoding: "utf8", input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] }), err: "" };
+    return { ok: true, out: readSnapshot(commandText("git", args, { cwd: root, env: env(), encoding: "utf8", input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] })), err: "" };
   } catch (cause) {
     if (cause === null || cause === undefined) throw new Error(`git ${args.join(" ")} failed with ${JSON.stringify(cause)} instead of an error`);
     if (!isRecord(cause) || typeof cause.status !== "number") throw cause;
@@ -71,7 +75,7 @@ export const must = (root: string, args: string[], input?: string): string => {
 const LIST_BYTES = 1 << 28;
 
 export const fileList = (root: string, args: string[]): string[] =>
-  execFileSync("git", args, { cwd: root, env: env(), encoding: "utf8", maxBuffer: LIST_BYTES, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter((file) => file !== "");
+  readSnapshot(commandText("git", args, { cwd: root, env: env(), encoding: "utf8", maxBuffer: LIST_BYTES, stdio: ["ignore", "pipe", "pipe"] })).split("\0").filter((file) => file !== "");
 
 export const mergeBase = (root: string, comparison: BaseRef): string => {
   const r = git(root, ["merge-base", comparisonCommit(root, comparison), "HEAD"]);
@@ -80,13 +84,13 @@ export const mergeBase = (root: string, comparison: BaseRef): string => {
 
 export async function mergeBaseForScan(root: string, comparison: BaseRef, head: string | undefined): Promise<string> {
   const args = ["merge-base", comparisonCommit(root, comparison), head ?? "HEAD"];
-  const result = await new Promise<{ ok: boolean; out: string }>((resolve, reject) => {
-    const child = execFile("git", args, { cwd: root, env: env(), encoding: "utf8" }, (error, out) => {
-      if (error !== null && typeof error.code !== "number") reject(error);
-      else resolve({ ok: error === null, out });
-    });
-    child.stdin?.end();
-  });
+  const result = await firstValueFrom(commandReply("git", args, { cwd: root, env: env() }, "")).then(
+    ({ stdout }) => ({ ok: true, out: stdout }),
+    (cause: unknown) => {
+      if (!isRecord(cause) || typeof cause.code !== "number") throw cause;
+      return { ok: false, out: textOf(cause.stdout) };
+    },
+  );
   return checkedMergeBase(root, comparison, result);
 }
 
@@ -102,7 +106,7 @@ function checkedMergeBase(root: string, comparison: BaseRef, r: { ok: boolean; o
 export function historyOf(root: string, path: string): string[] {
   const commits = names(must(root, ["log", "-z", "--full-history", "--format=%H", "HEAD", "--", path]));
   if (commits.length === 0) return [];
-  const out = execFileSync("git", ["cat-file", "--batch"], { cwd: root, env: env(), input: commits.map((sha) => `${sha}:./${path}\n`).join(""), maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "pipe"] });
+  const out = readSnapshot(commandBytes("git", ["cat-file", "--batch"], { cwd: root, env: env(), input: commits.map((sha) => `${sha}:./${path}\n`).join(""), maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "pipe"] }));
   const texts: string[] = [];
   for (let at = 0; at < out.length; ) {
     const end = out.indexOf(10, at);
@@ -116,47 +120,8 @@ export function historyOf(root: string, path: string): string[] {
   return texts;
 }
 
-interface GitRecords {
-  root: string;
-  args: string[];
-  delimiter: string;
-  receive: (record: string) => void;
-  input?: string | undefined;
-}
-
-export async function gitRecords({ root, args, delimiter, receive, input }: GitRecords): Promise<string | undefined> {
-  const child = spawn("git", args, { cwd: root, env: env(), stdio: ["pipe", "pipe", "pipe"] });
-  let error = "";
-  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-    if (error.length < 4096) error += chunk.slice(0, 4096 - error.length);
-  });
-  const completed = new Promise<string | undefined>((done) => {
-    child.once("error", (cause) => done(cause.message));
-    child.once("close", (code, signal) => done(code === 0 ? undefined : error.trim() || `git stopped with ${signal ?? `exit ${code}`}`));
-  });
-  const written = new Promise<void>((resolve, reject) => {
-    child.stdin.once("error", reject);
-    child.stdin.end(input, resolve);
-  });
-  const inputError = written.catch((cause: NodeJS.ErrnoException) => cause);
-  try {
-    let remainder = "";
-    const out: AsyncIterable<string> = child.stdout.setEncoding("utf8");
-    for await (const chunk of out) {
-      const rows = (remainder + chunk).split(delimiter);
-      const last = rows.pop();
-      if (last === undefined) throw new Error(`git ${args.join(" ")} returned a chunk that splits into no records`);
-      remainder = last;
-      for (const line of rows) receive(line);
-    }
-    if (remainder !== "") receive(remainder);
-  } catch (cause) {
-    child.kill();
-    await completed;
-    throw cause;
-  }
-  return (await completed) ?? (await inputError)?.message;
-}
+export const gitRecords = (scan: Omit<GitRecords, "environment">): Promise<string | undefined> =>
+  firstValueFrom(gitRecordScan({ ...scan, environment: env() }));
 
 export async function gitLines(root: string, args: string[], input?: string): Promise<string[]> {
   const lines: string[] = [];

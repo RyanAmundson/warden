@@ -1,4 +1,7 @@
-import { type FSWatcher, watch } from "node:fs";
+import { afterDelay, wallTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import type { Subscription } from "rxjs";
+import { directoryChanges } from "../runner/sources/directory-changes.js";
 import { runRecords } from "./runs.js";
 import { renderLayers, renderViolations } from "./view-packs.js";
 import { renderDeterminism } from "./view-determinism.js";
@@ -52,8 +55,8 @@ class LiveSession {
   private selected = 0;
   private screen: Screen;
   private closed = false;
-  private watcher: FSWatcher | undefined;
-  private timer: NodeJS.Timeout | undefined;
+  private watcher: Subscription | undefined;
+  private timer: Subscription | undefined;
   private loading = false;
   private again = false;
 
@@ -73,13 +76,8 @@ class LiveSession {
     this.io.input.resume();
     this.io.input.on("data", this.key);
     this.io.output.on("resize", this.draw);
-    try {
-      this.watcher = watch(this.io.watchDir, (_event, filename) => this.changed(filename));
-    } catch (cause) {
-      this.fail(cause);
-      return;
-    }
-    this.refresh();
+    this.watcher = directoryChanges(this.io.watchDir, false).subscribe({ next: ({ name }) => this.changed(name), error: this.fail });
+    if (!this.closed) this.refresh();
   }
 
   private changed(filename: string | null): void {
@@ -87,9 +85,9 @@ class LiveSession {
   }
 
   private schedule(): void {
-    clearTimeout(this.timer);
+    this.timer?.unsubscribe();
     const at = this.model === undefined ? undefined : liveDeadline(this.model);
-    if (at !== undefined) this.timer = setTimeout(this.refresh, Math.max(0, at - Date.now()) + 1);
+    if (at !== undefined) this.timer = afterDelay(Math.max(0, at - readSnapshot(wallTime())) + 1).subscribe(this.refresh);
   }
 
   private lines(model: ViewModel, size: Size): string[] {
@@ -109,8 +107,8 @@ class LiveSession {
   private readonly restore = (): void => {
     if (this.closed) return;
     this.closed = true;
-    this.watcher?.close();
-    clearTimeout(this.timer);
+    this.watcher?.unsubscribe();
+    this.timer?.unsubscribe();
     this.io.output.off("resize", this.draw);
     this.io.input.off("data", this.key);
     process.off("exit", this.restore);

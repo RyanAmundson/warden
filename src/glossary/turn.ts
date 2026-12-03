@@ -1,4 +1,5 @@
-import { open } from "node:fs/promises";
+import { openFile } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
 import { isFields } from "../records/load.js";
 
 export type Harness = "claude" | "codex";
@@ -11,7 +12,7 @@ export interface Reply {
 }
 
 async function* newestLines(file: string) {
-  const handle = await open(file, "r");
+  const handle = await firstValueFrom(openFile(file, "r"));
   try {
     const stat = await handle.stat();
     if (!stat.isFile()) throw new Error("Expected a transcript file.");

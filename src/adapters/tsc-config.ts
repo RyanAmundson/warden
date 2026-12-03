@@ -1,5 +1,7 @@
+import { fileBytes } from "../io/sources/file-contents.ts";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.ts";
+import { canonicalPath } from "../io/sources/paths.ts";
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import type ts from "typescript";
 
@@ -112,7 +114,7 @@ const drifts = (locked: LockedTscConfig, name: string, bytes: Buffer | undefined
 
 const bytesOf = (s: State, path: string): Buffer | undefined => {
   try {
-    return readFileSync(path);
+    return readSnapshot(fileBytes(path));
   } catch (cause) {
     if (!isMissing(cause)) s.readError ??= cause;
     return undefined;
@@ -148,7 +150,7 @@ const hostOf = (s: State): ts.ParseConfigFileHost => ({
 export function readTscConfig(tsc: typeof ts, root: string, project: string, { locked, collect = false }: Attest): ReadConfig {
   const attest = locked !== undefined || collect;
   const s: State = {
-    tsc, root, attest, physicalRoot: attest ? realpathSync(root) : root, locked, collect,
+    tsc, root, attest, physicalRoot: attest ? readSnapshot(canonicalPath(root)) : root, locked, collect,
     sources: {}, aliases: new Map(), unread: new Set(Object.keys(locked?.sources ?? {})), fatal: undefined, readError: undefined,
   };
   const config = tsc.getParsedCommandLineOfConfigFile(resolve(root, project), undefined, hostOf(s));
@@ -167,4 +169,19 @@ export async function tscConfigSources(root: string): Promise<Record<string, str
     throw new TscConfigError(path, `TS${problem.code}: ${tsc.flattenDiagnosticMessageText(problem.messageText, " ")} Next action: fix the TypeScript configuration, then run warden compile.`);
   }
   return sources;
+}
+
+export interface TscRequest {
+  cwd: string;
+  project: string;
+  parameterCodes: number[];
+  lockedConfig?: LockedTscConfig | undefined;
+  includeProgramSize: boolean;
+}
+
+export interface TscReply {
+  stdout: string;
+  code: number;
+  parameters: string[];
+  configError?: { file: string; message: string };
 }

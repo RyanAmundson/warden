@@ -1,14 +1,13 @@
+import { canonicalPath, directoryItems, fileCopy, linkStatus, mkdirSync, pathExists, processResult, processText, rmSync, snapshot as readSnapshot, symlinkSync, temporaryDirectory, unlinkSync } from "./dist/io.js";
 import VitestReviewResult from "./vitest-result.js";
 import { createHash, randomUUID } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = realpathSync(process.cwd());
-const temp = realpathSync(tmpdir());
+const root = readSnapshot(canonicalPath(process.cwd()));
+const temp = readSnapshot(canonicalPath(tmpdir()));
 const base = process.env.WARDEN_BASE;
 const scratchPrefix = (cwd) => `warden-gate-${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}-`;
 const gitEnv = { ...process.env };
@@ -20,7 +19,7 @@ const again = gate(base ? quote(base) : "<base>");
 const message = (code, reason, action) => ({ code, reason, action });
 
 function git(args, cwd = root, env = {}) {
-  return spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, env: { ...gitEnv, ...env }, encoding: "utf8", maxBuffer: 16 * 1024 ** 2 });
+  return readSnapshot(processText("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, env: { ...gitEnv, ...env }, encoding: "utf8", maxBuffer: 16 * 1024 ** 2 }));
 }
 
 function mustGit(args, cwd = root, env) {
@@ -39,7 +38,7 @@ function words(command) {
 function run(command, args, cwd, env) {
   const [file, ...flags] = words(command);
   if (!file) throw new Error("empty command");
-  return spawnSync(file, [...flags, ...args], { cwd, env, stdio: ["ignore", "inherit", "inherit"] });
+  return readSnapshot(processResult(file, [...flags, ...args], { cwd, env, stdio: ["ignore", "inherit", "inherit"] }));
 }
 
 function alive(pid) {
@@ -55,7 +54,7 @@ function alive(pid) {
 function removeSnapshot(work, cwd) {
   const link = join(work, "node_modules");
   try {
-    if (lstatSync(link).isSymbolicLink()) unlinkSync(link);
+    if (readSnapshot(linkStatus(link)).isSymbolicLink()) unlinkSync(link);
   } catch (cause) {
     if (cause.code !== "ENOENT") throw cause;
   }
@@ -74,7 +73,7 @@ function removeWorktree(scratch, cwd = root) {
 
 function removeAbandoned(cwd = root) {
   const prefix = scratchPrefix(cwd);
-  for (const entry of readdirSync(temp, { withFileTypes: true })) {
+  for (const entry of readSnapshot(directoryItems(temp, { withFileTypes: true }))) {
     if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue;
     const owner = /^(\d+)-[a-zA-Z0-9]+$/.exec(entry.name.slice(prefix.length));
     if (owner !== null && !alive(Number(owner[1]))) removeWorktree(join(temp, entry.name), cwd);
@@ -83,7 +82,7 @@ function removeAbandoned(cwd = root) {
 
 async function withSnapshots(cwd, check) {
   removeAbandoned(cwd);
-  const scratch = mkdtempSync(join(temp, `${scratchPrefix(cwd)}${process.pid}-`));
+  const scratch = readSnapshot(temporaryDirectory(join(temp, `${scratchPrefix(cwd)}${process.pid}-`)));
   try {
     return await check(scratch);
   } finally {
@@ -104,8 +103,8 @@ function testPath(directory, file, create = false) {
   const parts = file.split("/");
   for (const part of parts.slice(0, -1)) {
     directory = join(directory, part);
-    if (create && !existsSync(directory)) mkdirSync(directory);
-    if (!lstatSync(directory).isDirectory()) throw new Error(`the test path ${file} crosses a non-directory entry`);
+    if (create && !readSnapshot(pathExists(directory))) mkdirSync(directory);
+    if (!readSnapshot(linkStatus(directory)).isDirectory()) throw new Error(`the test path ${file} crosses a non-directory entry`);
   }
   return join(directory, parts.at(-1));
 }
@@ -117,7 +116,7 @@ function changedTests(commit, globs, { paths = [], filter = "ACMR", cwd = root }
   const tracked = mustGit(["--literal-pathspecs", "diff", "--name-only", "-z", `--diff-filter=${filter}`, commit, "--", ...trackedPaths], cwd);
   const untracked = mustGit(["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", ...paths], cwd);
   return [...new Set((tracked + untracked).split("\0"))].filter((file) => (selected.size === 0 || selected.has(file)) &&
-    globs.some((glob) => matchesGlob(file, glob)) && lstatSync(testPath(cwd, file)).isFile()).sort();
+    globs.some((glob) => matchesGlob(file, glob)) && readSnapshot(linkStatus(testPath(cwd, file))).isFile()).sort();
 }
 
 function requireRun(result, command, target) {
@@ -162,7 +161,7 @@ function snapshotWorktree(scratch, commit, name = "base", cwd = root) {
   const work = join(scratch, name);
   mustGit(["worktree", "add", "--quiet", "--detach", "--", work, commit], cwd);
   const modules = join(cwd, "node_modules");
-  if (existsSync(modules)) symlinkSync(modules, join(work, "node_modules"), "dir");
+  if (readSnapshot(pathExists(modules))) symlinkSync(modules, join(work, "node_modules"), "dir");
   return work;
 }
 
@@ -171,7 +170,7 @@ function overlayTests(work, files, source = root) {
   for (const file of files) {
     const target = testPath(work, file, true);
     rmSync(target, { force: true });
-    copyFileSync(testPath(source, file), target);
+    readSnapshot(fileCopy(testPath(source, file), target));
   }
 }
 

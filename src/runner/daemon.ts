@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { rm } from "../io/sinks/files.js";
 import { join } from "node:path";
 import { type Subscription, filter, firstValueFrom } from "rxjs";
 import { canonicalCheckout, runningVersion } from "./sources/watch-targets.js";

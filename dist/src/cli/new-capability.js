@@ -1,4 +1,7 @@
-import { closeSync, lstatSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { renameSync, rmSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { canonicalPath, existingLinkStatus, temporaryDirectory } from "../io/sources/paths.js";
 import { basename, join, relative } from "node:path";
 import { isAlias, isSeq, parseDocument, visit } from "yaml";
 import { checkConsistency } from "../compiler/consistency.js";
@@ -8,7 +11,7 @@ import { errnoCode } from "./type-guards.js";
 const USE_LOCAL = "Select an enabled .warden/packs/<id>/pack.yaml with --pack.";
 function takeLock(lock) {
     try {
-        return openSync(lock, "wx", 0o600);
+        return readSnapshot(fileDescriptor(lock, "wx", 0o600));
     }
     catch (error) {
         if (errnoCode(error) !== "EEXIST")
@@ -25,11 +28,11 @@ function localPack(root, packId) {
     }
     const dir = join(control, "packs", packId);
     const file = join(dir, "pack.yaml");
-    const mode = lstatSync(file, { throwIfNoEntry: false });
+    const mode = readSnapshot(existingLinkStatus(file));
     if (mode === undefined) {
         throw new RecordError(config, "/packs", `Capability records belong in local packs. Next action: ${USE_LOCAL}`);
     }
-    if (!mode.isFile() || mode.nlink !== 1 || realpathSync(file) !== join(realpathSync(root), ".warden", "packs", packId, "pack.yaml")) {
+    if (!mode.isFile() || mode.nlink !== 1 || readSnapshot(canonicalPath(file)) !== join(readSnapshot(canonicalPath(root)), ".warden", "packs", packId, "pack.yaml")) {
         throw new RecordError(file, "", "The local pack needs a regular file it owns. Next action: restore a regular pack.yaml file and retry.");
     }
     return { dir, file, mode };
@@ -94,7 +97,7 @@ function assertConsistent(file, set, next, declaration) {
     throw new RecordError(file, "/capabilities", `Capability ${declaration.id} conflicts with the project records (${finding.code}). Next action: ${action}.`);
 }
 function installPack(file, dir, mode, output) {
-    const temp = mkdtempSync(join(dir, ".capability-"));
+    const temp = readSnapshot(temporaryDirectory(join(dir, ".capability-")));
     try {
         const staged = join(temp, "pack.yaml");
         writeFileSync(staged, output, { mode: mode.mode & 0o777, flush: true });
@@ -107,7 +110,7 @@ function installPack(file, dir, mode, output) {
 export async function runNewCapability(root, wardenRoot, packId, declaration) {
     const control = join(root, ".warden");
     const config = join(control, "config.yaml");
-    if (!lstatSync(control, { throwIfNoEntry: false })?.isDirectory()) {
+    if (!readSnapshot(existingLinkStatus(control))?.isDirectory()) {
         throw new RecordError(control, "", "A Capability needs a real .warden directory. Next action: initialize the checkout with warden init or restore its .warden directory.");
     }
     const lockFd = takeLock(join(control, "capability-scaffold.lock"));
@@ -118,7 +121,7 @@ export async function runNewCapability(root, wardenRoot, packId, declaration) {
     try {
         writeFileSync(lockFd, `${process.pid}\n`);
         const { dir, file, mode } = localPack(root, packId);
-        const original = readFileSync(file, "utf8");
+        const original = readSnapshot(fileText(file, "utf8"));
         const configSource = await readText(config);
         if (configSource === undefined)
             throw new RecordError(config, "", "Project config is missing. Next action: run warden init.");
@@ -138,7 +141,7 @@ export async function runNewCapability(root, wardenRoot, packId, declaration) {
             throw new RecordError(file, "/capabilities", badCommand.message);
         }
         stopped.signal.throwIfAborted();
-        if (readFileSync(config, "utf8") !== configSource || readFileSync(file, "utf8") !== original) {
+        if (readSnapshot(fileText(config, "utf8")) !== configSource || readSnapshot(fileText(file, "utf8")) !== original) {
             throw new RecordError(file, "", "The project config or pack changed during scaffolding. Next action: rerun the scaffold with the updated records.");
         }
         installPack(file, dir, mode, output);
@@ -148,7 +151,7 @@ export async function runNewCapability(root, wardenRoot, packId, declaration) {
     finally {
         process.off("SIGINT", stop);
         process.off("SIGTERM", stop);
-        closeSync(lockFd);
+        readSnapshot(releaseDescriptor(lockFd));
         unlinkSync(join(control, "capability-scaffold.lock"));
     }
 }

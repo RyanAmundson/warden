@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileBytes } from "../io/sources/file-contents.js";
 import { join } from "node:path";
 import { expectedOutputs } from "../compiler/compile.js";
 import { LOCK_PATH, canonicalJson, readLock, sha256 } from "../compiler/lock.js";
@@ -10,7 +12,7 @@ import { reviewRepository } from "./series.js";
 const guardrailKey = (pack, guardrail) => JSON.stringify([pack, guardrail]);
 const currentPolicy = async (set, wardenRoot, measured) => {
     const { root } = set;
-    if (!measured || !existsSync(join(root, LOCK_PATH)))
+    if (!measured || !readSnapshot(pathExists(join(root, LOCK_PATH))))
         return { current: undefined, issue: undefined };
     try {
         const actual = canonicalJson(readLock(root));
@@ -146,13 +148,13 @@ export async function learningEditProposals(set, wardenRoot) {
 export async function learningRemovalProposals(set, wardenRoot, addPractices) {
     const minimum = set.config.learning?.removalRuns;
     const { root } = set;
-    if (minimum === undefined || !existsSync(join(root, LOCK_PATH)))
+    if (minimum === undefined || !readSnapshot(pathExists(join(root, LOCK_PATH))))
         return [];
     const actual = readLock(root);
     const expected = await expectedOutputs(set, root, wardenRoot);
     if (canonicalJson(actual) !== canonicalJson(expected.lock))
         return [];
-    const policy = sha256(readFileSync(join(root, LOCK_PATH)));
+    const policy = sha256(readSnapshot(fileBytes(join(root, LOCK_PATH))));
     const evidence = readEvidence(set.config.project).filter((e) => e.root === root);
     const checked = evidence.filter((e) => e.kind === "coverage" && e.policy === policy && e.tier === "boundary" &&
         e.run !== undefined && e.commit !== undefined && e.tree !== undefined && Array.isArray(e.members));

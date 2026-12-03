@@ -1,5 +1,9 @@
-import { constants } from "node:fs";
-import { open, readFile, realpath } from "node:fs/promises";
+import { httpResponse } from "../io/sources/http-response.js";
+import * as constants from "node:constants";
+import { openFile, readFileText, resolvePath } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
+import { monotonicTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join, posix } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
 import { RecordError } from "../records/load.js";
@@ -43,15 +47,15 @@ const readAll = async (descriptor, buffer) => {
     return size;
 };
 async function inputsOf(root, paths, inventory) {
-    const actualRoot = await realpath(root);
+    const actualRoot = await firstValueFrom(resolvePath(root));
     const available = new Set(inventory);
     let remaining = MAX_BYTES;
     const inputs = [];
     for (const file of [...paths].sort()) {
         const path = join(actualRoot, ...file.split(posix.sep));
-        if (!available.has(file) || await realpath(path) !== path)
+        if (!available.has(file) || await firstValueFrom(resolvePath(path)) !== path)
             throw inputError(file);
-        const descriptor = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        const descriptor = await firstValueFrom(openFile(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK));
         try {
             if (!(await descriptor.stat()).isFile())
                 throw inputError(file);
@@ -74,7 +78,7 @@ const isCachedDecision = (value, model, input) => isFields(value) && value.model
 async function cachedDecision(path, model, input) {
     let text;
     try {
-        text = await readFile(path, "utf8");
+        text = await firstValueFrom(readFileText(path, "utf8"));
     }
     catch (error) {
         if (codeOf(error) === "ENOENT")
@@ -100,10 +104,10 @@ const apiKey = (g) => {
     return key;
 };
 const answerOf = async ({ body }, key, signal) => {
-    const response = await fetch(ENDPOINT, {
+    const response = await firstValueFrom(httpResponse(ENDPOINT, {
         method: "POST", redirect: "error", signal, body,
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    });
+    }));
     if (!response.ok)
         throw new Error(`TypeSafe System One returned HTTP ${response.status}. Next action: check the provider account and available models, then rerun the check.`);
     return response.json();
@@ -135,12 +139,12 @@ const recordDecision = async ({ cache, input, options }, decision) => {
     return { decision, source: "live" };
 };
 const killed = (g, start) => ({
-    guardrail: g.id, status: "killed", violations: [], ms: performance.now() - start, recovery: TIMEOUT_ACTION,
+    guardrail: g.id, status: "killed", violations: [], ms: readSnapshot(monotonicTime()) - start, recovery: TIMEOUT_ACTION,
 });
 const liveDecision = async (query) => {
     const { g, ctx, options, start } = query;
     const key = apiKey(g);
-    const remaining = Math.ceil(g.budgetMs - (performance.now() - start));
+    const remaining = Math.ceil(g.budgetMs - (readSnapshot(monotonicTime()) - start));
     if (remaining <= 0)
         return killed(g, start);
     const timeout = AbortSignal.timeout(remaining);
@@ -156,7 +160,7 @@ const liveDecision = async (query) => {
         throw error;
     }
     ctx.signal?.throwIfAborted();
-    const liveMs = performance.now() - start;
+    const liveMs = readSnapshot(monotonicTime()) - start;
     if (timeout.aborted || liveMs > g.budgetMs)
         return killed(g, start);
     return recordDecision(query, { probability: noulOf(returned, options.model), liveMs });
@@ -169,12 +173,12 @@ const judged = ({ g, options, input, body, state, start }, { probability: score,
     const detail = `${g.id} ${verdict} from ${model} (compliance probability ${score}; fail below ${failBelow}, pass at ${passAt}).`;
     const doThis = verdict === "needs-review" ? `Ask an independent reviewer to assess the declared inputs against: ${question}` : `Update the declared inputs to satisfy: ${question}`;
     return {
-        guardrail: g.id, judgment, files: state.length, bytes: Buffer.byteLength(body), status: verdict === "pass" ? "pass" : "fail", ms: performance.now() - start,
+        guardrail: g.id, judgment, files: state.length, bytes: Buffer.byteLength(body), status: verdict === "pass" ? "pass" : "fail", ms: readSnapshot(monotonicTime()) - start,
         violations: verdict === "pass" ? [] : [{ guardrail: g.id, file: "", line: 1, message: detail, doThis }],
     };
 };
 async function checkModel(g, files, ctx) {
-    const start = performance.now();
+    const start = readSnapshot(monotonicTime());
     const options = optionsOf(g);
     const { model } = options;
     const state = await inputsOf(ctx.root, options.inputs, files);

@@ -1,5 +1,6 @@
+import { directoryNames, linkStatus } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { randomUUID } from "node:crypto";
-import { lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { type BaseRef, git, mergeBase, must, names } from "./changed-git.js";
 
@@ -61,11 +62,11 @@ const statusesOf = (log: string, mark: string): { seen: Set<string>; bad: Map<st
 const onDisk = (q: Scoped, p: string): string | undefined => {
   let path = q.dir;
   for (const part of p.slice(q.dir.length + 1).split("/")) {
-    const entries = readdirSync(join(q.root, path));
+    const entries = readSnapshot(directoryNames(join(q.root, path)));
     const name = entries.includes(part) ? part : q.icase ? entries.find((e) => e.toLowerCase() === part.toLowerCase()) : undefined;
     if (name === undefined) return undefined;
     path = `${path}/${name}`;
-    const entry = lstatSync(join(q.root, path));
+    const entry = readSnapshot(linkStatus(join(q.root, path)));
     if (entry.isSymbolicLink() || !entry.isDirectory()) return path;
   }
   return path;
@@ -82,7 +83,7 @@ const restoreOf = (q: Scoped, paths: string[]): Restore => {
   const known = [...new Set([...baseEntries, ...listed(["ls-files", "-z", "--cached"])])].sort();
   const stray = [...new Set(paths.filter((p) => !known.includes(p)).map((p) => onDisk(q, p)).filter((p) => p !== undefined))].sort();
   const indexed = names(must(q.root, ["ls-files", "-z", "--cached", "--", q.spec]));
-  const unstage = stray.filter((p) => lstatSync(join(q.root, p)).isSymbolicLink()).flatMap((p) => indexed.filter((e) => same(q, e, p)));
+  const unstage = stray.filter((p) => readSnapshot(linkStatus(join(q.root, p))).isSymbolicLink()).flatMap((p) => indexed.filter((e) => same(q, e, p)));
   const aliased = aliasedIn(q, paths, indexed);
   const candidates = [...paths, ...indexed];
   const aliasEntries = aliased && q.icase ? baseEntries.filter((p) => candidates.some((e) => e !== p && same(q, e, p))) : [];

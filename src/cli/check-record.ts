@@ -1,4 +1,6 @@
-import { statSync } from "node:fs";
+import { monotonicTime, wallTime } from "../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { pathStatus } from "../io/sources/paths.js";
 import { join } from "node:path";
 import { agentNote } from "../adapters/claude.js";
 import type { Violation } from "../adapters/types.js";
@@ -53,17 +55,17 @@ interface Done {
 
 export const closeStep = (live: Live, state: "done" | "fail", extra: Partial<Evidence> = {}): void => {
   if (live.open === undefined || live.project === undefined) return;
-  const ms = performance.now() - live.open.at;
+  const ms = readSnapshot(monotonicTime()) - live.open.at;
   live.steps[live.open.step] = (live.steps[live.open.step] ?? 0) + ms;
-  appendEvidence(live.project, { at: new Date().toISOString(), kind: "step", run: live.run, step: live.open.step, state, ms, ...extra });
+  appendEvidence(live.project, { at: new Date(readSnapshot(wallTime())).toISOString(), kind: "step", run: live.run, step: live.open.step, state, ms, ...extra });
   live.open = undefined;
 };
 
 export const openStep = (live: Live, step: Step, extra: Partial<Evidence> = {}): void => {
   closeStep(live, "done");
   if (live.project === undefined) return;
-  appendEvidence(live.project, { at: new Date().toISOString(), kind: "step", run: live.run, step, state: "start", ms: 0, tier: live.tier, trigger: live.trigger, ...extra });
-  live.open = { step, at: performance.now() };
+  appendEvidence(live.project, { at: new Date(readSnapshot(wallTime())).toISOString(), kind: "step", run: live.run, step, state: "start", ms: 0, tier: live.tier, trigger: live.trigger, ...extra });
+  live.open = { step, at: readSnapshot(monotonicTime()) };
 };
 
 export const nextOf = (message: string): string | undefined => {
@@ -215,7 +217,7 @@ interface Sizes {
 
 const sizesOf = (root: string, judged: Judged | undefined, done: Done, failures: Violation[]): Sizes => {
   const inputs = [...done.files, ...(done.blobs?.paths ?? [])];
-  const bytes = done.files.reduce((n, f) => n + statSync(join(root, f)).size, done.blobs?.bytes ?? 0);
+  const bytes = done.files.reduce((n, f) => n + readSnapshot(pathStatus(join(root, f))).size, done.blobs?.bytes ?? 0);
   return { inputs, bytes, failed: judged === undefined ? false : failedOf(failures, judged.notes) };
 };
 
@@ -227,7 +229,7 @@ const factsOf = ({ live, audit, root }: Pick<Attempt, "live" | "audit" | "root">
     outcome: done.outcome,
     ...resultOf(done.outcome, { audit, judged: done.judged, failed: sizes.failed, code }),
     exit: code,
-    ms: performance.now() - live.started,
+    ms: readSnapshot(monotonicTime()) - live.started,
     steps: live.steps,
     ...(live.baseVerificationMs === undefined ? {} : { baseVerificationMs: live.baseVerificationMs }),
     files: inputs.length,
@@ -261,5 +263,5 @@ export const finish = ({ live, audit, root }: Attempt, done: Done, code: number)
 
 export const recordFailure = ({ live, root }: Attempt, project: string, next: string | undefined): void => {
   const commit = headCommit(root);
-  appendEvidence(project, { at: live.at, kind: "cost", guardrail: RUN_TOTAL, run: live.run, tier: live.tier, trigger: live.trigger, attemptedRoot: root, outcome: "error", exit: live.advisory === true ? 0 : 2, ...(live.advisory === true ? { mode: "audit" as const } : {}), ms: performance.now() - live.started, steps: live.steps, ...(live.baseVerificationMs === undefined ? {} : { baseVerificationMs: live.baseVerificationMs }), files: 0, bytes: 0, ...(next === undefined ? {} : { next }), ...(commit === undefined ? {} : { commit }), ...live.base });
+  appendEvidence(project, { at: live.at, kind: "cost", guardrail: RUN_TOTAL, run: live.run, tier: live.tier, trigger: live.trigger, attemptedRoot: root, outcome: "error", exit: live.advisory === true ? 0 : 2, ...(live.advisory === true ? { mode: "audit" as const } : {}), ms: readSnapshot(monotonicTime()) - live.started, steps: live.steps, ...(live.baseVerificationMs === undefined ? {} : { baseVerificationMs: live.baseVerificationMs }), files: 0, bytes: 0, ...(next === undefined ? {} : { next }), ...(commit === undefined ? {} : { commit }), ...live.base });
 };

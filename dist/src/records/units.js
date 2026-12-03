@@ -1,3 +1,11 @@
+var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExtension) || function (path, preserveJsx) {
+    if (typeof path === "string" && /^\.\.?\//.test(path)) {
+        return path.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function (m, tsx, d, ext, cm) {
+            return tsx ? preserveJsx ? ".jsx" : ".js" : d && (!ext || !cm) ? m : (d + ext + "." + cm.toLowerCase() + "js");
+        });
+    }
+    return path;
+};
 import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import { declaredKind, fieldOf } from "./load.js";
@@ -60,7 +68,7 @@ export async function loadUnits(set, wardenRoot) {
     const collections = collectionsOf(architecture?.settings);
     if (architecture === undefined || collections.length === 0)
         return [];
-    const loaded = await import(pathToFileURL(join(wardenRoot, "packs/architecture/fs.js")).href);
+    const loaded = await import(__rewriteRelativeImportExtension(pathToFileURL(join(wardenRoot, "packs/architecture/fs.js")).href));
     if (!isArchitectureGroups(loaded))
         throw new Error(`packs/architecture/fs.js in ${wardenRoot} does not export groupsIn and kebab`);
     const { projectFiles } = await import("../runner/baseline.js");

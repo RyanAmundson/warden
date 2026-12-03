@@ -1,4 +1,8 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { rmSync } from "../io/sinks/files.js";
+import { canonicalPath, pathStatus, temporaryDirectory } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { monotonicTime } from "../runner/sources/clock.js";
+import { fileBytes } from "../io/sources/file-contents.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GENERATED_TSCONFIG, TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
@@ -11,7 +15,7 @@ import { runGuardrails, wholeTree } from "../runner/run.js";
 import { openStep } from "./check-record.js";
 export const cacheableFileLint = (g) => g.kind === "lint" && !wholeTree(g) && !g.implementation.startsWith("cmd:");
 const sized = async (set, gs, files, ctx) => {
-    const size = { files: files.length, bytes: files.reduce((n, f) => n + statSync(join(ctx.root, f)).size, 0) };
+    const size = { files: files.length, bytes: files.reduce((n, f) => n + readSnapshot(pathStatus(join(ctx.root, f))).size, 0) };
     return (await runGuardrails(set, gs, files, ctx)).map((r) => ({ ...size, ...r }));
 };
 const groupsOf = ({ set, gs, scanned }) => {
@@ -90,9 +94,9 @@ const sparseError = (g) => ({
     problem: "Project-scoped rules need the complete checkout. Next action: run the same Warden check from a full worktree.",
 });
 const fullRun = async (run, full) => {
-    const start = performance.now();
+    const start = readSnapshot(monotonicTime());
     const { entries, nonRegular, bytes } = await projectInventory(run.set.root);
-    const results = await runGuardrails(run.set, full, entries, { ...run.ctx, projectInventory: { nonRegular, discoveryMs: performance.now() - start } });
+    const results = await runGuardrails(run.set, full, entries, { ...run.ctx, projectInventory: { nonRegular, discoveryMs: readSnapshot(monotonicTime()) - start } });
     return results.map((result) => ({ files: entries.length, bytes, ...result }));
 };
 const othersOf = async (run, groups, sparse) => {
@@ -138,7 +142,7 @@ export const mergeResults = (results) => {
 const judgeBlobs = async ({ root, set, gs, blobs, ctx }) => {
     if (blobs.length === 0)
         return { results: [], shas: new Map(), bytes: 0 };
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "warden-blobs-")));
+    const dir = readSnapshot(canonicalPath(readSnapshot(temporaryDirectory(join(tmpdir(), "warden-blobs-")))));
     const remove = () => rmSync(dir, { recursive: true, force: true });
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
     const release = () => {
@@ -158,7 +162,7 @@ const judgeBlobs = async ({ root, set, gs, blobs, ctx }) => {
         const shas = new Map();
         let bytes = 0;
         for (const path of paths) {
-            const content = readFileSync(join(at, path));
+            const content = readSnapshot(fileBytes(join(at, path)));
             shas.set(path, sha256(content));
             bytes += content.length;
         }
@@ -191,9 +195,9 @@ const coverageRulesOf = (s, guardrails) => {
 };
 export const execute = async (s, plan, scope) => {
     const { live, project, root, running } = s;
-    const shas = new Map(scope.scanned.map((f) => [f, sha256(readFileSync(join(root, f)))]));
+    const shas = new Map(scope.scanned.map((f) => [f, sha256(readSnapshot(fileBytes(join(root, f))))]));
     const groups = { n: 0 };
-    const lockSha = sha256(readFileSync(join(root, LOCK_PATH)));
+    const lockSha = sha256(readSnapshot(fileBytes(join(root, LOCK_PATH))));
     const coverageRules = coverageRulesOf(s, plan.guardrails);
     const beforeCoverage = coverageRules.size === 0 ? undefined : cleanHead(root);
     const ctx = runContext(s, groupNote(live, groups, scope.scanned));

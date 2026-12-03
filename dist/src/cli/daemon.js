@@ -1,5 +1,7 @@
-import { mkdir } from "node:fs/promises";
-import { createServer } from "node:http";
+import { clockTicks } from "../runner/sources/clock.js";
+import { requestServer } from "./sources/request-server.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { mkdir } from "../io/sinks/files.js";
 import { join } from "node:path";
 import { RecordError } from "../records/load.js";
 import { HEARTBEAT_MS, readHeartbeat } from "../runner/daemon-state.js";
@@ -91,7 +93,7 @@ export async function serve(wardenRoot, port, opts = {}) {
         for (const res of clients)
             res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
-    const server = createServer((req, res) => {
+    const server = readSnapshot(requestServer((req, res) => {
         void ready.then(({ daemon, bound }) => {
             if (res.destroyed)
                 return;
@@ -101,22 +103,22 @@ export async function serve(wardenRoot, port, opts = {}) {
             }
             answer({ req, res, daemon, wardenRoot, url: new URL(req.url ?? "/", `http://127.0.0.1:${bound}`), bound, clients });
         }, () => sendJson(res, 503, { error: "The daemon could not start.", next: "check the daemon log and retry" }));
-    });
+    }));
     const ready = startDaemon(server, { wardenRoot, port, opts, send });
     const { daemon, bound } = await ready.catch(async (cause) => {
         await closeServer(server);
         throw cause;
     });
-    const beat = setInterval(() => {
+    const beat = clockTicks(opts.intervalMs ?? HEARTBEAT_MS).subscribe(() => {
         void readHeartbeat().then((beat) => send("heartbeat", beat ?? null)).catch((cause) => process.stderr.write(`${String(cause)}\n`));
-    }, opts.intervalMs ?? HEARTBEAT_MS);
+    });
     return {
         server,
         daemon,
         port: bound,
         close: async () => {
             const closed = closeServer(server);
-            clearInterval(beat);
+            beat.unsubscribe();
             for (const res of clients)
                 res.end();
             clients.clear();

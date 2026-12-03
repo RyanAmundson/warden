@@ -1,6 +1,7 @@
 import { firstValueFrom } from "rxjs";
 import { join } from "node:path";
-import { afterDelay, nextEventLoopTurn } from "./sources/clock.js";
+import { nextEventLoopTurn } from "./sources/event-loop.js";
+import { afterDelay } from "./sources/clock.js";
 import { CHAT_GLOSSARY } from "../compiler/emit.js";
 import { commonDir, worktrees } from "./changed.js";
 import { discoverRoots } from "./daemon-alerts.js";

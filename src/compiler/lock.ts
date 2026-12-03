@@ -1,6 +1,9 @@
+import { listEntries } from "../io/sources/async-files.js";
+import { firstValueFrom } from "rxjs";
+import { pathExists } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileText } from "../io/sources/file-contents.js";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
@@ -64,7 +67,7 @@ export const isOsJunk = (name: string): boolean => OS_JUNK.has(name.normalize("N
 
 export const packFiles = async (base: string, dir: string): Promise<string[]> => {
   try {
-    const entries = await readdir(join(base, dir), { recursive: true, withFileTypes: true });
+    const entries = await firstValueFrom(listEntries(join(base, dir), { recursive: true, withFileTypes: true }));
     const link = entries.find((e) => e.isSymbolicLink());
     if (link !== undefined) {
       const path = join(link.parentPath, link.name);
@@ -88,9 +91,9 @@ const scriptsIn = (manifest: unknown): PackageScripts => {
 
 export const scriptsOf = (root: string): PackageScripts => {
   const file = join(root, "package.json");
-  if (!existsSync(file)) return {};
+  if (!readSnapshot(pathExists(file))) return {};
   try {
-    return scriptsIn(JSON.parse(readFileSync(file, "utf8")));
+    return scriptsIn(JSON.parse(readSnapshot(fileText(file, "utf8"))));
   } catch (cause) {
     throw new RecordError("package.json", "", `is not valid JSON: ${cause instanceof Error ? cause.message : String(cause)}. Next action: fix the JSON in package.json, then run warden compile.`);
   }
@@ -184,7 +187,7 @@ const isLock = (value: unknown): value is Lock => {
 
 const unreadable = (file: string): RecordError => new RecordError(file, "", "is not a lock Warden can read. Next action: restore it from version control, or run warden compile to write a new lock.");
 
-export function readLockFile(file: string, text = readFileSync(file, "utf8"), base?: string): Lock {
+export function readLockFile(file: string, text = readSnapshot(fileText(file, "utf8")), base?: string): Lock {
   const value: unknown = JSON.parse(text);
   if (isFields(value) && Number(value.format) > LOCK_FORMAT) {
     const location = base === undefined ? "" : `the lock at the merge base with ${base} `;

@@ -1,5 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "../io/sinks/files.js";
+import { processText } from "../io/sources/process-output.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { pathExists } from "../io/sources/paths.js";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 const plistFile = (label) => join(homedir(), "Library/LaunchAgents", `${label}.plist`);
@@ -32,7 +34,7 @@ export const agentPlist = (label, args, { env, log } = {}) => [
 ].join("\n");
 const domain = () => `gui/${userInfo().uid}`;
 const launchctl = (...args) => {
-    const r = spawnSync("launchctl", args, { encoding: "utf8" });
+    const r = readSnapshot(processText("launchctl", args, { encoding: "utf8" }));
     if (r.error !== undefined)
         throw r.error;
     return { status: r.status, err: r.stderr.trim() };
@@ -66,7 +68,7 @@ export function uninstallAgent({ label, command }) {
         }
     }
     const file = plistFile(label);
-    const had = existsSync(file);
+    const had = readSnapshot(pathExists(file));
     rmSync(file, { force: true });
     process.stdout.write(had ? `Removed ${file}\n` : `${file} was not installed; nothing to remove\n`);
     return 0;

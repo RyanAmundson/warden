@@ -1,6 +1,9 @@
+import { mkdirSync, rmSync, writeFileSync } from "../io/sinks/files.js";
+import { canonicalPath, directoryCopy } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { fileText } from "../io/sources/file-contents.js";
 import { firstValueFrom } from "rxjs";
 import { enrolledBlob } from "./sources/git-blobs.js";
-import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 import { compile } from "../compiler/compile.js";
 import { parseConfig } from "../records/load.js";
@@ -17,8 +20,8 @@ export async function compileEnrollment(dir: string, wardenRoot: string): Promis
     const outside = written.filter((file) => !file.startsWith(".warden/"));
     if (outside.length > 0) throw new Error(`warden compile wrote ${outside.join(", ")} outside .warden, which an enrollment cannot hold. Next action: disable the packs that generate those files in ${join(dir, POLICY, "config.yaml")}, then run warden enroll compile again`);
     rmSync(join(dir, POLICY), { recursive: true, force: true });
-    cpSync(join(checkout, ".warden"), join(dir, POLICY), { recursive: true });
-    return { gaps: baselineGaps(readFileSync(join(dir, BASELINE), "utf8"), join(dir, BASELINE)) };
+    readSnapshot(directoryCopy(join(checkout, ".warden"), join(dir, POLICY), { recursive: true }));
+    return { gaps: baselineGaps(readSnapshot(fileText(join(dir, BASELINE), "utf8")), join(dir, BASELINE)) };
   });
 }
 
@@ -47,7 +50,7 @@ interface MigrationJob {
 type MigrationOptions = Pick<MigrationJob, "ref" | "data" | "links" | "initialBase"> & { from: string };
 
 export async function migrateEnrollment(repo: string, { ref, from, data, links, initialBase }: MigrationOptions, wardenRoot: string): Promise<Migration> {
-  const root = realpathSync(repo);
+  const root = readSnapshot(canonicalPath(repo));
   if (await git(root, ["rev-parse", "--show-toplevel"]) !== root) throw new Error(`${repo} is not the top of a Git checkout. Next action: pass the repository's root folder`);
   const commit = await commitAt(root, from);
   await commitAt(root, ref);

@@ -1,4 +1,6 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { fileBytes, fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { directoryItems, directoryNames, pathExists } from "../io/sources/paths.js";
 import { isAbsolute, join } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
 import { RecordError } from "../records/load.js";
@@ -90,7 +92,7 @@ export const readEnrollment = (dir: string): Enrollment => {
   const file = join(dir, "enrollment.json");
   let value: unknown;
   try {
-    value = JSON.parse(readFileSync(file, "utf8"));
+    value = JSON.parse(readSnapshot(fileText(file, "utf8")));
   } catch (cause) {
     throw new RecordError(file, "", `cannot be read: ${messageOf(cause)}. Next action: run warden enroll migrate again for this repository and ref`);
   }
@@ -103,10 +105,10 @@ export const readEnrollment = (dir: string): Enrollment => {
 export function readEnrollments(): Map<string, EnrolledProject> {
   const dir = enrollmentsDir();
   const projects = new Map<string, EnrolledProject>();
-  if (!existsSync(dir)) return projects;
-  for (const name of readdirSync(dir).sort()) {
+  if (!readSnapshot(pathExists(dir))) return projects;
+  for (const name of readSnapshot(directoryNames(dir)).sort()) {
     const enrolled = join(dir, name);
-    if (!existsSync(join(enrolled, "enrollment.json"))) continue;
+    if (!readSnapshot(pathExists(join(enrolled, "enrollment.json")))) continue;
     const enrollment = readEnrollment(enrolled);
     if (projects.has(enrollment.project)) {
       throw new RecordError(join(enrolled, "enrollment.json"), "/project", `project ${enrollment.project} is enrolled twice. Next action: delete one of the two enrollment folders under ${dir}`);
@@ -117,8 +119,8 @@ export function readEnrollments(): Map<string, EnrolledProject> {
 }
 
 const filesUnder = (dir: string, prefix: string): string[] => {
-  if (!existsSync(join(dir, prefix))) return [];
-  return readdirSync(join(dir, prefix), { recursive: true, withFileTypes: true }).flatMap((entry) => {
+  if (!readSnapshot(pathExists(join(dir, prefix)))) return [];
+  return readSnapshot(directoryItems(join(dir, prefix), { recursive: true, withFileTypes: true })).flatMap((entry) => {
     const path = join(entry.parentPath, entry.name).slice(dir.length + 1);
     if (entry.isSymbolicLink()) throw new RecordError(join(dir, path), "", "is a symbolic link, which an enrollment cannot hold. Next action: replace it with the file it points to");
     return entry.isFile() ? [path] : [];
@@ -129,7 +131,7 @@ const manifestOf = (dir: string): Manifest => {
   const files = [...filesUnder(dir, POLICY), ...filesUnder(dir, DATA)].sort();
   let baseline: unknown = {};
   const digests = files.map((file) => {
-    const bytes = readFileSync(join(dir, file));
+    const bytes = readSnapshot(fileBytes(join(dir, file)));
     if (file === BASELINE) baseline = JSON.parse(bytes.toString("utf8"));
     return [file, sha256(bytes)] as const;
   });
@@ -149,7 +151,7 @@ export function writeEnrollmentSignature(dir: string, text: string, signature: s
   writeAtomic(join(dir, `${SIGNED}.sig`), signature);
 }
 
-const signedText = (file: string): string | undefined => (existsSync(file) ? readFileSync(file, "utf8") : undefined);
+const signedText = (file: string): string | undefined => (readSnapshot(pathExists(file)) ? readSnapshot(fileText(file, "utf8")) : undefined);
 
 const isFileMap = (value: unknown): value is Record<string, string> =>
   isRecord(value) && !Array.isArray(value) && Object.values(value).every((digest) => typeof digest === "string");

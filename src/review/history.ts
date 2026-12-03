@@ -1,4 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { fileText } from "../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { directoryItems } from "../io/sources/paths.js";
+import { wallTime } from "../runner/sources/clock.js";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
 import { linkRecord, wardenHome } from "../runner/evidence.js";
@@ -23,7 +26,7 @@ const readRound = (directory: string, number: number, repository?: string): Revi
   const path = roundPath(directory, number);
   let text: string;
   try {
-    text = readFileSync(path, "utf8");
+    text = readSnapshot(fileText(path, "utf8"));
   } catch (cause) {
     if (!failedWith(cause, "ENOENT")) throw cause;
     if (repository === undefined) return undefined;
@@ -59,7 +62,7 @@ export function listRounds(key: ReviewSeries): ReviewRound[] {
 
 const seriesDirectories = (root: string): string[] => {
   try {
-    return readdirSync(root, { withFileTypes: true })
+    return readSnapshot(directoryItems(root, { withFileTypes: true }))
       .filter((entry) => entry.isDirectory() && /^[a-f0-9]{64}$/.test(entry.name))
       .map((entry) => entry.name)
       .sort();
@@ -71,7 +74,7 @@ const seriesDirectories = (root: string): string[] => {
 
 const roundNumbers = (directory: string, escapes: boolean): number[] => {
   const pattern = escapes ? /^escape-([1-9]\d*)$/ : /^round-([1-9]\d*)\.json$/;
-  return readdirSync(directory, { withFileTypes: true })
+  return readSnapshot(directoryItems(directory, { withFileTypes: true }))
     .filter((entry) => escapes ? entry.isDirectory() : entry.isFile())
     .map((entry) => Number(pattern.exec(entry.name)?.[1]))
     .filter(Number.isSafeInteger)
@@ -111,7 +114,7 @@ export function recordRound(entry: ReviewEntry, previous: ReviewRound | undefine
       throw new Error(`This report already belongs to round ${round.id}. Next action: use that round's ID or submit a new report.`);
     }
   }
-  const round: ReviewRound = { schema: 1, id, number, recordedAt: new Date().toISOString(), ...entry };
+  const round: ReviewRound = { schema: 1, id, number, recordedAt: new Date(readSnapshot(wallTime())).toISOString(), ...entry };
   try {
     linkRecord(roundPath(directory, number), round);
     return { round, rulings: [], active: round.result.findings };

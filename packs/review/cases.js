@@ -1,5 +1,5 @@
+import { fileText, snapshot as readSnapshot, writeFileSync } from "./dist/io.js";
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -43,7 +43,7 @@ async function caseWorker(file, scope, group, execute) {
   const runner = fileURLToPath(new URL("./case-worker.js", import.meta.url));
   const status = await execute("node", [runner, file, request, output], scope.cwd, scope.env);
   if (status.signal || ![0, 1].includes(status.status)) throw new Error("Vitest could not finish the case scope");
-  const result = JSON.parse(readFileSync(output, "utf8"));
+  const result = JSON.parse(readSnapshot(fileText(output, "utf8")));
   if (status.status !== Number(["assertion-failed", "inconclusive"].includes(result.outcome))) throw new Error("Vitest output disagrees with its exit status");
   return result;
 }

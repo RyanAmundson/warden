@@ -1,4 +1,7 @@
-import { appendFileSync, closeSync, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, linkSync, mkdirSync, renameSync, rmSync, writeFileSync } from "../io/sinks/files.js";
+import { directoryNames, pathStatus, temporaryDirectory } from "../io/sources/paths.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { descriptorBytes, descriptorStatus, fileDescriptor, releaseDescriptor } from "../io/sources/file-contents.js";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Kind, Tier } from "../records/types.js";
@@ -128,7 +131,7 @@ export const LOOP_TAIL_BYTES = 1024 * 1024;
 
 const sizeOf = (file: string): number => {
   try {
-    return statSync(file).size;
+    return readSnapshot(pathStatus(file)).size;
   } catch (cause) {
     if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return 0;
     throw cause;
@@ -146,7 +149,7 @@ const rotate = (project: string): void => {
 export function linkRecord(path: string, value: object): void {
   const directory = dirname(path);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const temp = mkdtempSync(join(directory, ".pending-"));
+  const temp = readSnapshot(temporaryDirectory(join(directory, ".pending-")));
   try {
     const candidate = join(temp, "record.json");
     writeFileSync(candidate, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flush: true });
@@ -168,7 +171,7 @@ export function appendEvidenceJson(project: string, value: unknown): void {
 
 export function evidenceProjects(): string[] {
   try {
-    return readdirSync(join(wardenHome(), "evidence"))
+    return readSnapshot(directoryNames(join(wardenHome(), "evidence")))
       .filter((f) => f.endsWith(".jsonl") && !f.endsWith(".1.jsonl"))
       .map((f) => f.slice(0, -".jsonl".length));
   } catch (cause) {
@@ -180,19 +183,19 @@ export function evidenceProjects(): string[] {
 const tailOf = (file: string, bytes: number): Buffer => {
   let fd: number;
   try {
-    fd = openSync(file, "r");
+    fd = readSnapshot(fileDescriptor(file, "r"));
   } catch (cause) {
     if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return Buffer.alloc(0);
     throw cause;
   }
   try {
-    const size = fstatSync(fd).size;
+    const size = readSnapshot(descriptorStatus(fd)).size;
     const length = Math.min(size, bytes);
     const buffer = Buffer.alloc(length);
-    readSync(fd, buffer, 0, length, size - length);
+    readSnapshot(descriptorBytes(fd, buffer, length, size - length));
     return buffer;
   } finally {
-    closeSync(fd);
+    readSnapshot(releaseDescriptor(fd));
   }
 };
 
@@ -224,13 +227,13 @@ export function readEvidence(project: string, include?: (line: string) => boolea
 export function readEvidenceFrom(project: string, offset: number): { events: Evidence[]; offset: number } {
   const size = sizeOf(evidenceFile(project));
   if (offset === 0 || size < offset) return { events: readEvidence(project), offset: size };
-  const fd = openSync(evidenceFile(project), "r");
+  const fd = readSnapshot(fileDescriptor(evidenceFile(project), "r"));
   try {
     const buffer = Buffer.alloc(size - offset);
-    readSync(fd, buffer, 0, buffer.length, offset);
+    readSnapshot(descriptorBytes(fd, buffer, buffer.length, offset));
     const end = buffer.lastIndexOf("\n") + 1;
     return { events: parse(buffer.subarray(0, end).toString("utf8")), offset: offset + end };
   } finally {
-    closeSync(fd);
+    readSnapshot(releaseDescriptor(fd));
   }
 }
