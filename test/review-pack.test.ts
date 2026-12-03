@@ -128,31 +128,31 @@ it("requires both bundled review rules to preserve the old locked policy", async
   expect(checks(lock.guardrails, root)).toEqual(removal);
 });
 
-it("reports each review rule independently and runs each requested snapshot once", async () => {
+const candidateRule = "review-candidate-tests";
+const witnessRule = "review-regression-witness";
+
+it.each([
+  { rule: "review-gate", expression: "v === 2", visits: "21", failing: [] },
+  { rule: "review-gate", expression: "true", visits: "21", failing: [witnessRule] },
+  { rule: "review-gate", expression: "false", visits: "21", failing: [candidateRule] },
+  { rule: "review-gate", expression: "v === 1", visits: "21", failing: [candidateRule, witnessRule] },
+  { rule: candidateRule, expression: "v === 2", visits: "2", failing: [] },
+  { rule: witnessRule, expression: "v === 2", visits: "1", failing: [] },
+])("runs each requested snapshot once for $rule with assertion $expression", async ({ rule, expression, visits, failing }) => {
   await configure();
   change();
   const marker = join(process.env.WARDEN_HOME!, `snapshots-${root.split("/").at(-1)}`);
-  const check = (rule: string, expression: string, visits: string, failing: string[]) => {
-    writeFileSync(marker, "");
-    put("test/a.test.mjs", [
-      "import test from 'node:test'; import assert from 'node:assert/strict';",
-      "import { appendFileSync } from 'node:fs'; import { v } from '../lib.mjs';",
-      `test('behavior', () => { appendFileSync(${JSON.stringify(marker)}, String(v)); assert.ok(${expression}); });`,
-    ].join("\n"));
-    const run = spawnSync(process.execPath, [cli, "check", "--rule", rule, "--tier", "boundary", "--base", "main", "--format", "json"], { cwd: root, encoding: "utf8" });
-    expect(run.status, run.stderr).toBe(0);
-    expect(readFileSync(marker, "utf8")).toBe(visits);
-    const result = JSON.parse(run.stdout);
-    expect(result.failures.map((failure: { guardrail: string }) => failure.guardrail)).toEqual(failing);
-  };
-  const candidate = "review-candidate-tests";
-  const base = "review-regression-witness";
-  check("review-gate", "v === 2", "21", []);
-  check("review-gate", "true", "21", [base]);
-  check("review-gate", "false", "21", [candidate]);
-  check("review-gate", "v === 1", "21", [candidate, base]);
-  check(candidate, "v === 2", "2", []);
-  check(base, "v === 2", "1", []);
+  writeFileSync(marker, "");
+  put("test/a.test.mjs", [
+    "import test from 'node:test'; import assert from 'node:assert/strict';",
+    "import { appendFileSync } from 'node:fs'; import { v } from '../lib.mjs';",
+    `test('behavior', () => { appendFileSync(${JSON.stringify(marker)}, String(v)); assert.ok(${expression}); });`,
+  ].join("\n"));
+  const run = spawnSync(process.execPath, [cli, "check", "--rule", rule, "--tier", "boundary", "--base", "main", "--format", "json"], { cwd: root, encoding: "utf8" });
+  expect(run.status, run.stderr).toBe(0);
+  expect(readFileSync(marker, "utf8")).toBe(visits);
+  const result = JSON.parse(run.stdout);
+  expect(result.failures.map((failure: { guardrail: string }) => failure.guardrail)).toEqual(failing);
 });
 
 const vitestSource = (body: string) => `import { it, expect, beforeAll } from 'vitest'; import { v } from '../lib.mjs';\n${body}\n`;

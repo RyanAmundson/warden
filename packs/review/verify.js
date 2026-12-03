@@ -1,4 +1,3 @@
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { groupedFile, runGroups } from "./cases.js";
 import { workingSnapshot, requireSnapshot, restoreSnapshot } from "./working-snapshot.js";
@@ -88,10 +87,7 @@ async function checkSnapshots(report, { project, settings, execute, paths, input
   if (paths && new Set(paths).size !== files.length) return "a focused review requires changed test files for every selected path";
   if (files.length === 0) return "no changed test files";
   const tests = join(scratch, "test-inputs");
-  if (sides.includes("base")) {
-    mkdirSync(tests);
-    overlayTests(tests, files, candidate);
-  }
+  if (sides.includes("base")) overlayTests(tests, files, candidate);
   if (sides.includes("candidate")) {
     await recordSide(report, "candidate", async () => {
       const failure = await candidateTests(report, { settings, execute, scratch, candidate, files });

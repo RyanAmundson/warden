@@ -167,6 +167,7 @@ function snapshotWorktree(scratch, commit, name = "base", cwd = root) {
 }
 
 function overlayTests(work, files, source = root) {
+  mkdirSync(work, { recursive: true });
   for (const file of files) {
     const target = testPath(work, file, true);
     rmSync(target, { force: true });
