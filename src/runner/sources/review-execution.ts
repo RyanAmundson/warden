@@ -4,45 +4,57 @@ import { Observable } from "rxjs";
 import type { Guardrail } from "../../records/types.js";
 import { commitOf } from "../changed-git.js";
 import type { spawnBudgeted } from "../../adapters/cmd.js";
-import type { ReviewVerification, RunContext, RunResult } from "../../adapters/types.js";
+import type { ReviewSide, ReviewVerification, RunContext, RunResult } from "../../adapters/types.js";
 
-function outcome(guardrail: string, review: ReviewVerification, ms: number): RunResult {
-  const base = { guardrail, review, ms, violations: [] };
-  if (review.outcome === "passed") return { ...base, status: "pass" };
-  const detail = review.detail ?? "The review did not verify the requested tests.";
-  if (review.timedOut) return { ...base, status: "killed", recovery: `inspect the timed-out scope in the review evidence. ${detail}` };
-  if (review.outcome === "failed") return { ...base, status: "fail", violations: [{ guardrail, file: "", line: 0, message: detail }] };
-  return { ...base, status: "error", problem: `${detail}. Next action: correct the reported review setup problem and rerun the boundary check.` };
+const sideOf = (g: Guardrail): ReviewSide => g.id === "review-candidate-tests" ? "candidate" : "base";
+const runs = new WeakMap<RunContext, Promise<ReviewVerification>>();
+
+function duration(review: ReviewVerification, side: ReviewSide): number {
+  const scopes = review.scopes.filter((scope) => scope.phase.startsWith(side + "-"));
+  return review.reused ? 0 : scopes.reduce((sum, scope) => sum + scope.ms, 0);
 }
 
-async function verify(g: Guardrail, ctx: RunContext, spawn: typeof spawnBudgeted, signal: AbortSignal): Promise<RunResult | undefined> {
-  const start = performance.now();
-  const settings = ctx.settingsOf?.(g);
-  if (!g.packDir || !ctx.comparisonCommit || !settings) return undefined;
+function outcome(g: Guardrail, review: ReviewVerification): RunResult {
+  const side = sideOf(g);
+  const own = review.checks[side];
+  const ms = duration(review, side);
+  const base = { guardrail: g.id, review, ms, violations: [] };
+  if (own?.outcome === "passed") return { ...base, status: "pass" };
+  const detail = own?.detail ?? review.detail ?? "The review could not verify the selected tests.";
+  if (own?.timedOut) return { ...base, status: "killed", recovery: detail };
+  if (own?.outcome === "failed") return { ...base, status: "fail", violations: [{ guardrail: g.id, file: "", line: 0, message: detail }] };
+  return { ...base, status: "error", problem: detail };
+}
+
+async function verify(g: Guardrail, ctx: RunContext, spawn: typeof spawnBudgeted, signal: AbortSignal): Promise<ReviewVerification> {
+  if (g.packDir === undefined) throw new Error("The review pack directory is missing.");
   const runner = await import(pathToFileURL(join(g.packDir, "verify.js")).href);
   const head = commitOf(ctx.root, "HEAD");
   if (!head) throw new Error("The review candidate has no commit.");
-  const options = { project: ctx.root, head, base: ctx.comparisonCommit, settings, paths: ctx.checkPaths, budgetMs: g.budgetMs, spawnBudgeted: spawn, signal };
-  if (!await runner.needsExhaustive(options)) return undefined;
-  const review: ReviewVerification = await runner.verifyOrReuse(options);
-  return outcome(g.id, review, performance.now() - start);
+  const selected = (ctx.selectedGuardrails ?? [g]).filter((rule) => rule.packDir === g.packDir && ["review-candidate-tests", "review-regression-witness"].includes(rule.id));
+  return runner.verifyOrReuse({ project: ctx.root, head, base: ctx.comparisonCommit, settings: ctx.settingsOf?.(g), paths: ctx.checkPaths,
+    sides: selected.map(sideOf), commandResults: true, budgetMs: g.budgetMs, spawnBudgeted: spawn, signal });
 }
 
-export function reviewExecution(g: Guardrail, ctx: RunContext, spawn: typeof spawnBudgeted): Observable<RunResult | undefined> {
+function start(g: Guardrail, ctx: RunContext, spawn: typeof spawnBudgeted): Promise<ReviewVerification> {
+  const stop = new AbortController();
+  const interrupt = (): void => stop.abort(new Error("The review was interrupted."));
+  const signal = ctx.signal ? AbortSignal.any([stop.signal, ctx.signal]) : stop.signal;
+  process.once("SIGINT", interrupt);
+  process.once("SIGTERM", interrupt);
+  return verify(g, ctx, spawn, signal).finally(() => {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+  });
+}
+
+export function reviewExecution(g: Guardrail, ctx: RunContext, spawn: typeof spawnBudgeted): Observable<RunResult> {
   return new Observable((subscriber) => {
-    const stop = new AbortController();
-    const interrupt = (): void => stop.abort(new Error("The review was interrupted."));
-    const signal = ctx.signal ? AbortSignal.any([stop.signal, ctx.signal]) : stop.signal;
-    process.once("SIGINT", interrupt);
-    process.once("SIGTERM", interrupt);
-    void verify(g, ctx, spawn, signal).then((result) => {
-      subscriber.next(result);
+    const run = runs.get(ctx) ?? start(g, ctx, spawn);
+    runs.set(ctx, run);
+    void run.then((report) => {
+      subscriber.next(outcome(g, report));
       subscriber.complete();
-    }, (error: unknown) => subscriber.error(error));
-    return () => {
-      process.off("SIGINT", interrupt);
-      process.off("SIGTERM", interrupt);
-      stop.abort();
-    };
+    }, (cause: unknown) => subscriber.error(cause));
   });
 }

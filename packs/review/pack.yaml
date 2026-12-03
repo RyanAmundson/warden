@@ -49,12 +49,28 @@ practices:
     paths: []
     conflictsWith: []
     guardrails:
-      - id: review-gate
+      - id: review-candidate-tests
         kind: runtime
         runs: [boundary]
         budgetMs: 120000
-        version: 4
-        implementation: 'cmd:exec node "$WARDEN_PACK_DIR/gate.js"'
+        version: 1
+        implementation: 'cmd:exec node "$WARDEN_PACK_DIR/gate.js" candidate'
+        mustFail:
+          test/a.test.mjs: |
+            import test from 'node:test';
+            import assert from 'node:assert/strict';
+            test('value', () => assert.equal(1, 2));
+        mustPass:
+          test/a.test.mjs: |
+            import test from 'node:test';
+            import assert from 'node:assert/strict';
+            test('value', () => assert.equal(2, 2));
+      - id: review-regression-witness
+        kind: runtime
+        runs: [boundary]
+        budgetMs: 120000
+        version: 1
+        implementation: 'cmd:exec node "$WARDEN_PACK_DIR/gate.js" base'
         mustFail:
           test/a.test.mjs: |
             import test from 'node:test';
@@ -64,8 +80,8 @@ practices:
           test/a.test.mjs: |
             import test from 'node:test';
             import assert from 'node:assert/strict';
-            import { v } from '../lib.mjs';
-            test('a', () => assert.equal(v, 2));
+            import { existsSync } from 'node:fs';
+            test('creates the module', () => assert.equal(existsSync('lib.mjs'), true));
 capabilities:
   - id: change-review
     kind: skill

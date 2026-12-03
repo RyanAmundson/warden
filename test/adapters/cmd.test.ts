@@ -78,7 +78,7 @@ describe("cmd adapter", () => {
   });
 
   it("points a timed-out bundled review to bounded verification of the same base", async () => {
-    const gate = { ...legacy('cmd:node "$WARDEN_PACK_DIR/gate.js"', 1), id: "review-gate", packDir: join(findWardenRoot(), "packs", "review") };
+    const gate = { ...legacy('cmd:node "$WARDEN_PACK_DIR/gate.js"', 1), id: "review-candidate-tests", packDir: join(findWardenRoot(), "packs", "review") };
     const [r] = await cmdAdapter.run([gate], [], { ...ctx, base: "main", mergeBase: "different", comparisonCommit: "main^" });
     expect(r).toMatchObject({ status: "killed", recovery: "run warden review verify --base 'main^' to verify the committed change in bounded scopes." });
   });

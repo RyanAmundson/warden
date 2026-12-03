@@ -110,7 +110,7 @@ export function receiptFor(context, create = false) {
   if (!dir || !cleanCandidate(context.project, context.head)) return;
   const key = secret(dir, create);
   if (!key || !existsSync(join(context.project, ".warden/lock.json"))) return;
-  const budgetMs = JSON.parse(readFileSync(join(context.project, ".warden/lock.json"), "utf8")).guardrails["review-gate"].budgetMs;
+  const budgetMs = JSON.parse(readFileSync(join(context.project, ".warden/lock.json"), "utf8")).guardrails["review-candidate-tests"].budgetMs;
   const id = identity(context);
   const path = join(dir, id + ".json");
   return {

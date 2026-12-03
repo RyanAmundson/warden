@@ -127,12 +127,18 @@ function requireRun(result, command, target) {
   return result.status;
 }
 
+function runnerPaths(test, files) {
+  const [binary, ...args] = words(test);
+  const nodeTest = (binary === "node" || binary === process.execPath) && args.includes("--test");
+  return nodeTest ? files.map((file) => file.replace(/[[?*{}()]/g, (char) => `[${char}]`)) : files;
+}
+
 async function testStatus({ test, vitestResults }, files, { cwd, env, snapshot }, execute = run) {
   const report = join(env.HOME, `vitest-${randomUUID()}.json`);
   const reporter = fileURLToPath(new URL("./vitest-result.js", import.meta.url));
   const flags = vitestResults ? ["--includeTaskLocation", "--reporter=default", `--reporter=${reporter}`] : [];
   const testEnv = vitestResults ? { ...env, WARDEN_VITEST_RESULT: report, WARDEN_VITEST_NEGATIVE_CONTROL: snapshot === "the base" ? "1" : "0" } : env;
-  const status = requireRun(await execute(test, [...flags, ...files], cwd, testEnv), test, snapshot);
+  const status = requireRun(await execute(test, [...flags, ...runnerPaths(test, files)], cwd, testEnv), test, snapshot);
   if (status !== 0 && status !== 1) throw new Error(`the test command on ${snapshot} exited ${status}; a test failure must exit 1`);
   return vitestResults ? VitestReviewResult.testStatus(report, status, { cwd, files, negativeControl: snapshot === "the base" }) : status;
 }

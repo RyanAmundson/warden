@@ -795,7 +795,7 @@ describe("the daemon serves the web UI", () => {
     ] }]);
     const reviewCondition = "A change is ready for independent review.";
     expect(buckets("review")).toMatchObject([
-      { behavior: "Depends on the check", count: 1, entries: [{ id: "review-gate", activity: "check", adapter: "cmd", runs: ["boundary"] }] },
+      { behavior: "Depends on the check", count: 2, entries: ["review-candidate-tests", "review-regression-witness"].map((id) => ({ id, activity: "check", adapter: "cmd", runs: ["boundary"] })) },
       { behavior: "Judgment-based", count: 1, entries: [{ id: "change-review", activity: "review", adapter: "superpowers-review", when: reviewCondition }] },
       { behavior: "No verdict", count: 1, entries: [{ id: "change-review", activity: "generation", adapter: "agent-skill", when: reviewCondition }] },
     ]);
@@ -816,7 +816,7 @@ describe("the daemon serves the web UI", () => {
     expect(html).toContain('href="#review-adapter-superpowers-review">Independent Requirements Review');
     expect(html).toContain('aria-label="Verdict behavior breakdown"');
     expect(html).toContain('>2 Deterministic</summary>');
-    expect(html).toContain('>1 Depends on the check</summary>');
+    expect(html).toContain('>2 Depends on the check</summary>');
     expect(html).toContain('<code>warden-no-comments</code>');
     expect(html).toContain('<dt>Runs</dt><dd>Edit, Commit</dd>');
     expect(html).toContain('<dt>Runs</dt><dd>Boundary</dd>');
@@ -851,7 +851,7 @@ describe("the daemon serves the web UI", () => {
     expect(ruleCatalog.rules.find(({ id }) => id === "warden-no-comments")).toMatchObject({
       name: "No comments", behavior: "Deterministic", adapter: { id: "eslint", name: "ESLint", type: "Linter" },
     });
-    expect(ruleCatalog.rules.find(({ id }) => id === "review-gate")).toMatchObject({
+    expect(ruleCatalog.rules.find(({ id }) => id === "review-candidate-tests")).toMatchObject({
       adapter: { id: "cmd", name: "Command Runner", type: "Command runner" },
       behavior: "Depends on the check", runs: ["boundary"],
     });
@@ -865,7 +865,7 @@ describe("the daemon serves the web UI", () => {
     expect(html).toContain('id="rule-sort-locations" data-rule-sort="locations">Automatic checks');
     const locations = (id: string) => html.match(new RegExp(`id="catalog-rule-[^"]+:${id}-row"[\\s\\S]*?<td class="rule-locations">([^<]+)</td>`))?.[1];
     expect(locations("warden-no-comments")).toBe("Agent edit hooks, Git pre-commit hook, Published branch audit");
-    expect(locations("review-gate")).toBe("Published branch audit");
+    expect(locations("review-candidate-tests")).toBe("Published branch audit");
     expect(locations("typescript-strict-null")).toBe("Git pre-commit hook");
     const activation = renderApp(catalogState({ ruleFilters: { query: "pack activation in project checks" } }));
     const activationPacks = ruleCatalog.rules
@@ -876,7 +876,8 @@ describe("the daemon serves the web UI", () => {
     expect(activation).toContain("<dt>Other entry points</dt><dd>Manual CLI check, Pack activation in Project Checks</dd>");
     expect(renderApp(catalogState({ ruleFilters: { query: "signed candidate check", pack: "core" } }))).toContain("No rules match");
     const candidates = renderApp(catalogState({ ruleFilters: { query: "signed candidate check" } }));
-    expect(candidates).toContain('catalog-rule-review:review-gate-row');
+    expect(candidates).toContain('catalog-rule-review:review-candidate-tests-row');
+    expect(candidates).toContain('catalog-rule-review:review-regression-witness-row');
     expect(candidates).not.toContain('catalog-rule-core:warden-no-comments-row');
     const filtered = renderApp(catalogState({ ruleFilters: { query: "warden-no-suppressions ESLINT", pack: "core", runs: "commit", type: "Linter" } }));
     expect(filtered).toContain(`1 of ${expected.length} rules`);

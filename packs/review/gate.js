@@ -2,16 +2,11 @@ import { receiptFor } from "./receipt.js";
 import { again, base, baseBuildFailure, changedTests, changeBuildFailure, reviewGit, message, mustGit, overlayTests,
   quote, reviewRoot, snapshotEnv, snapshotWorktree, stockVitestReports, testStatus, withSnapshots } from "./gate-runtime.js";
 
-async function hollowTests(commit, settings, { cwd, env }) {
-  const hollow = [];
-  for (const file of changedTests(commit, settings.tests, { paths: settings.paths, filter: "A" })) {
-    if (await testStatus(settings, [file], { cwd, env, snapshot: "the base" }) === 0) hollow.push(file);
-  }
-  return hollow;
-}
+const side = process.argv[2];
 
 async function verdict(commit, settings, scratch) {
   const { test, build, files } = settings;
+  if (side === "base") return baseVerdict(commit, settings, scratch);
   const changeEnv = snapshotEnv(scratch, "change-home");
   const unbuilt = await changeBuildFailure(changeEnv, build);
   if (unbuilt !== undefined) return unbuilt;
@@ -20,7 +15,7 @@ async function verdict(commit, settings, scratch) {
   if (await testStatus(settings, files, { cwd: reviewRoot, env: changeEnv, snapshot: "the change" }) !== 0) {
     return message(1, "The tests failed on the change.", `run ${testLine}, fix the failing tests, then run ${again}`);
   }
-  return baseVerdict(commit, settings, scratch);
+  if (side !== "candidate") return baseVerdict(commit, settings, scratch);
 }
 
 async function baseVerdict(commit, settings, scratch) {
@@ -33,11 +28,21 @@ async function baseVerdict(commit, settings, scratch) {
   if (baseFailure !== undefined) return baseFailure;
   if (build !== undefined) baseEnv.WARDEN_REVIEW_BUILT_ROOT = work;
   if (buildFirst) overlayTests(work, files);
-  if (await testStatus(settings, files, { cwd: work, env: baseEnv, snapshot: "the base" }) === 0) {
+  return checkWitnesses(commit, settings, { cwd: work, env: baseEnv, snapshot: "the base" });
+}
+
+async function checkWitnesses(commit, settings, scope) {
+  const { files } = settings;
+  const added = changedTests(commit, settings.tests, { paths: settings.paths, filter: "A" });
+  if (added.length && files.length > 1) {
+    const hollow = [];
+    for (const file of added) if (await testStatus(settings, [file], scope) === 0) hollow.push(file);
+    if (hollow.length) return message(1, `New test files pass on the base: ${hollow.join(", ")}.`, `change ${hollow.map(quote).join(", ")} so each fails on ${quote(base)}, then run ${again}`);
+    return;
+  }
+  if (await testStatus(settings, files, scope) === 0) {
     return message(1, "The copied tests all pass on the base.", `change ${files.map(quote).join(", ")} so a test fails on ${quote(base)}, then run ${again}`);
   }
-  const hollow = files.length > 1 ? await hollowTests(commit, settings, { cwd: work, env: baseEnv }) : [];
-  if (hollow.length > 0) return message(1, `New test files pass on the base: ${hollow.join(", ")}.`, `change ${hollow.map(quote).join(", ")} so each fails on ${quote(base)}, then run ${again}`);
   return undefined;
 }
 

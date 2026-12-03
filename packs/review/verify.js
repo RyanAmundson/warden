@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { groupedFile, runGroups } from "./cases.js";
 import { workingSnapshot, requireSnapshot, restoreSnapshot } from "./working-snapshot.js";
 import { cleanCandidate, completeReport, receiptFor } from "./receipt.js";
@@ -60,13 +62,6 @@ function manifest(cwd, base, settings, paths) {
   return { files: changedTests(base, settings.tests, { cwd, paths }), added: changedTests(base, settings.tests, { cwd, paths, filter: "A" }) };
 }
 
-export function needsExhaustive({ project, base, settings, paths }) {
-  const groups = nativeGroups(settings, project);
-  if (!groups) return false;
-  const files = changedTests(base, settings.tests, { cwd: project, paths });
-  return files.length >= groups.fromFiles || files.some((file) => groupedFile(groups, file));
-}
-
 async function checkFile({ report, settings, execute }, file, scope, side) {
   if (groupedFile(settings.exhaustive, file)) {
     return runGroups({ report, measure, execute, size: settings.exhaustive.casesPerGroup }, file, scope, side);
@@ -75,31 +70,56 @@ async function checkFile({ report, settings, execute }, file, scope, side) {
     await testStatus(settings, [file], scope, execute) === 0 ? "passed" : "assertion-failed");
 }
 
-async function checkSnapshots(report, { project, settings, execute, paths, input }, scratch) {
+async function recordSide(report, side, operation) {
+  try {
+    const detail = await operation();
+    report.checks[side] = detail ? { outcome: "failed", detail } : { outcome: "passed" };
+  } catch (cause) {
+    const timedOut = report.scopes.some((row) => row.phase.startsWith(side + "-") && row.timedOut);
+    report.checks[side] = { outcome: "incomplete", detail: cause.message, ...(timedOut ? { timedOut } : {}) };
+  }
+}
+
+async function checkSnapshots(report, { project, settings, execute, paths, input, sides, signal }, scratch) {
   const candidate = snapshotWorktree(scratch, report.head, "candidate", project);
   if (input) restoreSnapshot(candidate, input);
   const { files, added } = manifest(candidate, report.base, settings, paths);
   Object.assign(report, { files, added });
   if (paths && new Set(paths).size !== files.length) return "a focused review requires changed test files for every selected path";
   if (files.length === 0) return "no changed test files";
+  const tests = join(scratch, "test-inputs");
+  if (sides.includes("base")) {
+    mkdirSync(tests);
+    overlayTests(tests, files, candidate);
+  }
+  if (sides.includes("candidate")) {
+    await recordSide(report, "candidate", async () => {
+      const failure = await candidateTests(report, { settings, execute, scratch, candidate, files });
+      if (failure) return failure;
+      if (input) requireSnapshot(input, workingSnapshot(candidate, scratch, true));
+      else requireCandidate(candidate, report.head, true);
+    });
+  }
+  signal?.throwIfAborted();
+  if (sides.includes("base")) await recordSide(report, "base", () => baseTests(report, { project, settings, execute, scratch, files, tests }));
+}
+
+async function candidateTests(report, { settings, execute, scratch, candidate, files }) {
   const env = snapshotEnv(scratch, "change-home");
   if (await buildSnapshot(report, "candidate-build", { cwd: candidate, env, build: settings.build, execute }) === "failed") return "candidate build failed";
   for (const file of files) {
     const outcome = await checkFile({ report, settings, execute }, file, { cwd: candidate, env, snapshot: "the change" }, "candidate");
     if (outcome !== "passed") return `candidate assertion failed in ${file}`;
   }
-  if (input) requireSnapshot(input, workingSnapshot(candidate, scratch, true));
-  else requireCandidate(candidate, report.head, true);
-  return baseTests(report, { project, settings, execute, scratch, files, candidate });
 }
 
-async function baseTests(report, { project, settings, execute, scratch, files, candidate }) {
+async function baseTests(report, { project, settings, execute, scratch, files, tests }) {
   const work = snapshotWorktree(scratch, report.base, "base", project);
   const buildFirst = settings.build?.beforeTestOverlay ?? settings.vitestResults;
-  if (!buildFirst) overlayTests(work, files, candidate);
+  if (!buildFirst) overlayTests(work, files, tests);
   const baseEnv = snapshotEnv(scratch, "base-home");
   await buildSnapshot(report, "base-build", { cwd: work, env: baseEnv, build: settings.build, execute });
-  if (buildFirst) overlayTests(work, files, candidate);
+  if (buildFirst) overlayTests(work, files, tests);
   return baseEvidence(report, settings, { cwd: work, env: baseEnv, snapshot: "the base" }, execute);
 }
 
@@ -115,13 +135,30 @@ async function baseEvidence(report, settings, snapshot, execute) {
   if (report.added.length === 0) return "all copied tests pass on the base";
 }
 
-export async function verify({ project, base, head, settings, budgetMs, spawnBudgeted, signal, paths, working = false }) {
+function finishReport(report, context, sides, finding) {
+  if (finding) {
+    for (const side of sides) report.checks[side] = { outcome: "failed", detail: finding };
+  }
+  const results = Object.values(report.checks);
+  const issue = results.find((r) => r.outcome === "incomplete") ?? results.find((r) => r.outcome === "failed");
+  if (issue) {
+    report.outcome = issue.outcome;
+    report.detail = issue.detail;
+    return;
+  }
+  report.outcome = "passed";
+  if (sides.length === 2 && !completeReport(report, { ...context, files: report.files, added: report.added, build: context.settings.build })) {
+    throw new Error("the recorded scopes do not cover the committed manifest within their deadlines");
+  }
+}
+
+export async function verify({ project, base, head, settings, budgetMs, spawnBudgeted, signal, paths, working = false, sides = ["candidate", "base"], commandResults = false }) {
   const started = performance.now();
-  const report = { base, head, budgetMs, outcome: "incomplete", files: [], added: [], scopes: [] };
+  const report = { base, head, budgetMs, outcome: "incomplete", files: [], added: [], scopes: [], checks: {} };
   try {
     if (!working) requireCandidate(project, head);
     const vitestResults = settings.vitestResults ?? stockVitestReports(settings.test, project);
-    if (!vitestResults) throw new Error("exhaustive review requires a Vitest runner with assertion reports");
+    if (!vitestResults && !commandResults) throw new Error("exhaustive review requires a Vitest runner with assertion reports");
     const execute = executor(spawnBudgeted, budgetMs, signal);
     const normalized = { ...settings, vitestResults, exhaustive: nativeGroups(settings, project) };
     const finding = await withSnapshots(project, async (scratch) => {
@@ -129,18 +166,15 @@ export async function verify({ project, base, head, settings, budgetMs, spawnBud
       if (input?.head !== undefined && input.head !== head) throw new Error("the candidate moved before verification");
       if (input) Object.assign(report, input);
       if (paths) report.paths = paths;
-      const found = await checkSnapshots(report, { project, settings: normalized, execute, input, paths }, scratch);
+      const found = await checkSnapshots(report, { project, settings: normalized, execute, input, paths, sides, signal }, scratch);
       if (input) requireSnapshot(input, workingSnapshot(project, scratch));
       else requireCandidate(project, head);
       return found;
     });
-    if (finding) report.detail = finding;
-    report.outcome = finding ? "failed" : "passed";
-    if (!finding && !completeReport(report, { project, base, head, budgetMs, files: report.files, added: report.added, build: settings.build, settings })) {
-      report.outcome = "incomplete";
-      report.detail = "the recorded scopes do not cover the committed manifest within their deadlines";
-    }
+    finishReport(report, { project, base, head, budgetMs, settings }, sides, finding);
   } catch (cause) {
+    report.checks = {};
+    report.outcome = "incomplete";
     report.detail = cause.message;
   }
   report.ms = Math.round(performance.now() - started);
@@ -164,7 +198,7 @@ export async function verifyAndRecord(options) {
 export async function verifyOrReuse(options) {
   const { project, head, base, settings, paths } = options;
   const clean = cleanCandidate(project, head);
-  if (paths || !clean) return verify({ ...options, working: !clean });
+  if (paths || !clean || options.sides?.length === 1) return verify({ ...options, working: !clean });
   const normalized = { ...settings, vitestResults: settings.vitestResults ?? stockVitestReports(settings.test, project) };
   const receipt = receiptFor({ project, head, base, settings: normalized });
   const cached = receipt?.read({ ...manifest(project, base, normalized), build: settings.build });

@@ -18,7 +18,10 @@ export interface SharedPass {
   budgetMs?: number;
 }
 
+export type ReviewSide = "candidate" | "base";
+
 export interface ReviewVerification {
+  checks: Partial<Record<ReviewSide, { outcome: "passed" | "failed" | "incomplete"; detail?: string; timedOut?: boolean }>>;
   base: string;
   head: string;
   outcome: "passed" | "failed" | "incomplete";
@@ -59,6 +62,7 @@ export interface RunContext {
   mergeBase?: string;
   comparisonCommit?: string;
   checkPaths?: readonly string[];
+  selectedGuardrails?: readonly Guardrail[];
   settingsOf?: (g: Guardrail) => Record<string, unknown> | undefined;
   signal?: AbortSignal;
   captureLintSource?: boolean;

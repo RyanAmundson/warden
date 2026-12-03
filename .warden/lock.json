@@ -51,11 +51,11 @@
     "packs/proofs/pack.yaml": "9bb4cee132aac9c570063fa2189183a41fcf02e902b556d398d08cebfbe862cd",
     "packs/review/case-worker.js": "a125ecb412885a8a0118e45d0c46cf3e5976a8326779d115e3c137a0a24db731",
     "packs/review/cases.js": "539608798566620ab7c7d7cc68d0416a1d0dac43559da72a18948050aacc5dba",
-    "packs/review/gate-runtime.js": "cedd88bb935a32508eaac4f47057748ba6c6204faf15afaac64eb3a438d0a6c2",
-    "packs/review/gate.js": "4a40fb53462d0e298e1a174b65d7fcd826e9fd15c3caff1f49b7deed1aafa243",
-    "packs/review/pack.yaml": "2520782cb281eb5f76d302fc860a12f7bf36ffc81ef854e1a193696c3210075a",
-    "packs/review/receipt.js": "be3784eca5cc629acb2c69b8ae4e956b098b0f4eb93d1b8492033abda3af5e9b",
-    "packs/review/verify.js": "339e58b79db1a786f7d9c766253d935a0a00a528a3ae855064baf4eb0206db80",
+    "packs/review/gate-runtime.js": "f58df8d10e2e0e879c27b02e24d6ab99cc6bf53f1f59c1b3d78e027235b7f63f",
+    "packs/review/gate.js": "eed88c099fc57f2f63d63beca5b5666cc772b0cc41fd8825dad6a348f10d069d",
+    "packs/review/pack.yaml": "6b6388dc0922a23db17a39ee658f3149f659af4ca52c198c17282c3e733240da",
+    "packs/review/receipt.js": "c7870a8aa1f0c6e66a0615e6fde19a050d4aa4e87d533274a525f8c3d7599bc8",
+    "packs/review/verify.js": "7202414146fcbe4934f1b4d1142f112fa955aac51be88789de0af1cf66a1ac06",
     "packs/review/vitest-result.js": "1b79f84a9e34dece2083506d4e2208183ff0a9fa20c0714cad5d0f919d3e2d6e",
     "packs/review/working-snapshot.js": "8571884fe986ed58ed065e7834e3550068b0838ef0cd47ec29c37387cf675b4a",
     "packs/rxjs-declarative/eslint.js": "f82f0d6f9cb7c6b63aecc17d5ea0ef6a736298057ccd7130d07e6bf26154e3b5",
@@ -78,13 +78,13 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "515e8afd33da6625351c6d049c97fcc2d47b04de1d568793aa68bd7db34068f8",
-    ".warden/generated/fs.rules.json": "e8115026c88bd1684eb45e75d12a0c89ca9c6d8b753d33fcdd17839886909149",
-    ".warden/generated/graph.rules.json": "b23a1bdb412213a019f79fc83e9f0273dcd42a61ff0b4d2ace80f0232a56c98c",
-    ".warden/generated/hooks/pre-commit": "64f950aa9b233464e92c85e68f3b7b1b1b67259812d7d02e637939dccc4208f7",
-    ".warden/generated/skills/change-review/SKILL.md": "7bb73af50f86702d22e41922c735f18274846746d1880546e904d5ed7143c196",
-    ".warden/generated/skills/change-video/SKILL.md": "f6bca9a59366f77a17e8bff42bf7db1dcadf5c6711c5080ecf39114b69d4e915",
-    ".warden/generated/tsconfig.json": "19399c83e537f2b401579d84c33788dfa9e3215d340f7c796413438dfd60ec62"
+    ".warden/generated/eslint.rules.json": "f97f9e097daf10345c456339c77368b267a359df1205d0d9afbae67ed1aee434",
+    ".warden/generated/fs.rules.json": "a7b1eaff96b1cce7d56c7e1070e45d746b392f913bc0c62a0a8dc32ab77be9bf",
+    ".warden/generated/graph.rules.json": "f042df28e386bb5420e5cc1fc9a13da146e466602358e7a840df6edec36c95fd",
+    ".warden/generated/hooks/pre-commit": "e92f19608e544f8b8c5d74814fad39506c42ae5b767da375bcfc8767875c6f5b",
+    ".warden/generated/skills/change-review/SKILL.md": "cc7c10a680120ed3c449e3a72e4cd94b81ced1a62eb724b87a76049499ff1284",
+    ".warden/generated/skills/change-video/SKILL.md": "4791631a3936f47096a2ce5e8724a27b2717bf3f441f6af01dab4691cd688647",
+    ".warden/generated/tsconfig.json": "ee750a49f94381a7bc959e07707751ce87ec1783d3238f5543c24b195449400f"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -1261,11 +1261,34 @@
         "contractExports": []
       }
     },
-    "review-gate": {
+    "review-candidate-tests": {
       "kind": "runtime",
       "budgetMs": 120000,
-      "version": 4,
-      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/gate.js\"",
+      "version": 1,
+      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/gate.js\" candidate",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/*"
+      ],
+      "settings": {
+        "build": {
+          "command": "npm run -s build:dist",
+          "output": "dist/src"
+        },
+        "tests": [
+          "test/**/*.test.ts"
+        ],
+        "test": "npx vitest run --maxWorkers=2"
+      }
+    },
+    "review-regression-witness": {
+      "kind": "runtime",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/gate.js\" base",
       "options": null,
       "runs": [
         "boundary"

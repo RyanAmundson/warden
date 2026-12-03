@@ -82,14 +82,14 @@ function contextFor(set: RecordSet, gs: Guardrail[], ctx: RunContext): RunContex
     ignoreCase: set.unitIgnoreCase === true,
     termDefinitions: set.packs.flatMap((pack) => pack.terms.map(({ id, definition }) => ({ id, definition }))),
   };
-  ctx = { ...ctx, settingsOf, ...(unitStructure === undefined ? {} : { unitStructure }) };
+  ctx = { ...ctx, selectedGuardrails: gs, settingsOf, ...(unitStructure === undefined ? {} : { unitStructure }) };
   if (gs.some((g) => prefixOf(g) === "tool")) {
     ctx.toolCommands = set.packs.flatMap((pack) => pack.capabilities.filter((c) => c.kind === "tool").flatMap((c) => c.commands));
   }
   return ctx;
 }
 
-const budgetedMs = (r: RunResult): number => r.review === undefined ? r.ms : r.review.scopes.reduce((longest, scope) => Math.max(longest, scope.ms), 0);
+const budgetedMs = (r: RunResult): number => r.review === undefined ? r.ms : r.review.scopes.filter((scope) => scope.phase.startsWith(r.guardrail === "review-candidate-tests" ? "candidate-" : "base-")).reduce((longest, scope) => Math.max(longest, scope.ms), 0);
 
 const exceedsBudget = (r: RunResult, g: Guardrail | undefined, budget: number | undefined, ctx: RunContext): boolean =>
   ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && budgetedMs(r) > budget;

@@ -1,4 +1,5 @@
 import { RecordError, loadRecords } from "../records/load.js";
+import { matchesPracticeId } from "../records/select.js";
 import { readEvidence } from "../runner/evidence.js";
 const EVIDENCE_LINES = 20;
 const lines = (text, indent) => text.replace(/\n+$/, "").split("\n").map((l) => `${indent}${l}`);
@@ -16,7 +17,7 @@ const describeGuardrail = (g) => [
 export async function runExplain(root, wardenRoot, id) {
     const set = await loadRecords(root, wardenRoot);
     const practices = set.packs.flatMap((p) => p.practices);
-    const hit = practices.find((x) => x.id === id);
+    const hit = practices.find((x) => matchesPracticeId(x, id));
     const owner = hit ?? practices.find((x) => x.guardrails.some((g) => g.id === id));
     if (owner === undefined)
         throw new RecordError("", "", `no Practice or Guardrail has id "${id}"`);

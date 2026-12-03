@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { RecordError } from "../records/load.js";
+import { matchesPracticeId } from "../records/select.js";
 import type { Guardrail, Pack, RecordSet } from "../records/types.js";
 import { projectInventory } from "../runner/baseline.js";
 import { type BaseRef, type StagedBlob, changedFiles, hasPathCommitIndex, sparseMode, stagedFiles, stagedMismatch, trackedFiles, unstagedFiles } from "../runner/changed.js";
@@ -12,7 +13,7 @@ import type { Ready } from "./check-policy.js";
 import type { CheckOptions } from "./check.js";
 
 const selectGuardrails = (set: RecordSet, rule: string | undefined): Guardrail[] => {
-  const gs = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction" && (rule === undefined || g.id === rule || x.id === rule))));
+  const gs = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction" && (rule === undefined || g.id === rule || matchesPracticeId(x, rule)))));
   if (rule !== undefined && gs.length === 0) throw new RecordError("", "/rule", `no Practice or Guardrail has id "${rule}"`);
   return gs;
 };

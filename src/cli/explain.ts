@@ -1,4 +1,5 @@
 import { RecordError, loadRecords } from "../records/load.js";
+import { matchesPracticeId } from "../records/select.js";
 import type { Example, Guardrail } from "../records/types.js";
 import { readEvidence } from "../runner/evidence.js";
 
@@ -21,7 +22,7 @@ const describeGuardrail = (g: Guardrail): string[] => [
 export async function runExplain(root: string, wardenRoot: string, id: string): Promise<number> {
   const set = await loadRecords(root, wardenRoot);
   const practices = set.packs.flatMap((p) => p.practices);
-  const hit = practices.find((x) => x.id === id);
+  const hit = practices.find((x) => matchesPracticeId(x, id));
   const owner = hit ?? practices.find((x) => x.guardrails.some((g) => g.id === id));
   if (owner === undefined) throw new RecordError("", "", `no Practice or Guardrail has id "${id}"`);
 

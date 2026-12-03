@@ -34,7 +34,7 @@ export const runIt = (g) => {
     return `run the implementation command of Guardrail ${g.id}${where}, and fix what it reports.`;
 };
 const tail = (output) => output.trimEnd().split("\n").filter((l) => l !== "").slice(-OUTPUT_LINES);
-const isBundledReview = (g) => g.id === "review-gate" && g.packDir === join(findWardenRoot(), "packs", "review");
+const isBundledReview = (g) => ["review-candidate-tests", "review-regression-witness"].includes(g.id) && g.packDir === join(findWardenRoot(), "packs", "review");
 const spawnOptions = (g, ctx) => ({
     cwd: ctx.root,
     budgetMs: ctx.unbudgeted === true ? undefined : g.budgetMs,
@@ -59,12 +59,10 @@ const usageError = (g, command, output) => {
     const said = last.includes("Next action:") ? last : `${last === "" ? "it printed nothing" : last}. Next action: ${runIt(g)}`;
     return new RecordError(g.packDir === undefined ? "" : join(g.packDir, "pack.yaml"), `/guardrails/${g.id}/implementation`, `${command} exited with 2, an error in its environment or usage, not a violation: ${said}`);
 };
+const hasReviewInputs = (g, ctx) => isBundledReview(g) && ctx.comparisonCommit !== undefined && ctx.settingsOf !== undefined;
 const runOne = async (g, ctx) => {
-    if (isBundledReview(g)) {
-        const scoped = await lastValueFrom(reviewExecution(g, ctx, spawnBudgeted));
-        if (scoped)
-            return scoped;
-    }
+    if (hasReviewInputs(g, ctx))
+        return lastValueFrom(reviewExecution(g, ctx, spawnBudgeted));
     const { command, code, killed, ms, output } = await execute(targetOf(g), g, ctx);
     if (killed) {
         const base = ctx.comparisonCommit ?? ctx.base;
@@ -87,5 +85,8 @@ export const cmdAdapter = {
     id: "cmd",
     independentRules: true,
     emit: () => ({}),
-    run: (gs, _files, ctx) => Promise.all(gs.map((g) => runOne(g, ctx))),
+    run: (gs, _files, ctx) => {
+        const run = ctx.selectedGuardrails ? ctx : { ...ctx, selectedGuardrails: gs };
+        return Promise.all(gs.map((g) => runOne(g, run)));
+    },
 };

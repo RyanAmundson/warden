@@ -110,6 +110,33 @@ it("records only selected changed tests and catches a failing omitted test on a 
   expect(sources.stdout + sources.stderr).toContain("every selected path");
 });
 
+it("reports each review rule independently and runs each requested snapshot once", async () => {
+  await configure();
+  change();
+  const marker = join(process.env.WARDEN_HOME!, `snapshots-${root.split("/").at(-1)}`);
+  const check = (rule: string, expression: string, visits: string, failing: string[]) => {
+    writeFileSync(marker, "");
+    put("test/a.test.mjs", [
+      "import test from 'node:test'; import assert from 'node:assert/strict';",
+      "import { appendFileSync } from 'node:fs'; import { v } from '../lib.mjs';",
+      `test('behavior', () => { appendFileSync(${JSON.stringify(marker)}, String(v)); assert.ok(${expression}); });`,
+    ].join("\n"));
+    const run = spawnSync(process.execPath, [cli, "check", "--rule", rule, "--tier", "boundary", "--base", "main", "--format", "json"], { cwd: root, encoding: "utf8" });
+    expect(run.status, run.stderr).toBe(0);
+    expect(readFileSync(marker, "utf8")).toBe(visits);
+    const result = JSON.parse(run.stdout);
+    expect(result.failures.map((failure: { guardrail: string }) => failure.guardrail)).toEqual(failing);
+  };
+  const candidate = "review-candidate-tests";
+  const base = "review-regression-witness";
+  check("review-gate", "v === 2", "21", []);
+  check("review-gate", "true", "21", [base]);
+  check("review-gate", "false", "21", [candidate]);
+  check("review-gate", "v === 1", "21", [candidate, base]);
+  check(candidate, "v === 2", "2", []);
+  check(base, "v === 2", "1", []);
+});
+
 const vitestSource = (body: string) => `import { it, expect, beforeAll } from 'vitest'; import { v } from '../lib.mjs';\n${body}\n`;
 const witness = vitestSource('it("detects the change", () => expect(v).toBe(2));');
 
@@ -158,7 +185,8 @@ it("reports a failing candidate file after a different file passes", async () =>
   put("test/known.test.mjs", vitestSource('it("fails on the candidate", () => expect(v).toBe(3));'));
   const result = verifyCommit(base);
   expect(result).toMatchObject({ outcome: "failed", detail: "candidate assertion failed in test/known.test.mjs" });
-  expect(result.scopes.at(-1)).toMatchObject({ phase: "candidate-test", file: "test/known.test.mjs", outcome: "assertion-failed" });
+  expect(result.checks.base.outcome).toBe("passed");
+  expect(result.scopes).toContainEqual(expect.objectContaining({ phase: "candidate-test", file: "test/known.test.mjs", outcome: "assertion-failed" }));
 });
 
 it("reports a base setup failure as incomplete", async () => {
@@ -201,7 +229,8 @@ it("identifies a timed-out file and terminates its runner's subprocesses", async
   const result = await verify({ project: root, head: git("rev-parse", "HEAD").trim(), base, budgetMs: 350, spawnBudgeted: commands.spawnBudgeted,
     settings: { ...settings, test: "node slow.mjs", vitestResults: true } });
   expect(result).toMatchObject({ outcome: "incomplete", timedOut: true, files: ["test/slow.test.mjs"],
-    scopes: [{ phase: "candidate-test", file: "test/slow.test.mjs", outcome: "incomplete", timedOut: true, detail: "exceeded the 350 ms deadline" }] });
+    scopes: [{ phase: "candidate-test", file: "test/slow.test.mjs", outcome: "incomplete", timedOut: true, detail: "exceeded the 350 ms deadline" },
+      { phase: "base-test", file: "test/slow.test.mjs", outcome: "incomplete" }] });
   expect(existsSync(marker + ".started")).toBe(true);
   await setTimeout(850);
   expect(existsSync(marker)).toBe(false);
@@ -235,7 +264,7 @@ it("reuses complete local evidence on a clean candidate and reruns a dirty one",
   expect(fixture.runs()).toBe(2);
   put("lib.mjs", "export const v = 3;\n");
   expect(fixture.check().status).toBe(1);
-  expect(fixture.runs()).toBe(3);
+  expect(fixture.runs()).toBe(4);
 });
 
 it.each(["missing", "altered"])("runs the ordinary gate when exhaustive evidence is %s", async (state) => {
@@ -271,7 +300,7 @@ async function groupedFixture(useDefaults = false) {
     const r = withVerdict(["check"], spawnSync(process.execPath, [cli, "check", "--tier", "boundary", "--base", "main", ...paths], { cwd: root, encoding: "utf8", env }));
     expect(r.status, r.stdout + r.stderr).toBe(0);
     const events = readFileSync(join(process.env.WARDEN_HOME!, "evidence/review-test.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-    return { review: events.filter((e) => e.guardrail === "review-gate" && e.kind === "cost").at(-1).review,
+    return { review: events.filter((e) => e.guardrail === "review-candidate-tests" && e.kind === "cost").at(-1).review,
       run: events.filter((e) => e.guardrail === "run" && e.kind === "cost").at(-1) };
   };
   return { base, check, runner };

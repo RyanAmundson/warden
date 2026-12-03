@@ -21,7 +21,7 @@ export async function runReviewVerify(root: string, wardenRoot: string, requeste
     const comparison = verifyCheckBase(root, requestedBase, set.config.base);
     base = comparison.commit;
     const pack = set.packs.find((p) => p.id === "review" && p.file === join(wardenRoot, "packs/review/pack.yaml"));
-    const rule = pack?.practices.flatMap((practice) => practice.guardrails).find((g) => g.id === "review-gate");
+    const rule = pack?.practices.flatMap((practice) => practice.guardrails).find((g) => g.id === "review-candidate-tests");
     if (rule === undefined) throw new Error("enable the bundled review pack to verify a change");
     const drift = await findTampering(set, wardenRoot, comparison, { staged: false });
     if (drift.length) throw new Error(`the review policy could not be verified (${drift[0]?.detail})`);

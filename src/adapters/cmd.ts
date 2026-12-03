@@ -56,7 +56,7 @@ export const runIt = (g: Guardrail): string => {
 
 const tail = (output: string): string[] => output.trimEnd().split("\n").filter((l) => l !== "").slice(-OUTPUT_LINES);
 
-const isBundledReview = (g: Guardrail): boolean => g.id === "review-gate" && g.packDir === join(findWardenRoot(), "packs", "review");
+const isBundledReview = (g: Guardrail): boolean => ["review-candidate-tests", "review-regression-witness"].includes(g.id) && g.packDir === join(findWardenRoot(), "packs", "review");
 
 const spawnOptions = (g: Guardrail, ctx: RunContext): SpawnOptions => ({
   cwd: ctx.root,
@@ -85,11 +85,11 @@ const usageError = (g: Guardrail, command: string, output: string): RecordError 
   return new RecordError(g.packDir === undefined ? "" : join(g.packDir, "pack.yaml"), `/guardrails/${g.id}/implementation`, `${command} exited with 2, an error in its environment or usage, not a violation: ${said}`);
 };
 
+const hasReviewInputs = (g: Guardrail, ctx: RunContext): boolean =>
+  isBundledReview(g) && ctx.comparisonCommit !== undefined && ctx.settingsOf !== undefined;
+
 const runOne = async (g: Guardrail, ctx: RunContext): Promise<RunResult> => {
-  if (isBundledReview(g)) {
-    const scoped = await lastValueFrom(reviewExecution(g, ctx, spawnBudgeted));
-    if (scoped) return scoped;
-  }
+  if (hasReviewInputs(g, ctx)) return lastValueFrom(reviewExecution(g, ctx, spawnBudgeted));
   const { command, code, killed, ms, output } = await execute(targetOf(g), g, ctx);
   if (killed) {
     const base = ctx.comparisonCommit ?? ctx.base;
@@ -111,5 +111,8 @@ export const cmdAdapter: Adapter = {
   id: "cmd",
   independentRules: true,
   emit: () => ({}),
-  run: (gs, _files, ctx) => Promise.all(gs.map((g) => runOne(g, ctx))),
+  run: (gs, _files, ctx) => {
+    const run = ctx.selectedGuardrails ? ctx : { ...ctx, selectedGuardrails: gs };
+    return Promise.all(gs.map((g) => runOne(g, run)));
+  },
 };
