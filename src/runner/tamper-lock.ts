@@ -164,7 +164,7 @@ const lostProjectScope = (now: LockedGuardrail, was: LockedGuardrail): boolean =
 
 const needsChanged = (now: LockedGuardrail, was: LockedGuardrail, local: boolean): boolean =>
   local && ((now.needs !== undefined && canonicalJson(now.needs) !== canonicalJson(was.needs ?? null)) ||
-    (now.target !== undefined && now.target.selector !== was.target?.selector));
+    (now.target !== undefined && canonicalJson(now.target) !== canonicalJson(was.target ?? null)));
 
 const becameBenchmark = (now: LockedGuardrail, was: LockedGuardrail): boolean => was.benchmark === undefined && now.benchmark === "fixed-input";
 

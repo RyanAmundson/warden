@@ -22,7 +22,7 @@ export interface Guardrail {
   budgetMs: number;
   version: number;
   implementation: string;
-  target?: { selector: string; description: string };
+  target?: ({ selector: string; projectFilePattern?: never } | { projectFilePattern: string; selector?: never }) & { description: string };
   exampleToolCommands?: string[];
   options?: unknown;
   scope?: "project";

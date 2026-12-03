@@ -123,7 +123,7 @@ describe("folder-json pack", () => {
     await write("src/[widgets]/button/styles.ts");
     await rm(join(root, "src/[widgets]/button/parts/knob/index.ts"));
     await symlink("missing.ts", join(root, "src/[widgets]/button/parts/knob/dangling.ts"));
-    expect((await run())?.status).toBe("pass");
+    expect(await run()).toMatchObject({ status: "not-applicable", problem: "No folder below a collection has subfolders." });
   });
 
   it("ignores folders outside a collection and leaves a collection's own files to collection-folders", async () => {

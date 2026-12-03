@@ -130,8 +130,9 @@
                 "implementation": { "type": "string", "minLength": 1 },
                 "options": {},
                 "target": {
-                    "type": "object", "required": ["selector", "description"], "additionalProperties": false,
-                    "properties": { "selector": { "type": "string", "minLength": 1 }, "description": { "type": "string", "minLength": 1 } }
+                    "type": "object", "required": ["description"], "additionalProperties": false,
+                    "oneOf": [{ "required": ["selector"] }, { "required": ["projectFilePattern"] }],
+                    "properties": { "projectFilePattern": { "type": "string", "minLength": 1 }, "selector": { "type": "string", "minLength": 1 }, "description": { "type": "string", "minLength": 1 } }
                 },
                 "exampleToolCommands": { "type": "array", "items": { "type": "string", "minLength": 1 } },
                 "scope": { "const": "project" },
@@ -176,6 +177,10 @@
                 },
                 "mustPass": { "$ref": "#/$defs/example" }
             },
+            "allOf": [
+                { "if": { "required": ["target"], "properties": { "target": { "type": "object", "required": ["selector"] } } }, "then": { "properties": { "implementation": { "type": "string", "pattern": "^eslint:" } } } },
+                { "if": { "required": ["target"], "properties": { "target": { "type": "object", "required": ["projectFilePattern"] } } }, "then": { "properties": { "implementation": { "type": "string", "pattern": "^cmd:" } } } }
+            ],
             "if": { "properties": { "kind": { "not": { "const": "instruction" } } } },
             "then": { "properties": { "implementation": { "type": "string", "pattern": "^[^:]+:.+" } } }
         },

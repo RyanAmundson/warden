@@ -1,3 +1,6 @@
+import { directoryItems, existingPathStatus } from "../io/sources/paths.js";
+import { snapshot } from "../io/bridges/snapshot.js";
+import { isRepository, worktreeFiles } from "../runner/changed.js";
 import { dirname, join } from "node:path";
 import { lastValueFrom } from "rxjs";
 import { reviewExecution } from "../runner/sources/review-execution.js";
@@ -62,8 +65,23 @@ const usageError = (g, command, output) => {
     return new RecordError(g.packDir === undefined ? "" : join(g.packDir, "pack.yaml"), `/guardrails/${g.id}/implementation`, `${command} exited with 2, an error in its environment or usage, not a violation: ${said}`);
 };
 const hasReviewInputs = (g, ctx) => isBundledReview(g) && ctx.comparisonCommit !== undefined && ctx.settingsOf !== undefined;
-function successful(g, output, ms) {
-    const reason = /^WARDEN_NOT_APPLICABLE (.+)$/m.exec(output)?.[1];
+function hasFileInFolder(folder, relative, pattern) {
+    return snapshot(directoryItems(folder, { withFileTypes: true })).some((entry) => {
+        const path = join(relative, entry.name);
+        if (entry.isFile())
+            return pattern.test(path);
+        return entry.isDirectory() && entry.name !== ".git" && entry.name !== "node_modules" && hasFileInFolder(join(folder, entry.name), path, pattern);
+    });
+}
+function hasProjectFile(root, expression) {
+    const pattern = new RegExp(expression);
+    if (!isRepository(root))
+        return hasFileInFolder(root, "", pattern);
+    return worktreeFiles(root).some((file) => pattern.test(file) && snapshot(existingPathStatus(join(root, file)))?.isFile());
+}
+function successful(g, output, ms, root) {
+    const absent = g.target?.projectFilePattern && !hasProjectFile(root, g.target.projectFilePattern);
+    const reason = absent ? g.target?.description : /^WARDEN_NOT_APPLICABLE (.+)$/m.exec(output)?.[1];
     return { guardrail: g.id, violations: [], ms, ...(reason ? { status: "not-applicable", problem: reason } : { status: "pass" }) };
 }
 const runOne = async (g, ctx) => {
@@ -80,7 +98,7 @@ const runOne = async (g, ctx) => {
         return { guardrail: g.id, status: "killed", violations: [], ms, command, ...recovery };
     }
     if (code === 0)
-        return successful(g, output, ms);
+        return successful(g, output, ms, ctx.root);
     if (code === 2)
         throw usageError(g, command, output);
     return {

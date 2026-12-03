@@ -1,3 +1,6 @@
+import { directoryItems, existingPathStatus } from "../io/sources/paths.js";
+import { snapshot } from "../io/bridges/snapshot.js";
+import { isRepository, worktreeFiles } from "../runner/changed.js";
 import { dirname, join } from "node:path";
 import { lastValueFrom } from "rxjs";
 import { reviewExecution } from "../runner/sources/review-execution.js";
@@ -90,8 +93,23 @@ const usageError = (g: Guardrail, command: string, output: string): RecordError 
 const hasReviewInputs = (g: Guardrail, ctx: RunContext): boolean =>
   isBundledReview(g) && ctx.comparisonCommit !== undefined && ctx.settingsOf !== undefined;
 
-function successful(g: Guardrail, output: string, ms: number): RunResult {
-  const reason = /^WARDEN_NOT_APPLICABLE (.+)$/m.exec(output)?.[1];
+function hasFileInFolder(folder: string, relative: string, pattern: RegExp): boolean {
+  return snapshot(directoryItems(folder, { withFileTypes: true })).some((entry) => {
+    const path = join(relative, entry.name);
+    if (entry.isFile()) return pattern.test(path);
+    return entry.isDirectory() && entry.name !== ".git" && entry.name !== "node_modules" && hasFileInFolder(join(folder, entry.name), path, pattern);
+  });
+}
+
+function hasProjectFile(root: string, expression: string): boolean {
+  const pattern = new RegExp(expression);
+  if (!isRepository(root)) return hasFileInFolder(root, "", pattern);
+  return worktreeFiles(root).some((file) => pattern.test(file) && snapshot(existingPathStatus(join(root, file)))?.isFile());
+}
+
+function successful(g: Guardrail, output: string, ms: number, root: string): RunResult {
+  const absent = g.target?.projectFilePattern && !hasProjectFile(root, g.target.projectFilePattern);
+  const reason = absent ? g.target?.description : /^WARDEN_NOT_APPLICABLE (.+)$/m.exec(output)?.[1];
   return { guardrail: g.id, violations: [], ms, ...(reason ? { status: "not-applicable", problem: reason } : { status: "pass" }) };
 }
 
@@ -106,7 +124,7 @@ const runOne = async (g: Guardrail, ctx: RunContext): Promise<RunResult> => {
     const recovery = review ? { recovery: `run warden review verify --base ${shellWord(base)} to verify the committed change in bounded scopes.` } : {};
     return { guardrail: g.id, status: "killed", violations: [], ms, command, ...recovery };
   }
-  if (code === 0) return successful(g, output, ms);
+  if (code === 0) return successful(g, output, ms, ctx.root);
   if (code === 2) throw usageError(g, command, output);
   return {
     guardrail: g.id,

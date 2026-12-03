@@ -17,6 +17,9 @@ practices:
         runs: [edit, commit]
         budgetMs: 2000
         version: 1
+        target:
+          projectFilePattern: '(^|/)\[[^/]*\]/[^/]+/[^/]+/'
+          description: No folder below a collection has subfolders.
         implementation: >-
           cmd:node -e '
           const cp=require("node:child_process"),fs=require("node:fs");
@@ -32,7 +35,6 @@ practices:
             if(collection===dirs.length-1||b(dirs[dirs.length-1]))continue;
             add(held,dirs.join("/"),name);
           }
-          if(!subs.size)console.log("WARDEN_NOT_APPLICABLE No folder below a collection has subfolders.");
           const bad=[];
           for(const [dir,names] of held){
             const descendants=subs.get(dir);
