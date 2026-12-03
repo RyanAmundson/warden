@@ -60,6 +60,7 @@ async function snapshot({ checkout, e, staging, commit, parent, signal }: Snapsh
 
 export interface Checkout {
   checkout: string;
+  staging: string;
   at(commit: string, base?: string): Promise<string>;
 }
 
@@ -74,6 +75,7 @@ export async function enrolledCheckout(e: EnrolledProject, scratch: string, sign
   writeFileSync(join(checkout, ".git", "objects", "info", "alternates"), `${objects}\n`);
   return {
     checkout,
+    staging,
     at: async (commit: string, base?: string): Promise<string> => {
       const parent = base === undefined ? undefined : await snapshot({ checkout, e, staging, commit: base, signal });
       const head = await snapshot({ checkout, e, staging, commit, parent, signal });

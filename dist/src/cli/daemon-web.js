@@ -28,6 +28,7 @@ const ASSETS = {
     "/run-checks.js": "text/javascript; charset=utf-8",
     "/run-detail.js": "text/javascript; charset=utf-8",
     "/run-findings.js": "text/javascript; charset=utf-8",
+    "/run-inputs.js": "text/javascript; charset=utf-8",
     "/run-list.js": "text/javascript; charset=utf-8",
     "/run-outcome.js": "text/javascript; charset=utf-8",
     "/settings-actions.js": "text/javascript; charset=utf-8",

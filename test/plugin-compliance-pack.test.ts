@@ -81,6 +81,27 @@ describe("plugin-compliance pack", () => {
     expect(await runExamples(set)).toEqual([]);
   }, 120_000);
 
+  it.each([
+    ["{}", ["passed", "passed", "passed"]],
+    ["[", ["failed"]],
+    ["[]", ["passed", "failed"]],
+  ])("records the contract lock input and its validation for %s", async (lock, outcomes) => {
+    const file = "plugins/notes/contracts.lock.json";
+    await write("plugins/notes/sdk.js", "export const definePlugin = (value) => value;");
+    await write("plugins/notes/plugin.ts", definition({ id: "notes", features: [] }));
+    await write(file, lock);
+    const { set, guardrails } = await load();
+    const rule = guardrails.find(({ id }) => id === "warden-pq-interop-11")!;
+    const adapter = adapters.get("module")!;
+    for (const [path, content] of Object.entries(adapter.emit([rule], set))) await write(path, content);
+    const [result] = await runGuardrails(set, [rule], written, { root, generatedDir: join(root, ".warden/generated") });
+    expect(result?.inputs).toMatchObject({ pack: "plugin-compliance", coverage: "partial" });
+    expect(result?.inputs?.files).toContainEqual(expect.objectContaining({
+      path: file, source: "checkout", access: "read", outcome: "used", sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    }));
+    expect(result?.inputs?.validation.filter(({ path }) => path === file).map(({ outcome }) => outcome)).toEqual(outcomes);
+  });
+
   it("reports each source gap at its file and line, per plugin folder, so the baseline counts it per file", async () => {
     await docs("plugins/notes");
     await write("plugins/notes/plugin.ts", "import { definePlugin } from \"@sdk/core\";\nexport const notes = definePlugin({});\n");

@@ -200,6 +200,8 @@ const extraOf = (costs: CostLog, { run, judged, plan, applied }: Weighed, decide
   rules: costs.rules,
   passes: costs.passes,
   cachedRules: plan.chosen.filter((g) => costs.rules[g.id] === undefined && !judged.errored.has(g.id)).map((g) => g.id),
+  ...(judged.wholeProject.some((result) => result.inputs !== undefined)
+    ? { inputs: judged.wholeProject.flatMap((result) => result.inputs === undefined ? [] : [result.inputs]) } : {}),
   ratchet: [baselineTotal(applied.previous), baselineTotal(applied.next)],
   ratchetFrom: applied.ratchetFrom,
 });

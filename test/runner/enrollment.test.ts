@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { serve } from "../../src/cli/daemon.js";
 import { approvedEnrollmentDir, enrollmentReview, signReviewedEnrollment, stagedEnrollmentDir } from "../../src/cli/enrollment-signing.js";
 import { recoverPackInstallations } from "../../src/cli/pack-activation.js";
-import { type Evidence, appendEvidence, evidenceFile, readEvidence } from "../../src/runner/evidence.js";
+import { type Evidence, appendEvidence, evidenceFile, readEvidence, withInputEvidence } from "../../src/runner/evidence.js";
 import { auditExecution } from "../../src/runner/sources/audit-execution.js";
 import { auditEnrollment } from "../../src/runner/enrollment-audit.js";
 import { checkCandidate } from "../../src/runner/enrollment-candidate.js";
@@ -89,9 +89,9 @@ writeFileSync(evidence + "/sample.jsonl", JSON.stringify({
   return executable;
 };
 
-const enroll = async (f: ReturnType<typeof fixture>) => {
+const enroll = async (f: ReturnType<typeof fixture>, links: string[] = []) => {
   f.git("update-ref", ref, "HEAD");
-  const migrated = await migrateEnrollment(f.root, { ref, from: "main", data: ["plugin/*.lock.json"], links: [] }, wardenRoot);
+  const migrated = await migrateEnrollment(f.root, { ref, from: "main", data: ["plugin/*.lock.json"], links }, wardenRoot);
   const enrolled = readEnrollments().get("sample");
   if (enrolled === undefined) throw new Error("not enrolled");
   return { migrated, enrolled };
@@ -350,6 +350,38 @@ test("audits the enrolled ref in a temporary checkout that holds only the enroll
   f.git("update-ref", ref, base);
   await expect(auditEnrollment(enrolled, opts)).rejects.toThrow("no longer descends from");
   expect(receipts()).toHaveLength(4);
+});
+
+test("records the signed plugin input used by a published audit", { timeout: 30_000 }, async () => {
+  const f = fixture();
+  const lock = "plugin/contracts.lock.json";
+  writeFileSync(join(f.root, ".warden", "config.yaml"), config.replace("packs: []", [
+    "packs:",
+    "  - id: plugin-compliance",
+    "    paths: ['**/*']",
+    "    settings: { plugins: [plugin] }",
+  ].join("\n")));
+  writeFileSync(join(f.root, lock), "{}");
+  writeFileSync(join(f.root, "plugin", "plugin.ts"), "export const plugin = { manifest: { id: 'sample', features: [] }, main: () => {} };");
+  f.commit("enrolled");
+  const { enrolled } = await enroll(f, ["plugin"]);
+  signEnrollment(enrolled.dir, f.key);
+  writeFileSync(join(f.root, lock), "[malformed checkout lock");
+  f.git("update-ref", ref, f.commit("published"));
+
+  expect(await auditEnrollment(enrolled, { wardenRoot, signers: f.signers, once: true })).toBe(true);
+  const receipt = readEvidence("sample").find((row) => row.tier === "boundary" && row.kind === "cost");
+  expect(receipt).toMatchObject({ hasInputEvidence: true });
+  expect(receipt?.inputs).toBeUndefined();
+  const input = receipt && withInputEvidence("sample", receipt).inputs?.find(({ rule }) => rule === "warden-pq-interop-11");
+  expect(input?.settings).toContainEqual(expect.objectContaining({
+    name: "plugins", value: ["plugin"], source: "config", sourcePath: join(enrolled.dir, "policy", "config.yaml"), validation: "passed",
+  }));
+  expect(input?.files).toContainEqual(expect.objectContaining({
+    path: lock, source: "signed enrollment", originPath: join(enrolled.dir, "data", lock), outcome: "used",
+  }));
+  expect(input?.files).toContainEqual(expect.objectContaining({ path: "plugin/plugin.ts", source: "commit" }));
+  expect(input?.validation).toContainEqual({ path: lock, check: "Published contract fingerprints", outcome: "passed" });
 });
 
 test("runs the real warden audit against a migrated, signed enrollment", { timeout: 120_000 }, async () => {

@@ -106,6 +106,7 @@ const byManifest = (row) => (input) => plugins(input).flatMap((p) => {
     return [{ file: entry, line: 1, message: `${p.folder}: plugin.ts does not load, so its manifest cannot be checked: ${cause.message}`, doThis: `Make ${entry} load with Node: install the project's dependencies and fix the error.` }];
   }
   const definition = definitionOf(exported);
+  input.recordValidation?.({ path: entry, check: "Plugin definition", outcome: definition === undefined ? "failed" : "passed" });
   if (definition === undefined) return [{ file: entry, line: 1, message: `${p.folder}: plugin.ts exports no definePlugin result.`, doThis: `Export the result of definePlugin from ${entry}.` }];
   const manifest = definition.manifest;
   const features = manifest.features ?? [];
@@ -177,22 +178,28 @@ const documented = ({ manifest, plugin, contract, at }) => Object.keys(published
   ...(testsCarry(plugin.sources, `[contract:${id}]`) ? [] : [at(`no test is titled [contract:${id}].`, `Add a test titled [contract:${id}] that exercises the contract.`)]),
 ]);
 
-const recorded = ({ manifest, plugin, read, settings, at }) => {
+const recorded = ({ manifest, plugin, read, settings, at, recordValidation }) => {
   const lockPath = plugin.path(settings.contractLock);
+  const record = (check, outcome) => recordValidation?.({ path: lockPath, check, outcome });
   let lock = {};
   if (plugin.has.has(settings.contractLock)) {
     try {
       lock = JSON.parse(read(lockPath));
+      record("JSON parsing", "passed");
     } catch (cause) {
+      record("JSON parsing", "failed");
       return [at(`${settings.contractLock} does not parse: ${cause.message}`, `Fix the JSON in ${lockPath}.`, lockPath)];
     }
     const valid = typeof lock === "object" && lock !== null && !Array.isArray(lock)
       && Object.values(lock).every((parts) => typeof parts === "object" && parts !== null && !Array.isArray(parts) && Object.values(parts).every((print) => typeof print === "string"));
+    record("Contract lock structure", valid ? "passed" : "failed");
     if (!valid) return [at(`${settings.contractLock} must map <id>@<major> to part fingerprints.`, `Make ${lockPath} an object of "<id>@<major>": { "<part>": "<fingerprint>" }.`, lockPath)];
+  } else {
+    record("Contract lock presence", "missing");
   }
   const { lock: published, accepted } = publishedContracts(manifest);
   const major = "Publish the change as a new major, and keep the recorded major published or accepted.";
-  return [
+  const findings = [
     ...Object.entries(lock).flatMap(([id, parts]) => {
       const now = published[id];
       if (!now) return accepted.has(id) ? [] : [at(`${id} is recorded but no longer published or accepted: a removal needs a new major that drops it.`, major, lockPath)];
@@ -202,6 +209,8 @@ const recorded = ({ manifest, plugin, read, settings, at }) => {
     ...Object.entries(published).flatMap(([id, parts]) => Object.entries(parts).filter(([part]) => lock[id]?.[part] === undefined)
       .map(([part, print]) => at(`${id} ${part === "slot" ? "" : `${part} `}is not recorded.`, `Add "${part}": "${print}" under "${id}" in ${lockPath}.`))),
   ];
+  record("Published contract fingerprints", findings.length === 0 ? "passed" : "failed");
+  return findings;
 };
 
 const contributions = ({ manifest, features, at }) => {

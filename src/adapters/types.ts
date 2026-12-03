@@ -35,7 +35,10 @@ export interface ReviewVerification {
   scopes: { phase: string; file?: string; outcome: string; ms: number }[];
 }
 
+import type { RuleInputs } from "../runner/input-receipts.js";
+
 export interface RunResult {
+  inputs?: RuleInputs;
   review?: ReviewVerification;
   guardrail: string;
   status: "pass" | "fail" | "killed" | "error";

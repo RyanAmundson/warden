@@ -1,3 +1,4 @@
+import { runInputs } from "./run-inputs.js";
 import { DETAIL_TEXT, OUTCOME_TITLE, STEPS, alertLabel, isAuditModeRun, checkout, displayTime, tierTitle, elapsed, esc, href, isAudit, ms, num, plural, runMode, runFileLabel, trigger, unwired } from "./dashboard-format.js";
 import { notPassing, outcome, stoppedAt, tag } from "./run-outcome.js";
 import { nextBox } from "./render-mode.js";
@@ -123,6 +124,7 @@ ${banner(run)}
 ${videoSection(project, run)}
 ${runSteps({ shown: { ...run, failures: findings }, run, steps: data.runs.steps, currentDetails: data.runs.currentRuleDetails })}
 ${recordedFindings({ findings, audit: isAudit(run), details })}
+${runInputs(run.inputs, run.hasInputEvidence)}
 ${runFactsSection(run)}
 ${streakSection(project, { run, streak })}`;
 };

@@ -277,6 +277,7 @@ export async function loadRecords(projectRoot, wardenRoot, source, policyDir = j
         throw new RecordError(configFile, "", "not found. Next action: run warden init.");
     const config = parseConfig(configFile, configText);
     const packs = [];
+    const explicitSettings = Object.create(null);
     const seen = new Set();
     const compiler = {};
     for (const [index, entry] of config.packs.entries()) {
@@ -288,6 +289,7 @@ export async function loadRecords(projectRoot, wardenRoot, source, policyDir = j
             continue;
         const { pack } = await readPack(policyDir, wardenRoot, entry.id, configFile);
         const settings = resolveSettings(compiler, pack, entry.settings, { file: configFile, pointer: `/packs/${index}/settings` });
+        explicitSettings[entry.id] = Object.keys(entry.settings ?? {});
         if (settings !== undefined)
             entry.settings = settings;
         packs.push(pack);
@@ -295,5 +297,5 @@ export async function loadRecords(projectRoot, wardenRoot, source, policyDir = j
     config.packs = config.packs.filter((entry) => entry.enabled !== false);
     const unitIgnoreCase = config.units !== undefined && ignoresPathCase(projectRoot);
     validateUnits(configFile, config, packs, unitIgnoreCase);
-    return { config, packs: packs.sort((a, b) => a.layer - b.layer), root: projectRoot, ...(unitIgnoreCase ? { unitIgnoreCase } : {}) };
+    return { config, explicitSettings, packs: packs.sort((a, b) => a.layer - b.layer), root: projectRoot, ...(unitIgnoreCase ? { unitIgnoreCase } : {}) };
 }

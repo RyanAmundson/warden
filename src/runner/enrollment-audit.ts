@@ -1,12 +1,13 @@
+import { existingLinkStatus, pathExists } from "../io/sources/paths.js";
 import { wallTime } from "./sources/clock.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { firstValueFrom } from "rxjs";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { canonicalJson } from "../compiler/lock.js";
-import { type Evidence, RUN_TOTAL, appendEvidence, writeAtomic } from "./evidence.js";
+import { type Evidence, RUN_TOTAL, appendEvidence, withInputEvidence, writeAtomic } from "./evidence.js";
 import { type Checkout, commitAt, enrolledCheckout, checkoutGit as git, withScratch } from "./enrollment-checkout.js";
-import { COMMIT, type EnrollmentTamper, type EnrolledProject, enrollmentTampering, readEnrollment } from "./enrollment-record.js";
+import { COMMIT, DATA, POLICY, type EnrollmentTamper, type EnrolledProject, enrollmentTampering, readEnrollment } from "./enrollment-record.js";
 import { TRUST_SIGNERS } from "./trust.js";
 import { auditExecution } from "./sources/audit-execution.js";
 import { optionalRecordText } from "./sources/record-files.js";
@@ -82,6 +83,7 @@ interface TierRun {
   base: string;
   tier: AuditTier;
   checkout: string;
+  staging: string;
   snapshotBase: string;
   executable: string;
   auditHome: string;
@@ -116,8 +118,29 @@ const fallbackOf = (run: TierRun, result: TierResult): Evidence =>
 
 const receiptOf = (run: TierRun, result: TierResult): Evidence => {
   const { e, commit, base, packs, snapshotPack } = run;
+  const linked = e.links.filter((link) => readSnapshot(existingLinkStatus(join(run.checkout, link)))?.isSymbolicLink());
+  const policyRoot = join(run.checkout, ".warden");
+  const inputs = result.summary?.inputs?.map((rule) => ({
+    ...rule,
+    settings: rule.settings.map((setting) => {
+      if (setting.source === "config") return { ...setting, sourcePath: join(e.dir, POLICY, "config.yaml") };
+      if (setting.sourcePath.startsWith(`${policyRoot}/`)) {
+        return { ...setting, sourcePath: join(e.dir, POLICY, relative(policyRoot, setting.sourcePath)) };
+      }
+      return setting;
+    }),
+    files: rule.files.map((file) => {
+      const enrolled = join(e.dir, DATA, file.path);
+      if (readSnapshot(pathExists(join(run.staging, file.path)))) return { ...file, source: "signed enrollment" as const, originPath: enrolled };
+      if (linked.some((link) => file.path === link || file.path.startsWith(`${link}/`))) {
+        return { ...file, source: "live link" as const, originPath: join(e.root, file.path) };
+      }
+      return { ...file, source: "commit" as const };
+    }),
+  }));
   return {
     ...(result.summary ?? fallbackOf(run, result)),
+    ...(inputs === undefined ? {} : { inputs }),
     ...(result.exit !== 0 && result.summary?.exit !== result.exit ? { outcome: "error", exit: result.exit } : {}),
     ...(result.message === undefined ? {} : { next: result.summary?.next ?? result.message }),
     root: e.root, ref: e.ref, commit, base, packs, trigger: snapshotPack === undefined ? TRIGGER : "pack activation",
@@ -133,7 +156,7 @@ export async function runEnrolledTier(run: TierRun): Promise<Evidence> {
     outcome.exit = 2;
     outcome.message = `Warden produced no ${tier} receipt for ${commit}.`;
   }
-  return receiptOf(run, { tier, at, ms, summary, ...outcome });
+  return receiptOf(run, { tier, at, ms, summary: summary === undefined ? undefined : withInputEvidence(e.project, summary, auditHome), ...outcome });
 }
 
 export async function checkEnrollmentPack(entry: EnrolledProject, pack: string, opts: AuditOptions): Promise<Evidence> {
@@ -142,10 +165,10 @@ export async function checkEnrollmentPack(entry: EnrolledProject, pack: string, 
   if (invalid !== undefined) throw new Error(`Invalid enrollment: ${invalid.detail} (${invalid.file}).`);
   const commit = await commitAt(entry.root, entry.ref, signal);
   return withScratch(async (scratch) => {
-    const { checkout, at } = await enrolledCheckout({ ...entry, links: [] }, scratch, signal);
+    const { checkout, staging, at } = await enrolledCheckout({ ...entry, links: [] }, scratch, signal);
     const snapshotBase = await at(commit, commit);
     return runEnrolledTier({
-      e: entry, commit, base: commit, tier: "edit", checkout, snapshotBase,
+      e: entry, commit, base: commit, tier: "edit", checkout, staging, snapshotBase,
       executable: opts.executable ?? join(wardenRoot, "bin", "warden.js"),
       auditHome: join(scratch, "evidence"), packs: [pack], signal, snapshotPack: pack,
     });
@@ -249,7 +272,7 @@ const runTier = async (job: TierJob, tier: AuditTier): Promise<boolean> => {
   checkpoint.tiers[tier] = state;
   writeAtomic(path, `${JSON.stringify(checkpoint)}\n`);
   const snapshotBase = await checkout.at(commit, state.base);
-  const receipt = await runEnrolledTier({ e, commit, base: state.base, tier, checkout: checkout.checkout, snapshotBase, executable, auditHome: join(scratch, `evidence-${tier}`), packs, signal });
+  const receipt = await runEnrolledTier({ e, commit, base: state.base, tier, checkout: checkout.checkout, staging: checkout.staging, snapshotBase, executable, auditHome: join(scratch, `evidence-${tier}`), packs, signal });
   appendEvidence(e.project, receipt);
   const done = receipt.exit === 0 && (receipt.outcome === "ran" || receipt.outcome === "empty");
   if (done) {
@@ -260,8 +283,8 @@ const runTier = async (job: TierJob, tier: AuditTier): Promise<boolean> => {
 };
 
 const auditTiers = async (job: TierPlan, pending: AuditTier[], opts: AuditOptions): Promise<boolean> => {
-  const { checkout, at } = await enrolledCheckout(job.e, job.scratch, job.signal);
-  const ready: TierJob = { ...job, checkout: { checkout, at }, executable: opts.executable ?? join(opts.wardenRoot, "bin", "warden.js") };
+  const checkout = await enrolledCheckout(job.e, job.scratch, job.signal);
+  const ready: TierJob = { ...job, checkout, executable: opts.executable ?? join(opts.wardenRoot, "bin", "warden.js") };
   let allCompleted = true;
   for (const tier of pending) allCompleted = (await runTier(ready, tier)) && allCompleted;
   return allCompleted;

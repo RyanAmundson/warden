@@ -1,7 +1,7 @@
 import { appendFileSync, linkSync, mkdirSync, renameSync, rmSync, writeFileSync } from "../io/sinks/files.js";
 import { directoryNames, pathStatus, temporaryDirectory } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { descriptorBytes, descriptorStatus, fileDescriptor, releaseDescriptor } from "../io/sources/file-contents.js";
+import { descriptorBytes, descriptorStatus, fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Kind, Tier } from "../records/types.js";
@@ -37,6 +37,8 @@ export interface Evidence {
   files?: number;
   bytes?: number;
   rules?: Record<string, number>;
+  inputs?: import("./input-receipts.js").RuleInputs[];
+  hasInputEvidence?: true;
   ruleDetails?: Record<string, RuleDetail>;
   outcome?: Outcome;
   commit?: string;
@@ -138,13 +140,6 @@ const sizeOf = (file: string): number => {
   }
 };
 
-const rotate = (project: string): void => {
-  try {
-    renameSync(evidenceFile(project), previousEvidenceFile(project));
-  } catch (cause) {
-    if (!(cause instanceof Error && "code" in cause && cause.code === "ENOENT")) throw cause;
-  }
-};
 
 export function linkRecord(path: string, value: object): void {
   const directory = dirname(path);
@@ -159,8 +154,44 @@ export function linkRecord(path: string, value: object): void {
   }
 }
 
+const inputEvidencePath = (project: string, run: string, home: string): string =>
+  join(home, "evidence", "inputs", `project-${encodeURIComponent(project)}`, `${encodeURIComponent(run)}.json`);
+
+export function withInputEvidence(project: string, run: Evidence, home = wardenHome()): Evidence {
+  if (run.hasInputEvidence !== true || run.run === undefined) return run;
+  const file = inputEvidencePath(project, run.run, home);
+  try {
+    const inputs: unknown = JSON.parse(readSnapshot(fileText(file, "utf8")));
+    if (!Array.isArray(inputs)) throw new Error(`Input evidence at ${file} must contain a list of rule inputs.`);
+    return { ...run, inputs };
+  } catch (cause) {
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return run;
+    throw cause;
+  }
+}
+
+const rotate = (project: string): void => {
+  const previous = previousEvidenceFile(project);
+  const expired = parse(tailOf(previous, Number.POSITIVE_INFINITY).toString("utf8"), (line) => line.includes('"hasInputEvidence":true'));
+  try {
+    renameSync(evidenceFile(project), previous);
+  } catch (cause) {
+    if (!(cause instanceof Error && "code" in cause && cause.code === "ENOENT")) throw cause;
+    return;
+  }
+  for (const { run, hasInputEvidence } of expired) {
+    if (run !== undefined && hasInputEvidence === true) rmSync(inputEvidencePath(project, run, wardenHome()), { force: true });
+  }
+};
+
 export function appendEvidence(project: string, e: Evidence): void {
-  appendEvidenceJson(project, e);
+  if (!e.inputs?.length || e.run === undefined) {
+    appendEvidenceJson(project, e);
+    return;
+  }
+  const { inputs, ...summary } = e;
+  writeAtomic(inputEvidencePath(project, e.run, wardenHome()), JSON.stringify(inputs));
+  appendEvidenceJson(project, { ...summary, hasInputEvidence: true });
 }
 
 export function appendEvidenceJson(project: string, value: unknown): void {

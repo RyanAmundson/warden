@@ -4,7 +4,7 @@ import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { directoryChanges } from "../runner/sources/directory-changes.js";
 import { dirname, join, resolve } from "node:path";
 import { RecordError, loadRecords } from "../records/load.js";
-import { type Evidence, RUN_TOTAL, readEvidence, wardenHome } from "../runner/evidence.js";
+import { withInputEvidence, type Evidence, RUN_TOTAL, readEvidence, wardenHome } from "../runner/evidence.js";
 import { type Report, buildReport } from "./report.js";
 
 interface RunsOptions {
@@ -168,7 +168,7 @@ export async function runRuns(root: string, wardenRoot: string, opts: RunsOption
     return 0;
   }
   if (opts.format === "json") {
-    process.stdout.write(`${JSON.stringify(runs, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(runs.map((run) => withInputEvidence(project, run)), null, 2)}\n`);
     return 0;
   }
   process.stdout.write(`${[row(COLUMNS), ...runs.map((e) => row(cells(e)))].join("\n")}\n`);

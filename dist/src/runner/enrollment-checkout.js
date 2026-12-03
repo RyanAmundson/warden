@@ -53,6 +53,7 @@ export async function enrolledCheckout(e, scratch, signal) {
     writeFileSync(join(checkout, ".git", "objects", "info", "alternates"), `${objects}\n`);
     return {
         checkout,
+        staging,
         at: async (commit, base) => {
             const parent = base === undefined ? undefined : await snapshot({ checkout, e, staging, commit: base, signal });
             const head = await snapshot({ checkout, e, staging, commit, parent, signal });

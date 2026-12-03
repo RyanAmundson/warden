@@ -119,4 +119,5 @@ export interface RecordSet {
   packs: Pack[];
   root: string;
   unitIgnoreCase?: boolean;
+  explicitSettings?: Record<string, string[]>;
 }

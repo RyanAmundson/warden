@@ -69,6 +69,8 @@ const tree = async ({ entry, input, scope }, reply) => {
     const start = readSnapshot(monotonicTime());
     let found;
     let problem;
+    const validation = [];
+    const recordValidation = (result) => { validation.push(result); };
     const incomplete = (reason) => { problem ??= reason; };
     try {
         const { loads, ...fields } = input;
@@ -76,7 +78,7 @@ const tree = async ({ entry, input, scope }, reply) => {
             treeScope = scope;
             treeCache = new Map();
         }
-        const given = { ...fields, cache: treeCache, incomplete, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
+        const given = { ...fields, cache: treeCache, incomplete, recordValidation, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
         Object.defineProperty(given, "ts", { get: () => require("typescript"), enumerable: true });
         found = check(given);
     }
@@ -87,7 +89,7 @@ const tree = async ({ entry, input, scope }, reply) => {
     if (!Array.isArray(found) || !found.every(isFinding)) {
         fail(entry, `${entry.implementation} in ${entry.file} returned ${Array.isArray(found) ? "a list with an item" : typeof found} that is not a finding of the form { file, message, line?, endLine?, doThis? }`);
     }
-    return { found, ms, problem };
+    return { found, ms, problem, validation };
 };
 const isRule = (value) => isRecord(value) && typeof value.create === "function";
 const pluginsOf = async (entries) => {

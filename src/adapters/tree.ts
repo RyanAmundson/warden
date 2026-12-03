@@ -13,6 +13,8 @@ import { unitLookup } from "../records/units.js";
 import type { Guardrail, Term } from "../records/types.js";
 import { type PackEntry, packEntry } from "./pack-code.js";
 import { inSandbox } from "./sandbox.js";
+import { sha256 } from "../compiler/lock.js";
+import type { FileInput, InputValidation, RuleInputs } from "../runner/input-receipts.js";
 import type { Adapter, RunContext, RunResult, Violation } from "./types.js";
 
 interface Edge {
@@ -259,17 +261,46 @@ const violationsOf = (g: Guardrail, code: PackEntry, scene: Scene, found: Found[
     return { guardrail: g.id, file: v.file, line: v.line ?? 1, ...(v.endLine === undefined ? {} : { endLine: v.endLine }), message: v.message, ...(v.doThis === undefined ? {} : { doThis: v.doThis }) };
   });
 
+function observeInput<T>(files: Map<string, FileInput>, access: FileInput["access"], read: (path: string) => T, capture: boolean): (path: string) => T {
+  if (!capture) return read;
+  return (path) => {
+    const input = { path, access, source: "checkout" as const };
+    const key = JSON.stringify([access, path]);
+    try {
+      const value = read(path);
+      // Module loads deliver serialized exports through the adapter.
+      const content = typeof value === "string" ? value : JSON.stringify(value);
+      files.set(key, { ...input, outcome: "used", sha256: sha256(content) });
+      return value;
+    } catch (cause) {
+      files.set(key, { ...input, outcome: "error", detail: cause instanceof Error ? cause.message : String(cause) });
+      throw cause;
+    }
+  };
+}
+
 const runGuardrail = async (g: Guardrail, scene: Scene): Promise<RunResult> => {
   const entry = scene.rules.entries.find((e) => e.guardrail === g.id);
   if (entry === undefined) throw new RecordError(generated(scene.id), "", `has no entry for Guardrail ${g.id}. Next action: run warden compile.`);
   const code = await packEntry(g, scene.id);
-  const scope = JSON.stringify([scene.sequence, g.scope, entry.groups, entry.settings, g.options]);
+  const capture = code.namespace === "plugin-compliance";
+  const scope = JSON.stringify([scene.sequence, g.scope, entry.groups, entry.settings, g.options, capture ? g.id : null]);
   const job = { kind: "tree", entry: code, scope, input: inputOf(g, entry, scene) };
-  const { found, ms, problem } = await inSandbox<{ found: Found[]; ms: number; problem?: string }>(code, job, (file) => given(scene, file), { signal: scene.ctx.signal, load: loadFor(scene) });
+  const files = new Map<string, FileInput>();
+  const read = observeInput(files, "read", (file) => given(scene, file), capture);
+  const loader = loadFor(scene);
+  const load = loader === undefined ? undefined : observeInput(files, "load", loader, capture);
+  const { found, ms, problem, validation } = await inSandbox<{ found: Found[]; ms: number; problem?: string; validation: InputValidation[] }>(
+    code, job, read, { signal: scene.ctx.signal, load },
+  );
+  const inputs: RuleInputs | undefined = capture
+    ? { pack: code.namespace, rule: g.id, coverage: "partial", files: [...files.values()], settings: [], validation }
+    : undefined;
+  const evidence = inputs === undefined ? {} : { inputs };
   const violations = violationsOf(g, code, scene, found);
   const msWithSetup = scene.prepMs + ms;
-  if (problem && !violations.length) return { guardrail: g.id, status: "error", violations, ms: msWithSetup, problem };
-  return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: msWithSetup };
+  if (problem && !violations.length) return { guardrail: g.id, status: "error", violations, ms: msWithSetup, problem, ...evidence };
+  return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: msWithSetup, ...evidence };
 };
 
 const emitTree = (id: TreeId): Adapter["emit"] => (gs, set) => {

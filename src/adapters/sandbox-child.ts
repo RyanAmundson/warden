@@ -107,6 +107,8 @@ const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) =>
   const start = readSnapshot(monotonicTime());
   let found: unknown;
   let problem: string | undefined;
+  const validation: import("../runner/input-receipts.ts").InputValidation[] = [];
+  const recordValidation = (result: import("../runner/input-receipts.ts").InputValidation): void => { validation.push(result); };
   const incomplete = (reason: string): void => { problem ??= reason; };
   try {
     const { loads, ...fields } = input;
@@ -114,7 +116,7 @@ const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) =>
       treeScope = scope;
       treeCache = new Map();
     }
-    const given = { ...fields, cache: treeCache, incomplete, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
+    const given = { ...fields, cache: treeCache, incomplete, recordValidation, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
     Object.defineProperty(given, "ts", { get: () => require("typescript"), enumerable: true });
     found = check(given);
   } catch (cause) {
@@ -124,7 +126,7 @@ const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) =>
   if (!Array.isArray(found) || !found.every(isFinding)) {
     fail(entry, `${entry.implementation} in ${entry.file} returned ${Array.isArray(found) ? "a list with an item" : typeof found} that is not a finding of the form { file, message, line?, endLine?, doThis? }`);
   }
-  return { found, ms, problem };
+  return { found, ms, problem, validation };
 };
 
 interface Pack {

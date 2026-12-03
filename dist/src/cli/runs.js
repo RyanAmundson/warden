@@ -4,7 +4,7 @@ import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { directoryChanges } from "../runner/sources/directory-changes.js";
 import { dirname, join, resolve } from "node:path";
 import { RecordError, loadRecords } from "../records/load.js";
-import { RUN_TOTAL, readEvidence, wardenHome } from "../runner/evidence.js";
+import { withInputEvidence, RUN_TOTAL, readEvidence, wardenHome } from "../runner/evidence.js";
 import { buildReport } from "./report.js";
 const WIDE = [[0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf], [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe30, 0xfe6f], [0xff00, 0xff60], [0xffe0, 0xffe6], [0x20000, 0x3fffd]];
 const segmenter = new Intl.Segmenter();
@@ -141,7 +141,7 @@ export async function runRuns(root, wardenRoot, opts) {
         return 0;
     }
     if (opts.format === "json") {
-        process.stdout.write(`${JSON.stringify(runs, null, 2)}\n`);
+        process.stdout.write(`${JSON.stringify(runs.map((run) => withInputEvidence(project, run)), null, 2)}\n`);
         return 0;
     }
     process.stdout.write(`${[row(COLUMNS), ...runs.map((e) => row(cells(e)))].join("\n")}\n`);

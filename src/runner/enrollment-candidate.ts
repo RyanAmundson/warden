@@ -95,7 +95,7 @@ const isolatedReceipt = async ({ e, scratch, packs, opts }: ReceiptRequest, subj
   const isolated = await enrolledCheckout(e, scratch, opts.signal);
   const snapshotBase = await isolated.at(subject.candidate, subject.base);
   return runEnrolledTier({
-    e, commit: subject.candidate, base: subject.base, tier: "boundary", checkout: isolated.checkout, snapshotBase,
+    e, commit: subject.candidate, base: subject.base, tier: "boundary", checkout: isolated.checkout, staging: isolated.staging, snapshotBase,
     executable: opts.executable ?? join(opts.wardenRoot, "bin", "warden.js"),
     auditHome: join(scratch, "evidence"), packs, signal: opts.signal, rule: subject.rule,
   });

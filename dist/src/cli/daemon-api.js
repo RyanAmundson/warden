@@ -2,7 +2,7 @@ import { wardenVersion } from "../compiler/compile.js";
 import { HEARTBEAT_MS, STALE_MS, heartbeatFile, readHeartbeat } from "../runner/daemon-state.js";
 import { UNWIRED } from "../runner/daemon-alerts.js";
 import { enrollmentPolicyDir } from "../runner/enrollment-record.js";
-import { readEvidence } from "../runner/evidence.js";
+import { withInputEvidence, readEvidence } from "../runner/evidence.js";
 import { HttpError } from "./daemon-http.js";
 import { projectCheckout, projectEvidence, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
 import { enrollmentReview } from "./enrollment-signing.js";
@@ -125,7 +125,7 @@ const runsRoute = async (api) => {
     const detail = id === null ? undefined : runEvidence(evidence, id, limit);
     const runs = id === null ? records.slice(-limit).reverse() : (detail?.runs ?? []);
     const ruleDetails = await ruleDetailsOf(api, entry, detail, detail?.runs[0]);
-    return { project, ...detail, ...(ruleDetails === undefined ? {} : { currentRuleDetails: ruleDetails }), runs: runs.map(withVideo(project)) };
+    return { project, ...detail, ...(ruleDetails === undefined ? {} : { currentRuleDetails: ruleDetails }), runs: runs.map((run) => withVideo(project)(run.run === id ? withInputEvidence(project, run) : run)) };
 };
 const projectAlerts = (api) => {
     const { daemon } = api;

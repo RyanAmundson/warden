@@ -107,8 +107,25 @@ const findingsOf = (judged, outcome, feedback, recorded) => ({
     ...(feedback?.next == null ? {} : { next: feedback.next.replace(/\.$/, "") }),
 });
 const ruleEvidence = (judged, lists) => {
+    const inputs = judged?.extra?.inputs?.map((row) => {
+        const config = judged.set.config.packs.find(({ id }) => id === row.pack);
+        const pack = judged.set.packs.find(({ id }) => id === row.pack);
+        return {
+            ...row,
+            settings: Object.entries(config?.settings ?? {}).map(([name, value]) => {
+                const override = judged.set.explicitSettings?.[row.pack]?.includes(name);
+                return {
+                    name, value,
+                    source: override ? "config" : "pack default",
+                    sourcePath: override ? ".warden/config.yaml" : pack?.file ?? "pack.yaml",
+                    validation: "passed",
+                };
+            }),
+        };
+    });
     const ruleIds = recordedRuleIds({ ...judged?.extra, ...lists });
     return {
+        ...(!inputs?.length ? {} : { inputs }),
         ...(lists.failedRules.length === 0 ? {} : { failedRules: lists.failedRules }),
         ...(lists.killedRules.length === 0 ? {} : { killedRules: lists.killedRules }),
         ...(lists.erroredRules.length === 0 ? {} : { erroredRules: lists.erroredRules }),
@@ -158,9 +175,9 @@ export const finish = ({ live, audit, root }, done, code) => {
         ...factsOf({ live, audit, root }, done, sizesOf(root, judged, done, failures), code),
         ...live.base,
         ...findingsOf(judged, done.outcome, feedback, recordedOf(feedback)),
-        ...ruleEvidence(judged, ruleLists(judged, failures)),
         ...(live.advisory === true ? { mode: "audit" } : {}),
         ...judged?.extra,
+        ...ruleEvidence(judged, ruleLists(judged, failures)),
     });
     return code;
 };

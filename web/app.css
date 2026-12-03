@@ -420,3 +420,19 @@ input::placeholder{color:#5E6773}
   .project-card,.project-tabs a,.carousel-controls .btn{transition:background-color .16s ease,border-color .16s ease}
 }
 .project-tabs a:active,.project-card:active{background:var(--rule)}
+
+[aria-labelledby="er-inputs"] .facts dd,
+[aria-labelledby="er-inputs"] td,
+[aria-labelledby="er-inputs"] th {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+[aria-labelledby="er-inputs"] table {
+  table-layout: fixed;
+}
+
+[aria-labelledby="er-inputs"] th[scope="row"] {
+  letter-spacing: normal;
+  text-transform: none;
+}
