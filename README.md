@@ -77,7 +77,7 @@ and adds `--report report.json`. Missing or stale evidence returns exit 2. If
 the PR is rebased, use its new merge base and head. For a follow-up, pass
 `--previous-head` and `--previous-report` for the previous round.
 
-Existing packs can retain a legacy review `model` field. Warden omits model and agent type from the brief. If the required evidence cannot be collected, report the limitation once.
+Existing packs can retain a legacy review `model` field. The bundled review pack uses `inherit` so older Warden releases can still read it. Warden omits model and agent type from the brief. If the required evidence cannot be collected, report the limitation once.
 
 ## Check glossary terms in agent replies
 

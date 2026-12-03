@@ -65,7 +65,7 @@ export async function checkReply(root, harness, event, feedback = false) {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const key = sha256(JSON.stringify([root, harness, reply.session, reply.turn, prose, reply.prompt, policy.terms]));
     const path = join(dir, key + ".json");
-    const receipt = { at: new Date().toISOString(), harness, session: reply.session, turn: reply.turn, contextIssue: reply.contextIssue, synonyms };
+    const receipt = { at: new Date().toISOString(), harness, session: reply.session, turn: reply.turn, ...(reply.contextIssue ? { contextIssue: reply.contextIssue } : {}), synonyms };
     try {
         linkRecord(path, { ...receipt, status: "pending" });
     }

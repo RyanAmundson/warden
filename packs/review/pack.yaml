@@ -90,7 +90,7 @@ capabilities:
     when: A change is ready for independent review.
     upholds: [review-gate-first]
     replaces: ["dispatching a reviewer before the gate passes", "reading a review report and choosing what to do by hand"]
-    review: { adapter: superpowers-review }
+    review: { adapter: superpowers-review, model: inherit }
     commands:
       - warden check --rule review-gate --tier boundary --base <base>
       - warden review brief --capability change-review --base <base> --head <head> --requirements <paths>
