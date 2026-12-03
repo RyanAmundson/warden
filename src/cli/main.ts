@@ -60,10 +60,17 @@ program
     process.exitCode = await runDoctor(root(), findWardenRoot(), oneOf("doctor", "harness", harness, SKILL_HARNESSES));
   });
 
-program.command("packs").description("list available packs and which are on").option("--format <format>", "text or json", "text").action(async (o: { format: string }) => {
+const packs = program.command("packs").description("list available packs and which are on").option("--format <format>", "text or json", "text").action(async (o: { format: string }) => {
   const { runPacks } = await import("./packs.js");
   process.exitCode = await runPacks(root(), findWardenRoot(), oneOf("packs", "format", o.format, ["text", "json"] as const) === "json");
 });
+
+packs.command("verify [id]").description("verify enabled packs using their rule examples and capability commands")
+  .option("--format <format>", "text or json", "text")
+  .action(async (id: string | undefined, o: { format: string }) => {
+    const { verifyPacks } = await import("./verify-packs.js");
+    await verifyPacks(root(), findWardenRoot(), id, oneOf("packs verify", "format", o.format, ["text", "json"] as const) === "json");
+  });
 
 program.command("skill").description("generate agent skills from enabled Warden packs")
   .command("render <id>")

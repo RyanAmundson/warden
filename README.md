@@ -421,6 +421,8 @@ project's installed `node_modules`, so the project needs no TypeScript runtime
 of its own. Loading runs the module's code outside the sandbox, in its own Node
 process. A module that does not load makes `load` throw with the error.
 
+Run `warden packs verify` to exercise each enabled rule on its passing and failing examples using the installed adapters. The report includes elapsed time per rule, skill rendering, and command availability. Use `warden packs verify <pack-id> --format json` to check one pack. The regular `warden check` command checks the project source.
+
 ## Check plugin compliance
 
 The `plugin-compliance` pack checks plugins built on the plugin SDK's

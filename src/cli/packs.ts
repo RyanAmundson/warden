@@ -130,8 +130,6 @@ export async function listPacks(root: string, wardenRoot: string, source?: strin
   return (await packCatalog(root, wardenRoot, source)).map(({ row }) => row);
 }
 
-export const initAction = (rows: PackRow[]): string => `run warden init --packs ${rows.map((r) => r.id).join(",")}`;
-
 export async function runPacks(root: string, wardenRoot: string, json: boolean): Promise<number> {
   const rows = await listPacks(root, wardenRoot);
   if (json) {
@@ -141,6 +139,6 @@ export async function runPacks(root: string, wardenRoot: string, json: boolean):
   for (const r of rows) {
     process.stdout.write(`${r.id}  ${r.source}  ${r.practices} practices  ${Object.entries(r.kinds).map(([k, n]) => `${k}=${n}`).join(" ")}  ${r.on ? `on  ${r.paths.join(", ")}` : "off"}\n`);
   }
-  if (!existsSync(join(root, ".warden", "config.yaml"))) process.stdout.write(`Next action: ${initAction(rows)}\n`);
+  if (!existsSync(join(root, ".warden", "config.yaml"))) process.stdout.write("Next action: run warden init\n");
   return 0;
 }

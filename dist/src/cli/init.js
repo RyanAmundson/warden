@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { basename, join } from "node:path";
 import { compile } from "../compiler/compile.js";
 import { RecordError, loadRecords } from "../records/load.js";
-import { initAction, packCatalog } from "./packs.js";
+import { packCatalog } from "./packs.js";
 import { configEntry, withRequired } from "./switch-on.js";
 import { measureBaseline, writeBaseline } from "../runner/baseline.js";
 import { verifyBase } from "../runner/changed.js";
@@ -29,7 +29,7 @@ const configText = (project, entries, base) => [
 const validatePacks = (catalog, requested) => {
     const available = catalog.map(({ row }) => row);
     const known = available.map((r) => r.id);
-    const action = `Next action: ${initAction(available)}.`;
+    const action = "Next action: run warden init.";
     if (requested.includes(""))
         throw new Error(`empty pack id in the --packs list. ${action}`);
     const unknown = requested.filter((id) => !known.includes(id));

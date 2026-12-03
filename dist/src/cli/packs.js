@@ -96,7 +96,6 @@ export async function bundledRuleCatalog(wardenRoot, activatablePack) {
 export async function listPacks(root, wardenRoot, source) {
     return (await packCatalog(root, wardenRoot, source)).map(({ row }) => row);
 }
-export const initAction = (rows) => `run warden init --packs ${rows.map((r) => r.id).join(",")}`;
 export async function runPacks(root, wardenRoot, json) {
     const rows = await listPacks(root, wardenRoot);
     if (json) {
@@ -107,6 +106,6 @@ export async function runPacks(root, wardenRoot, json) {
         process.stdout.write(`${r.id}  ${r.source}  ${r.practices} practices  ${Object.entries(r.kinds).map(([k, n]) => `${k}=${n}`).join(" ")}  ${r.on ? `on  ${r.paths.join(", ")}` : "off"}\n`);
     }
     if (!existsSync(join(root, ".warden", "config.yaml")))
-        process.stdout.write(`Next action: ${initAction(rows)}\n`);
+        process.stdout.write("Next action: run warden init\n");
     return 0;
 }

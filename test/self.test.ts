@@ -59,12 +59,15 @@ it("Warden source passes its own core pack", async () => {
   }
 });
 
-it("runs its own repository with every bundled pack enabled and compiled", async () => {
+it("runs its own repository with every applicable bundled pack enabled and compiled", async () => {
   const bundled = await readBundledPacks(repo);
   const records = await loadRecords(repo, repo);
   const enabled = new Set(records.packs.map((pack) => pack.id));
-  expect(bundled.filter((pack) => !enabled.has(pack.id)).map((pack) => pack.id)).toEqual([]);
-  const locked = readLock(repo).guardrails;
-  const rules = bundled.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails));
+  expect(bundled.filter((pack) => !enabled.has(pack.id)).map((pack) => pack.id)).toEqual(["plugin-compliance"]);
+  const lock = readLock(repo);
+  expect(lock.generated).not.toHaveProperty(".warden/generated/module.rules.json");
+  expect(await readdir(join(repo, ".warden/generated"))).not.toContain("module.rules.json");
+  const locked = lock.guardrails;
+  const rules = records.packs.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails));
   expect(rules.filter((rule) => !(rule.id in locked)).map((rule) => rule.id)).toEqual([]);
 });

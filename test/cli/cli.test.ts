@@ -11,7 +11,6 @@ import { verdictOf, withVerdict } from "../verdict.js";
 const wardenRoot = resolve(import.meta.dirname, "../..");
 const main = join(wardenRoot, "dist/src/cli/main.js");
 const bundled = readdirSync(join(wardenRoot, "packs"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort((a, b) => a.localeCompare(b));
-const everyPack = [...bundled, "local"].join(",");
 
 let root: string;
 let home: string;
@@ -563,6 +562,23 @@ describe("warden CLI", () => {
       expect(warden("report").out).not.toContain("unproven");
     });
 
+    it("verifies rule examples with the installed adapter and reports a broken example", async () => {
+      await localPack();
+      const enabled = warden("init", "--packs", "core,local");
+      expect(enabled.code, enabled.err).toBe(0);
+      const verify = () => warden("packs", "verify", "local", "--format", "json");
+      const original = verify();
+      expect(original.code, original.err).toBe(0);
+      const entry = { id: "local-no-var", adapters: ["eslint"], status: "passed", ms: expect.any(Number) };
+      expect(JSON.parse(original.out)).toMatchObject({ packs: [{ pack: "local", entries: [entry] }] });
+      const file = join(root, ".warden/packs/local/pack.yaml");
+      const source = await readFile(file, "utf8");
+      await writeFile(file, source.replace("mustFail:", "unusedExample:").replace("mustPass:", "mustFail:").replace("unusedExample:", "mustPass:"));
+      const broken = verify();
+      expect(broken.code, broken.err).toBe(0);
+      expect(JSON.parse(broken.out)).toMatchObject({ packs: [{ entries: [{ status: "failed", details: [expect.any(String), expect.any(String)] }] }] });
+    });
+
     it("packs lists bundled then local with on and off states", async () => {
       init();
       await localPack();
@@ -592,7 +608,7 @@ describe("warden CLI", () => {
       const r = warden("packs");
       expect(r.code, r.err).toBe(0);
       expect(r.out).not.toContain("  on");
-      expect(r.out.trim().split("\n").at(-1)).toBe(`Next action: run warden init --packs ${everyPack}`);
+      expect(r.out.trim().split("\n").at(-1)).toBe(`Next action: run warden init`);
     });
 
     it("init takes the packs in layer order whatever order --packs lists them", async () => {
@@ -618,7 +634,7 @@ describe("warden CLI", () => {
       await localPack();
       const r = warden("init", "--packs", "core,nope");
       expect(r.code).toBe(2);
-      expect(r.err).toContain(`Next action: run warden init --packs ${everyPack}.`);
+      expect(r.err).toContain(`Next action: run warden init.`);
       expect(existsSync(join(root, ".warden/config.yaml"))).toBe(false);
       expect(warden("init", "--packs", "core,local").code).toBe(0);
     });
@@ -647,7 +663,7 @@ describe("warden CLI", () => {
       const r = warden("init", "--packs", "core,");
       expect(r.code).toBe(2);
       expect(r.err).toContain("empty pack id");
-      expect(r.err).toContain(`Next action: run warden init --packs ${everyPack}.`);
+      expect(r.err).toContain(`Next action: run warden init.`);
       expect(warden("init", "--packs", " core , local ").code).toBe(0);
     });
 

@@ -34,8 +34,6 @@ packs:
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: performance
     paths: ["src/runner/daemon*.ts", "src/cli/daemon*.ts"]
-  - id: plugin-compliance
-    paths: ["**/*"]
   - id: principles
     settings:
       generatedPaths: [packs/proofs/cases.js]

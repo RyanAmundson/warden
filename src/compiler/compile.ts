@@ -216,7 +216,7 @@ const removeRetired = async (root: string, file: string): Promise<void> => {
 
 const retireOutputs = async (root: string, previous: PriorLock | undefined, outputs: Record<string, string>): Promise<void> => {
   for (const file of Object.keys(previous?.generated ?? {})) {
-    const retired = isSkillPath(file) || file === COMMAND_REPLACEMENTS;
+    const retired = isSkillPath(file) || file === COMMAND_REPLACEMENTS || /^\.warden\/generated\/(?:eslint|fs|graph|module)\.rules\.json$/.test(file);
     if (retired && !(file in outputs)) await removeRetired(root, file);
   }
 };

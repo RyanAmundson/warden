@@ -194,7 +194,7 @@ const removeRetired = async (root, file) => {
 };
 const retireOutputs = async (root, previous, outputs) => {
     for (const file of Object.keys(previous?.generated ?? {})) {
-        const retired = isSkillPath(file) || file === COMMAND_REPLACEMENTS;
+        const retired = isSkillPath(file) || file === COMMAND_REPLACEMENTS || /^\.warden\/generated\/(?:eslint|fs|graph|module)\.rules\.json$/.test(file);
         if (retired && !(file in outputs))
             await removeRetired(root, file);
     }

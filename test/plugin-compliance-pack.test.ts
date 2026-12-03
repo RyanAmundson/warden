@@ -68,10 +68,10 @@ afterEach(() => rm(root, { recursive: true, force: true }));
 
 describe("plugin-compliance pack", () => {
   it("has one Guardrail per checklist row, and every example holds", async () => {
-    const self = await loadRecords(wardenRoot, wardenRoot);
-    const pack = self.packs.find((p) => p.id === "plugin-compliance");
-    if (!pack) throw new Error("Warden must enable its SDK checks.");
-    const set = { ...self, packs: [pack] };
+    const { set: consumer } = await load();
+    const pack = consumer.packs.find((p) => p.id === "plugin-compliance");
+    if (!pack) throw new Error("The SDK consumer fixture must enable plugin-compliance.");
+    const set = { ...consumer, packs: [pack] };
     const guardrails = pack.practices.flatMap((p) => p.guardrails);
     expect(guardrails.map((g) => g.id)).toEqual([
       "warden-pq-sdk-1", "warden-pq-sdk-2", "warden-pq-sdk-3", "warden-pq-world-1", "warden-pq-world-2", "warden-pq-effects-1", "warden-pq-logs-1", "warden-pq-docs-1",
