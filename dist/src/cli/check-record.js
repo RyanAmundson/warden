@@ -106,23 +106,24 @@ const findingsOf = (judged, outcome, feedback, recorded) => ({
     ...(outcome === "ran" && judged !== undefined ? { kinds: kindCounts(judged.failures ?? [], judged.set) } : {}),
     ...(feedback?.next == null ? {} : { next: feedback.next.replace(/\.$/, "") }),
 });
+const recordedInputs = (judged) => judged?.extra?.inputs?.map((row) => {
+    const config = judged.set.config.packs.find(({ id }) => id === row.pack);
+    const pack = judged.set.packs.find(({ id }) => id === row.pack);
+    return {
+        ...row,
+        settings: Object.entries(config?.settings ?? {}).map(([name, value]) => {
+            const override = judged.set.explicitSettings?.[row.pack]?.includes(name);
+            return {
+                name, value,
+                source: override ? "config" : "pack default",
+                sourcePath: override ? ".warden/config.yaml" : pack?.file ?? "pack.yaml",
+                validation: "passed",
+            };
+        }),
+    };
+});
 const ruleEvidence = (judged, lists) => {
-    const inputs = judged?.extra?.inputs?.map((row) => {
-        const config = judged.set.config.packs.find(({ id }) => id === row.pack);
-        const pack = judged.set.packs.find(({ id }) => id === row.pack);
-        return {
-            ...row,
-            settings: Object.entries(config?.settings ?? {}).map(([name, value]) => {
-                const override = judged.set.explicitSettings?.[row.pack]?.includes(name);
-                return {
-                    name, value,
-                    source: override ? "config" : "pack default",
-                    sourcePath: override ? ".warden/config.yaml" : pack?.file ?? "pack.yaml",
-                    validation: "passed",
-                };
-            }),
-        };
-    });
+    const inputs = recordedInputs(judged);
     const ruleIds = recordedRuleIds({ ...judged?.extra, ...lists });
     return {
         ...(!inputs?.length ? {} : { inputs }),

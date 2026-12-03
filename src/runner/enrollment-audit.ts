@@ -116,11 +116,12 @@ interface TierResult extends SummaryQuery {
 const fallbackOf = (run: TierRun, result: TierResult): Evidence =>
   ({ at: result.at, kind: "cost", guardrail: RUN_TOTAL, run: randomUUID(), tier: run.tier, outcome: "error", exit: result.exit, ms: result.ms, files: 0, ...(result.message === undefined ? {} : { next: result.message }) });
 
-const receiptOf = (run: TierRun, result: TierResult): Evidence => {
-  const { e, commit, base, packs, snapshotPack } = run;
+const enrolledInputs = (run: TierRun, summary: Evidence | undefined): Evidence["inputs"] => {
+  const { e } = run;
+  if (summary?.inputs === undefined) return undefined;
   const linked = e.links.filter((link) => readSnapshot(existingLinkStatus(join(run.checkout, link)))?.isSymbolicLink());
   const policyRoot = join(run.checkout, ".warden");
-  const inputs = result.summary?.inputs?.map((rule) => ({
+  return summary.inputs.map((rule) => ({
     ...rule,
     settings: rule.settings.map((setting) => {
       if (setting.source === "config") return { ...setting, sourcePath: join(e.dir, POLICY, "config.yaml") };
@@ -138,6 +139,11 @@ const receiptOf = (run: TierRun, result: TierResult): Evidence => {
       return { ...file, source: "commit" as const };
     }),
   }));
+};
+
+const receiptOf = (run: TierRun, result: TierResult): Evidence => {
+  const { e, commit, base, packs, snapshotPack } = run;
+  const inputs = enrolledInputs(run, result.summary);
   return {
     ...(result.summary ?? fallbackOf(run, result)),
     ...(inputs === undefined ? {} : { inputs }),

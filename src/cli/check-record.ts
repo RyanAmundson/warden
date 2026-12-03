@@ -184,8 +184,8 @@ const findingsOf = (judged: Judged | undefined, outcome: Outcome, feedback: Feed
   ...(feedback?.next == null ? {} : { next: feedback.next.replace(/\.$/, "") }),
 });
 
-const ruleEvidence = (judged: Judged | undefined, lists: RuleLists): Partial<Evidence> => {
-  const inputs = judged?.extra?.inputs?.map((row) => {
+const recordedInputs = (judged: Judged | undefined): Evidence["inputs"] =>
+  judged?.extra?.inputs?.map((row) => {
     const config = judged.set.config.packs.find(({ id }) => id === row.pack);
     const pack = judged.set.packs.find(({ id }) => id === row.pack);
     return {
@@ -201,6 +201,9 @@ const ruleEvidence = (judged: Judged | undefined, lists: RuleLists): Partial<Evi
       }),
     };
   });
+
+const ruleEvidence = (judged: Judged | undefined, lists: RuleLists): Partial<Evidence> => {
+  const inputs = recordedInputs(judged);
   const ruleIds = recordedRuleIds({ ...judged?.extra, ...lists });
   return {
     ...(!inputs?.length ? {} : { inputs }),

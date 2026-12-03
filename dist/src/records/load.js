@@ -270,6 +270,7 @@ export function exampleSet(set) {
         },
     };
 }
+const settingsKeys = (settings) => isFields(settings) ? Object.keys(settings) : [];
 export async function loadRecords(projectRoot, wardenRoot, source, policyDir = join(projectRoot, ".warden")) {
     const configFile = join(policyDir, "config.yaml");
     const configText = source ?? await readText(configFile);
@@ -289,7 +290,7 @@ export async function loadRecords(projectRoot, wardenRoot, source, policyDir = j
             continue;
         const { pack } = await readPack(policyDir, wardenRoot, entry.id, configFile);
         const settings = resolveSettings(compiler, pack, entry.settings, { file: configFile, pointer: `/packs/${index}/settings` });
-        explicitSettings[entry.id] = Object.keys(entry.settings ?? {});
+        explicitSettings[entry.id] = settingsKeys(entry.settings);
         if (settings !== undefined)
             entry.settings = settings;
         packs.push(pack);

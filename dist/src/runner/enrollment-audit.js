@@ -47,11 +47,13 @@ const auditArgs = ({ executable, tier, snapshotBase, rule, snapshotPack }) => [
 ];
 const isSummary = (entry, query) => isRecord(entry) && entry.kind === "cost" && entry.guardrail === RUN_TOTAL && entry.tier === query.tier && typeof entry.at === "string" && entry.at >= query.at;
 const fallbackOf = (run, result) => ({ at: result.at, kind: "cost", guardrail: RUN_TOTAL, run: randomUUID(), tier: run.tier, outcome: "error", exit: result.exit, ms: result.ms, files: 0, ...(result.message === undefined ? {} : { next: result.message }) });
-const receiptOf = (run, result) => {
-    const { e, commit, base, packs, snapshotPack } = run;
+const enrolledInputs = (run, summary) => {
+    const { e } = run;
+    if (summary?.inputs === undefined)
+        return undefined;
     const linked = e.links.filter((link) => readSnapshot(existingLinkStatus(join(run.checkout, link)))?.isSymbolicLink());
     const policyRoot = join(run.checkout, ".warden");
-    const inputs = result.summary?.inputs?.map((rule) => ({
+    return summary.inputs.map((rule) => ({
         ...rule,
         settings: rule.settings.map((setting) => {
             if (setting.source === "config")
@@ -71,6 +73,10 @@ const receiptOf = (run, result) => {
             return { ...file, source: "commit" };
         }),
     }));
+};
+const receiptOf = (run, result) => {
+    const { e, commit, base, packs, snapshotPack } = run;
+    const inputs = enrolledInputs(run, result.summary);
     return {
         ...(result.summary ?? fallbackOf(run, result)),
         ...(inputs === undefined ? {} : { inputs }),

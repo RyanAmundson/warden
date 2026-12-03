@@ -209,7 +209,6 @@ function observeInput(files, access, read, capture) {
         const key = JSON.stringify([access, path]);
         try {
             const value = read(path);
-            // Module loads deliver serialized exports through the adapter.
             const content = typeof value === "string" ? value : JSON.stringify(value);
             files.set(key, { ...input, outcome: "used", sha256: sha256(content) });
             return value;
