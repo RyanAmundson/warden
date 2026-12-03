@@ -215,7 +215,7 @@ describe("architecture pack world boundary", () => {
 });
 
 describe("architecture pack sources only emit", () => {
-  const shape = "architecture-source-shape";
+  const shape = "architecture-source-observable-exports";
   const sinkMessage = "A source imports no sink.";
   const reexportMessage = "A source imports no sink.";
   const returnMessage = "Every function a source exports declares an Observable return type.";
@@ -252,7 +252,7 @@ describe("architecture pack sources only emit", () => {
     ["a default-exported function expression", "export default (function read(): number {\n  return 1;\n});\n", returnMessage],
     ["a require of a sink", "import { Observable } from \"rxjs\";\nexport const load = (): Observable<number> => { require(\"../sinks/y\"); return new Observable<number>(); };\n", reexportMessage],
   ])("fails %s", async (_name, source, message) => {
-    const result = await lint(shape, source, bad);
+    const result = await lint(message === sinkMessage ? "architecture-source-no-sink-imports" : message === worldMessage ? "architecture-source-no-world-exports" : shape, source, bad);
     expect(result?.status).toBe("fail");
     expect(result?.violations.map((v) => v.message)).toContainEqual(expect.stringContaining(message));
   });
@@ -283,20 +283,20 @@ describe("architecture pack sources only emit", () => {
     ["a qualified Observable function", "import * as rx from \"rxjs\";\nexport function watch(): rx.Observable<number> {\n  return new rx.Observable<number>();\n}\n"],
     ["a qualified Observable default", "import * as rx from \"rxjs\";\nexport default (): rx.Observable<number> => new rx.Observable<number>();\n"],
   ])("passes %s in a source", async (_name, source) => {
-    expect(await check(shape, source, "src/g/sources/good.ts")).toBe("pass");
+    expect(await check(_name.includes("sink") ? "architecture-source-no-sink-imports" : shape, source, "src/g/sources/good.ts")).toBe("pass");
   });
 
   it("allows a sink import outside sources", async () => {
-    expect(await check(shape, "import { write } from \"../sinks/status\";\nexport const used = write;\n", "src/g/format.ts")).toBe("pass");
+    expect(await check("architecture-source-no-sink-imports", "import { write } from \"../sinks/status\";\nexport const used = write;\n", "src/g/format.ts")).toBe("pass");
   });
 
   it("allows an import from sinkhole in a source", async () => {
-    expect(await check(shape, "import { x } from \"../sinkhole/x\";\nexport type Used = typeof x;\n", "src/g/sources/a.ts")).toBe("pass");
+    expect(await check("architecture-source-no-sink-imports", "import { x } from \"../sinkhole/x\";\nexport type Used = typeof x;\n", "src/g/sources/a.ts")).toBe("pass");
   });
 });
 
 describe("architecture pack source shape gaps", () => {
-  const shape = "architecture-source-shape";
+  const shape = "architecture-source-observable-exports";
   const bad = "src/g/sources/bad.ts";
 
   it.each([
@@ -306,7 +306,7 @@ describe("architecture pack source shape gaps", () => {
     ["a template-literal require of a sink", "import { Observable } from \"rxjs\";\nexport const load = (): Observable<number> => { require(`../sinks/y`); return new Observable<number>(); };\n"],
     ["a local export list naming a function with no Observable return", "function read(): number {\n  return 1;\n}\nexport { read };\n"],
   ])("fails %s", async (_name, source) => {
-    expect(await check(shape, source, bad)).toBe("fail");
+    expect(await check(_name.includes("sink") ? "architecture-source-no-sink-imports" : shape, source, bad)).toBe("fail");
   });
 
   it("fails an exported enum, which is a runtime value", async () => {
@@ -421,9 +421,9 @@ describe("architecture pack tree checks", () => {
   });
 
   it("ARCH-10 fails a group named for no Term, a banned synonym, or without the suffix", async () => {
-    const rule = "architecture-group-named-by-term";
+    const rule = "architecture-group-term";
     expect((await runOn(rule, { "src/[services]/helpers-service/x.ts": types }))?.violations.map((v) => v.message)).toEqual(["Group helpers-service is named helpers, which is no defined Term."]);
-    expect((await runOn(rule, { "src/[services]/git/x.ts": types }))?.violations.map((v) => v.message)).toEqual(["Group git does not end with -service."]);
+    expect((await runOn("architecture-group-suffix", { "src/[services]/git/x.ts": types }))?.violations.map((v) => v.message)).toEqual(["Group git does not end with -service."]);
     expect((await runOn(rule, { "src/[services]/adapter-service/x.ts": types }))?.violations.map((v) => v.message)).toEqual([]);
     await write(".warden/packs/local/pack.yaml", "id: local\nlayer: 5\nterms:\n  - { id: git, definition: Version control., bans: [vcs] }\npractices: []\n");
     await write(".warden/config.yaml", config.replace("tierBudgetMs", "  - id: local\n    paths: []\ntierBudgetMs"));

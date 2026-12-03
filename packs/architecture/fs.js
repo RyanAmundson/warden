@@ -17,27 +17,19 @@ const conformancePresent = ({ files, all, settings }) => {
 
 export const kebab = (id) => id.toLowerCase().replaceAll(" ", "-");
 
-const groupNamedByTerm = ({ files, settings, terms }) =>
-  groupsIn(files, settings).flatMap((group) => {
-    const term = group.term;
-    const banned = term === undefined ? undefined : terms.find((t) => t.bans.some((b) => kebab(b) === term));
-    if (term !== undefined && banned === undefined && terms.some((t) => kebab(t.id) === term)) return [];
-    const message =
-      term === undefined
-        ? `Group ${group.name} does not end with ${group.suffix}.`
-        : banned !== undefined
-          ? `Group ${group.name} is named ${term}, which Term ${banned.id} bans.`
-          : `Group ${group.name} is named ${term}, which is no defined Term.`;
-    const doThis =
-      term === undefined
-        ? `Rename the folder to ${group.name}${group.suffix}.`
-        : banned !== undefined
-          ? `Rename the folder to ${kebab(banned.id)}${group.suffix}.`
-          : `Define Term ${term} in the project pack, or rename the folder after a defined Term.`;
-    return [{ file: anchorOf(group), message, doThis }];
-  });
+const groupSuffix = ({ files, settings }) => groupsIn(files, settings).filter((group) => group.term === undefined)
+  .map((group) => ({ file: anchorOf(group), message: `Group ${group.name} does not end with ${group.suffix}.`, doThis: `Rename the folder to ${group.name}${group.suffix}.` }));
+
+const groupTerm = ({ files, settings, terms }) => groupsIn(files, settings).flatMap((group) => {
+  if (group.term === undefined) return [];
+  const banned = terms.find((term) => term.bans.some((name) => kebab(name) === group.term));
+  if (!banned && terms.some((term) => kebab(term.id) === group.term)) return [];
+  return [{ file: anchorOf(group),
+    message: banned ? `Group ${group.name} is named ${group.term}, which Term ${banned.id} bans.` : `Group ${group.name} is named ${group.term}, which is no defined Term.`,
+    doThis: banned ? `Rename the folder to ${kebab(banned.id)}${group.suffix}.` : `Define Term ${group.term} in the project pack, or rename the folder after a defined Term.` }];
+});
 
 export default {
   "conformance-present": conformancePresent,
-  "group-named-by-term": groupNamedByTerm,
+  "group-suffix": groupSuffix, "group-term": groupTerm,
 };

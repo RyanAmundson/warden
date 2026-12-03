@@ -95,10 +95,18 @@ const worldGlobals = {
   },
 };
 
+const sourceReferences = (message, violates) => ({
+  meta: meta({ violation: message }),
+  create(context) {
+    const settings = settingsOf(context);
+    return references((node, specifier, typeOnly) => {
+      if (!typeOnly && violates(node, specifier, settings)) context.report({ node, messageId: "violation" });
+    });
+  },
+});
+
 const sourceShape = {
   meta: meta({
-    sink: "A source imports no sink. Return an Observable, and let the composition root connect it to the sink.",
-    world: "A source re-exports no world module. Read the world inside the source, and export a function that returns its data as an Observable.",
     alias: "A source exports no alias of another value. Export a function that returns an Observable.",
     object: "A source exports no object of functions or other values. Export each function at its declaration, with an Observable return type.",
     list: "A source exports no local value that is not a function returning an Observable. Export each function at its declaration, with an Observable return type.",
@@ -107,7 +115,6 @@ const sourceShape = {
     returns: "Every function a source exports declares an Observable return type. Declare this function's return type as Observable<...>, and return the data through it.",
   }),
   create(context) {
-    const settings = settingsOf(context);
     const exported = (node, value) => {
       if (value === null || value === undefined) return;
       const found = shapeComplaint(node, value) ?? aliasComplaint(node, value);
@@ -134,11 +141,6 @@ const sourceShape = {
       Program(program) {
         functions = localFunctions(program);
       },
-      ...references((node, specifier, typeOnly) => {
-        if (typeOnly) return;
-        if (SINK.test(specifier)) context.report({ node, messageId: "sink" });
-        else if ((node.type === "ExportAllDeclaration" || node.type === "ExportNamedDeclaration") && listed(specifier, settings.world)) context.report({ node, messageId: "world" });
-      }),
       "ExportNamedDeclaration:exit"(node) {
         exportedDeclaration(node);
         exportedSpecifiers(node);
@@ -260,7 +262,10 @@ const adapterIsolation = {
 export default {
   "world-modules": worldModules,
   "world-globals": worldGlobals,
-  "source-shape": sourceShape,
+  "source-observable-exports": sourceShape,
+  "source-no-sink-imports": sourceReferences("A source imports no sink. Connect its Observable to the sink in the composition root.", (_, specifier) => SINK.test(specifier)),
+  "source-no-world-exports": sourceReferences("A source re-exports no world module. Expose its data through an Observable.", (node, specifier, settings) =>
+    (node.type === "ExportAllDeclaration" || node.type === "ExportNamedDeclaration") && listed(specifier, settings.world)),
   "sink-imports-no-source": sinkImportsNoSource,
   "store-writes-only-in-sinks": storeWritesOnlyInSinks,
   "group-boundaries": groupBoundaries,

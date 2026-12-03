@@ -96,7 +96,7 @@ describe("declarative-ui pack", () => {
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => {\n    setTimeout(() => undefined, 10);\n  }, []);")],
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => setInterval(() => undefined, 10), []);")],
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => {\n    setImmediate(() => undefined);\n  }, []);")],
-    ["declarative-ui-dom-writes", "src/ui/useFocus.ts", "import { useEffect, useRef } from \"react\";\nexport const useFocus = () => {\n  const ref = useRef<HTMLInputElement>(null);\n  useEffect(() => {\n    ref.current?.focus();\n  }, []);\n  return ref;\n};\n"],
+    ["declarative-ui-no-dom-writes", "src/ui/useFocus.ts", "import { useEffect, useRef } from \"react\";\nexport const useFocus = () => {\n  const ref = useRef<HTMLInputElement>(null);\n  useEffect(() => {\n    ref.current?.focus();\n  }, []);\n  return ref;\n};\n"],
   ])("%s passes %s, case %#", async (id, file, source) => {
     expect(await status(id, source, file)).toBe("pass");
   });
@@ -105,9 +105,9 @@ describe("declarative-ui pack", () => {
     ["declarative-ui-subscribe-in-effect", "src/ui/useN.tsx", subscribing, subscribeMessage],
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => setD(1), []);"), setMessage],
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => {\n    setD(n * 2);\n  }, [n]);"), setMessage],
-    ["declarative-ui-dom-writes", "src/ui/show.ts", "export const show = (el: HTMLElement, html: string): void => {\n  el.innerHTML = html;\n};\n", domMessage],
-    ["declarative-ui-dom-writes", "src/ui/find.ts", "export const find = (): HTMLElement | null => document.getElementById(\"a\");\n", domMessage],
-    ["declarative-ui-dom-writes", "src/ui/mark.ts", "export const mark = (el: HTMLElement): void => {\n  el.classList.add(\"on\");\n};\n", domMessage],
+    ["declarative-ui-no-dom-writes", "src/ui/show.ts", "export const show = (el: HTMLElement, html: string): void => {\n  el.innerHTML = html;\n};\n", domMessage],
+    ["declarative-ui-no-dom-queries", "src/ui/find.ts", "export const find = (): HTMLElement | null => document.getElementById(\"a\");\n", "Read view elements through the framework instead of querying the document."],
+    ["declarative-ui-no-dom-writes", "src/ui/mark.ts", "export const mark = (el: HTMLElement): void => {\n  el.classList.add(\"on\");\n};\n", domMessage],
   ])("%s fails %s with its one next action, case %#", async (id, file, source, message) => {
     const result = await check(id, source, file);
     expect(result?.status).toBe("fail");
@@ -118,8 +118,8 @@ describe("declarative-ui pack", () => {
     ["declarative-ui-subscribe-in-effect", "import { useEffect } from \"react\";\nimport type { Observable } from \"rxjs\";\nconst start = (n$: Observable<number>) => {\n  const s = n$.subscribe();\n  return () => s.unsubscribe();\n};\nexport const useStart = (n$: Observable<number>): void => {\n  useEffect(() => start(n$), [n$]);\n};\n", "pass"],
     ["declarative-ui-subscribe-in-effect", "import type { Observable } from \"rxjs\";\nexport const useClick = (n$: Observable<number>) => () => {\n  const s = n$.subscribe();\n  s.unsubscribe();\n};\n", "pass"],
     ["declarative-ui-set-in-effect", hook("  useEffect(() => {\n    queueMicrotask(() => setD(n * 2));\n  }, [n]);"), "pass"],
-    ["declarative-ui-dom-writes", "import { useEffect, useRef } from \"react\";\nexport const useMark = () => {\n  const ref = useRef<HTMLDivElement>(null);\n  useEffect(() => {\n    ref.current?.setAttribute(\"a\", \"b\");\n  }, []);\n  return ref;\n};\n", "pass"],
-    ["declarative-ui-dom-writes", "export const mount = (node: Node): void => {\n  document.body.append(node);\n};\n", "pass"],
+    ["declarative-ui-no-dom-writes", "import { useEffect, useRef } from \"react\";\nexport const useMark = () => {\n  const ref = useRef<HTMLDivElement>(null);\n  useEffect(() => {\n    ref.current?.setAttribute(\"a\", \"b\");\n  }, []);\n  return ref;\n};\n", "pass"],
+    ["declarative-ui-no-dom-writes", "export const mount = (node: Node): void => {\n  document.body.append(node);\n};\n", "pass"],
   ])("telemetry pins the escapes: %s on case %#", async (id, source, want) => {
     expect(await status(id, source)).toBe(want);
   });

@@ -21,13 +21,36 @@ practices:
     paths: []
     conflictsWith: []
     guardrails:
-      - id: warden-idempotent-operations
+      - id: warden-operation-determinism
         kind: model
         runs: [boundary]
         budgetMs: 20000
         version: 1
         benchmark: fixed-input
-        implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js"'
+        implementation: "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" determinism"
+        needs:
+          - file: "**/*.idempotency.{js,mjs,ts}"
+        mustPass:
+          charge.idempotency.mjs: |
+            export default {
+              setup: () => ({ charges: {}, receipts: [] }),
+              async run(world, { id, amount }, step) {
+                world.charges[id] ??= amount;
+                await step();
+                if (!world.receipts.includes(id)) world.receipts.push(id);
+              },
+              snapshot: (world) => world,
+              inputs: (random) => ({ id: `r${Math.floor(random() * 1000)}`, amount: 1 + Math.floor(random() * 100) }),
+            };
+        mustFail:
+          "operation.idempotency.mjs": "let seq = 0; export default { setup: () => ({}), run: () => {}, snapshot: () => ++seq, inputs: () => 1 };\n"
+      - id: warden-operation-replay
+        kind: model
+        runs: [boundary]
+        budgetMs: 20000
+        version: 1
+        benchmark: fixed-input
+        implementation: "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" replay"
         needs:
           - file: "**/*.idempotency.{js,mjs,ts}"
         mustPass:
@@ -54,3 +77,26 @@ practices:
               snapshot: (world) => world,
               inputs: (random) => ({ id: `r${Math.floor(random() * 1000)}`, amount: 1 + Math.floor(random() * 100) }),
             };
+      - id: warden-operation-crash-recovery
+        kind: model
+        runs: [boundary]
+        budgetMs: 20000
+        version: 1
+        benchmark: fixed-input
+        implementation: "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" retry"
+        needs:
+          - file: "**/*.idempotency.{js,mjs,ts}"
+        mustPass:
+          charge.idempotency.mjs: |
+            export default {
+              setup: () => ({ charges: {}, receipts: [] }),
+              async run(world, { id, amount }, step) {
+                world.charges[id] ??= amount;
+                await step();
+                if (!world.receipts.includes(id)) world.receipts.push(id);
+              },
+              snapshot: (world) => world,
+              inputs: (random) => ({ id: `r${Math.floor(random() * 1000)}`, amount: 1 + Math.floor(random() * 100) }),
+            };
+        mustFail:
+          "operation.idempotency.mjs": "export default { setup: () => ({}), async run(w, x, step) { if (w.started) return; w.started = true; await step(); w.done = true; }, snapshot: w => w, inputs: () => 1 };\n"

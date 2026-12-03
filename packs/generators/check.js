@@ -25,9 +25,9 @@ const begun = (report, { i, offset, open, name, hash }) => {
   return { name, hash, line: i + 1, start: offset };
 };
 
-export function regionFindings(file, text, generators) {
-  const found = [];
-  const report = (line, problem, name) => found.push(`${file}:${line}: ${problem}. Next action: ${rerun(generators, name)}.`);
+function inspectRegion(file, text, generators, modes) {
+  const found = { markers: [], digest: [] };
+  const report = (line, problem, name, mode = "markers") => found[mode].push(`${file}:${line}: ${problem}. Next action: ${rerun(generators, name)}.`);
   let open;
   let offset = 0;
   for (const [i, line] of text.split("\n").entries()) {
@@ -41,14 +41,19 @@ export function regionFindings(file, text, generators) {
     } else if (open === undefined || open.name !== name) {
       report(i + 1, `the generated region ${name} ends here but does not begin above`, name);
     } else {
-      if (open.hash !== undefined && sha256(text.slice(open.start, start)) !== open.hash) {
-        report(open.line + 1, `the generated region ${name} no longer matches the hash its generator wrote`, name);
+      if (modes.includes("digest") && open.hash !== undefined && sha256(text.slice(open.start, start)) !== open.hash) {
+        report(open.line + 1, `the generated region ${name} no longer matches the hash its generator wrote`, name, "digest");
       }
       open = undefined;
     }
   }
   if (open !== undefined) report(open.line, `the generated region ${open.name} has no warden:generated-end ${open.name} marker`, open.name);
   return found;
+}
+
+export function regionFindings(file, text, generators) {
+  const result = inspectRegion(file, text, generators, ["markers", "digest"]);
+  return [...result.markers, ...result.digest];
 }
 
 const tail = (text) => text.trimEnd().split("\n").filter((l) => l !== "").slice(-OUTPUT_LINES).map((l) => ` ${l}`);
@@ -91,16 +96,36 @@ function changedFiles(base) {
   return [...new Set([...git(...since), ...git("ls-files", "-z", "--others", "--exclude-standard")])].sort();
 }
 
-function run(mode) {
+const changedInputs = () => {
+  const selected = process.env.WARDEN_CHECK_PATHS;
+  if (selected !== undefined) return JSON.parse(selected);
+  const snapshot = process.env.WARDEN_SNAPSHOT_GLOBS;
+  if (snapshot === undefined) return changedFiles(process.env.WARDEN_BASE);
+  const globs = JSON.parse(snapshot);
+  return changedFiles().filter((file) => !globs.length || globs.some((glob) =>
+    glob.startsWith("!") ? !matchesGlob(file, glob.slice(1)) : matchesGlob(file, glob)));
+};
+
+export function runSelected(modes) {
   const { generators = [] } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
-  const files = changedFiles(process.env.WARDEN_BASE);
-  if (mode === "outputs") return outputFindings(files, generators, shell);
-  if (mode !== "regions") throw new Error(`unknown mode ${mode}; use regions or outputs`);
-  const findings = files.filter((f) => existsSync(f) && statSync(f).isFile()).flatMap((file) => {
+  const results = Object.fromEntries(modes.map((mode) => [mode, { findings: [] }]));
+  for (const file of changedInputs()) {
+    if (!existsSync(file) || !statSync(file).isFile()) continue;
     const text = readFileSync(file, "utf8");
-    return text.includes("warden:generated-") ? regionFindings(file, text, generators) : [];
-  });
-  return { findings };
+    if (!text.includes("warden:generated-")) continue;
+    const findings = inspectRegion(file, text, generators, modes);
+    for (const mode of modes) results[mode].findings.push(...findings[mode]);
+  }
+  return results;
+}
+
+function run(mode) {
+  if (mode === "outputs") {
+    const { generators = [] } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
+    return outputFindings(changedInputs(), generators, shell);
+  }
+  if (mode === "regions") return { findings: Object.values(runSelected(["markers", "digest"])).flatMap((r) => r.findings) };
+  return runSelected([mode])[mode];
 }
 
 if (import.meta.main) {

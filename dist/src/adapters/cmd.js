@@ -4,6 +4,7 @@ import { reviewExecution } from "../runner/sources/review-execution.js";
 import { commandExecution, workerExecution } from "./sources/command-execution.js";
 import { RecordError, findWardenRoot } from "../records/load.js";
 import { tlcEnvironment } from "../runner/tlc.js";
+import { sharedPackCommand } from "./pack-commands.js";
 import { targetOf } from "./pack-code.js";
 export const spawnBudgeted = (file, args, shell, options) => lastValueFrom(commandExecution(file, args, shell, options));
 export const runInProcess = (words, options) => lastValueFrom(workerExecution(words, options));
@@ -44,6 +45,7 @@ const spawnOptions = (g, ctx) => ({
         ...(ctx.base === undefined ? {} : { [BASE_VAR]: isBundledReview(g) ? ctx.comparisonCommit ?? ctx.base : ctx.base }),
         [SETTINGS_VAR]: JSON.stringify(ctx.settingsOf?.(g) ?? {}),
         ...(ctx.checkPaths === undefined ? {} : { WARDEN_CHECK_PATHS: JSON.stringify(ctx.checkPaths) }),
+        ...(ctx.snapshotGlobs === undefined ? {} : { WARDEN_SNAPSHOT_GLOBS: JSON.stringify(ctx.snapshotGlobs) }),
     },
     signal: ctx.signal,
 });
@@ -63,6 +65,9 @@ const hasReviewInputs = (g, ctx) => isBundledReview(g) && ctx.comparisonCommit !
 const runOne = async (g, ctx) => {
     if (hasReviewInputs(g, ctx))
         return lastValueFrom(reviewExecution(g, ctx, spawnBudgeted));
+    const shared = sharedPackCommand(g, ctx, spawnOptions(g, ctx), spawnBudgeted);
+    if (shared)
+        return shared;
     const { command, code, killed, ms, output } = await execute(targetOf(g), g, ctx);
     if (killed) {
         const base = ctx.comparisonCommit ?? ctx.base;

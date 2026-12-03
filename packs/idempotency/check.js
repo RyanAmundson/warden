@@ -33,47 +33,85 @@ async function outcome(spec, input, plan) {
   }
 }
 
-export async function checkSpec(file, spec, { runs, seed }) {
+const modes = ["determinism", "replay", "retry"];
+const resultsFor = (selected) => Object.fromEntries(selected.map((mode) => [mode, { findings: [] }]));
+
+const crashRecovery = async (spec, input, once) => {
+  for (let crashAt = 1; crashAt <= once.steps; crashAt += 1) {
+    const retried = await outcome(spec, input, [crashAt, 0]);
+    if (!same(once.state, retried.state)) return `a crash at step ${crashAt} of ${once.steps} and a retry left ${show(retried.state)}, but one clean run leaves ${show(once.state)}`;
+  }
+};
+
+const replay = async (spec, input, once) => {
+  const twice = await outcome(spec, input, [0, 0]);
+  if (!same(once.state, twice.state)) return `running twice left ${show(twice.state)}, but one run leaves ${show(once.state)}`;
+};
+
+const compare = async (row, run, label) => {
+  if (!row || row.findings.length || row.problem) return;
+  try {
+    const difference = await run();
+    if (difference) row.findings.push(label(difference));
+  } catch (cause) {
+    row.problem = label(cause.message);
+  }
+};
+
+async function inspectSpec(file, spec, settings, selected) {
   for (const key of ["setup", "run", "snapshot"]) {
     if (typeof spec[key] !== "function") throw new Error(`${file}: export ${key} as a function`);
   }
-  const findings = [];
-  const found = new Set();
-  const report = (kind, label, input, message) => {
-    if (found.has(kind)) return;
-    found.add(kind);
-    findings.push(`${file}: ${message} (${label}, input ${show(input)})`);
-  };
-  for (const { input, label } of inputsOf(file, spec, runs, seed)) {
+  const rows = resultsFor(selected);
+  for (const { input, label } of inputsOf(file, spec, settings.runs, settings.seed)) {
+    const message = (reason) => `${file}: ${reason} (${label}, input ${show(input)})`;
     const once = await outcome(spec, input, [0]);
     const again = await outcome(spec, input, [0]);
     if (!same(once.state, again.state)) {
-      report("deterministic", label, input, `one run from a fresh setup gave two different snapshots, ${show(once.state)} and ${show(again.state)}, so snapshot only state the operation decides`);
+      const detail = message(`one run from a fresh setup gave two different snapshots, ${show(once.state)} and ${show(again.state)}, so snapshot only state the operation decides`);
+      if (rows.determinism && !rows.determinism.findings.length) rows.determinism.findings.push(detail);
+      if (rows.replay) rows.replay.problem = detail;
+      if (rows.retry) rows.retry.problem = detail;
       continue;
     }
-    const twice = await outcome(spec, input, [0, 0]);
-    if (!same(once.state, twice.state)) {
-      report("replay", label, input, `running twice left ${show(twice.state)}, but one run leaves ${show(once.state)}`);
-    }
-    for (let crashAt = 1; crashAt <= once.steps; crashAt += 1) {
-      const retried = await outcome(spec, input, [crashAt, 0]);
-      if (!same(once.state, retried.state)) {
-        report("retry", label, input, `a crash at step ${crashAt} of ${once.steps} and a retry left ${show(retried.state)}, but one clean run leaves ${show(once.state)}`);
-        break;
-      }
+    await compare(rows.replay, () => replay(spec, input, once), message);
+    await compare(rows.retry, () => crashRecovery(spec, input, once), message);
+  }
+  return rows;
+}
+
+export async function checkSpec(file, spec, settings) {
+  const rows = await inspectSpec(file, spec, settings, modes);
+  return findingsOf(rows);
+}
+
+function findingsOf(rows) {
+  const findings = Object.values(rows).flatMap((row) => row.findings);
+  const error = Object.values(rows).find((row) => row.problem && !findings.includes(row.problem));
+  if (error) throw new Error(error.problem);
+  return findings;
+}
+
+export async function runSelected(selected) {
+  const root = process.cwd();
+  const settings = settingsOf({ runs: 50, seed: 1 });
+  const paths = JSON.parse(process.env.WARDEN_CHECK_PATHS ?? "null");
+  const selectedSpecs = paths?.length && paths.every((file) => SUFFIX.some((suffix) => file.endsWith(suffix))) ? new Set(paths) : undefined;
+  const files = findSpecs(root, SUFFIX).filter((file) => !selectedSpecs || selectedSpecs.has(file));
+  if (files.length === 0) throw new Error("Add an operation spec named <operation>.idempotency.js, .mjs, or .ts");
+  const rows = resultsFor(selected);
+  for (const file of files) {
+    const result = await inspectSpec(file, await loadSpec(root, file), settings, selected);
+    for (const mode of selected) {
+      rows[mode].findings.push(...result[mode].findings);
+      if (result[mode].problem) rows[mode].problem = result[mode].problem;
     }
   }
-  return findings;
+  return rows;
 }
 
 export async function check() {
-  const root = process.cwd();
-  const settings = settingsOf({ runs: 50, seed: 1 });
-  const files = findSpecs(root, SUFFIX);
-  if (files.length === 0) throw new Error("Add an operation spec named <operation>.idempotency.js, .mjs, or .ts");
-  const findings = [];
-  for (const file of files) findings.push(...await checkSpec(file, await loadSpec(root, file), settings));
-  return findings;
+  return findingsOf(await runSelected(modes));
 }
 
-if (import.meta.main) await main(check);
+if (import.meta.main) await main(async () => findingsOf(await runSelected(process.argv[2] ? [process.argv[2]] : modes)));

@@ -7,9 +7,9 @@ const { findSpecs, main } = cases;
 
 const BUILD_TIMEOUT_MS = 50_000;
 const ESCAPES = [
-  [/\bsorry\b/, "leaves a proof unfinished with sorry"],
-  [/\badmit\b/, "leaves a proof unfinished with admit"],
-  [/^\s*(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|unsafe)\s+)*axiom\s/, "assumes an unproved axiom"],
+  ["complete", /\bsorry\b/, "leaves a proof unfinished with sorry"],
+  ["complete", /\badmit\b/, "leaves a proof unfinished with admit"],
+  ["axioms", /^\s*(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|unsafe)\s+)*axiom\s/, "assumes an unproved axiom"],
 ];
 
 const kept = (char) => (char === "\n" ? "\n" : " ");
@@ -73,19 +73,23 @@ export function codeOnly(text) {
   return out;
 }
 
-export function escapes(file, text) {
-  const found = [];
+function scan(file, text, modes, record) {
   codeOnly(text).split("\n").forEach((line, index) => {
-    for (const [pattern, says] of ESCAPES) {
-      if (pattern.test(line)) found.push(`${file}:${index + 1}: ${says}`);
+    for (const [mode, pattern, says] of ESCAPES) {
+      if (modes.includes(mode) && pattern.test(line)) record(mode, `${file}:${index + 1}: ${says}`);
     }
   });
+}
+
+export function escapes(file, text) {
+  const found = [];
+  scan(file, text, ["complete", "axioms"], (_, detail) => found.push(detail));
   return found;
 }
 
 // Lean diagnostics look like `path/File.lean:12:4: error: ...`. Build errors and sorry
 // warnings are findings; anything else from a failed build is a setup problem.
-export function interpretBuild(project, result) {
+function buildDiagnostics(project, result) {
   if (result.error) throw new Error(`lake build in ${project}: ${result.error.message}`);
   const output = `${result.stdout}\n${result.stderr}`;
   // Lake prints either `File.lean:3:8: error: text` or `error: File.lean:3:8: text`. The
@@ -110,13 +114,19 @@ export function interpretBuild(project, result) {
       diagnostics.at(-1).text.push(line.trim());
     }
   }
-  const findings = diagnostics
-    .filter(({ kind, text }) => kind === "error" || /declaration uses [`']sorry[`']/.test(text[0]))
-    .map(({ file, at, text }) => `${join(project, file)}:${at}: ${text.filter(Boolean).join(" ")}`);
-  if (findings.length > 0) return [...new Set(findings)];
-  if (result.status === 0) return [];
-  const last = output.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(" ");
+  return diagnostics.filter(({ kind, text }) => kind === "error" || /declaration uses [`']sorry[`']/.test(text[0]))
+    .map(({ kind, file, at, text }) => ({ mode: kind === "error" ? "build" : "complete", detail: `${join(project, file)}:${at}: ${text.filter(Boolean).join(" ")}` }));
+}
+
+function inspectBuild(project, result) {
+  const diagnostics = buildDiagnostics(project, result);
+  if (result.status === 0 || diagnostics.some((d) => d.mode === "build")) return diagnostics;
+  const last = `${result.stdout}\n${result.stderr}`.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(" ");
   throw new Error(`lake build in ${project} stopped without a Lean diagnostic: ${last.slice(0, 600)}`);
+}
+
+export function interpretBuild(project, result) {
+  return [...new Set(inspectBuild(project, result).map((d) => d.detail))];
 }
 
 const projectSetting = () => {
@@ -125,14 +135,14 @@ const projectSetting = () => {
   return project;
 };
 
-const lakeProject = (project) => {
+const lakeProject = (project, needsBuild) => {
   const root = realpathSync(process.cwd());
   const where = join(root, project);
   if (!existsSync(where) || !lstatSync(where).isDirectory()) throw new Error(`Add a Lean 4 Lake project at ${project}`);
   const inside = relative(root, realpathSync(where));
   if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) throw new Error("Keep the Lean project inside the repository");
   if (!["lakefile.toml", "lakefile.lean"].some((f) => existsSync(join(where, f)))) throw new Error(`Add lakefile.toml or lakefile.lean to ${project}`);
-  if (!existsSync(join(where, "lean-toolchain"))) throw new Error(`Pin the Lean version in ${project}/lean-toolchain`);
+  if (needsBuild && !existsSync(join(where, "lean-toolchain"))) throw new Error(`Pin the Lean version in ${project}/lean-toolchain`);
   const sources = findSpecs(where, [".lean"]).filter((f) => !f.startsWith("lakefile"));
   if (sources.length === 0) throw new Error(`Add the Lean sources of the proofs to ${project}`);
   return { where, sources };
@@ -152,11 +162,30 @@ const build = (project, where) => {
   return result;
 };
 
-async function check() {
+export function runSelected(modes) {
   const project = projectSetting();
-  const { where, sources } = lakeProject(project);
-  const scanned = sources.flatMap((file) => escapes(join(project, file), readFileSync(join(where, file), "utf8")));
-  return [...new Set([...scanned, ...interpretBuild(project, build(project, where))])];
+  const { where, sources } = lakeProject(project, modes.includes("build") || modes.includes("complete"));
+  const rows = Object.fromEntries(modes.map((mode) => [mode, { findings: [] }]));
+  if (rows.complete || rows.axioms) {
+    for (const file of sources) scan(join(project, file), readFileSync(join(where, file), "utf8"), modes, (mode, detail) => rows[mode].findings.push(detail));
+  }
+  if (rows.build || rows.complete) {
+    try {
+      const result = build(project, where);
+      for (const { mode, detail } of inspectBuild(project, result)) rows[mode]?.findings.push(detail);
+      if (rows.complete && !rows.complete.findings.length && result.status !== 0) rows.complete.problem = "Lean could not finish checking proof completeness.";
+    } catch (cause) {
+      if (rows.build) rows.build.problem = cause.message;
+      if (rows.complete && !rows.complete.findings.length) rows.complete.problem = cause.message;
+    }
+  }
+  return rows;
 }
 
-if (import.meta.main) await main(check);
+if (import.meta.main) await main(async () => {
+  const rows = Object.values(runSelected(process.argv[2] ? [process.argv[2]] : ["build", "complete", "axioms"]));
+  const findings = rows.flatMap((row) => row.findings);
+  const problem = rows.find((row) => row.problem);
+  if (problem && !findings.length) throw new Error(problem.problem);
+  return findings;
+});

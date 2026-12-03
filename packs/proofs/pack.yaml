@@ -26,13 +26,13 @@ practices:
     paths: []
     conflictsWith: []
     guardrails:
-      - id: warden-proofs-check
+      - id: warden-proof-build
         kind: model
         runs: [boundary]
         budgetMs: 60000
         version: 1
         benchmark: fixed-input
-        implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js"'
+        implementation: "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" build"
         needs:
           - file: "{project}/lakefile.{toml,lean}"
           - command: lake
@@ -66,6 +66,63 @@ practices:
             theorem clamp_le_hi (lo hi x : Nat) : clamp lo hi x ≤ hi := by
               unfold clamp
               omega
+      - id: warden-proof-complete
+        kind: model
+        runs: [boundary]
+        budgetMs: 60000
+        version: 1
+        benchmark: fixed-input
+        implementation: "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" complete"
+        needs:
+          - file: "{project}/lakefile.{toml,lean}"
+          - command: lake
+        mustPass:
+          proofs/lean-toolchain: "leanprover/lean4:v4.36.0\n"
+          proofs/lakefile.toml: |
+            name = "proofs"
+            defaultTargets = ["Proofs"]
+
+            [[lean_lib]]
+            name = "Proofs"
+          proofs/Proofs.lean: |
+            def clamp (lo hi x : Nat) : Nat := max lo (min hi x)
+
+            -- A clamped value never exceeds the upper bound when the bounds are ordered.
+            theorem clamp_le_hi (lo hi x : Nat) (h : lo ≤ hi) : clamp lo hi x ≤ hi := by
+              unfold clamp
+              omega
+        mustFail:
+          "proofs/lean-toolchain": "leanprover/lean4:v4.36.0\n"
+          "proofs/lakefile.toml": "name = \"proofs\"\ndefaultTargets = [\"Proofs\"]\n\n[[lean_lib]]\nname = \"Proofs\"\n"
+          "proofs/Proofs.lean": "theorem done : True := by sorry\n"
+      - id: warden-proof-no-axioms
+        kind: model
+        runs: [boundary]
+        budgetMs: 60000
+        version: 1
+        benchmark: fixed-input
+        implementation: "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" axioms"
+        needs:
+          - file: "{project}/lakefile.{toml,lean}"
+        mustPass:
+          proofs/lean-toolchain: "leanprover/lean4:v4.36.0\n"
+          proofs/lakefile.toml: |
+            name = "proofs"
+            defaultTargets = ["Proofs"]
+
+            [[lean_lib]]
+            name = "Proofs"
+          proofs/Proofs.lean: |
+            def clamp (lo hi x : Nat) : Nat := max lo (min hi x)
+
+            -- A clamped value never exceeds the upper bound when the bounds are ordered.
+            theorem clamp_le_hi (lo hi x : Nat) (h : lo ≤ hi) : clamp lo hi x ≤ hi := by
+              unfold clamp
+              omega
+        mustFail:
+          "proofs/lean-toolchain": "leanprover/lean4:v4.36.0\n"
+          "proofs/lakefile.toml": "name = \"proofs\"\ndefaultTargets = [\"Proofs\"]\n\n[[lean_lib]]\nname = \"Proofs\"\n"
+          "proofs/Proofs.lean": "axiom anything : False\n"
   - id: code-matches-proved-model
     statement: Check that the code returns what the proved model returns on generated inputs.
     terms: []

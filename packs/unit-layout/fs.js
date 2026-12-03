@@ -16,10 +16,7 @@ const underControlFolder = (unit, file) => {
 
 const isUnitDocument = (key, file, unit) => unit !== undefined && key(file) === key(unit.document);
 
-const documentFindings = ({ markdownSections, read }, file, unit, nonRegularEntries) => {
-  if (nonRegularEntries.has(file)) {
-    return [{ file, message: `Unit ${unit.id} needs a regular Markdown document at ${file}.`, doThis: `Replace ${file} with a regular Markdown document.` }];
-  }
+const sectionFindings = ({ markdownSections, read }, file, unit) => {
   const actual = markdownSections(read(file));
   const required = unit.kindRecord.sections;
   if (actual.length !== required.length || required.some((heading, i) => actual[i] !== heading)) {
@@ -60,37 +57,46 @@ const missingDocumentFindings = (units, documents) => units.filter((unit) => !do
   doThis: `Create ${unit.document} with the required level-two headings: ${unit.kindRecord.sections.join(", ")}.`,
 }));
 
-const unitLayout = ({ files, nonRegular = [], read, markdownSections, unitStructure }) => {
-  if (unitStructure === undefined) return [];
+const layoutInventory = (input) => {
+  const cached = input.cache?.get("layout");
+  if (cached) return cached;
+  const { files, nonRegular = [], read, unitStructure } = input;
   const { units, owners } = unitStructure;
   const key = keyIn(unitStructure);
   const byId = new Map(units.map((unit) => [unit.id, unit]));
-  const found = [];
-  const documents = new Set();
-  const nonRegularEntries = new Set(nonRegular);
-  const missing = new Set();
+  const nonFiles = new Set(nonRegular);
+  const inventory = { key, nonFiles, documents: [], extra: [], unowned: [], paths: [] };
   for (const file of files) {
     const unit = byId.get(owners[file]);
     if (underControlFolder(unit, file)) continue;
-    if (isUnitDocument(key, file, unit)) {
-      documents.add(unit.id);
-      found.push(...documentFindings({ markdownSections, read }, file, unit, nonRegularEntries));
-      continue;
-    }
-    if (isRootDoc(file, nonRegularEntries) || isInstructionImport(file, files, nonRegularEntries, read)) continue;
-    if (MARKDOWN.test(file)) {
-      found.push(strayDocumentFinding(file, unit));
-      continue;
-    }
-    if (unit === undefined) {
-      found.push(...unownedFindings(key, file, nonRegularEntries, missing));
-      continue;
-    }
-    found.push(...layoutFindings(key, file, unit));
+    if (isUnitDocument(key, file, unit)) inventory.documents.push({ file, unit });
+    else if (isRootDoc(file, nonFiles) || isInstructionImport(file, files, nonFiles, read)) continue;
+    else if (!unit) inventory.unowned.push(file);
+    else if (MARKDOWN.test(file)) inventory.extra.push({ file, unit });
+    else inventory.paths.push({ file, unit });
   }
-  found.push(...missingDocumentFindings(units, documents));
-  return found;
+  input.cache?.set("layout", inventory);
+  return inventory;
 };
+
+const layoutCheck = (check) => (input) => input.unitStructure ? check(layoutInventory(input), input) : [];
+
+const ownership = layoutCheck(({ unowned, key, nonFiles }) => {
+  const missing = new Set();
+  return unowned.flatMap((file) => MARKDOWN.test(file) ? [strayDocumentFinding(file)] : unownedFindings(key, file, nonFiles, missing));
+});
+
+const oneDocument = layoutCheck(({ documents, extra, nonFiles }, { unitStructure }) => [
+  ...missingDocumentFindings(unitStructure.units, new Set(documents.map(({ unit }) => unit.id))),
+  ...extra.map(({ file, unit }) => strayDocumentFinding(file, unit)),
+  ...documents.filter(({ file }) => nonFiles.has(file)).map(({ file, unit }) => ({
+    file, message: `Unit ${unit.id} needs a regular Markdown document at ${file}.`, doThis: `Replace ${file} with a regular Markdown document.`,
+  })),
+]);
+
+const allowedPaths = layoutCheck(({ paths, key }) => paths.flatMap(({ file, unit }) => layoutFindings(key, file, unit)));
+const documentSections = layoutCheck(({ documents, nonFiles }, input) => documents
+  .filter(({ file }) => !nonFiles.has(file)).flatMap(({ file, unit }) => sectionFindings(input, file, unit)));
 
 const isExternal = (href) => /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href);
 
@@ -259,4 +265,4 @@ const termDefinitions = ({ files, nonRegular = [], read, markdownProse, unitStru
   return found;
 };
 
-export default { "unit-layout": unitLayout, "document-links": documentLinks, "term-definitions": termDefinitions, "public-interfaces": publicInterfaces };
+export default { ownership, "one-document": oneDocument, "allowed-paths": allowedPaths, "document-sections": documentSections, "document-links": documentLinks, "term-definitions": termDefinitions, ...publicInterfaces };

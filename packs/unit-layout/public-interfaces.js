@@ -99,10 +99,8 @@ const exportsOf = (context, file) => {
   return { names: names.sort(), issues };
 };
 
-const interfaceFindings = (context, { markdownListLabels, entry, document, contents }) => {
-  const { names, issues } = exportsOf(context, entry);
-  const found = [...issues].map((message) => ({ file: entry, message, doThis: "Fix the public entry or its re-exports, then update Interfaces with the resulting public names." }));
-  if (issues.size > 0) return found;
+const undocumented = ({ markdownListLabels, document, contents, entry }, names) => {
+  const found = [];
   const documented = new Set(markdownListLabels(contents, "Interfaces"));
   for (const name of names) {
     if (documented.has(name)) continue;
@@ -132,35 +130,67 @@ const documentContents = ({ read, owners, regular, key }, unit) => {
   return { document, contents: document === undefined || owners[document] !== unit.id ? "" : read(document) };
 };
 
-const preparedUnit = (context, unit) => {
-  const entryPath = posix.join(unit.folder, unit.publicEntry);
-  const entry = context.regular.get(context.key(entryPath));
-  if (entry === undefined || context.owners[entry] !== unit.id) return { finding: entryFinding(unit, entryPath, entry) };
-  const { document, contents } = documentContents(context, unit);
-  if (!context.markdownSections(contents).includes("Interfaces")) return { finding: interfacesFinding(unit, document) };
-  return { ready: { entry, document, contents } };
+const entriesOf = (input) => {
+  const saved = input.cache?.get("publicEntries");
+  if (saved) return saved;
+  const { owners, ignoreCase, units } = input.unitStructure;
+  const key = (path) => ignoreCase ? path.normalize("NFC").toLowerCase() : path;
+  const excluded = new Set(input.nonRegular);
+  const regular = new Map(input.files.filter((file) => !excluded.has(file)).map((file) => [key(file), file]));
+  const entries = units.filter((unit) => unit.publicEntry !== undefined).map((unit) => {
+    const entryPath = posix.join(unit.folder, unit.publicEntry);
+    const file = regular.get(key(entryPath));
+    return { unit, entryPath, file, entry: owners[file] === unit.id ? file : undefined };
+  });
+  const result = { entries, key, regular, owners, ignoreCase };
+  input.cache?.set("publicEntries", result);
+  return result;
 };
 
-export const publicInterfaces = (input) => {
-  const { files, nonRegular = [], read, markdownSections, markdownListLabels, unitStructure } = input;
-  if (unitStructure === undefined) return [];
-  const { units, ignoreCase, owners } = unitStructure;
-  const declared = units.filter((unit) => unit.publicEntry !== undefined);
-  if (declared.length === 0) return [];
-  const key = (path) => ignoreCase ? path.normalize("NFC").toLowerCase() : path;
-  const excluded = new Set(nonRegular);
-  const regular = new Map(files.filter((file) => !excluded.has(file)).map((file) => [key(file), file]));
-  const found = [];
-  const ready = [];
-  for (const unit of declared) {
-    const outcome = preparedUnit({ read, markdownSections, owners, regular, key }, unit);
-    if (outcome.finding !== undefined) found.push(outcome.finding);
-    else ready.push(outcome.ready);
+const interfaceCheck = (run) => (input) => input.unitStructure ? run(entriesOf(input), input) : [];
+
+const publicEntry = interfaceCheck(({ entries }) => entries.filter((e) => !e.entry)
+  .map(({ unit, entryPath, file }) => entryFinding(unit, entryPath, file)));
+
+const modulesOf = (registry, input) => {
+  if (registry.modules) return registry.modules;
+  const entries = registry.entries.flatMap(({ entry }) => entry ? [entry] : []);
+  const modules = new Map();
+  if (entries.length) {
+    const context = interfaceProgram({ ...registry, ts: input.ts, files: registry.regular, read: input.read }, entries);
+    for (const entry of entries) modules.set(entry, exportsOf(context, entry));
   }
-  if (ready.length === 0) return found;
-  const context = interfaceProgram({ ts: input.ts, files: regular, read, key, ignoreCase }, ready.map(({ entry }) => entry));
-  for (const { entry, document, contents } of ready) {
-    found.push(...interfaceFindings(context, { markdownListLabels, entry, document, contents }));
-  }
-  return found;
+  registry.modules = modules;
+  return modules;
+};
+
+const publicModule = interfaceCheck((registry, input) => [...modulesOf(registry, input)].flatMap(([entry, { issues }]) =>
+  [...issues].map((message) => ({ file: entry, message, doThis: "Fix the public entry or its re-exports, then update Interfaces with the resulting public names." }))));
+
+const documentationOf = (registry, input) => {
+  if (registry.documentation) return registry.documentation;
+  registry.documentation = registry.entries.map((item) => {
+    const doc = documentContents({ ...registry, read: input.read }, item.unit);
+    return { ...item, ...doc, hasSection: input.markdownSections(doc.contents).includes("Interfaces") };
+  });
+  return registry.documentation;
+};
+
+const interfacesSection = interfaceCheck((registry, input) => documentationOf(registry, input)
+  .filter((doc) => !doc.hasSection).map(({ unit, document }) => interfacesFinding(unit, document)));
+
+const documentedExports = interfaceCheck((registry, input) => {
+  const modules = modulesOf(registry, input);
+  return documentationOf(registry, input).flatMap((doc) => {
+    const module = modules.get(doc.entry);
+    if (!doc.hasSection || !module || module.issues.size) {
+      input.incomplete?.(`Cannot compare exports for Unit ${doc.unit.id} until its entry resolves and its Interfaces section exists.`);
+      return [];
+    }
+    return undocumented({ ...doc, markdownListLabels: input.markdownListLabels }, module.names);
+  });
+});
+
+export const publicInterfaces = {
+  "public-entry": publicEntry, "public-module": publicModule, "interfaces-section": interfacesSection, "documented-exports": documentedExports,
 };

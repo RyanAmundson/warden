@@ -126,6 +126,14 @@ const noSuppressions = {
                     context.report({ loc: comment.loc, messageId: "violation", data: { text } });
                 }
             },
+        };
+    },
+};
+const noSkippedTests = {
+    meta,
+    create(context) {
+        const text = textOf(context);
+        return {
             CallExpression(node) {
                 const parent = node.parent;
                 if (parent.type === "CallExpression" && parent.callee === node)
@@ -142,5 +150,5 @@ const noSuppressions = {
 };
 export const plugin = {
     meta: { name: "warden" },
-    rules: { "no-comments": noComments, "no-suppressions": noSuppressions },
+    rules: { "no-comments": noComments, "no-suppressions": noSuppressions, "no-skipped-tests": noSkippedTests },
 };

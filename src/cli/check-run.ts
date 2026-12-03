@@ -275,6 +275,7 @@ export const execute = async (s: Ready, plan: Plan, scope: Scope): Promise<Execu
   const beforeCoverage = coverageRules.size === 0 ? undefined : cleanHead(root);
   const ctx = runContext(s, groupNote(live, groups, scope.scanned));
   if (s.opts.paths !== undefined) ctx.checkPaths = scope.scanned;
+  if (plan.pack !== undefined) ctx.snapshotGlobs = s.set.config.packs.find((configured) => configured.id === plan.pack?.id)?.paths ?? [];
   const ran = await runCached({ set: s.set, gs: plan.guardrails, scanned: scope.scanned, shas, ctx, project, lockSha, warden: running, tier: live.tier });
   const blobs = [...scope.absent, ...scope.inherited];
   const blobPaths = blobs.map((b) => b.path);

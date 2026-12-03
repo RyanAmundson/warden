@@ -138,6 +138,15 @@ const noSuppressions: Rule.RuleModule = {
           context.report({ loc: comment.loc, messageId: "violation", data: { text } });
         }
       },
+    };
+  },
+};
+
+const noSkippedTests: Rule.RuleModule = {
+  meta,
+  create(context) {
+    const text = textOf(context);
+    return {
       CallExpression(node) {
         const parent = node.parent;
         if (parent.type === "CallExpression" && parent.callee === node) return;
@@ -152,5 +161,5 @@ const noSuppressions: Rule.RuleModule = {
 
 export const plugin = {
   meta: { name: "warden" },
-  rules: { "no-comments": noComments, "no-suppressions": noSuppressions },
+  rules: { "no-comments": noComments, "no-suppressions": noSuppressions, "no-skipped-tests": noSkippedTests },
 };

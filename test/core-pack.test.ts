@@ -47,7 +47,7 @@ afterEach(() => rm(root, { recursive: true, force: true }));
 
 describe("core pack", () => {
   it("core pack examples hold", async () => {
-    expect(guardrails.map((g) => g.id)).toEqual(["warden-no-comments", "warden-no-suppressions"]);
+    expect(guardrails.map((g) => g.id)).toEqual(["warden-no-comments", "warden-no-inline-suppressions", "warden-no-skipped-tests"]);
     expect(await runExamples(set)).toEqual([]);
   });
 

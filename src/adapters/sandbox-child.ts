@@ -21,6 +21,7 @@ interface Entry {
 }
 
 interface TreeJob {
+  scope: string;
   kind: "tree";
   entry: Entry;
   input: Record<string, unknown> & { imports?: [string, unknown][]; loads?: boolean };
@@ -154,7 +155,10 @@ const isFinding = (f: unknown): boolean => {
   return typeof file === "string" && typeof message === "string" && isSpan(line, endLine) && (doThis === undefined || typeof doThis === "string");
 };
 
-const tree = async ({ entry, input }: TreeJob, reply: (value: unknown) => void): Promise<unknown> => {
+let treeScope: string | undefined;
+let treeCache = new Map<string, unknown>();
+
+const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) => void): Promise<unknown> => {
   const check = await load(entry);
   if (typeof check !== "function") fail(entry, `${entry.implementation} in ${entry.file} is not a function`);
   const ask = (kind: "read" | "load", file: string): Record<string, unknown> => {
@@ -174,9 +178,15 @@ const tree = async ({ entry, input }: TreeJob, reply: (value: unknown) => void):
   };
   const start = performance.now();
   let found: unknown;
+  let problem: string | undefined;
+  const incomplete = (reason: string): void => { problem ??= reason; };
   try {
     const { loads, ...fields } = input;
-    const given = { ...fields, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
+    if (scope !== treeScope) {
+      treeScope = scope;
+      treeCache = new Map();
+    }
+    const given = { ...fields, cache: treeCache, incomplete, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
     Object.defineProperty(given, "ts", { get: () => require("typescript"), enumerable: true });
     found = check(given);
   } catch (cause) {
@@ -186,7 +196,7 @@ const tree = async ({ entry, input }: TreeJob, reply: (value: unknown) => void):
   if (!Array.isArray(found) || !found.every(isFinding)) {
     fail(entry, `${entry.implementation} in ${entry.file} returned ${Array.isArray(found) ? "a list with an item" : typeof found} that is not a finding of the form { file, message, line?, endLine?, doThis? }`);
   }
-  return { found, ms };
+  return { found, ms, problem };
 };
 
 interface Pack {

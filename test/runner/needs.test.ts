@@ -59,9 +59,12 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+const operationRules = ["warden-operation-determinism", "warden-operation-replay", "warden-operation-crash-recovery"];
+const operationNeed = "a file that matches **/*.idempotency.{js,mjs,ts}";
+
 it("a rule waits for the file it needs, and starts when the file appears", async () => {
   await switchOn("idempotency");
-  expect(await waiting()).toEqual({ "warden-idempotent-operations": "a file that matches **/*.idempotency.{js,mjs,ts}" });
+  expect(await waiting()).toEqual(Object.fromEntries(operationRules.map((id) => [id, operationNeed])));
   write("src/charge.idempotency.mjs", "export default {};\n");
   expect(await waiting()).toEqual({});
 });
@@ -73,7 +76,7 @@ it("a rule whose file is deleted after the merge base still runs", async () => {
   await switchOn("idempotency");
   rmSync(join(root, "src/charge.idempotency.mjs"));
   const set = await loadRecords(root, wardenRoot);
-  expect(waitingRules(set, root).size).toBe(1);
+  expect(waitingRules(set, root).size).toBe(3);
   expect(waitingRules(set, root, { mergeBase: base }).size).toBe(0);
 });
 
@@ -94,8 +97,8 @@ it("a rule waits for a setting, a Unit, a TypeScript config, and a tool", async 
   const found = await waiting();
   expect(found["warden-output-only-folders"]).toBe("a value for the folders setting of pack folder-contents in .warden/config.yaml");
   expect(found["warden-generator-outputs"]).toBe("a value for the generators setting of pack generators in .warden/config.yaml");
-  expect(found["warden-generated-regions"]).toBeUndefined();
-  expect(found["warden-unit-layout"]).toBe("a Unit under units in .warden/config.yaml");
+  expect(found["warden-generated-region-markers"]).toBeUndefined();
+  expect(found["warden-unit-ownership"]).toBe("a Unit under units in .warden/config.yaml");
   expect(found["warden-tla-model"]).toContain(join(root, ".local/share/warden/local-tools/tla2tools-1.7.4.jar"));
   const policy = await loadRecords(root, wardenRoot);
   const model = policy.packs.find((pack) => pack.id === "tla")!.practices[0]!.guardrails[0]!;
@@ -138,15 +141,15 @@ it("a check skips a waiting rule, names what it waits for, records it, and neith
   write("src/b.ts", "export const b = 1;\n");
   const { code, out } = await check();
   const report = JSON.parse(out.slice(out.indexOf("{"))) as { waiting: unknown; failures: unknown[] };
-  expect(report.waiting).toEqual([{ guardrail: "warden-idempotent-operations", needs: "a file that matches **/*.idempotency.{js,mjs,ts}" }]);
+  expect(report.waiting).toEqual(operationRules.map((guardrail) => ({ guardrail, needs: operationNeed })));
   expect(report.failures).toEqual([]);
   const run = readEvidence("needs").filter((e) => e.guardrail === "run").at(-1);
-  expect(run).toMatchObject({ outcome: "empty", exit: code, waitingRules: ["warden-idempotent-operations"] });
-  expect([...Object.keys(run?.rules ?? {}), ...(run?.cachedRules ?? [])]).not.toContain("warden-idempotent-operations");
+  expect(run).toMatchObject({ outcome: "empty", exit: code, waitingRules: operationRules });
+  expect([...Object.keys(run?.rules ?? {}), ...(run?.cachedRules ?? [])]).toEqual(expect.not.arrayContaining(operationRules));
   const alone = await check("text", "warden-idempotent-operations");
   expect(alone.out).toBe("WAITING  idempotent-operations  needs a file that matches **/*.idempotency.{js,mjs,ts}\n");
   const last = readEvidence("needs").filter((e) => e.guardrail === "run").at(-1);
-  expect(last).toMatchObject({ outcome: "empty", waitingRules: ["warden-idempotent-operations"] });
+  expect(last).toMatchObject({ outcome: "empty", waitingRules: operationRules });
   expect(last?.result).toBeUndefined();
 });
 
@@ -156,7 +159,7 @@ it("a local rule that gains a need is loosened, and a bundled rule that gains on
   write(".warden/config.yaml", config('  - id: mine\n    paths: ["**/*"]\n  - id: idempotency\n    paths: ["**/*"]\n'));
   expect((await compile(root, wardenRoot)).findings).toEqual([]);
   const lock = JSON.parse(readFileSync(join(root, ".warden/lock.json"), "utf8")) as { guardrails: Record<string, { needs?: unknown }> };
-  delete (lock.guardrails["warden-idempotent-operations"] as { needs?: unknown }).needs;
+  delete (lock.guardrails["warden-operation-replay"] as { needs?: unknown }).needs;
   write(".warden/lock.json", `${JSON.stringify(lock, null, 2)}\n`);
   commit();
   write(".warden/packs/mine/pack.yaml", local("        needs: [{ file: never.txt }]\n"));

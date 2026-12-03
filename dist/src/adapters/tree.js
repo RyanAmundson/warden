@@ -8,6 +8,7 @@ import { enabledOn, pathGroups } from "../records/paths.js";
 import { unitLookup } from "../records/units.js";
 import { packEntry } from "./pack-code.js";
 import { inSandbox } from "./sandbox.js";
+let nextScene = 0;
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const lineStarts = (text) => {
     const starts = [0];
@@ -147,7 +148,7 @@ const sceneOf = async (id, files, ctx) => {
     const structure = structureOf(files, ctx.unitStructure);
     const prepMs = performance.now() - start + (ctx.projectInventory?.discoveryMs ?? 0);
     const loadModule = id === "module" ? moduleLoader(ctx.root) : undefined;
-    return { id, ctx, files, rules, read, imports, known: new Set(files), nonRegular: new Set(ctx.projectInventory?.nonRegular), projectRoot, structure, loadModule, prepMs };
+    return { sequence: ++nextScene, id, ctx, files, rules, read, imports, known: new Set(files), nonRegular: new Set(ctx.projectInventory?.nonRegular), projectRoot, structure, loadModule, prepMs };
 };
 const filesFor = (g, entry, scene) => g.scope === "project" ? scene.files : scene.files.filter((f) => enabledOn(f, entry.groups));
 const inputOf = (g, entry, scene) => ({
@@ -200,10 +201,14 @@ const runGuardrail = async (g, scene) => {
     if (entry === undefined)
         throw new RecordError(generated(scene.id), "", `has no entry for Guardrail ${g.id}. Next action: run warden compile.`);
     const code = await packEntry(g, scene.id);
-    const job = { kind: "tree", entry: code, input: inputOf(g, entry, scene) };
-    const { found, ms } = await inSandbox(code, job, (file) => given(scene, file), { signal: scene.ctx.signal, load: loadFor(scene) });
+    const scope = JSON.stringify([scene.sequence, g.scope, entry.groups, entry.settings, g.options]);
+    const job = { kind: "tree", entry: code, scope, input: inputOf(g, entry, scene) };
+    const { found, ms, problem } = await inSandbox(code, job, (file) => given(scene, file), { signal: scene.ctx.signal, load: loadFor(scene) });
     const violations = violationsOf(g, code, scene, found);
-    return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: scene.prepMs + ms };
+    const msWithSetup = scene.prepMs + ms;
+    if (problem && !violations.length)
+        return { guardrail: g.id, status: "error", violations, ms: msWithSetup, problem };
+    return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: msWithSetup };
 };
 const emitTree = (id) => (gs, set) => {
     const entries = gs.map((g) => {

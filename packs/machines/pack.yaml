@@ -8,12 +8,34 @@ practices:
     paths: []
     conflictsWith: []
     guardrails:
-      - id: warden-machine-tables
+      - id: warden-machine-table-validity
         kind: model
         runs: [boundary]
         budgetMs: 5000
         version: 1
-        implementation: "fs:machines/tables"
+        implementation: "fs:machines/validity"
+        scope: project
+        mustPass:
+          "workflow.machine.json": '{"initial":"draft","states":["draft","ready"],"transitions":[{"from":"draft","event":"finish","to":"ready"}]}'
+        mustFail:
+          "workflow.machine.json": "{\"initial\": \"a\", \"states\": [\"a\", \"b\"], \"transitions\": [{\"to\": \"missing\", \"event\": \"go\", \"from\": \"a\"}]}\n"
+      - id: warden-machine-determinism
+        kind: model
+        runs: [boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: "fs:machines/determinism"
+        scope: project
+        mustPass:
+          "workflow.machine.json": '{"initial":"draft","states":["draft","ready"],"transitions":[{"from":"draft","event":"finish","to":"ready"}]}'
+        mustFail:
+          "workflow.machine.json": "{\"initial\": \"a\", \"states\": [\"a\", \"b\"], \"transitions\": [{\"to\": \"b\", \"event\": \"go\", \"from\": \"a\"}, {\"to\": \"b\", \"event\": \"go\", \"from\": \"a\"}]}\n"
+      - id: warden-machine-reachability
+        kind: model
+        runs: [boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: "fs:machines/reachability"
         scope: project
         mustPass:
           "workflow.machine.json": '{"initial":"draft","states":["draft","ready"],"transitions":[{"from":"draft","event":"finish","to":"ready"}]}'

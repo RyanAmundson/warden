@@ -1,4 +1,8 @@
-import type { Practice } from "./types.js";
+import type { Guardrail, Practice } from "./types.js";
+import { ruleSplits } from "./splits.js";
 
-export const matchesPracticeId = (practice: Practice, id: string): boolean =>
-  practice.id === id || (id === "review-gate" && practice.pack === "review" && practice.id === "review-gate-first");
+export function matchesRule(practice: Practice, guardrail: Guardrail, id: string): boolean {
+  if (practice.id === id || guardrail.id === id) return true;
+  const split = ruleSplits.get(id);
+  return split?.pack === practice.pack && split.practice === practice.id && Object.hasOwn(split.replacements, guardrail.id);
+}

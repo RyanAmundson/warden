@@ -48,11 +48,15 @@ bench: { baseFiles: 1, maxFiles: 4, minMarginalMs: 1000 }
     write("gen/make.mjs", MAKE);
     write("gen/greeting.txt", "hello\n");
     write("src/table.ts", region(TABLE));
+    write("src/stale.ts", region("stale\n", "0".repeat(64)));
     const compiled = run("compile");
     expect(compiled.status, compiled.stderr + compiled.stdout).toBe(0);
     git("add", ".");
     git("commit", "-qm", "Add generated outputs");
     git("checkout", "-qb", "edit-outputs");
+
+    const snapshot = run("audit", "--tier", "edit", "--snapshot-pack", "generators", "--format", "json");
+    expect(JSON.parse(snapshot.stdout).failures).toMatchObject([{ guardrail: "warden-generated-region-digest", message: expect.stringContaining("src/stale.ts") }]);
 
     write("gen/greeting.txt", "hello, by hand\n");
     const drifted = failures("boundary", "warden-generator-outputs");

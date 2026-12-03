@@ -64,7 +64,8 @@ describe("collection-folders pack", () => {
     expect(guardrails.map((g) => g.id)).toEqual([
       "warden-collection-holds-only-folders",
       "warden-collections-do-not-nest",
-      "warden-collection-names-are-plural-kebab-case",
+      "warden-collection-kebab-case",
+      "warden-collection-plural",
       "warden-collection-items-share-one-shape",
     ]);
     expect(await runExamples(set)).toEqual([]);
@@ -90,7 +91,8 @@ describe("collection-folders pack", () => {
     const { baseline } = await measureBaseline(set, guardrails);
     expect(baseline).toEqual({
       "warden-collection-holds-only-folders": { "src/[widgets]/stray.ts": 1 },
-      "warden-collection-names-are-plural-kebab-case": { "src/[Widget]/knob/index.ts": 1 },
+      "warden-collection-plural": { "src/[Widget]/knob/index.ts": 1 },
+      "warden-collection-kebab-case": { "src/[Widget]/knob/index.ts": 1 },
     });
     expect(() => writeBaseline(root, baseline)).not.toThrow();
   });
@@ -107,8 +109,8 @@ describe("collection-folders pack", () => {
     await write("src/[widgets]/[parts]/knob/index.ts");
     await write("src/[Widget]/button/index.ts");
     expect((await run("warden-collections-do-not-nest"))?.violations.map((v) => [v.file, v.message])).toEqual([["src/[widgets]/[parts]/knob/index.ts", "src/[widgets]/[parts] is a collection directly inside a collection."]]);
-    expect((await run("warden-collection-names-are-plural-kebab-case"))?.violations.map((v) => [v.file, v.doThis])).toEqual([
-      ["src/[Widget]/button/index.ts", "Rename src/[Widget] to lowercase kebab-case and plural, such as [quality-gates]."],
+    expect((await run("warden-collection-kebab-case"))?.violations.map((v) => [v.file, v.doThis])).toEqual([
+      ["src/[Widget]/button/index.ts", "Rename src/[Widget] using a lowercase kebab-case name, such as [quality-gates]."],
     ]);
   });
 

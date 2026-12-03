@@ -45,14 +45,25 @@ practices:
     paths: ["**/*"]
     conflictsWith: []
     guardrails:
-      - id: warden-collection-names-are-plural-kebab-case
+      - id: warden-collection-kebab-case
         kind: lint
         runs: [edit, commit]
         budgetMs: 2000
-        version: 3
-        implementation: "fs:collection-folders/plural-kebab-case"
+        version: 1
+        implementation: "fs:collection-folders/kebab-case"
         mustFail:
-          "src/[Widget]/button/index.ts": "export const button = 1;\n"
+          "src/[Widget-sets]/a/x.ts": "export {};\n"
+        mustPass:
+          "src/[quality-gates]/lint/index.ts": "export const lint = 1;\n"
+          "src/[quality-gates]/test/index.ts": "export const test = 1;\n"
+      - id: warden-collection-plural
+        kind: lint
+        runs: [edit, commit]
+        budgetMs: 2000
+        version: 1
+        implementation: "fs:collection-folders/plural"
+        mustFail:
+          "src/[widget]/a/x.ts": "export {};\n"
         mustPass:
           "src/[quality-gates]/lint/index.ts": "export const lint = 1;\n"
           "src/[quality-gates]/test/index.ts": "export const test = 1;\n"

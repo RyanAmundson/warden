@@ -177,3 +177,55 @@ describe("conformance", () => {
     });
   });
 });
+
+it("runs just the selected operation spec and shares the clean runs across three verdicts", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { cmdAdapter } = await import("../../src/adapters/cmd.js");
+  const { loadRecords } = await import("../../src/records/load.js");
+  const repository = resolve(packs, "..");
+  const set = await loadRecords(repository, repository);
+  const rules = set.packs.find((p) => p.id === "idempotency")!.practices.flatMap((p) => p.guardrails);
+  const root = await mkdtemp(join(tmpdir(), "warden-selected-spec-"));
+  try {
+    const spec = "import { appendFileSync } from 'node:fs'; export default { inputs: [1], setup() { appendFileSync('visits', 'x'); return { count: 0 }; }, run(w) { w.count++; }, snapshot: w => w.count };";
+    await writeFile(join(root, "charge.idempotency.mjs"), spec);
+    await writeFile(join(root, "unrelated.idempotency.mjs"), "throw new Error('outside the selected scope');");
+    const ctx = { root, generatedDir: root, checkPaths: ["charge.idempotency.mjs"] };
+    const results = await cmdAdapter.run(rules, [], ctx);
+    expect(results.map((r) => [r.guardrail, r.status])).toEqual([
+      ["warden-operation-determinism", "pass"], ["warden-operation-replay", "fail"], ["warden-operation-crash-recovery", "pass"],
+    ]);
+    expect(readFileSync(join(root, "visits"), "utf8")).toBe("xxx");
+    await writeFile(join(root, "visits"), "");
+    execFileSync(process.execPath, [join(packs, "idempotency/check.js"), "determinism"], {
+      cwd: root, env: { ...process.env, WARDEN_CHECK_PATHS: JSON.stringify(ctx.checkPaths) },
+    });
+    expect(readFileSync(join(root, "visits"), "utf8")).toBe("xx");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("shares one Lake build and skips Lake when only checking axioms", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdir } = await import("node:fs/promises");
+  const root = await mkdtemp(join(tmpdir(), "warden-proof-scope-"));
+  try {
+    const project = join(root, "proofs");
+    await mkdir(project);
+    await writeFile(join(project, "lakefile.toml"), 'name = "Proofs"');
+    await writeFile(join(project, "lean-toolchain"), "leanprover/lean4:stable");
+    await writeFile(join(project, "Proofs.lean"), "axiom exampleClaim : False\n");
+    await writeFile(join(root, "lake"), "#!/bin/sh\nprintf x >> visits\n", { mode: 0o755 });
+    const verify = (modes: string[]) => JSON.parse(execFileSync(process.execPath, [
+      join(packs, "../dist/src/adapters/pack-batch.js"), join(packs, "proofs/check.js"), ...modes,
+    ], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: root + ":" + process.env.PATH } }).trim().slice("WARDEN_PACK_RESULTS ".length));
+    expect(verify(["build", "complete", "axioms"])).toEqual({
+      build: { findings: [] }, complete: { findings: [] }, axioms: { findings: [expect.stringContaining("unproved axiom")] },
+    });
+    expect(verify(["axioms"]).axioms.findings).toHaveLength(1);
+    expect(readFileSync(join(project, "visits"), "utf8")).toBe("x");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

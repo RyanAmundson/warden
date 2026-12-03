@@ -1,14 +1,15 @@
 import { existsSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { RecordError } from "../records/load.js";
-import { matchesPracticeId } from "../records/select.js";
+import { enabledOn, pathGroups } from "../records/paths.js";
+import { matchesRule } from "../records/select.js";
 import { projectInventory } from "../runner/baseline.js";
 import { changedFiles, hasPathCommitIndex, sparseMode, stagedFiles, stagedMismatch, trackedFiles, unstagedFiles } from "../runner/changed.js";
 import { waitingRules } from "../runner/needs.js";
 import { finish, report } from "./check-record.js";
 import { cacheableFileLint } from "./check-run.js";
 const selectGuardrails = (set, rule) => {
-    const gs = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction" && (rule === undefined || g.id === rule || matchesPracticeId(x, rule)))));
+    const gs = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction" && (rule === undefined || matchesRule(x, g, rule)))));
     if (rule !== undefined && gs.length === 0)
         throw new RecordError("", "/rule", `no Practice or Guardrail has id "${rule}"`);
     return gs;
@@ -68,12 +69,14 @@ export const planOf = (s) => {
     const guardrails = all.filter((g) => !idle.has(g.id) && (lintChosen && cacheableFileLint(g) || selected.has(g.id)));
     return { known: new Set(all.map((g) => g.id)), pack, chosen, waiting: waitingOf(due, idle), selected, guardrails };
 };
-const listedOf = async ({ root, comparison, opts }, pack) => {
+const listedOf = async ({ root, comparison, opts, set }, pack) => {
     if (pack === undefined)
         return scannedFiles(root, comparison, opts.paths);
     const inventory = await projectInventory(root);
     const nonRegular = new Set(inventory.nonRegular);
-    return inventory.entries.filter((file) => !nonRegular.has(file));
+    const paths = set.config.packs.find((configured) => configured.id === pack.id)?.paths ?? [];
+    const groups = pathGroups([], paths);
+    return inventory.entries.filter((file) => !nonRegular.has(file) && enabledOn(file, groups));
 };
 const indexedLintOnly = (onlyCommit, opts, guardrails, blobRules) => onlyCommit && opts.paths === undefined && blobRules.length > 0 && guardrails.every((g) => g.scope !== "project" && blobRules.includes(g));
 const uncheckedOf = (s, guardrails, listed) => {

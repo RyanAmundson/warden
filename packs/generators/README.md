@@ -41,10 +41,12 @@ Each generator has these fields:
   lists the changed files, the last lines of the check's output, and the `fix`
   command. A generator's check runs at most once per Warden run, and only when
   one of its files changed.
-- **Generated regions** (`warden-generated-regions`, edit and commit tiers):
-  for each changed file, Warden compares each marked region with the hash its
-  generator wrote. This needs no `check` command, so it covers generators that
-  have none.
+- **Region markers** (`warden-generated-region-markers`) checks that each region
+  has matching markers and a declared digest.
+- **Region digest** (`warden-generated-region-digest`) checks whether the marked
+  content matches that digest. Both region rules run at edit and commit time.
+  Selecting `warden-generated-regions` runs both in one scan. Explicit file
+  selections and pack snapshots also check matching files that have no changes.
 
 A changed file is a file that differs from the merge base of the check's base
 branch and `HEAD`, including a deleted file and both names of a renamed file,

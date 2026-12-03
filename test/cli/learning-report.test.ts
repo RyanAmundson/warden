@@ -74,7 +74,7 @@ it("reports retained corrections, upheld disputes and confirmed escapes within t
     expect(scorecard.find((row) => row.guardrail === guardrail)).toMatchObject({
       pack, practice, resolved: 1, upheldDisputes: 1, precision: 0.5, confirmedPracticeEscapes: 1,
     });
-    expect(scorecard).toContainEqual(expect.objectContaining({ guardrail: "warden-no-suppressions", precision: null }));
+    expect(scorecard).toContainEqual(expect.objectContaining({ guardrail: "warden-no-inline-suppressions", precision: null }));
     const text = report(root);
     expect(text.status, text.stderr).toBe(0);
     expect(text.stdout).toContain("resolved=1  upheld=1  precision=50%  confirmed no-comments escapes=1");

@@ -11,12 +11,72 @@ practices:
     paths: []
     conflictsWith: []
     guardrails:
-      - id: warden-unit-layout
+      - id: warden-unit-ownership
         kind: lint
         runs: [boundary]
         budgetMs: 5000
-        version: 2
-        implementation: "fs:unit-layout/unit-layout"
+        version: 1
+        implementation: "fs:unit-layout/ownership"
+        scope: project
+        unitExample:
+          folder: service
+          kind:
+            document: CONTRACT.md
+            sections: [Purpose, Interfaces]
+            layout: ["src/**/*.ts"]
+        mustPass:
+          "service/CONTRACT.md": "# service\n\n## Purpose\n\n## Interfaces\n"
+          "service/src/port.ts": "export const ready = true;\n"
+        mustFail:
+          "service/CONTRACT.md": "# service\n\n## Purpose\n\n## Interfaces\n"
+          "service/src/port.ts": "export const ready = true;\n"
+          "other/x.ts": "export {};\n"
+      - id: warden-unit-allowed-paths
+        kind: lint
+        runs: [boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: "fs:unit-layout/allowed-paths"
+        scope: project
+        unitExample:
+          folder: service
+          kind:
+            document: CONTRACT.md
+            sections: [Purpose, Interfaces]
+            layout: ["src/**/*.ts"]
+        mustPass:
+          "service/CONTRACT.md": "# service\n\n## Purpose\n\n## Interfaces\n"
+          "service/src/port.ts": "export const ready = true;\n"
+        mustFail:
+          "service/CONTRACT.md": "# service\n\n## Purpose\n\n## Interfaces\n"
+          "service/src/port.ts": "export const ready = true;\n"
+          "service/misc.txt": "extra\n"
+      - id: warden-unit-one-document
+        kind: lint
+        runs: [boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: "fs:unit-layout/one-document"
+        scope: project
+        unitExample:
+          folder: service
+          kind:
+            document: CONTRACT.md
+            sections: [Purpose, Interfaces]
+            layout: ["src/**/*.ts"]
+        mustPass:
+          "service/CONTRACT.md": "# service\n\n## Purpose\n\n## Interfaces\n"
+          "service/src/port.ts": "export const ready = true;\n"
+        mustFail:
+          "service/CONTRACT.md": "# service\n\n## Purpose\n\n## Interfaces\n"
+          "service/src/port.ts": "export const ready = true;\n"
+          "service/extra.md": "# extra\n"
+      - id: warden-unit-document-sections
+        kind: lint
+        runs: [boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: "fs:unit-layout/document-sections"
         scope: project
         unitExample:
           folder: service
@@ -85,12 +145,68 @@ practices:
     paths: []
     conflictsWith: []
     guardrails:
-      - id: warden-unit-public-interfaces
+      - id: warden-unit-public-entry
         kind: lint
         runs: [boundary]
         budgetMs: 5000
         version: 1
-        implementation: "fs:unit-layout/public-interfaces"
+        implementation: "fs:unit-layout/public-entry"
+        scope: project
+        unitExample:
+          folder: service
+          publicEntry: src/index.ts
+          kind:
+            document: CONTRACT.md
+            sections: [Interfaces]
+        mustPass:
+          "service/CONTRACT.md": "# Service\n\n## Interfaces\n\n- `ready` reports service readiness.\n"
+          "service/src/index.ts": "export const ready = true;\n"
+        mustFail:
+          "service/CONTRACT.md": "# Service\n\n## Interfaces\n\n- `ready` reports service readiness.\n"
+      - id: warden-unit-public-module
+        kind: lint
+        runs: [boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: "fs:unit-layout/public-module"
+        scope: project
+        unitExample:
+          folder: service
+          publicEntry: src/index.ts
+          kind:
+            document: CONTRACT.md
+            sections: [Interfaces]
+        mustPass:
+          "service/CONTRACT.md": "# Service\n\n## Interfaces\n\n- `ready` reports service readiness.\n"
+          "service/src/index.ts": "export const ready = true;\n"
+        mustFail:
+          "service/CONTRACT.md": "# Service\n\n## Interfaces\n\n- `ready` reports service readiness.\n"
+          "service/src/index.ts": "const x = 1;\n"
+      - id: warden-unit-interfaces-section
+        kind: lint
+        runs: [boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: "fs:unit-layout/interfaces-section"
+        scope: project
+        unitExample:
+          folder: service
+          publicEntry: src/index.ts
+          kind:
+            document: CONTRACT.md
+            sections: [Interfaces]
+        mustPass:
+          "service/CONTRACT.md": "# Service\n\n## Interfaces\n\n- `ready` reports service readiness.\n"
+          "service/src/index.ts": "export const ready = true;\n"
+        mustFail:
+          "service/CONTRACT.md": "# Service\n"
+          "service/src/index.ts": "export const ready = true;\n"
+      - id: warden-unit-documented-exports
+        kind: lint
+        runs: [boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: "fs:unit-layout/documented-exports"
         scope: project
         unitExample:
           folder: service

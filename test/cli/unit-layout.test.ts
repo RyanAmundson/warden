@@ -312,7 +312,8 @@ it("requires disambiguation only for wildcard exports from distinct bindings", a
     await write(b, 'export const ready = 2;');
     await write("api/CONTRACT.md", `${doc}\n${listing(["ready"])}\n`);
     const conflict = interfaces();
-    expect(conflict.status, conflict.stderr + conflict.stdout).toBe(1);
+    expect(conflict.status, conflict.stderr + conflict.stdout).toBe(2);
+    expect(JSON.parse(conflict.stdout).errors).toMatchObject([{ guardrail: "warden-unit-documented-exports" }]);
     expect(JSON.parse(conflict.stdout).failures).toEqual([
       expect.objectContaining({ file: "api/src/port.ts", message: expect.stringContaining("ambiguous wildcard exports") }),
     ]);
@@ -336,7 +337,8 @@ it("reports unresolved wildcard and non-regular entry files", async () => {
     await symlink("a.ts", join(root, missing));
     await write(b, 'export * from "./missing";');
     const unresolved = interfaces();
-    expect(unresolved.status, unresolved.stderr + unresolved.stdout).toBe(1);
+    expect(unresolved.status, unresolved.stderr + unresolved.stdout).toBe(2);
+    expect(JSON.parse(unresolved.stdout).errors).toMatchObject([{ guardrail: "warden-unit-documented-exports" }]);
     expect(JSON.parse(unresolved.stdout).failures).toEqual([
       expect.objectContaining({ file: "api/src/port.ts", message: expect.stringContaining('cannot resolve wildcard export "./missing"') }),
     ]);
@@ -344,7 +346,8 @@ it("reports unresolved wildcard and non-regular entry files", async () => {
     await rm(join(root, "api/src/port.ts"));
     await symlink("../monitor/handler.ts", join(root, "api/src/port.ts"));
     const nonRegular = interfaces();
-    expect(nonRegular.status, nonRegular.stderr + nonRegular.stdout).toBe(1);
+    expect(nonRegular.status, nonRegular.stderr + nonRegular.stdout).toBe(2);
+    expect(JSON.parse(nonRegular.stdout).errors).toMatchObject([{ guardrail: "warden-unit-documented-exports" }]);
     expect(JSON.parse(nonRegular.stdout).failures).toEqual([
       expect.objectContaining({ message: expect.stringContaining("needs a regular public entry it owns") }),
     ]);

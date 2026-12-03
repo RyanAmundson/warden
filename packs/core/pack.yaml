@@ -25,11 +25,19 @@ practices:
     paths: ["**/*.{ts,tsx,mts,cts,js,mjs,cjs}"]
     conflictsWith: []
     guardrails:
-      - id: warden-no-suppressions
+      - id: warden-no-inline-suppressions
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
         version: 1
         implementation: "eslint:warden/no-suppressions"
+        mustFail: "// eslint-disable-next-line no-console\nconsole.log(1);\n"
+        mustPass: "it(\"adds two prices\", () => {\n  expect(sumOfPrices([1, 2])).toBe(3);\n});\n"
+      - id: warden-no-skipped-tests
+        kind: lint
+        runs: [edit, commit]
+        budgetMs: 5000
+        version: 1
+        implementation: "eslint:warden/no-skipped-tests"
         mustFail: "it.skip(\"adds two prices\", () => {\n  expect(sumOfPrices([1, 2])).toBe(3);\n});\n"
         mustPass: "it(\"adds two prices\", () => {\n  expect(sumOfPrices([1, 2])).toBe(3);\n});\n"

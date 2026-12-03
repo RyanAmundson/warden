@@ -269,7 +269,7 @@ const couldNotRunLines = (set: RecordSet, notes: Notes): string[] => {
 };
 
 const waitingLines = (set: RecordSet, notes: Notes): string[] =>
-  (notes.waiting ?? []).map(({ guardrail, needs }) => `WAITING  ${ownerOf(set, guardrail)?.practice.id ?? guardrail}  needs ${needs}`);
+  [...new Set((notes.waiting ?? []).map(({ guardrail, needs }) => `WAITING  ${ownerOf(set, guardrail)?.practice.id ?? guardrail}  needs ${needs}`))];
 
 const timingLines = (slow: TimingItem[]): string[] => {
   const lines: string[] = [];

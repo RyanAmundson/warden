@@ -40,7 +40,10 @@ interface Rules {
 
 type Structure = NonNullable<RunContext["unitStructure"]> & { owners: Record<string, string | null> };
 
+let nextScene = 0;
+
 interface Scene {
+  sequence: number;
   id: TreeId;
   ctx: RunContext;
   files: string[];
@@ -200,7 +203,7 @@ const sceneOf = async (id: TreeId, files: string[], ctx: RunContext): Promise<Sc
   const structure = structureOf(files, ctx.unitStructure);
   const prepMs = performance.now() - start + (ctx.projectInventory?.discoveryMs ?? 0);
   const loadModule = id === "module" ? moduleLoader(ctx.root) : undefined;
-  return { id, ctx, files, rules, read, imports, known: new Set(files), nonRegular: new Set(ctx.projectInventory?.nonRegular), projectRoot, structure, loadModule, prepMs };
+  return { sequence: ++nextScene, id, ctx, files, rules, read, imports, known: new Set(files), nonRegular: new Set(ctx.projectInventory?.nonRegular), projectRoot, structure, loadModule, prepMs };
 };
 
 const filesFor = (g: Guardrail, entry: Entry, scene: Scene): string[] =>
@@ -256,10 +259,13 @@ const runGuardrail = async (g: Guardrail, scene: Scene): Promise<RunResult> => {
   const entry = scene.rules.entries.find((e) => e.guardrail === g.id);
   if (entry === undefined) throw new RecordError(generated(scene.id), "", `has no entry for Guardrail ${g.id}. Next action: run warden compile.`);
   const code = await packEntry(g, scene.id);
-  const job = { kind: "tree", entry: code, input: inputOf(g, entry, scene) };
-  const { found, ms } = await inSandbox<{ found: Found[]; ms: number }>(code, job, (file) => given(scene, file), { signal: scene.ctx.signal, load: loadFor(scene) });
+  const scope = JSON.stringify([scene.sequence, g.scope, entry.groups, entry.settings, g.options]);
+  const job = { kind: "tree", entry: code, scope, input: inputOf(g, entry, scene) };
+  const { found, ms, problem } = await inSandbox<{ found: Found[]; ms: number; problem?: string }>(code, job, (file) => given(scene, file), { signal: scene.ctx.signal, load: loadFor(scene) });
   const violations = violationsOf(g, code, scene, found);
-  return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: scene.prepMs + ms };
+  const msWithSetup = scene.prepMs + ms;
+  if (problem && !violations.length) return { guardrail: g.id, status: "error", violations, ms: msWithSetup, problem };
+  return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: msWithSetup };
 };
 
 const emitTree = (id: TreeId): Adapter["emit"] => (gs, set) => {

@@ -27,17 +27,22 @@ const doNotNest = ({ files }) => {
 };
 
 const IRREGULAR = "children|people|men|women|feet|teeth|mice|geese|oxen|data|media|criteria|phenomena|matrices|indices|vertices";
-const PLURAL_KEBAB = new RegExp(`^\\[([a-z0-9]+-)*([a-z0-9]*(?<!s)s|${IRREGULAR})\\]$`);
+const plural = new RegExp(`(?:^|-)(?:[a-z0-9]*(?<!s)s|${IRREGULAR})$`, "i");
 
-const pluralKebabCase = ({ files }) => {
-  const misnamed = firstFiles(files, (file) => {
+const collectionNames = (input) => {
+  const existing = input.cache?.get("collectionNames");
+  if (existing) return existing;
+  const names = firstFiles(input.files, (file) => {
     const segments = file.split("/");
-    const dirs = [];
-    for (let i = 0; i < segments.length - 1; i++) if (bracketed(segments[i]) && !PLURAL_KEBAB.test(segments[i])) dirs.push(segments.slice(0, i + 1).join("/"));
-    return dirs;
+    return segments.flatMap((name, i) => i < segments.length - 1 && bracketed(name) ? [segments.slice(0, i + 1).join("/")] : []);
   });
-  return [...misnamed].map(([dir, file]) => ({ file, message: `${dir} is not a plural lowercase kebab-case collection name.`, doThis: `Rename ${dir} to lowercase kebab-case and plural, such as [quality-gates].` }));
+  input.cache?.set("collectionNames", names);
+  return names;
 };
+
+const naming = (pattern, form) => (input) => [...collectionNames(input)]
+  .filter(([dir]) => !pattern.test(dir.split("/").at(-1).slice(1, -1)))
+  .map(([dir, file]) => ({ file, message: `${dir} needs a ${form} collection name.`, doThis: `Rename ${dir} using a ${form} name, such as [quality-gates].` }));
 
 const entryOf = (name, entry) => (entry === name || entry.startsWith(`${name}.`) ? `<item>${entry.slice(name.length)}` : entry);
 
@@ -103,6 +108,7 @@ const itemsShareOneShape = ({ files }) => {
 export default {
   "holds-only-folders": holdsOnlyFolders,
   "do-not-nest": doNotNest,
-  "plural-kebab-case": pluralKebabCase,
+  "plural": naming(plural, "plural"),
+  "kebab-case": naming(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "lowercase kebab-case"),
   "items-share-one-shape": itemsShareOneShape,
 };

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join, sep } from "node:path";
 import { LOCK_PATH, readLockFile, type LockedGuardrail, PROJECT_SOURCE, type Lock, canonicalJson } from "../compiler/lock.js";
 import { RecordError } from "../records/load.js";
+import { ruleSplits } from "../records/splits.js";
 import { KIND_LADDER, type BenchSettings, type Kind, type RecordSet, kindRank, type Tier } from "../records/types.js";
 import { BASELINE_PATH, carryRenames, parseBaseline, readBaseline } from "./baseline.js";
 import { showAtCommit } from "./changed.js";
@@ -99,7 +100,7 @@ export const configLoosened = (w: Weakening, tiers: string[]): boolean =>
   raisedTiers(w, tiers);
 
 interface RuleSets {
-  reviewUpgrade: boolean;
+  upgrades: Set<string>;
   bundled: Set<string>;
   locals: Set<string>;
 }
@@ -108,9 +109,12 @@ export const ruleSets = (set: RecordSet, wardenRoot: string, before: Lock): Rule
   const bundledPrinciples = "packs/principles/pack.yaml";
   const principles = before.sources?.[bundledPrinciples] === undefined ? undefined : set.packs.find((pack) => pack.file === join(wardenRoot, bundledPrinciples));
   return {
-    reviewUpgrade: before.sources?.["packs/review/pack.yaml"] !== undefined &&
-      !("review-candidate-tests" in before.guardrails || "review-regression-witness" in before.guardrails) &&
-      set.packs.some((pack) => pack.file === join(wardenRoot, "packs/review/pack.yaml")),
+    upgrades: new Set([...ruleSplits].filter(([, split]) => {
+      const source = `packs/${split.pack}/pack.yaml`;
+      const practice = set.packs.find((p) => p.file === join(wardenRoot, source))?.practices.find((p) => p.id === split.practice);
+      return before.sources?.[source] !== undefined && Object.entries(split.replacements).every(([id, target]) =>
+        !(id in before.guardrails) && practice?.guardrails.some((g) => g.id === id && g.implementation === target));
+    }).map(([id]) => id)),
     bundled: new Set(principles?.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id))),
     locals: new Set(set.packs.filter((pack) => !pack.file.startsWith(join(wardenRoot, "packs") + sep)).flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id)))),
   };
@@ -189,23 +193,24 @@ const guardReview = (r: GuardReview): Tamper[] => {
   return [...weakenedKind(now, was, id, change), ...(weaker(now, was, expected) ? loosenedGuardrail(id) : [])];
 };
 
-const legacyReviewCommand = 'cmd:exec node "$WARDEN_PACK_DIR/gate.js"';
-
-const preservesReview = (now: LockedGuardrail | undefined, was: LockedGuardrail, side: string): boolean => {
-  if (!now || now.implementation !== legacyReviewCommand + " " + side || now.budgetMs > was.budgetMs) return false;
-  const comparable = { ...now, implementation: was.implementation, version: was.version, budgetMs: was.budgetMs };
-  return canonicalJson(comparable) === canonicalJson(was);
+const preservesRule = (now: LockedGuardrail | undefined, was: LockedGuardrail, target: string): boolean => {
+  if (!now || now.implementation !== target || now.budgetMs > was.budgetMs) return false;
+  const { needs, ...current } = now;
+  const { needs: previous, ...original } = was;
+  const allowed = new Set((previous ?? []).map((need) => canonicalJson(need)));
+  return (needs ?? []).every((need) => allowed.has(canonicalJson(need))) &&
+    canonicalJson({ ...current, implementation: was.implementation, version: was.version, budgetMs: was.budgetMs }) === canonicalJson(original);
 };
 
-const replacedReview = ({ lock }: Weakening, rules: RuleSets, id: string, was: LockedGuardrail): boolean =>
-  id === "review-gate" && rules.reviewUpgrade && lock.guardrails[id] === undefined &&
-  was.implementation === legacyReviewCommand && was.kind === "runtime" &&
-  preservesReview(lock.guardrails["review-candidate-tests"], was, "candidate") &&
-  preservesReview(lock.guardrails["review-regression-witness"], was, "base");
+const replacedRule = ({ lock }: Weakening, rules: RuleSets, id: string, was: LockedGuardrail): boolean => {
+  const split = ruleSplits.get(id);
+  return rules.upgrades.has(id) && lock.guardrails[id] === undefined && split?.previous === was.implementation &&
+    Object.entries(split.replacements).every(([child, target]) => preservesRule(lock.guardrails[child], was, target));
+};
 
 export const guardrailTampering = (w: Weakening, rules: RuleSets): Tamper[] =>
   Object.entries(w.before.guardrails).flatMap(([id, was]) =>
-    replacedReview(w, rules, id, was) ? [] : guardReview({ now: w.lock.guardrails[id], was, id, local: rules.locals.has(id), bundled: rules.bundled.has(id) }));
+    replacedRule(w, rules, id, was) ? [] : guardReview({ now: w.lock.guardrails[id], was, id, local: rules.locals.has(id), bundled: rules.bundled.has(id) }));
 
 const editedSource = (key: string, { before, lock }: Weakening): boolean =>
   ((/^\.warden\/packs\/[^/]+\/./.test(key) && !key.endsWith("/pack.yaml")) || key.startsWith(PROJECT_SOURCE)) && before.sources[key] !== lock.sources[key];

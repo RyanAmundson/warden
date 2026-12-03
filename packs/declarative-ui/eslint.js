@@ -55,6 +55,15 @@ const isDocument = (node) => (node.type === "Identifier" && node.name === "docum
 const isPlainObject = (context, node) => node.type === "Identifier" &&
   (variableOf(context.sourceCode.getScope(node), node.name)?.defs.some((d) => d.node.type === "VariableDeclarator" && d.node.init?.type === "ObjectExpression") ?? false);
 
+const domQueries = {
+  meta: { type: "problem", schema: [{ type: "object" }], messages: { query: "Read view elements through the framework instead of querying the document." } },
+  create(context) {
+    return { MemberExpression(node) {
+      if (isDocument(node.object) && QUERIES.has(nameOf(node))) context.report({ node, messageId: "query" });
+    } };
+  },
+};
+
 const domWrites = {
   meta: {
     type: "problem",
@@ -64,9 +73,6 @@ const domWrites = {
   create(context) {
     const report = (node) => context.report({ node, messageId: "dom" });
     return {
-      MemberExpression(node) {
-        if (isDocument(node.object) && QUERIES.has(nameOf(node))) report(node);
-      },
       "AssignmentExpression[left.type='MemberExpression']"({ left }) {
         if (MARKUP.has(nameOf(left)) && !isPlainObject(context, left.object)) report(left);
       },
@@ -80,4 +86,4 @@ const domWrites = {
   },
 };
 
-export default { "set-in-effect": setInEffect, "dom-writes": domWrites };
+export default { "set-in-effect": setInEffect, "dom-queries": domQueries, "dom-writes": domWrites };

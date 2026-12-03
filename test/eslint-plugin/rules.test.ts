@@ -63,6 +63,21 @@ tester.run("no-suppressions", plugin.rules["no-suppressions"], {
   invalid: [
     { ...bad("// eslint-disable-line\nconst a = 1", suppressionMessage), options: noSuppressions },
     { ...bad("// @ts-expect-error\nconst a = 1", suppressionMessage), options: noSuppressions },
+  ],
+});
+
+tester.run("no-skipped-tests", plugin.rules["no-skipped-tests"], {
+  valid: [
+    { code: "const a = 1", options: noSuppressions },
+    { code: "it(\"x\", () => {})", options: noSuppressions },
+    { code: "// plain note\nconst a = 1", options: noSuppressions },
+    { code: "it.each([1])(\"x\", () => {})", options: noSuppressions },
+    { code: "it.concurrent(\"x\", () => {})", options: noSuppressions },
+    { code: "const s = it;\ns(\"x\", () => {})", options: noSuppressions },
+    { code: "const { skip } = settings;\nskip()", options: noSuppressions },
+    { code: "globalThis.it(\"x\", () => {})", options: noSuppressions },
+  ],
+  invalid: [
     { ...bad("it.skip(\"x\", () => {})", suppressionMessage), options: noSuppressions },
     { ...bad("test.only(\"x\", () => {})", suppressionMessage), options: noSuppressions },
     { ...bad("describe.todo(\"x\")", suppressionMessage), options: noSuppressions },

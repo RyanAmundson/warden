@@ -30,12 +30,22 @@ practices:
     paths: []
     conflictsWith: []
     guardrails:
-      - id: warden-generated-regions
+      - id: warden-generated-region-markers
         kind: runtime
         runs: [edit, commit]
         budgetMs: 5000
         version: 1
-        implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js" regions'
+        implementation: "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" markers"
+        mustPass:
+          src/table.ts: "// warden:generated-begin table sha256:117a557090f8c64c14210e85d41fecddbff3f5c8e5e6cc402197f18669cfb947\nexport const table = [1, 2, 3];\n// warden:generated-end table\n"
+        mustFail:
+          "src/table.ts": "// warden:generated-end table\n"
+      - id: warden-generated-region-digest
+        kind: runtime
+        runs: [edit, commit]
+        budgetMs: 5000
+        version: 1
+        implementation: "cmd:exec node \"$WARDEN_PACK_DIR/check.js\" digest"
         mustPass:
           src/table.ts: "// warden:generated-begin table sha256:117a557090f8c64c14210e85d41fecddbff3f5c8e5e6cc402197f18669cfb947\nexport const table = [1, 2, 3];\n// warden:generated-end table\n"
         mustFail:

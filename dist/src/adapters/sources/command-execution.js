@@ -8,6 +8,7 @@ const commandEnvironment = (overrides) => {
     delete env.WARDEN_PACK_DIR;
     delete env.WARDEN_SETTINGS;
     delete env.WARDEN_CHECK_PATHS;
+    delete env.WARDEN_SNAPSHOT_GLOBS;
     return { ...env, ...overrides };
 };
 const killGroup = (pid) => {

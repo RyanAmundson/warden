@@ -1,5 +1,5 @@
 import { RecordError, loadRecords } from "../records/load.js";
-import { matchesPracticeId } from "../records/select.js";
+import { matchesRule } from "../records/select.js";
 import type { Example, Guardrail } from "../records/types.js";
 import { readEvidence } from "../runner/evidence.js";
 
@@ -22,12 +22,11 @@ const describeGuardrail = (g: Guardrail): string[] => [
 export async function runExplain(root: string, wardenRoot: string, id: string): Promise<number> {
   const set = await loadRecords(root, wardenRoot);
   const practices = set.packs.flatMap((p) => p.practices);
-  const hit = practices.find((x) => matchesPracticeId(x, id));
-  const owner = hit ?? practices.find((x) => x.guardrails.some((g) => g.id === id));
+  const owner = practices.find((x) => x.id === id || x.guardrails.some((g) => matchesRule(x, g, id)));
   if (owner === undefined) throw new RecordError("", "", `no Practice or Guardrail has id "${id}"`);
 
   const terms = set.packs.flatMap((p) => p.terms).filter((t) => owner.terms.includes(t.id));
-  const guardrails = hit === undefined ? owner.guardrails.filter((g) => g.id === id).slice(0, 1) : hit.guardrails;
+  const guardrails = owner.guardrails.filter((g) => matchesRule(owner, g, id));
   const ids = new Set([id, ...guardrails.map((g) => g.id)]);
   const lines = [`Practice ${owner.id}`, `  ${owner.statement}`];
   if (terms.length > 0) lines.push("Terms:", ...terms.map((t) => `  ${t.id}: ${t.definition}`));

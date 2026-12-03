@@ -91,14 +91,34 @@ practices:
     paths: ["**/sources/**"]
     conflictsWith: []
     guardrails:
-      - id: architecture-source-shape
+      - id: architecture-source-no-sink-imports
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 2
-        implementation: "eslint:architecture/source-shape"
+        version: 1
+        implementation: "eslint:architecture/source-no-sink-imports"
         mustFail:
-          src/git/sources/status.ts: "import { writeStatus } from \"../sinks/status\";\nexport const readStatus = (): number => writeStatus(1);\n"
+          "src/git/sources/status.ts": "import \"../sinks/status\";\n"
+        mustPass:
+          src/git/sources/status.ts: "import { Observable } from \"rxjs\";\nexport const watchStatus = (): Observable<number> => new Observable<number>((subscriber) => subscriber.next(1));\n"
+      - id: architecture-source-no-world-exports
+        kind: lint
+        runs: [edit, commit]
+        budgetMs: 5000
+        version: 1
+        implementation: "eslint:architecture/source-no-world-exports"
+        mustFail:
+          "src/git/sources/status.ts": "export * from \"node:fs\";\n"
+        mustPass:
+          src/git/sources/status.ts: "import { Observable } from \"rxjs\";\nexport const watchStatus = (): Observable<number> => new Observable<number>((subscriber) => subscriber.next(1));\n"
+      - id: architecture-source-observable-exports
+        kind: lint
+        runs: [edit, commit]
+        budgetMs: 5000
+        version: 1
+        implementation: "eslint:architecture/source-observable-exports"
+        mustFail:
+          "src/git/sources/status.ts": "export const read = () => 1;\n"
         mustPass:
           src/git/sources/status.ts: "import { Observable } from \"rxjs\";\nexport const watchStatus = (): Observable<number> => new Observable<number>((subscriber) => subscriber.next(1));\n"
   - id: architecture-sinks-import-no-source
@@ -243,12 +263,22 @@ practices:
     paths: ["**/*"]
     conflictsWith: []
     guardrails:
-      - id: architecture-group-named-by-term
+      - id: architecture-group-suffix
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000
         version: 1
-        implementation: "fs:architecture/group-named-by-term"
+        implementation: "fs:architecture/group-suffix"
+        mustFail:
+          "src/[services]/source/x.ts": "export {};\n"
+        mustPass:
+          "src/[services]/source-service/source-service.ts": "export type Source = number;\n"
+      - id: architecture-group-term
+        kind: lint
+        runs: [commit, boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: "fs:architecture/group-term"
         mustFail:
           "src/[services]/helpers-service/helpers-service.ts": "export type Helper = number;\n"
         mustPass:

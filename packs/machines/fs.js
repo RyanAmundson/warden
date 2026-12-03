@@ -28,43 +28,58 @@ const shapeError = (model) => {
 
 const knownTransition = (transition, states) => record(transition) && states.has(transition.from) && name(transition.event) && states.has(transition.to);
 
-const reachable = (initial, table) => {
-  const reached = new Set([initial]);
-  for (const state of reached) for (const next of table.get(state).values()) reached.add(next);
-  return reached;
-};
-
-const tableOf = (model) => {
-  const error = shapeError(model);
-  if (error !== undefined) return { error };
-  const states = new Set(model.states);
-  const table = new Map(model.states.map((state) => [state, new Map()]));
-  for (const [index, transition] of model.transitions.entries()) {
-    if (!knownTransition(transition, states)) {
-      return { error: `Declare a known from state, a named event, and a known to state for transition ${index + 1}.` };
-    }
-    const events = table.get(transition.from);
-    if (events.has(transition.event)) return { error: `Give state "${transition.from}" one destination for event "${transition.event}".` };
-    events.set(transition.event, transition.to);
-  }
-  const reached = reachable(model.initial, table);
-  const unused = model.states.filter((state) => !reached.has(state));
-  if (unused.length > 0) return { error: `Connect these states to the initial state or remove them: ${unused.join(", ")}.` };
-  return { table, initial: model.initial };
-};
-
-const loadModel = (file, read, nonRegular) => {
-  const doc = readDocument(file, read, nonRegular);
-  return doc.error === undefined ? tableOf(doc.value) : doc;
-};
-
 const finding = (file, message, doThis) => ({ file, message, doThis });
 
-const tables = ({ files, read, nonRegular = [] }) => {
-  const nonFiles = new Set(nonRegular);
-  return files.filter((file) => file.endsWith(MODEL_SUFFIX)).flatMap((file) => {
-    const { error } = loadModel(file, read, nonFiles);
-    return error === undefined ? [] : [finding(file, "The state machine table is invalid.", error)];
+const parsedModel = (file, input, nonFiles) => {
+  const cached = input.cache?.get(file);
+  if (cached) return cached;
+  const doc = readDocument(file, input.read, nonFiles);
+  const model = doc.value;
+  let error = doc.error ?? shapeError(model);
+  if (!error) {
+    const states = new Set(model.states);
+    const index = model.transitions.findIndex((t) => !knownTransition(t, states));
+    if (index >= 0) error = `Declare a known from state, a named event, and a known to state for transition ${index + 1}.`;
+  }
+  const result = { model, validity: error };
+  input.cache?.set(file, result);
+  return result;
+};
+
+const deterministicTable = (parsed) => {
+  if (parsed.table) return;
+  const { model } = parsed;
+  parsed.table = new Map(model.states.map((s) => [s, new Map()]));
+  for (const t of model.transitions) {
+    const events = parsed.table.get(t.from);
+    if (events.has(t.event)) parsed.determinism ??= `Give state "${t.from}" one destination for event "${t.event}".`;
+    events.set(t.event, t.to);
+  }
+};
+
+const unreachable = (model) => {
+  const edges = new Map(model.states.map((s) => [s, []]));
+  for (const t of model.transitions) edges.get(t.from).push(t.to);
+  const reached = new Set([model.initial]);
+  for (const state of reached) for (const next of edges.get(state)) reached.add(next);
+  const unused = model.states.filter((s) => !reached.has(s));
+  return unused.length ? `Connect these states to the initial state or remove them: ${unused.join(", ")}.` : undefined;
+};
+
+const tableIssue = (parsed, mode) => {
+  if (mode === "validity" || parsed.validity) return mode === "validity" ? parsed.validity : undefined;
+  if (mode === "reachability") return unreachable(parsed.model);
+  deterministicTable(parsed);
+  return parsed.determinism;
+};
+
+const tables = (mode) => (input) => {
+  const nonFiles = new Set(input.nonRegular);
+  return input.files.filter((file) => file.endsWith(MODEL_SUFFIX)).flatMap((file) => {
+    const parsed = parsedModel(file, input, nonFiles);
+    if (parsed.validity && mode !== "validity") input.incomplete?.(`Cannot check ${mode} until ${file} contains a valid transition table.`);
+    const error = tableIssue(parsed, mode);
+    return error ? [finding(file, "The state machine table is invalid.", error)] : [];
   });
 };
 
@@ -83,18 +98,21 @@ const traceError = (trace, model) => {
   return undefined;
 };
 
-const traces = ({ files, read, nonRegular = [] }) => {
+const traces = (input) => {
+  const { files, read, nonRegular = [] } = input;
   const known = new Set(files);
   const nonFiles = new Set(nonRegular);
   return files.filter((file) => file.endsWith(MODEL_SUFFIX)).flatMap((modelFile) => {
     const file = modelFile.slice(0, -MODEL_SUFFIX.length) + TRACE_SUFFIX;
     if (!known.has(file)) return [];
-    const model = loadModel(modelFile, read, nonFiles);
-    if (model.error !== undefined) return [finding(modelFile, "The trace needs a valid state machine table.", model.error)];
+    const parsed = parsedModel(modelFile, input, nonFiles);
+    const error = parsed.validity ?? tableIssue(parsed, "determinism") ?? tableIssue(parsed, "reachability");
+    if (error) return [finding(modelFile, "The trace needs a valid state machine table.", error)];
+    const model = { initial: parsed.model.initial, table: parsed.table };
     const doc = readDocument(file, read, nonFiles);
-    const error = doc.error ?? traceError(doc.value, model);
-    return error === undefined ? [] : [finding(file, "The runtime trace does not match the state machine table.", error)];
+    const mismatch = doc.error ?? traceError(doc.value, model);
+    return mismatch === undefined ? [] : [finding(file, "The runtime trace does not match the state machine table.", mismatch)];
   });
 };
 
-export default { tables, traces };
+export default { validity: tables("validity"), determinism: tables("determinism"), reachability: tables("reachability"), traces };

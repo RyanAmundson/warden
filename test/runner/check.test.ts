@@ -2212,7 +2212,7 @@ describe("performance: run records and input size", () => {
     expect((await check({ paths: ["b.ts"], tier: "edit" })).code).toBe(0);
     const [first, second] = (await costs()).filter((e) => e.guardrail === "run") as Record<string, unknown>[];
     const rules = first?.rules as Record<string, number>;
-    expect(Object.keys(rules).sort()).toEqual(["legacy-script", "local-no-event", "local-no-var", "warden-no-comments", "warden-no-suppressions"]);
+    expect(Object.keys(rules).sort()).toEqual(["legacy-script", "local-no-event", "local-no-var", "warden-no-comments", "warden-no-inline-suppressions", "warden-no-skipped-tests"]);
     const passes = first?.passes as Record<string, number>;
     expect(Object.keys(passes)).toEqual(["eslint"]);
     const steps = first?.steps as Record<string, number>;
@@ -2222,7 +2222,7 @@ describe("performance: run records and input size", () => {
     expect(Object.values(steps).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(first?.ms as number);
     expect(first?.cachedRules).toEqual([]);
     expect(Object.keys(second?.rules as Record<string, number>)).toEqual(["legacy-script"]);
-    expect((second?.cachedRules as string[]).sort()).toEqual(["local-no-event", "local-no-var", "warden-no-comments", "warden-no-suppressions"]);
+    expect((second?.cachedRules as string[]).sort()).toEqual(["local-no-event", "local-no-var", "warden-no-comments", "warden-no-inline-suppressions", "warden-no-skipped-tests"]);
   });
 
   it("a check appends its steps in order as it runs", async () => {
