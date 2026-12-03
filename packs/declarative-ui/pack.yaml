@@ -21,6 +21,7 @@ practices:
     conflictsWith: []
     guardrails:
       - id: declarative-ui-subscribe-in-effect
+        target: { selector: "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/])", description: "No React effect call in scope." }
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
@@ -30,7 +31,7 @@ practices:
           - selector: "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/]) CallExpression[callee.property.name='subscribe']"
             message: "A react-effect never subscribes. Read the observable with a bridge-hook such as useObservableState."
         mustFail: "import { useEffect, useState } from \"react\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>): number => {\n  const [n, setN] = useState(0);\n  useEffect(() => {\n    const s = n$.subscribe(setN);\n    return () => s.unsubscribe();\n  }, [n$]);\n  return n;\n};\n"
-        mustPass: "import { useObservableState } from \"observable-hooks\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>): number => useObservableState(n$, 0);\n"
+        mustPass: "import { useEffect } from \"react\";\nexport const useTick = (tick: () => void) => useEffect(tick, [tick]);\nimport { useObservableState } from \"observable-hooks\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>): number => useObservableState(n$, 0);\n"
   - id: declarative-ui-derives-while-rendering
     statement: A react-effect never sets view-state directly in its body; a value derived from inputs is computed while rendering.
     terms: [react-effect, view-state]
@@ -38,6 +39,7 @@ practices:
     conflictsWith: []
     guardrails:
       - id: declarative-ui-set-in-effect
+        target: { selector: "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/])", description: "No React effect call in scope." }
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000

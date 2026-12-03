@@ -84,7 +84,7 @@ function applyRuleBaseline(r: RunResult, entries: Record<string, number>, files:
 const ratcheted = (results: RunResult[], next: Baseline, files: string[], options: RatchetOptions): Violation[] => {
   const failures: Violation[] = [];
   for (const r of results) {
-    if (r.status === "killed" || r.status === "error" || r.guardrail === PARSE_ERROR) continue;
+    if (r.status === "not-applicable" || r.status === "killed" || r.status === "error" || r.guardrail === PARSE_ERROR) continue;
     const entries = next[r.guardrail] ?? {};
     failures.push(...applyRuleBaseline(r, entries, files, options));
     next[r.guardrail] = entries;

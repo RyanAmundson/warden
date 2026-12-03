@@ -41,20 +41,20 @@ const propertiesOf = (pack) => {
     return isRecord(properties) ? properties : {};
 };
 const defaultOf = (property) => isRecord(property) ? property.default : undefined;
-const valuesFor = (key, properties, settings) => {
+const valuesFor = (key, properties, settings, enabling) => {
     const fallback = defaultOf(properties[key]);
     const value = settings?.[key] ?? fallback;
-    if (canonicalJson(value ?? null) !== canonicalJson(fallback ?? null))
+    if (!enabling && canonicalJson(value ?? null) !== canonicalJson(fallback ?? null))
         return undefined;
     return (Array.isArray(value) ? value : [value]).map(String);
 };
-const fileGlobs = (pattern, pack, settings) => {
+const fileGlobs = (pattern, pack, settings, enabling) => {
     const properties = propertiesOf(pack);
     let globs = [pattern];
     for (const [placeholder, key] of pattern.matchAll(PLACEHOLDER)) {
         if (key === undefined || !(key in properties))
             continue;
-        const values = valuesFor(key, properties, settings);
+        const values = valuesFor(key, properties, settings, enabling);
         if (values === undefined)
             return undefined;
         globs = globs.flatMap((glob) => values.map((v) => posix.normalize(glob.replace(placeholder, () => v))));
@@ -71,32 +71,50 @@ const lazyFiles = (root, mergeBase) => {
     return { now, before };
 };
 const missingFile = (pattern, w) => {
-    const globs = fileGlobs(pattern, w.pack, w.settings);
+    const globs = fileGlobs(pattern, w.pack, w.settings, w.enabling);
     if (globs === undefined)
         return undefined;
-    const found = (files, onDisk) => globs.some((glob) => files.some((file) => matchesPath(file, glob) && (!onDisk || readSnapshot(pathExists(join(w.root, file))))));
-    return found(w.now(), true) || found(w.before(), false) ? undefined : named(globs);
+    const found = (glob) => w.now().some((file) => matchesPath(file, glob) && readSnapshot(pathExists(join(w.root, file)))) ||
+        w.before().some((file) => matchesPath(file, glob));
+    const absent = globs.filter((glob) => !found(glob));
+    if (!globs.length)
+        return `a project path for ${pattern} in pack ${w.pack.id}`;
+    if (w.enabling)
+        return absent.map((glob) => named([glob])).join(" and ") || undefined;
+    return absent.length === globs.length ? named(globs) : undefined;
+};
+const missingCompanion = ({ suffix, beside }, w) => {
+    const paired = (files) => {
+        const existing = new Set(files);
+        return files.some((file) => file.endsWith(beside) && existing.has(file.slice(0, -beside.length) + suffix));
+    };
+    const candidates = w.now().filter((file) => (file.endsWith(suffix) || file.endsWith(beside)) && readSnapshot(pathExists(join(w.root, file))));
+    return paired(candidates) || paired(w.before()) ? undefined : `a *${suffix} beside its matching *${beside}`;
+};
+const hasUnitLayout = (w) => !!w.set.config.units?.some((unit) => w.set.config.unitKinds?.[unit.kind]?.layout !== undefined);
+const missingUnit = (need, w) => {
+    if ("unitLayout" in need)
+        return hasUnitLayout(w) ? undefined : "layout patterns for a declared Unit kind in .warden/config.yaml";
+    if ("units" in need && !w.set.config.units?.length)
+        return "a Unit under units in .warden/config.yaml";
+    return undefined;
 };
 const missingNeed = (g, need, w) => {
-    if ("units" in need)
-        return w.set.config.units === undefined ? "a Unit under units in .warden/config.yaml" : undefined;
+    if ("companion" in need)
+        return missingCompanion(need.companion, w);
     if ("setting" in need)
         return isEmpty(w.settings?.[need.setting]) ? `a value for the ${need.setting} setting of pack ${w.pack.id} in .warden/config.yaml` : undefined;
     if ("file" in need)
         return missingFile(need.file, w);
-    return missingTool(g, need);
+    return missingUnit(need, w) ?? missingTool(g, need);
 };
-const firstMissing = (g, w) => {
-    for (const need of needsOf(g)) {
-        const thing = missingNeed(g, need, w);
-        if (thing !== undefined)
-            return thing;
-    }
-    return undefined;
+const missingInputs = (g, w) => {
+    const missing = needsOf(g).flatMap((need) => missingNeed(g, need, w) ?? []);
+    return missing.length ? missing.join(" and ") : undefined;
 };
 const needsTypes = (g, waiting) => !waiting.has(g.id) && g.kind !== "instruction" && prefixOf(g) === "tsc";
 const noteWaits = (g, w) => {
-    const thing = firstMissing(g, w);
+    const thing = missingInputs(g, w);
     if (thing !== undefined)
         w.waiting.set(g.id, thing);
     if (w.untyped && needsTypes(g, w.waiting))
@@ -108,9 +126,9 @@ const notePack = (pack, state) => {
     for (const g of pack.practices.flatMap((x) => x.guardrails).filter(state.applies))
         noteWaits(g, w);
 };
-export function waitingRules(set, root, { mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true } = {}) {
+export function waitingRules(set, root, { enabling = false, mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true } = {}) {
     const untyped = readSnapshot(pathExists(lockFile)) && !locksTypes(readLockFile(lockFile));
-    const state = { set, root, applies, untyped, waiting: new Map(), ...lazyFiles(root, mergeBase) };
+    const state = { set, root, applies, enabling, untyped, waiting: new Map(), ...lazyFiles(root, mergeBase) };
     for (const pack of set.packs)
         notePack(pack, state);
     return state.waiting;

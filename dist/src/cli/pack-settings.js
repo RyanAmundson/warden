@@ -52,6 +52,9 @@ export async function packSettings(root, project, wardenRoot, publishedPolicy) {
         jev: { ...jevReadiness(), packIds: jevPackIds },
     };
 }
+function invalidSettings(row) {
+    return row.settings !== undefined && (!row.enabled || !isRecord(row.settings) || Array.isArray(row.settings));
+}
 function parseChanges(value) {
     if (!Array.isArray(value) || value.length === 0)
         throw new PackSettingsError(400, "Choose at least one pack change.");
@@ -60,6 +63,8 @@ function parseChanges(value) {
         if (row === null || typeof row !== "object" || typeof row.id !== "string" || typeof row.enabled !== "boolean" || seen.has(row.id)) {
             throw new PackSettingsError(400, "Send each pack ID once with a boolean selection.");
         }
+        if (invalidSettings(row))
+            throw new PackSettingsError(400, "Supply pack settings as an object when enabling the pack.");
         seen.add(row.id);
     }
     return value;
@@ -81,7 +86,21 @@ function requireSupported(available, { wanted, on, turnedOff }) {
             throw new PackSettingsError(422, `Pack ${pack.id} uses ${required}. Turn ${pack.id} off first.`);
     }
 }
-function revisedConfig(root, current, available, wanted) {
+function setPack(document, { root, pack, index, enabled, settings }) {
+    if (index === -1) {
+        const entry = configEntry(root, pack);
+        document.addIn(["packs"], settings ? { ...entry, settings: { ...entry.settings, ...settings } } : entry);
+    }
+    else if (enabled)
+        document.deleteIn(["packs", index, "enabled"]);
+    else
+        document.setIn(["packs", index, "enabled"], false);
+    if (index >= 0 && settings) {
+        for (const [key, value] of Object.entries(settings))
+            document.setIn(["packs", index, "settings", key], value);
+    }
+}
+function revisedConfig(root, current, available, { wanted, changes }) {
     const packs = new Map(available.map(({ row, pack }) => [row.id, { row, pack }]));
     const document = parseDocument(current.text);
     let changed = false;
@@ -91,15 +110,11 @@ function revisedConfig(root, current, available, wanted) {
             throw new PackSettingsError(422, `Pack ${id} is unavailable for this project.`);
         if (id === "core" && !enabled)
             throw new PackSettingsError(422, "Core protects the other rules and must stay enabled.");
-        if (found.row.on === enabled)
+        const settings = changes.find((change) => change.id === id)?.settings;
+        if (found.row.on === enabled && !settings)
             continue;
         const index = current.config.packs.findIndex((entry) => entry.id === id);
-        if (index === -1)
-            document.addIn(["packs"], configEntry(root, found.pack));
-        else if (enabled)
-            document.deleteIn(["packs", index, "enabled"]);
-        else
-            document.setIn(["packs", index, "enabled"], false);
+        setPack(document, { root, pack: found.pack, index, enabled, settings });
         changed = true;
     }
     return changed ? String(document) : undefined;
@@ -111,11 +126,14 @@ async function editPacks(root, wardenRoot, current, change) {
     const available = await packCatalog(root, wardenRoot, current.text, current.folder);
     const selection = selectPacks(available, changes);
     requireSupported(available, selection);
-    const output = revisedConfig(root, current, available, selection.wanted);
+    const output = revisedConfig(root, current, available, { wanted: selection.wanted, changes });
     if (output === undefined)
         return undefined;
-    await loadRecords(root, wardenRoot, output, current.folder);
-    return output;
+    const set = await loadRecords(root, wardenRoot, output, current.folder);
+    const enabled = set.packs.filter((pack) => selection.wanted.get(pack.id));
+    const rules = new Set(enabled.flatMap((pack) => pack.practices.flatMap((p) => p.guardrails)));
+    const waiting = waitingRules(set, root, { enabling: true, applies: (rule) => rules.has(rule), lockFile: join(current.folder, "lock.json") });
+    return { config: output, waiting: Object.fromEntries(waiting) };
 }
 export async function draftPackSettings(root, wardenRoot, publishedPolicy, request) {
     const current = readPolicyConfig(publishedPolicy, request.project);
@@ -123,7 +141,7 @@ export async function draftPackSettings(root, wardenRoot, publishedPolicy, reque
     if (readPolicyConfig(publishedPolicy, request.project).revision !== current.revision) {
         throw new PackSettingsError(409, "The config changed. Reload Checks before preparing a draft.");
     }
-    return config === undefined ? { changed: false } : { changed: true, config };
+    return config === undefined ? { changed: false } : { changed: true, ...config };
 }
 export async function savePackSettings(root, project, wardenRoot, { revision, input }) {
     const current = readConfig(root, project);
@@ -138,7 +156,7 @@ export async function savePackSettings(root, project, wardenRoot, { revision, in
     const fd = readSnapshot(fileDescriptor(temp, "wx", current.stat.mode & 0o777));
     try {
         try {
-            writeFileSync(fd, output);
+            writeFileSync(fd, output.config);
         }
         finally {
             readSnapshot(releaseDescriptor(fd));
@@ -149,7 +167,7 @@ export async function savePackSettings(root, project, wardenRoot, { revision, in
         unlinkSync(temp);
         throw error;
     }
-    return { changed: true };
+    return { changed: true, ...(Object.keys(output.waiting).length ? { waiting: output.waiting } : {}) };
 }
 export async function settingsBody(request) {
     if (request.headers.origin !== `http://${request.headers.host}` || request.headers["content-type"] !== "application/json") {

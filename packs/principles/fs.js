@@ -196,6 +196,7 @@ const singleImplementation = (input) => {
     for (const [name, where] of interfacesIn(ts, unit)) append(declared, name, where);
     for (const [name, where] of classesIn(ts, unit)) append(classes, name, where);
   }
+  if (![...declared.keys()].some((name) => classes.has(name))) input.notApplicable?.("No scoped interface has an explicitly implementing class.");
   const candidates = [...declared].filter(([name, ds]) => ds.length === 1 && !ds[0].port && (classes.get(name) ?? []).length === 1 && !classes.get(name)[0].test);
   const literals = candidates.length === 0 ? new Map() : literalImplementations(ts, files, new Set(candidates.map(([name]) => name)));
   return candidates

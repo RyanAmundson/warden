@@ -101,6 +101,7 @@ export function computeLock(set, generated, sources, warden) {
                 budgetMs: g.budgetMs,
                 version: g.version,
                 implementation: g.implementation,
+                ...(g.target === undefined ? {} : { target: g.target }),
                 options: g.options ?? null,
                 runs: [...g.runs].sort(),
                 paths: g.scope === "project" ? [] : [...paths].sort(),

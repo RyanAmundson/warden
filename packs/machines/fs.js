@@ -75,7 +75,9 @@ const tableIssue = (parsed, mode) => {
 
 const tables = (mode) => (input) => {
   const nonFiles = new Set(input.nonRegular);
-  return input.files.filter((file) => file.endsWith(MODEL_SUFFIX)).flatMap((file) => {
+  const models = input.files.filter((file) => file.endsWith(MODEL_SUFFIX));
+  if (!models.length) input.notApplicable?.("No machine table in scope.");
+  return models.flatMap((file) => {
     const parsed = parsedModel(file, input, nonFiles);
     if (parsed.validity && mode !== "validity") input.incomplete?.(`Cannot check ${mode} until ${file} contains a valid transition table.`);
     const error = tableIssue(parsed, mode);
@@ -102,6 +104,7 @@ const traces = (input) => {
   const { files, read, nonRegular = [] } = input;
   const known = new Set(files);
   const nonFiles = new Set(nonRegular);
+  if (!files.some((file) => file.endsWith(MODEL_SUFFIX) && known.has(file.slice(0, -MODEL_SUFFIX.length) + TRACE_SUFFIX))) input.notApplicable?.("No machine table has a companion trace in scope.");
   return files.filter((file) => file.endsWith(MODEL_SUFFIX)).flatMap((modelFile) => {
     const file = modelFile.slice(0, -MODEL_SUFFIX.length) + TRACE_SUFFIX;
     if (!known.has(file)) return [];

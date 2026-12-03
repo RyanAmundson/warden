@@ -41,11 +41,23 @@ const failedRuleCheck = (run, id, { time, detail }) => {
   return check("fail", id, shown === 0 ? "failed" : `failed · ${plural(shown, "finding")} shown below`, { time, detail });
 };
 
+const skippedOutcome = (recorded, id, detail, ms) => {
+  if (recorded?.status === "not-applicable" || recorded?.status === "needs-input") {
+    const label = recorded.status === "needs-input" ? "Needs input" : "Not applicable";
+    return check("skip", id, `${label} · ${recorded.reason}`, { detail, time: ms === undefined ? "" : elapsed(ms) });
+  }
+};
+
+const ruleTime = (run, id, ms) => run.erroredRules?.includes(id) ? "" : ms === undefined ? "cached" : elapsed(ms);
+
 const ruleCheck = ({ run, failed, timed, details }, id) => {
   const detail = ruleDetail(details, id);
-  const time = run.erroredRules?.includes(id) ? "" : timed[id] === undefined ? "cached" : elapsed(timed[id]);
+  const time = ruleTime(run, id, timed[id]);
+  const recorded = run.ruleOutcomes?.[id];
+  const skipped = skippedOutcome(recorded, id, detail, timed[id]);
+  if (skipped) return skipped;
   if (run.waitingRules?.includes(id)) return check("skip", id, "waiting for what it needs", { detail });
-  if (!failed.has(id)) return check("pass", id, timed[id] === undefined ? "passed, cached result" : "passed", { time, detail });
+  if (recorded ? recorded.status === "pass" : !failed.has(id)) return check("pass", id, timed[id] === undefined ? "passed, cached result" : "passed", { time, detail });
   return failedRuleCheck(run, id, { time, detail });
 };
 
@@ -56,7 +68,7 @@ const noRulesNote = (run) => run.steps?.rules === undefined
 const ruleChecks = (run, details) => {
   const failed = failedRules(run);
   const timed = run.rules ?? {};
-  const ids = [...new Set([...failed, ...Object.keys(timed), ...(run.cachedRules ?? []), ...(run.waitingRules ?? [])])].sort((a, b) => Number(failed.has(b)) - Number(failed.has(a)) || a.localeCompare(b));
+  const ids = [...new Set([...failed, ...Object.keys(run.ruleOutcomes ?? timed), ...(run.cachedRules ?? []), ...(run.waitingRules ?? [])])].sort((a, b) => Number(failed.has(b)) - Number(failed.has(a)) || a.localeCompare(b));
   if (ids.length === 0) return [check("skip", "Rules", noRulesNote(run))];
   return ids.map((id) => ruleCheck({ run, failed, timed, details }, id));
 };

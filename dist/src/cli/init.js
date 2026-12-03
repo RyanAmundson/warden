@@ -94,6 +94,8 @@ async function initialize(root, wardenRoot, config) {
     mkdirSync(join(root, ".warden"), { recursive: true });
     writeFileSync(join(root, CONFIG_PATH), config);
     const compiled = await compile(root, wardenRoot);
+    for (const notice of compiled.notices)
+        process.stderr.write(`${notice}\n`);
     if (compiled.findings.length > 0) {
         throw new RecordError(CONFIG_PATH, "", compiled.findings.map((f) => f.message).join("; "));
     }

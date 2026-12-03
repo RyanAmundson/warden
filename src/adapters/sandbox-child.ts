@@ -1,3 +1,4 @@
+import { targetPlugin } from "./eslint-target.ts";
 import { sandboxTransport } from "./sources/sandbox-transport.ts";
 import { monotonicTime } from "../runner/sources/clock.ts";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.ts";
@@ -107,6 +108,8 @@ const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) =>
   const start = readSnapshot(monotonicTime());
   let found: unknown;
   let problem: string | undefined;
+  let noTarget: string | undefined;
+  const notApplicable = (reason: string): void => { noTarget = reason; };
   const validation: import("../runner/input-receipts.ts").InputValidation[] = [];
   const recordValidation = (result: import("../runner/input-receipts.ts").InputValidation): void => { validation.push(result); };
   const incomplete = (reason: string): void => { problem ??= reason; };
@@ -116,7 +119,7 @@ const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) =>
       treeScope = scope;
       treeCache = new Map();
     }
-    const given = { ...fields, cache: treeCache, incomplete, recordValidation, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
+    const given = { ...fields, cache: treeCache, incomplete, notApplicable, recordValidation, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
     Object.defineProperty(given, "ts", { get: () => require("typescript"), enumerable: true });
     found = check(given);
   } catch (cause) {
@@ -126,7 +129,7 @@ const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) =>
   if (!Array.isArray(found) || !found.every(isFinding)) {
     fail(entry, `${entry.implementation} in ${entry.file} returned ${Array.isArray(found) ? "a list with an item" : typeof found} that is not a finding of the form { file, message, line?, endLine?, doThis? }`);
   }
-  return { found, ms, problem, validation };
+  return { found, ms, problem, noTarget, validation };
 };
 
 interface Pack {
@@ -136,12 +139,19 @@ interface Pack {
 
 const isRule = (value: unknown): value is Rule.RuleModule => isRecord(value) && typeof value.create === "function";
 
-const pluginsOf = async (entries: Entry[]): Promise<Record<string, Pack>> => {
+const pluginsOf = async (entries: Entry[], active: Set<string>): Promise<Record<string, Pack>> => {
   const plugins: Record<string, Pack> = {};
   for (const e of entries) {
     const rule = await load(e);
     if (!isRule(rule)) fail(e, `${e.implementation} in ${e.file} is not an ESLint rule`);
-    (plugins[e.namespace] ??= { meta: { name: e.namespace }, rules: {} }).rules[e.name] = rule;
+    (plugins[e.namespace] ??= { meta: { name: e.namespace }, rules: {} }).rules[e.name] = {
+      ...rule,
+      create(context) {
+        const listeners = rule.create(context);
+        if (Object.keys(listeners).length) active.add(`${e.namespace}/${e.name}`);
+        return listeners;
+      },
+    };
   }
   return plugins;
 };
@@ -159,10 +169,11 @@ const lint = async ({ root, entries, config, texts }: LintJob): Promise<unknown>
       return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
     },
   };
-  const plugins = await pluginsOf(entries);
+  const active = new Set<string>();
+  const plugins = await pluginsOf(entries, active);
   const linter = new Linter({ cwd: root });
   const configs: ESLintTypes.Config[] = [
-    { plugins },
+    { plugins: { ...plugins, ...targetPlugin(config) } },
     { files: ["**/*.{ts,tsx,mts,cts}"], languageOptions: { parser: tseslint.parser } },
     { files: [".claude/workflows/**/*.mjs"], languageOptions: { parser: workflowParser } },
     { linterOptions: { noInlineConfig: true } },
@@ -171,6 +182,7 @@ const lint = async ({ root, entries, config, texts }: LintJob): Promise<unknown>
   ];
   const results: unknown[] = [];
   for (const [file, text] of Object.entries(texts)) {
+    active.clear();
     const filePath = join(root, file);
     const options = { filename: filePath, fix: false, stats: true, allowInlineConfig: false };
     let messages: ESLintTypes.LintMessage[] = [];
@@ -182,7 +194,7 @@ const lint = async ({ root, entries, config, texts }: LintJob): Promise<unknown>
       fail(e, `${e.implementation} in ${e.file} threw while linting ${file}: ${causeOf(cause)}`);
     }
     if (messages.some((m) => m.ruleId === null && m.fatal !== true && m.message.startsWith("No matching configuration found"))) continue;
-    results.push({ filePath, messages, source: messages.length > 0 ? text : undefined, stats: { times: linter.getTimes() } });
+    results.push({ filePath, messages, activeRules: [...active], source: messages.length > 0 ? text : undefined, stats: { times: linter.getTimes() } });
   }
   return { results };
 };

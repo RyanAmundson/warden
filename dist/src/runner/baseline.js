@@ -72,7 +72,7 @@ function applyRuleBaseline(r, entries, files, options) {
 const ratcheted = (results, next, files, options) => {
     const failures = [];
     for (const r of results) {
-        if (r.status === "killed" || r.status === "error" || r.guardrail === PARSE_ERROR)
+        if (r.status === "not-applicable" || r.status === "killed" || r.status === "error" || r.guardrail === PARSE_ERROR)
             continue;
         const entries = next[r.guardrail] ?? {};
         failures.push(...applyRuleBaseline(r, entries, files, options));

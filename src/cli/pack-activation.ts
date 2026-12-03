@@ -67,7 +67,7 @@ export function stagePackActivation(entry: EnrolledProject, wardenRoot: string, 
     if (readSnapshot(pathExists(dir))) throw new PackSettingsError(409, "Finish or discard the pending pack change.");
     const base = activeRevision(entry);
     const draft = await draftPackSettings(entry.root, wardenRoot, enrollmentPolicyDir(entry.dir), { project: entry.project, revision, input });
-    if (draft.config === undefined) return { changed: false };
+    if (!("config" in draft)) return { changed: false };
     mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
     const scratch = readSnapshot(temporaryDirectory(join(dirname(dir), ".prepare-")));
     try {
@@ -79,7 +79,7 @@ export function stagePackActivation(entry: EnrolledProject, wardenRoot: string, 
       if (activeRevision(entry) !== base) throw new PackSettingsError(409, "The active policy changed. Reload Checks and try again.");
       writeFileSync(join(scratch, metadata), base);
       renameSync(scratch, dir);
-      return { changed: true };
+      return { changed: true, ...(Object.keys(draft.waiting).length ? { waiting: draft.waiting } : {}) };
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
@@ -155,12 +155,12 @@ const editRules = (proposed: string): string[] => {
 
 const everyRuleChecked = (receipt: Evidence, rules: string[]): boolean => {
   const checked = new Set([...Object.keys(receipt.rules ?? {}), ...receipt.cachedRules ?? []]);
-  return receipt.outcome === "ran" && receipt.exit === 0 && rules.length === 4 && checked.size === rules.length && rules.every((id) => checked.has(id));
+  return receipt.outcome === "ran" && receipt.exit === 0 && rules.length > 0 && checked.size === rules.length && rules.every((id) => checked.has(id));
 };
 
 function assertComplete(receipt: Evidence, rules: string[]): void {
   if (!everyRuleChecked(receipt, rules) || receipt.killedRules?.length || receipt.erroredRules?.length) {
-    throw new PackSettingsError(422, receipt.next ?? "Warden could not complete all four Collection Folders rules. Retry the signed change from Checks.");
+    throw new PackSettingsError(422, receipt.next ?? "Warden could not complete all enabled Collection Folders rules. Retry the signed change from Checks.");
   }
 }
 

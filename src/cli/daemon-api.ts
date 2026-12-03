@@ -87,9 +87,20 @@ const statusesOf = (run: Evidence) => ({
 const statusOf = (id: string, { failures, killed, errored }: ReturnType<typeof statusesOf>): string =>
   errored.has(id) ? "Could not run" : killed.has(id) ? "Timed out" : failures.has(id) ? "Findings" : "Passed";
 
+function recordOutcomes(run: Evidence, results: Map<string, CheckResult>): void {
+  const labels = { pass: "Passed", fail: "Findings", error: "Could not run", killed: "Timed out", "not-applicable": "Not applicable", "needs-input": "Needs input" };
+  for (const [id, outcome] of Object.entries(run.ruleOutcomes ?? {})) {
+    results.set(id, { at: run.at, ...(run.run ? { run: run.run } : {}), status: labels[outcome.status], ...(outcome.reason ? { reason: outcome.reason } : {}) });
+  }
+}
+
 const checkResults = (runs: Evidence[]): Map<string, CheckResult> => {
   const results = new Map<string, CheckResult>();
   for (const run of runs) {
+    if (run.ruleOutcomes && (run.outcome === "ran" || run.outcome === "empty")) {
+      recordOutcomes(run, results);
+      continue;
+    }
     if (run.outcome !== "ran") continue;
     const status = statusesOf(run);
     for (const id of new Set([...Object.keys(run.rules ?? {}), ...status.failures, ...status.killed, ...status.errored])) {

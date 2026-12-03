@@ -90,6 +90,11 @@ const usageError = (g: Guardrail, command: string, output: string): RecordError 
 const hasReviewInputs = (g: Guardrail, ctx: RunContext): boolean =>
   isBundledReview(g) && ctx.comparisonCommit !== undefined && ctx.settingsOf !== undefined;
 
+function successful(g: Guardrail, output: string, ms: number): RunResult {
+  const reason = /^WARDEN_NOT_APPLICABLE (.+)$/m.exec(output)?.[1];
+  return { guardrail: g.id, violations: [], ms, ...(reason ? { status: "not-applicable", problem: reason } : { status: "pass" }) };
+}
+
 const runOne = async (g: Guardrail, ctx: RunContext): Promise<RunResult> => {
   if (hasReviewInputs(g, ctx)) return lastValueFrom(reviewExecution(g, ctx, spawnBudgeted));
   const shared = sharedPackCommand(g, ctx, spawnOptions(g, ctx), spawnBudgeted);
@@ -101,7 +106,7 @@ const runOne = async (g: Guardrail, ctx: RunContext): Promise<RunResult> => {
     const recovery = review ? { recovery: `run warden review verify --base ${shellWord(base)} to verify the committed change in bounded scopes.` } : {};
     return { guardrail: g.id, status: "killed", violations: [], ms, command, ...recovery };
   }
-  if (code === 0) return { guardrail: g.id, status: "pass", violations: [], ms };
+  if (code === 0) return successful(g, output, ms);
   if (code === 2) throw usageError(g, command, output);
   return {
     guardrail: g.id,

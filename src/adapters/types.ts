@@ -41,7 +41,7 @@ export interface RunResult {
   inputs?: RuleInputs;
   review?: ReviewVerification;
   guardrail: string;
-  status: "pass" | "fail" | "killed" | "error";
+  status: "pass" | "fail" | "killed" | "error" | "not-applicable";
   problem?: string;
   violations: Violation[];
   ms: number;
@@ -55,6 +55,11 @@ export interface RunResult {
   inputShas?: ReadonlyMap<string, string>;
   judgedFiles?: ReadonlyMap<string, string>;
   judgment?: { model: string; input: string; probability: number; verdict: "pass" | "fail" | "needs-review"; source: "live" | "cache"; liveMs: number };
+}
+
+export function checkedTarget(violations: Violation[], eligible: boolean, reason: string): Pick<RunResult, "status" | "problem"> {
+  if (violations.length) return { status: "fail" };
+  return eligible ? { status: "pass" } : { status: "not-applicable", problem: reason };
 }
 
 export interface RunContext {

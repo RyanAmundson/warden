@@ -174,6 +174,19 @@ describe("tsc adapter", () => {
     });
   });
 
+  it("reports a project with no included source files as not applicable", async () => {
+    await withProject(async (root) => {
+      await writeFile(join(root, "tsconfig.json"), JSON.stringify({ include: ["missing/**/*.ts"] }));
+      const g = guardrail("returns", "tsc:noImplicitReturns");
+      await emitInto(root, [g]);
+      const results = await tscAdapter.run([g], [], ctxFor(root));
+      expect(results.map(({ status, problem }) => [status, problem])).toEqual([
+        ["not-applicable", "The TypeScript project includes no source files."],
+        ["not-applicable", "The TypeScript project includes no source files."],
+      ]);
+    });
+  });
+
   it("emits a relative extends and identical output from different roots", () => {
     const g = guardrail("strict-null", "tsc:strictNullChecks");
     const a = tscAdapter.emit([g], { ...set, root: "/tmp/one" });

@@ -12,7 +12,9 @@ const listOr = (name, value, fallback) => {
         return value;
     throw new Error(`tool-registration setting ${name} must be a list of strings`);
 };
-const report = ({ guardrail, registrations, reported, violations }, file, tool, command) => {
+const report = (scene, file, tool, command) => {
+    scene.checked += 1;
+    const { guardrail, registrations, reported, violations } = scene;
     if (registrations.has(command) || reported.has(command))
         return;
     reported.add(command);
@@ -78,9 +80,10 @@ const finished = (scene, start) => ({
 const check = async (registry, g) => {
     const start = readSnapshot(monotonicTime());
     const scope = await scopeOf(registry, g);
-    const scene = { guardrail: g, ctx: registry.ctx, available: registry.available, registrations: registry.registrations, violations: [], reported: new Set() };
+    const scene = { checked: 0, guardrail: g, ctx: registry.ctx, available: registry.available, registrations: registry.registrations, violations: [], reported: new Set() };
     await judge(scene, scope);
-    return finished(scene, start);
+    const result = finished(scene, start);
+    return scene.checked ? result : { ...result, status: "not-applicable", problem: "No new tool was introduced in the comparison." };
 };
 export const toolRegistrationAdapter = {
     id: "tool",

@@ -4,7 +4,8 @@ const importsOf = (imports, file) => imports.get(file) ?? [];
 
 const dirOf = (file) => file.slice(0, file.lastIndexOf("/"));
 
-const runsConformance = ({ files, all, imports, settings }) => {
+const runsConformance = ({ files, all, imports, settings, notApplicable }) => {
+  let checked = false;
   const tests = new Map();
   for (const file of all) {
     if (!isTest(file)) continue;
@@ -12,10 +13,11 @@ const runsConformance = ({ files, all, imports, settings }) => {
     list.push(file);
     tests.set(dirOf(file), list);
   }
-  return groupsIn(files, settings).flatMap((group) => {
+  const findings = groupsIn(files, settings).flatMap((group) => {
     const suite = conformanceOf(group);
     const factories = group.files.filter((f) => /^(adapters\/[^/]+\/)?create$/.test(stem(f).slice(group.dir.length + 1)));
     return factories.flatMap((create) => {
+      checked = true;
       const dir = dirOf(create);
       const runs = (tests.get(dir) ?? []).some((test) => {
         const targets = importsOf(imports, test).map((e) => e.target);
@@ -25,6 +27,8 @@ const runsConformance = ({ files, all, imports, settings }) => {
       return [{ file: create, message: `${create} has no test that runs ${suite}.`, doThis: `Add ${dir}/create.test.ts, which imports the conformance suite and create, and calls the suite with create.` }];
     });
   });
+  if (!checked) notApplicable?.("No configured group has a scoped implementation factory.");
+  return findings;
 };
 
 const itemOf = (file, collections) => {
@@ -57,8 +61,9 @@ const groupsUsing = (items, { all, imports, settings }) => {
   return users;
 };
 
-const sharedByTwoGroups = ({ files, all, imports, settings }) => {
+const sharedByTwoGroups = ({ files, all, imports, settings, notApplicable }) => {
   const items = itemsIn(files, settings);
+  if (!items.size) notApplicable?.("No item from a configured technical collection is in scope.");
   const users = groupsUsing(items, { all, imports, settings });
   return [...items].flatMap(([item, file]) => {
     const n = users.get(item).size;
@@ -115,19 +120,25 @@ const cycles = (edges) => {
   return component;
 };
 
-const acyclicGroups = ({ files, imports, settings }) => {
+const groupEdges = ({ files, imports, settings }) => {
   const edges = new Map();
   for (const file of files) {
     const from = groupOf(file, settings);
     if (from === undefined || isTest(file) || isCompositionRoot(file, settings)) continue;
+    const out = edges.get(from.dir) ?? new Map();
+    edges.set(from.dir, out);
     for (const { target, line } of importsOf(imports, file)) {
       const to = groupOf(target, settings);
       if (to === undefined || to.dir === from.dir) continue;
-      const out = edges.get(from.dir) ?? new Map();
       out.set(to.dir, [...(out.get(to.dir) ?? []), { file, line }]);
-      edges.set(from.dir, out);
     }
   }
+  return edges;
+};
+
+const acyclicGroups = (input) => {
+  const edges = groupEdges(input);
+  if (!edges.size) input.notApplicable?.("No configured group has production code in scope.");
   const component = cycles(edges);
   return [...edges].flatMap(([from, out]) =>
     [...out]

@@ -91,7 +91,7 @@ const timed = async (b, n, count) => {
     const times = [];
     for (let i = 0; i < count; i++) {
         b.signal?.throwIfAborted();
-        const results = await runGuardrails(scenario, [b.s.g], b.files, b.ctx);
+        const results = await runGuardrails(scenario, [b.s.g], b.files, b.s.g.exampleToolCommands ? { ...b.ctx, toolCommands: b.s.g.exampleToolCommands } : b.ctx);
         b.signal?.throwIfAborted();
         refuseFailed(b, results.find((r) => r.status !== "pass"));
         const own = results.find((r) => r.guardrail === b.s.g.id);

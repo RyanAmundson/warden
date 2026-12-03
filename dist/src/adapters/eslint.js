@@ -9,9 +9,10 @@ import { sha256 } from "../compiler/lock.js";
 import { RecordError } from "../records/load.js";
 import { pathGroups } from "../records/paths.js";
 import { BOM, NO_COMMENTS, NO_SUPPRESSIONS, doThisFor, rewrite, shippedDoThis } from "./eslint-hints.js";
+import { isProbe, probeId, targetPlugin } from "./eslint-target.js";
 import { packEntry, targetOf } from "./pack-code.js";
 import { inSandbox } from "./sandbox.js";
-import { PARSE_ERROR } from "./types.js";
+import { checkedTarget, PARSE_ERROR } from "./types.js";
 const RULES_PATH = ".warden/generated/eslint.rules.json";
 export const BATCH_FILES = 500;
 const isPluginRule = (rule) => rule.includes("/");
@@ -66,7 +67,7 @@ const makeLinter = async (gs, entries, ctx) => {
             return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
         },
     };
-    const plugins = { warden: plugin };
+    const plugins = { warden: plugin, ...targetPlugin(entries) };
     for (const g of gs) {
         const target = targetOf(g);
         if (isPluginRule(target))
@@ -143,7 +144,7 @@ const lintInSandbox = async (gs, entries, files, ctx) => {
         if (first === undefined)
             continue;
         const ids = new Set(pack.map((c) => `${c.namespace}/${c.name}`));
-        const config = entries.filter((e) => Object.keys(e.rules ?? {}).every((r) => ids.has(r)));
+        const config = entries.filter((e) => Object.keys(e.rules ?? {}).filter((id) => !isProbe(id)).every((r) => ids.has(r)));
         results.push(...(await inSandbox(first, { kind: "eslint", root: ctx.root, entries: pack, config, texts }, unread, { signal: ctx.signal })).results);
     }
     const ms = readSnapshot(monotonicTime()) - start;
@@ -163,9 +164,15 @@ const rulesOf = async (ctx) => {
 };
 const entriesFor = (all, subset) => {
     const owned = new Set(subset.map(ruleId));
-    return all.filter((e) => Object.keys(e.rules ?? {}).every((r) => owned.has(r)));
+    return all.filter((e) => Object.keys(e.rules ?? {}).every((r) => owned.has(r))).map((entry) => {
+        const probes = subset.flatMap((g) => g.target && Object.hasOwn(entry.rules ?? {}, ruleId(g))
+            ? [[probeId(g.id), ["error", g.target.selector]]] : []);
+        return { ...entry, rules: { ...entry.rules, ...Object.fromEntries(probes) } };
+    });
 };
 const tallyOf = (gs, shipped) => ({
+    targeted: new Set(gs.filter((g) => g.target).map(ruleId)),
+    eligible: new Set(),
     namespaces: new Set(shipped.map((g) => targetOf(g).split("/", 1)[0] ?? "")),
     byRule: new Map(gs.map((g) => [ruleId(g), { guardrail: g.id, violations: [] }])),
     parseErrors: [],
@@ -173,10 +180,21 @@ const tallyOf = (gs, shipped) => ({
     judgedFiles: new Map(),
 });
 const shaOf = (result, inputShas, file) => result.messages.some((m) => m.fatal === true) ? undefined : inputShas?.get(file);
+function eligibleFile(tally, result, id) {
+    const bucket = tally.byRule.get(id);
+    if (result.activeRules && !result.activeRules.includes(id))
+        return false;
+    if (!bucket || result.messages.some((m) => m.fatal))
+        return false;
+    return !tally.targeted.has(id) || result.messages.some((m) => m.ruleId === probeId(bucket.guardrail) || m.ruleId === id);
+}
 const judge = (tally, result, file, sha) => {
     for (const pass of result.stats?.times.passes ?? []) {
         for (const [id, t] of Object.entries(pass.rules ?? {})) {
             tally.ruleMs.set(id, (tally.ruleMs.get(id) ?? 0) + t.total);
+            if (!eligibleFile(tally, result, id))
+                continue;
+            tally.eligible.add(id);
             if (sha === undefined)
                 continue;
             const judged = tally.judgedFiles.get(id) ?? new Map();
@@ -212,6 +230,8 @@ const collect = (tally, ctx, result, inputShas) => {
     const lined = { result, file, source: (result.source ?? "").replace(BOM, "") };
     const suppressed = new Set(result.messages.filter((m) => m.ruleId === NO_SUPPRESSIONS).map((m) => `${m.line}:${m.column}`));
     for (const m of result.messages) {
+        if (isProbe(m.ruleId))
+            continue;
         if (m.ruleId === NO_COMMENTS && suppressed.has(`${m.line}:${m.column}`))
             continue;
         if (m.ruleId === null && m.fatal === true)
@@ -238,7 +258,8 @@ const run = async (gs, files, ctx) => {
         const violations = tally.byRule.get(id)?.violations ?? [];
         const judged = tally.judgedFiles.get(id);
         const inputShas = (shippedRule(g) ? shippedRun : localRun)?.inputShas;
-        return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms, shared, ruleMs: tally.ruleMs.get(id) ?? 0, ...(inputShas === undefined ? {} : { inputShas }), ...(judged === undefined ? {} : { judgedFiles: judged }) };
+        const verdict = checkedTarget(violations, tally.eligible.has(id), g.target?.description ?? "No parsed file matched the rule scope.");
+        return { guardrail: g.id, ...verdict, violations, ms, shared, ruleMs: tally.ruleMs.get(id) ?? 0, ...(inputShas === undefined ? {} : { inputShas }), ...(judged === undefined ? {} : { judgedFiles: judged }) };
     });
     return tally.parseErrors.length > 0 ? [...out, { guardrail: PARSE_ERROR, status: "fail", violations: tally.parseErrors, ms, shared }] : out;
 };

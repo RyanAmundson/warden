@@ -29,7 +29,7 @@ function configuredDirectory(root, folder) {
 
 async function scan(root, folder, scripts) {
   const directory = configuredDirectory(root, folder);
-  if (directory === undefined) return;
+  if (directory === undefined) return false;
   const candidates = [];
   for (const entry of readSnapshot(directoryItems(directory, { recursive: true, withFileTypes: true }))) {
     if (!entry.isFile() && !entry.isSymbolicLink()) continue;
@@ -42,13 +42,16 @@ async function scan(root, folder, scripts) {
       if (await hasShebang(file)) scripts.add(relative(root, file));
     }));
   }
+  return true;
 }
 
 try {
   const root = process.cwd();
   const { folders } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
   const scripts = new Set();
-  for (const folder of folders) await scan(root, folder, scripts);
+  let checked = false;
+  for (const folder of folders) if (await scan(root, folder, scripts)) checked = true;
+  if (!checked) console.log("WARDEN_NOT_APPLICABLE No configured output folder exists in this checkout.");
   if (scripts.size > 0) {
     for (const file of [...scripts].sort()) console.error(file);
     console.error(`Found ${scripts.size} script or source file(s). Next action: move these files to the tools that own them.`);

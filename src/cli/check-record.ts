@@ -107,7 +107,7 @@ interface ReportInput {
 }
 
 const printsFeedback = ({ opts, notes, audit }: ReportInput, failed: boolean): boolean =>
-  failed || opts.format === "json" || anyListed(notes, "overBudget") || (opts.format === "text" && anyListed(notes, "waiting")) || (audit && anyListed(notes, "outside"));
+  failed || opts.format === "json" || anyListed(notes, "overBudget") || (opts.format === "text" && (anyListed(notes, "waiting") || Object.values(notes.ruleOutcomes ?? {}).some((r) => r.status === "not-applicable"))) || (audit && anyListed(notes, "outside"));
 
 const agentReport = ({ failures, set, notes }: ReportInput, failed: boolean, advisory: boolean): number => {
   if (failed && !advisory) process.stdout.write(agentNote("PostToolUse", formatFeedback(failures, set, "agent", notes)));
@@ -222,10 +222,12 @@ interface ResultFacts {
   code: number;
 }
 
+const hasVerdict = (judged: Judged): boolean => !judged.notes.ruleOutcomes || Object.values(judged.notes.ruleOutcomes).some((r) => r.status === "pass" || r.status === "fail");
+
 const resultOf = (outcome: Outcome, { audit, judged, failed, code }: ResultFacts): Partial<Evidence> =>
   outcome === "refused" && audit
     ? { result: "fail" }
-    : outcome === "ran" && judged !== undefined
+    : outcome === "ran" && judged !== undefined && (failed || hasVerdict(judged))
       ? { result: failed || (audit && code !== 0) ? "fail" : "pass" }
       : {};
 

@@ -6,6 +6,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     }
     return path;
 };
+import { targetPlugin } from "./eslint-target.js";
 import { sandboxTransport } from "./sources/sandbox-transport.js";
 import { monotonicTime } from "../runner/sources/clock.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
@@ -69,6 +70,8 @@ const tree = async ({ entry, input, scope }, reply) => {
     const start = readSnapshot(monotonicTime());
     let found;
     let problem;
+    let noTarget;
+    const notApplicable = (reason) => { noTarget = reason; };
     const validation = [];
     const recordValidation = (result) => { validation.push(result); };
     const incomplete = (reason) => { problem ??= reason; };
@@ -78,7 +81,7 @@ const tree = async ({ entry, input, scope }, reply) => {
             treeScope = scope;
             treeCache = new Map();
         }
-        const given = { ...fields, cache: treeCache, incomplete, recordValidation, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
+        const given = { ...fields, cache: treeCache, incomplete, notApplicable, recordValidation, read, ...(loads === true ? { load: loadModule } : {}), markdownSections, markdownListLabels, markdownLinks, markdownAnchors, markdownProse, ...(input.imports === undefined ? {} : { imports: new Map(input.imports) }) };
         Object.defineProperty(given, "ts", { get: () => require("typescript"), enumerable: true });
         found = check(given);
     }
@@ -89,16 +92,24 @@ const tree = async ({ entry, input, scope }, reply) => {
     if (!Array.isArray(found) || !found.every(isFinding)) {
         fail(entry, `${entry.implementation} in ${entry.file} returned ${Array.isArray(found) ? "a list with an item" : typeof found} that is not a finding of the form { file, message, line?, endLine?, doThis? }`);
     }
-    return { found, ms, problem, validation };
+    return { found, ms, problem, noTarget, validation };
 };
 const isRule = (value) => isRecord(value) && typeof value.create === "function";
-const pluginsOf = async (entries) => {
+const pluginsOf = async (entries, active) => {
     const plugins = {};
     for (const e of entries) {
         const rule = await load(e);
         if (!isRule(rule))
             fail(e, `${e.implementation} in ${e.file} is not an ESLint rule`);
-        (plugins[e.namespace] ??= { meta: { name: e.namespace }, rules: {} }).rules[e.name] = rule;
+        (plugins[e.namespace] ??= { meta: { name: e.namespace }, rules: {} }).rules[e.name] = {
+            ...rule,
+            create(context) {
+                const listeners = rule.create(context);
+                if (Object.keys(listeners).length)
+                    active.add(`${e.namespace}/${e.name}`);
+                return listeners;
+            },
+        };
     }
     return plugins;
 };
@@ -114,10 +125,11 @@ const lint = async ({ root, entries, config, texts }) => {
             return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
         },
     };
-    const plugins = await pluginsOf(entries);
+    const active = new Set();
+    const plugins = await pluginsOf(entries, active);
     const linter = new Linter({ cwd: root });
     const configs = [
-        { plugins },
+        { plugins: { ...plugins, ...targetPlugin(config) } },
         { files: ["**/*.{ts,tsx,mts,cts}"], languageOptions: { parser: tseslint.parser } },
         { files: [".claude/workflows/**/*.mjs"], languageOptions: { parser: workflowParser } },
         { linterOptions: { noInlineConfig: true } },
@@ -126,6 +138,7 @@ const lint = async ({ root, entries, config, texts }) => {
     ];
     const results = [];
     for (const [file, text] of Object.entries(texts)) {
+        active.clear();
         const filePath = join(root, file);
         const options = { filename: filePath, fix: false, stats: true, allowInlineConfig: false };
         let messages = [];
@@ -140,7 +153,7 @@ const lint = async ({ root, entries, config, texts }) => {
         }
         if (messages.some((m) => m.ruleId === null && m.fatal !== true && m.message.startsWith("No matching configuration found")))
             continue;
-        results.push({ filePath, messages, source: messages.length > 0 ? text : undefined, stats: { times: linter.getTimes() } });
+        results.push({ filePath, messages, activeRules: [...active], source: messages.length > 0 ? text : undefined, stats: { times: linter.getTimes() } });
     }
     return { results };
 };

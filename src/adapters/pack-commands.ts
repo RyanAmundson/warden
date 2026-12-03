@@ -23,6 +23,11 @@ function bundled(g: Guardrail) {
   return entry && entry.target === g.implementation && g.packDir === join(findWardenRoot(), "packs", entry.pack) ? entry : undefined;
 }
 
+function completedRow(row: { problem?: string; noTarget?: string }): Pick<RunResult, "status" | "problem"> {
+  if (row.problem) return { status: "error", problem: row.problem };
+  return row.noTarget ? { status: "not-applicable", problem: row.noTarget } : { status: "pass" };
+}
+
 export function sharedPackCommand(g: Guardrail, ctx: RunContext, options: SpawnOptions, spawn: typeof spawnBudgeted): Promise<RunResult> | undefined {
   const entry = bundled(g);
   if (!entry || !g.packDir) return;
@@ -44,6 +49,6 @@ export function sharedPackCommand(g: Guardrail, ctx: RunContext, options: SpawnO
     const row = JSON.parse(last.slice(marker.length))[entry.mode];
     if (!Array.isArray(row?.findings)) throw new Error(`The pack did not return findings for ${entry.mode}.`);
     if (row.findings.length) return { ...base, status: "fail", violations: row.findings.map((message: string) => ({ guardrail: g.id, file: "", line: 0, message })) };
-    return row.problem ? { ...base, status: "error", problem: row.problem } : { ...base, status: "pass" };
+    return { ...base, ...completedRow(row) };
   });
 }

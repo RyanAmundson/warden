@@ -6,7 +6,7 @@ import { fileBytes } from "../io/sources/file-contents.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GENERATED_TSCONFIG, TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
-import { PARSE_ERROR, type RunContext, type RunResult, type Violation } from "../adapters/types.js";
+import { checkedTarget, PARSE_ERROR, type RunContext, type RunResult, type Violation } from "../adapters/types.js";
 import { LOCK_PATH, sha256 } from "../compiler/lock.js";
 import type { Guardrail, RecordSet, Tier } from "../records/types.js";
 import { projectFiles, projectInventory } from "../runner/baseline.js";
@@ -117,7 +117,7 @@ const fileViolations = (run: LintState, file: LintFile): Violation[] => {
   if (!run.misses.has(file.file)) return cachedOnes(file, expected, run.hits);
   if (file.r === undefined) throw new TypeError(`Warden ran no result for Guardrail ${file.guardrail.id}.`);
   const own = file.r.violations.filter((v) => v.file === file.file);
-  if (!run.unparsed.has(file.file) && sameSource(file.r, own, file.file, expected)) writeCache(run.project, file.key, own, file.r.overBudget === true ? undefined : file.judgedFiles.get(file.file));
+  if (!file.r.overBudget && !run.unparsed.has(file.file) && sameSource(file.r, own, file.file, expected)) writeCache(run.project, file.key, own, file.judgedFiles.get(file.file));
   return own;
 };
 
@@ -133,7 +133,8 @@ const lintResult = (run: LintState, g: Guardrail): RunResult => {
   if (r !== undefined && (r.status === "killed" || r.status === "error")) return r;
   const judgedFiles = new Map(r?.judgedFiles);
   const violations = run.scanned.flatMap((file) => fileViolations(run, { guardrail: g, file, key: lintKey(run, file, g), judgedFiles, r }));
-  return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ...kept(r, judgedFiles) };
+  const verdict = checkedTarget(violations, judgedFiles.size > 0, g.target?.description ?? "No parsed file matched the rule scope.");
+  return { guardrail: g.id, ...verdict, violations, ...kept(r, judgedFiles) };
 };
 
 const sparseError = (g: Guardrail): RunResult => ({
@@ -178,10 +179,11 @@ const merged = (all: [RunResult, ...RunResult[]]): RunResult => {
   const [first, ...others] = all;
   if (others.length === 0) return first;
   const judgedFiles = new Map(all.flatMap((r) => (r.overBudget === true ? [] : [...(r.judgedFiles ?? [])])));
-  const problem = all.find((r) => r.problem !== undefined)?.problem;
   const violations = all.flatMap((r) => r.violations);
-  const status = all.some((r) => r.status === "error") ? "error" : all.some((r) => r.status === "killed") ? "killed" : violations.length > 0 ? "fail" : "pass";
-  return { ...first, status, ...(problem === undefined ? {} : { problem }), violations, judgedFiles, ms: all.reduce((n, r) => n + r.ms, 0) };
+  const status = all.some((r) => r.status === "error") ? "error" : all.some((r) => r.status === "killed") ? "killed" : violations.length > 0 ? "fail" : all.some((r) => r.status === "pass") ? "pass" : "not-applicable";
+  const { problem: _problem, ...base } = first;
+  const problem = all.find((r) => r.status === status)?.problem;
+  return { ...base, status, ...(problem === undefined ? {} : { problem }), violations, judgedFiles, ms: all.reduce((n, r) => n + r.ms, 0) };
 };
 
 export const mergeResults = (results: RunResult[]): RunResult[] => {

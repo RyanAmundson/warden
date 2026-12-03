@@ -147,7 +147,12 @@ const entriesOf = (input) => {
   return result;
 };
 
-const interfaceCheck = (run) => (input) => input.unitStructure ? run(entriesOf(input), input) : [];
+const interfaceCheck = (run) => (input) => {
+  const registry = input.unitStructure && entriesOf(input);
+  if (registry?.entries.length) return run(registry, input);
+  input.notApplicable?.("No Unit declares a public entry.");
+  return [];
+};
 
 const publicEntry = interfaceCheck(({ entries }) => entries.filter((e) => !e.entry)
   .map(({ unit, entryPath, file }) => entryFinding(unit, entryPath, file)));

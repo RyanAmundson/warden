@@ -223,7 +223,7 @@ export async function runExample({ set, g, emitted, source, file, ctx }) {
     const made = [];
     try {
         await writeExample(ctx.root, emitted, tree, made);
-        const results = await runGuardrails(withExampleUnits(set, g, [""]), [g], Object.keys(tree), ctx);
+        const results = await runGuardrails(withExampleUnits(set, g, [""]), [g], Object.keys(tree), g.exampleToolCommands ? { ...ctx, toolCommands: g.exampleToolCommands } : ctx);
         if (results.some((r) => r.guardrail === PARSE_ERROR && r.status === "fail"))
             return "parse-error";
         return statusOf(g, results.find((r) => r.guardrail === g.id));

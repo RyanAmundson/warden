@@ -45,7 +45,7 @@ const kindCounts = (failures, set) => {
 export const failedOf = (failures, notes) => failures.length > 0 || [notes.tampered, notes.killed, notes.errors, notes.unstaged].some((list) => (list ?? []).length > 0);
 const anyListed = (notes, key) => (notes[key] ?? []).length > 0;
 const incomplete = (notes) => [notes.tampered, notes.killed, notes.unstaged, notes.outside].some((list) => (list ?? []).length > 0);
-const printsFeedback = ({ opts, notes, audit }, failed) => failed || opts.format === "json" || anyListed(notes, "overBudget") || (opts.format === "text" && anyListed(notes, "waiting")) || (audit && anyListed(notes, "outside"));
+const printsFeedback = ({ opts, notes, audit }, failed) => failed || opts.format === "json" || anyListed(notes, "overBudget") || (opts.format === "text" && (anyListed(notes, "waiting") || Object.values(notes.ruleOutcomes ?? {}).some((r) => r.status === "not-applicable"))) || (audit && anyListed(notes, "outside"));
 const agentReport = ({ failures, set, notes }, failed, advisory) => {
     if (failed && !advisory)
         process.stdout.write(agentNote("PostToolUse", formatFeedback(failures, set, "agent", notes)));
@@ -134,9 +134,10 @@ const ruleEvidence = (judged, lists) => {
         ...(judged === undefined || ruleIds.size === 0 ? {} : { ruleDetails: describeRules(judged.set.packs, ruleIds) }),
     };
 };
+const hasVerdict = (judged) => !judged.notes.ruleOutcomes || Object.values(judged.notes.ruleOutcomes).some((r) => r.status === "pass" || r.status === "fail");
 const resultOf = (outcome, { audit, judged, failed, code }) => outcome === "refused" && audit
     ? { result: "fail" }
-    : outcome === "ran" && judged !== undefined
+    : outcome === "ran" && judged !== undefined && (failed || hasVerdict(judged))
         ? { result: failed || (audit && code !== 0) ? "fail" : "pass" }
         : {};
 const sizesOf = (root, judged, done, failures) => {

@@ -30,13 +30,13 @@ const switchOn = async (...ids: string[]): Promise<string[]> => {
   await savePackSettings(root, "needs", wardenRoot, { revision, input: ids.map((id) => ({ id, enabled: true })) });
   return (await loadRecords(root, wardenRoot)).config.packs.map(({ id }) => id);
 };
-const check = async (format: "json" | "text" = "json", rule?: string) => {
+const check = async (format: "json" | "text" = "json", rule?: string, tier = "boundary") => {
   const chunks: string[] = [];
   const write = (chunk: unknown): boolean => chunks.push(String(chunk)) > 0;
   const out = vi.spyOn(process.stdout, "write").mockImplementation(write);
   const err = vi.spyOn(process.stderr, "write").mockImplementation(write);
   try {
-    const code = await runCheck({ root, wardenRoot, tier: "boundary", format, base: "main", paths: undefined, rule, trigger: "manual" } as never);
+    const code = await runCheck({ root, wardenRoot, tier, format, base: "main", paths: undefined, rule, trigger: "manual" } as never);
     return { code, out: chunks.join("") };
   } finally {
     out.mockRestore();
@@ -193,4 +193,47 @@ it("a command that cannot run never reruns a command beside it", async () => {
   const report = JSON.parse((await check()).out) as { errors: { guardrail: string }[] };
   expect(report.errors.map((e) => e.guardrail)).toEqual(["mine-broken"]);
   expect(readFileSync(join(root, "ran.log"), "utf8")).toBe("ran\n");
+});
+
+it("returns every missing input when enabling packs and accepts project settings in the same change", async () => {
+  const { revision } = await packSettings(root, "needs", wardenRoot);
+  const saved = await savePackSettings(root, "needs", wardenRoot, { revision, input: [
+    { id: "machines", enabled: true },
+    { id: "architecture", enabled: true, settings: { sinkModules: ["local-store"] } },
+  ] });
+  expect(saved).toMatchObject({ changed: true, waiting: {
+    "warden-machine-traces": "a file that matches **/*.machine.json and a *.trace.json beside its matching *.machine.json",
+    "architecture-group-boundaries": expect.stringContaining("groupCollections"),
+  } });
+  expect(saved.waiting).not.toHaveProperty("architecture-store-writes");
+  expect(saved.waiting).not.toHaveProperty("warden-operation-determinism");
+  expect((await waiting())["architecture-store-writes"]).toBeUndefined();
+});
+
+it("records why a rule without a target did not pass, and reports a new unregistered tool", async () => {
+  await switchOn("tool-registration");
+  write("package.json", "{}\n");
+  expect((await compile(root, wardenRoot)).findings).toEqual([]);
+  commit();
+  const before = await check("json", "no-unregistered-tools");
+  expect(JSON.parse(before.out).ruleOutcomes["no-unregistered-tools"]).toMatchObject({ status: "not-applicable", reason: expect.stringContaining("No new tool") });
+  write("package.json", '{"scripts":{"report":"node report.js"}}\n');
+  const after = await check("json", "no-unregistered-tools");
+  expect(JSON.parse(after.out).ruleOutcomes["no-unregistered-tools"].status).toBe("fail");
+  const receipt = readEvidence("needs").filter((e) => e.guardrail === "run").at(-1);
+  expect(receipt?.ruleOutcomes).toEqual(JSON.parse(after.out).ruleOutcomes);
+});
+
+it("keeps an empty or cached ESLint target out of the pass count", async () => {
+  await switchOn("declarative-ui");
+  await compile(root, wardenRoot);
+  commit();
+  const rule = "declarative-ui-set-in-effect";
+  const verdict = async () => JSON.parse((await check("json", rule, "edit")).out).ruleOutcomes[rule];
+  write("src/a.ts", 'export const text = "useEffect()";\n');
+  expect(await verdict()).toMatchObject({ status: "not-applicable", reason: "No React effect call in scope." });
+  expect(await verdict()).toMatchObject({ status: "not-applicable" });
+  write("src/a.ts", "declare function useEffect(fn: () => void): void;\nuseEffect(() => {});\n");
+  expect(await verdict()).toEqual({ status: "pass" });
+  expect(await verdict()).toEqual({ status: "pass" });
 });

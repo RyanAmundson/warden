@@ -12,6 +12,7 @@ import { BASELINE_PATH, measureBaseline, readBaseline, writeBaseline } from "../
 import { hasCommit, isRepository } from "../runner/changed.js";
 import { SIGNERS_FILE, readBaseLock } from "../runner/tamper.js";
 import { adapters, prefixOf, refuseUnknownAdapters } from "../runner/run.js";
+import { waitingRules } from "../runner/needs.js";
 import { admit } from "./bench.js";
 import { checkConsistency } from "./consistency.js";
 import { CHAT_GLOSSARY, COMMAND_REPLACEMENTS, COMMIT_HOOK, commitHook, stamp } from "./emit.js";
@@ -271,6 +272,8 @@ export async function compile(projectRoot, wardenRoot) {
     await retireOutputs(projectRoot, prior, outputs);
     await writeAll(projectRoot, { [LOCK_PATH]: `${JSON.stringify(lock, null, 2)}\n` });
     const done = { findings: [], written: [...Object.keys(outputs), LOCK_PATH], notices };
+    for (const [rule, needs] of waitingRules(set, projectRoot, { enabling: true }))
+        done.notices.push(`NEEDS INPUT  ${rule}  ${needs}`);
     if (prior === undefined)
         return done;
     return baselineNew(projectRoot, set, prior, done);

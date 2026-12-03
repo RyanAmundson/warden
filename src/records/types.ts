@@ -13,7 +13,7 @@ export interface Term {
 
 export type Example = string | Record<string, string>;
 
-export type Need = { file: string } | { env: string } | { command: string } | { setting: string } | { units: true };
+export type Need = { file: string } | { env: string } | { command: string } | { setting: string } | { units: true } | { unitLayout: true } | { companion: { suffix: string; beside: string } };
 
 export interface Guardrail {
   id: string;
@@ -22,6 +22,8 @@ export interface Guardrail {
   budgetMs: number;
   version: number;
   implementation: string;
+  target?: { selector: string; description: string };
+  exampleToolCommands?: string[];
   options?: unknown;
   scope?: "project";
   benchmark?: "fixed-input";

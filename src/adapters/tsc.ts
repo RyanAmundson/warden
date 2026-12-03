@@ -9,7 +9,7 @@ import type { Guardrail, RecordSet } from "../records/types.js";
 import { targetOf } from "./pack-code.js";
 import { GENERATED_TSCONFIG } from "./tsc-config.js";
 import type { TscReply } from "./tsc-config.js";
-import { type Adapter, PARSE_ERROR, type RunContext, type RunResult, type Violation } from "./types.js";
+import { type Adapter, checkedTarget, PARSE_ERROR, type RunContext, type RunResult, type Violation } from "./types.js";
 
 const BASELINE = "baseline-errors";
 const BASELINE_ID = `tsc:${BASELINE}`;
@@ -200,9 +200,9 @@ const readerOf = (gs: Guardrail[], ctx: RunContext, reply: TscReply | undefined)
 const killedResults = (r: Reader, ms: number): RunResult[] => [...r.byGuardrail].map(([guardrail, violations]): RunResult =>
   ({ guardrail, status: "killed", violations, ms, command: `npx tsc -p ${r.project} --pretty false` }));
 
-const resultsOf = (r: Reader, ms: number): RunResult[] => {
+const resultsOf = (r: Reader, ms: number, roots: number): RunResult[] => {
   const size = r.ctx.omitTscProgramSize === true ? {} : { files: r.program.length, bytes: r.program.reduce((n, f) => n + readSnapshot(pathStatus(f)).size, 0) };
-  return [...r.byGuardrail].map(([guardrail, violations]): RunResult => ({ guardrail, status: violations.length > 0 ? "fail" : "pass", violations, ms, ...size }));
+  return [...r.byGuardrail].map(([guardrail, violations]): RunResult => ({ guardrail, ...checkedTarget(violations, roots > 0, "The TypeScript project includes no source files."), violations, ms, ...size }));
 };
 
 const run = async (gs: Guardrail[], _files: string[], ctx: RunContext): Promise<RunResult[]> => {
@@ -223,7 +223,7 @@ const run = async (gs: Guardrail[], _files: string[], ctx: RunContext): Promise<
   if (reply.code !== 0 && !parsed) {
     throw new Error(`tsc exited with ${reply.code} and printed no diagnostics`);
   }
-  return resultsOf(r, ms);
+  return resultsOf(r, ms, reply.roots);
 };
 
 export const tscAdapter: Adapter = { id: "tsc", needs: [{ file: "tsconfig.json" }], emit, run };

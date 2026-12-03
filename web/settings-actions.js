@@ -113,6 +113,8 @@ const savePackSettings = async (app) => {
     });
     view.packDraft = new Map();
     view.packMessage = saved.changed ? "Pack settings saved. Run warden compile and sign the policy commit in the project repository." : "No changes to save.";
+    const missing = [...new Set(Object.values(saved.waiting ?? {}))];
+    if (missing.length) view.packMessage += " Missing inputs: " + missing.join("; ") + ".";
     view.packSaving = false;
     await load();
   } catch (error) {

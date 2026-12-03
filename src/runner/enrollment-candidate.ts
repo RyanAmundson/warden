@@ -115,6 +115,8 @@ const messageOf = (cause: unknown): unknown => {
 };
 
 const candidateReport = (receipt: Evidence, rule: string, summary: Summary): CandidateReport => {
+  const recorded = receipt.ruleOutcomes?.[rule];
+  if (recorded && recorded.status !== "pass" && recorded.status !== "fail") return { ...summary, result: "error", message: recorded.reason ?? recorded.status };
   const result = completedResult(receipt, rule);
   if (result === undefined) return { ...summary, result: "error", message: receipt.next ?? `No completed result for ${rule}.` };
   return { ...summary, result, findings: receipt.failures, message: receipt.next };

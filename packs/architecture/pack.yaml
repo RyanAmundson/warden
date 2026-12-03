@@ -144,6 +144,8 @@ practices:
     conflictsWith: []
     guardrails:
       - id: architecture-store-writes
+        needs:
+          - setting: sinkModules
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
@@ -161,6 +163,8 @@ practices:
     conflictsWith: []
     guardrails:
       - id: architecture-group-boundaries
+        needs:
+          - setting: groupCollections
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
@@ -181,6 +185,8 @@ practices:
     conflictsWith: []
     guardrails:
       - id: architecture-port-shape
+        needs:
+          - setting: groupCollections
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
@@ -199,6 +205,8 @@ practices:
     conflictsWith: []
     guardrails:
       - id: architecture-implements-port
+        needs:
+          - setting: groupCollections
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
@@ -233,6 +241,8 @@ practices:
     conflictsWith: []
     guardrails:
       - id: architecture-conformance-present
+        needs:
+          - setting: groupCollections
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000
@@ -244,6 +254,8 @@ practices:
           "src/[services]/git-service/git-service.ts": "export type GitStatus = number;\n"
           "src/[services]/git-service/git-service.conformance.ts": "export const runGitConformance = (create: () => number): boolean => create() === 1;\n"
       - id: architecture-runs-conformance
+        needs:
+          - setting: groupCollections
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000
@@ -264,6 +276,8 @@ practices:
     conflictsWith: []
     guardrails:
       - id: architecture-group-suffix
+        needs:
+          - setting: groupCollections
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000
@@ -274,6 +288,8 @@ practices:
         mustPass:
           "src/[services]/source-service/source-service.ts": "export type Source = number;\n"
       - id: architecture-group-term
+        needs:
+          - setting: groupCollections
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000
@@ -290,6 +306,9 @@ practices:
     conflictsWith: []
     guardrails:
       - id: architecture-shared-by-two-groups
+        needs:
+          - setting: groupCollections
+          - setting: technicalCollections
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000
@@ -309,6 +328,8 @@ practices:
     conflictsWith: []
     guardrails:
       - id: architecture-acyclic-groups
+        needs:
+          - setting: groupCollections
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000

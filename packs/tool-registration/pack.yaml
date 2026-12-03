@@ -39,7 +39,8 @@ practices:
         implementation: tool:registration
         needs:
           - file: "{manifests}"
+        exampleToolCommands: ["npm --prefix fixture run verify"]
         mustPass:
-          fixture/package.json: '{"scripts": {}}'
+          fixture/package.json: '{"scripts": {"verify": "node verify.js"}}'
         mustFail:
           fixture/package.json: '{"scripts": {"report": "node report.js"}}'

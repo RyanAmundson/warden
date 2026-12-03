@@ -5,31 +5,37 @@
     ".warden/config.yaml": "fb3d02bb1c6f329d1bb3828dc0c1fcbfffe9cb4e12ae2e4b39c00ba0b06f982b",
     ".warden/packs/warden-maintenance/pack.yaml": "e3dc49efa9ad6b6cb8d7feef82629e6ece66bf39525c081ca3aaaaa2070dfab7",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
+    "packs/architecture/README.md": "fee994cc92a536310c18dbc5beb6cdad5dfb885e1edcca4a23a14558c26270db",
     "packs/architecture/eslint.js": "9275b490f9be29a16924c5db575d91682ad559367eeebe8b0adb843f44111ef0",
-    "packs/architecture/fs.js": "761b912de31e4fb4030cef33791e4e37018979163934fb5051720a102702e59e",
-    "packs/architecture/graph.js": "f4df22069df4667d9e41b000918ac082baeecb504e4acc5ee400d01de25bc2b9",
+    "packs/architecture/fs.js": "ac9ebd516d0bcd91a0fa9d378500db8c6eca6d1a8e8bae8215c774c5665737f7",
+    "packs/architecture/graph.js": "234bf98bdae78249b4c0ae1c40ef602dac0f3cc33f924d15988f833337cc78b9",
     "packs/architecture/groups.js": "627eb4330a01ab5fa505201cffa752d35d5c8a254a56c01b02fffe47206e65e3",
-    "packs/architecture/pack.yaml": "18a75a6a95d90670ea8c94fc3b8b662074d362b202e4b359426cfc135d23873b",
+    "packs/architecture/pack.yaml": "dbcda4ab1520d2a5464105661cc3a54a1db676e283ffb71033dcc6e6acae5711",
     "packs/architecture/syntax.js": "360729e55f87351f7c44a983376a918070ecd5e8ab2b761c7581ed96b5b95712",
     "packs/change-video/README.md": "8d0d66aeaf9c907b66f3abdaad21e741dfd4ca42f282b0ac1072e40f90fba347",
     "packs/change-video/pack.yaml": "b12c90a2bc74c2ecbe8191367bdfefc8c3bfa497434444ed0870a8994c12e764",
     "packs/change-video/record.sh": "8eaed5b97c4d980e3b40dab8cf16ad479be1fdcfda54ea5764d403237151873a",
-    "packs/collection-folders/fs.js": "4394f942cb22816d081c09cb02826bdfbf1c105483a910ba0c50bf7dac4010b7",
+    "packs/collection-folders/README.md": "40456eb062976b42d55a30bb32a8aabcd47f1b74b6e80c5204fb834f7b591a75",
+    "packs/collection-folders/fs.js": "a49071da3810cbf1130fb0c63457135178ca318f69a525be2b6d226f3e3d6695",
     "packs/collection-folders/pack.yaml": "759585b2294c9fd758d9a6aa8c2d7ed5c739a5984a29562b8ca08863f4648372",
+    "packs/core/README.md": "73f7e810c3c877f570cde4d8b5d8a00395d0b92962bb71d081a4ada3084858bb",
     "packs/core/fixtures/clean-pass.ts": "037ecd1db38c230c248787e60fd7bfc0cb0101b187b59535b6e7483be762d350",
     "packs/core/fixtures/comment-fail.ts": "26caf9e7681674ea2c01a7c7762d2856907b53385a361624f0f6396dfacb3ddc",
     "packs/core/fixtures/directive-pass.ts": "ad7a012e75ab4f267ebcfd2e371026389088071f8f387e67e39a84cb568d3bf1",
     "packs/core/fixtures/skip-fail.test.ts": "ba0d6052b5430ccba1be91aca70f3ee276d2909da5857e0fb508af9494ad370d",
     "packs/core/fixtures/suppression-fail.ts": "9898b90158d301da945ac358c8d846d559fc9fea4dcfab5401bbb180e070039e",
     "packs/core/pack.yaml": "ccca80eb6ea5ba6e1ce4186115fef5bdfbefd35facefea34fbaf4d8b8d0569bd",
+    "packs/declarative-ui/README.md": "fd94941a35b217ecb55e8d2762c6bd433dd05d2e7d69bb0be8d1fc741611d2e9",
     "packs/declarative-ui/eslint.js": "26ac1c294cac97c5ec5d238a9f9c1dc6acd3feac3a1905bef4092f6b16db32c6",
-    "packs/declarative-ui/pack.yaml": "ee5163f92cb27c783f8a569616db025259616e8531963a88fc4c90decb9f7a70",
-    "packs/folder-contents/check.js": "8450797ff6153959dd30e4ee23317683b3d139023f62109d4b955a4e072db6bb",
+    "packs/declarative-ui/pack.yaml": "bc3de667e1830703cd6ca2110b6f74308e21bbe7cbc8ef324bac10ded87e1a66",
+    "packs/folder-contents/README.md": "81647066ec60af80ee50428adb6e3547534c3db3862c15ab7a63a20f16f2a180",
+    "packs/folder-contents/check.js": "2943dbd461574f6f033899ec7935bc542fead9674eec4b50a07f3194a074e882",
     "packs/folder-contents/dist/io.js": "be07999c0b3aa0cdd1d6b20dce56340ad46afd87e4eda37b46de6ccaef7ab35a",
     "packs/folder-contents/pack.yaml": "f680e54a70fb2a3b19e07cc750eb059a45be85ef09e7157f4e8d71644536f886",
-    "packs/folder-json/pack.yaml": "1059db468e367565320fc0382e6c58a26225c9b3aa46c40c303178f49d87281c",
+    "packs/folder-json/README.md": "1aaf038366606277bdf211d8fff6a954663f7a8ab718bd23b68ef6265fd9a6c0",
+    "packs/folder-json/pack.yaml": "9274954bc0b1a3a4955f1b68e6a9478ac13bb4e5dfc052091b577c23c59a5574",
     "packs/generators/README.md": "307d0480e1277308737cc1376577136b9615b083baab9f0dc0ed5816099b0b42",
-    "packs/generators/check.js": "cc8c015ec52f0dcd49b5305c3c2fad34f5fddd4e5ec3eaf6c6d73bf3344decda",
+    "packs/generators/check.js": "1af848341eddeeece6f8e663acff9eb18ba5fe6acca57be91f432dd5f2b7332e",
     "packs/generators/dist/io.js": "f567eadd3b58bc9a676528f91c64a002901b52f1673259d09513a67d37c748ae",
     "packs/generators/pack.yaml": "f9b517d9986af88cfdcb8defec71d53ccc506a874dc573b36d0e19a4bdba6e64",
     "packs/idempotency/README.md": "b77e437123a667ece148e6ebdd74334da019cfd5b9a63403a0a713fa776cd13e",
@@ -38,21 +44,24 @@
     "packs/idempotency/dist/io.js": "ef3ffb5fd67901eb345210efa406b0bd7040b8fcacadd2bd808ce08cfa6acec5",
     "packs/idempotency/pack.yaml": "f8de46bc974490006396364561d4793ac9ecbbc35060b6b11645414d3dad684d",
     "packs/machines/README.md": "c31bb000c7e80e0a2f00bb73da924db6d8cfcd8cc906dd180b8faa4915942d51",
-    "packs/machines/fs.js": "a8d6cb55a5c14c08319ba12c05e939b246811c5fd11e293a45cc9571c7afa9de",
-    "packs/machines/pack.yaml": "0592d50777f7a5f8f944d1ef8dd1772852a73577ea4d66e949ac8e379cdb2735",
+    "packs/machines/fs.js": "88dc67512cca966f9872814b33d0653400a2cbe17a1173541b1cc7b900334a4e",
+    "packs/machines/pack.yaml": "0eac1d3fbfad6fb09e8cf35de4bf9b8a53e26efd5ad1bbe9773525e4ab5a564c",
+    "packs/performance/README.md": "853f5c3c98fe4add4ae90db4bc09efeae46cd5153e406ef544d052a0bd1c06c3",
     "packs/performance/eslint.js": "41f2c396869403b695732e45e7eb4b6f37c909288f96c4a6a77cecfda9230461",
     "packs/performance/pack.yaml": "867e57b386bb907e6ea65dde7eee1483b5e211dab91c49128e0e526bf0fccb03",
+    "packs/principles/README.md": "f4f1c19fa474f6fdc5327807af2032a9d9532ac97eee206fa6dd9b6a74f13e5d",
     "packs/principles/code.js": "7517eb7c52be7ba3ecf30fa4f99a8bb1b1a85b7105990270a44837d36103d597",
     "packs/principles/eslint.js": "74703982660f4cda7d097673874657f5dbd99a606a55a2c80f18e05aea60ca75",
-    "packs/principles/fs.js": "6a2a41551644896e98d168aeba35d345a5f8861c2914bbaa2b71985eb87e546c",
+    "packs/principles/fs.js": "ab2b30aee1e858e6bf85d7fa7cc771bd4dfa3c4304e1a448408e1e7eed6b490a",
     "packs/principles/graph.js": "52e6376c217fed7e157f3ad682de48688bb5b59ab6fc1fc80a7110bc18810229",
-    "packs/principles/pack.yaml": "e68aed61329d912cfdf6ee260e025b67469c584cd755c8d8ccb7ad92d1439b1b",
+    "packs/principles/pack.yaml": "2b0a2cefd1e6a9ce4597811bb1718c5033e3a01b43eb79ec08f81e875a2b8f1d",
     "packs/proofs/README.md": "a8cfd744df2ccd05433081eb3b2768baa6060f01d72509253bb53a144abb27c4",
     "packs/proofs/cases.js": "658faaf9ba456205426dbf27815a310dafa937c256e2b157be6c027e4bfe85e4",
     "packs/proofs/check.js": "7f2dd3936489a8ff5b7056f0fa3ce48809eed3f194985164bb17d351b2e1bb3b",
     "packs/proofs/conformance.js": "09e30ddf58161135d07d2e160cac841f71362158941467c27f0131a572971c2d",
     "packs/proofs/dist/io.js": "3a0bb3cefd240b550f1310342114c0248cf874566ae2064ce188ebba7321e171",
     "packs/proofs/pack.yaml": "5d81789740f8ce81132c7bfe592e77124421bcc778a2f721ceeb4c5bac4166ed",
+    "packs/review/README.md": "dbbf30fbb659442090657f85ac1cec656dc1e37bdf5b11085a9b0d172f5b2014",
     "packs/review/case-worker.js": "e82017b696c2a20526a82fbeb6b6cc527180e0be8e3a78c2b1e8c8b7e332fb83",
     "packs/review/cases.js": "cb6cafc4283ea9742a44afb84a2d0c340126d3287f617219d781852188ef3392",
     "packs/review/dist/io.js": "9e621c6e2998da5e87c88fcbc91aeaf1e357d890025fcee5b566eda217234c91",
@@ -63,19 +72,24 @@
     "packs/review/verify.js": "62b9a24fc67eb48736c224332504fed3e2f7602ddb51808d5d9117b0b99b731b",
     "packs/review/vitest-result.js": "d7373872a6d08048c01e77b95dc711ae7ad826728a015a51a7c319c380bce421",
     "packs/review/working-snapshot.js": "d28cff0d19366a6d5b25f0dc4abaff2f755e4fe35051392bc92676c5f6318548",
+    "packs/rxjs-declarative/README.md": "e511cbb69160fdf8e7a07c11249a2dc059f028350567d4c5d7055e683454f6e8",
     "packs/rxjs-declarative/eslint.js": "f82f0d6f9cb7c6b63aecc17d5ea0ef6a736298057ccd7130d07e6bf26154e3b5",
     "packs/rxjs-declarative/pack.yaml": "59834fbf18b8a3a066d941cd893a8784d828a955a00b236a7b883aa5645d3b29",
+    "packs/signals/README.md": "b1965ed9aa48d69b03b37bed8fe3436a07acfc9202d4ee6a198c514f46aec0e2",
     "packs/signals/eslint.js": "4ce5b6439d662e85be147897cd163713ed7d0e73ecc018e16015f8c36eee396c",
     "packs/signals/pack.yaml": "273e7c424902d06d4a3c3fee656521b2fd155bfc8fc2b468366a356732249a6f",
     "packs/tla/README.md": "a529d956b86a3a50c8ee02e1999ca46eda69476724f634baea8519246af775bb",
     "packs/tla/check.js": "8cad2df2ef590e5bbaa5673425335bf4cebccecea876658d7a653b2b6b68d4f1",
     "packs/tla/dist/io.js": "d71de86d68fd65078c4637cd1ee719561e75e5807061defdcfdbcf13662abb7d",
     "packs/tla/pack.yaml": "ff8dc074447716780386f737c9f161eaf812e6d474cc734f6f9e7f75b551dd92",
-    "packs/tool-registration/pack.yaml": "91af044af3d7f7f526fd6845339b22b7cac20327d5126da696a8a16bda1cacfc",
+    "packs/tool-registration/README.md": "1726328e1e8fa1d77908f9ccea48175da8d18bba85914de228fd7a328b44d834",
+    "packs/tool-registration/pack.yaml": "52b053ac4e33f622967b3ee14259d7c00cf53fdcc6b668e1492baf0643806678",
+    "packs/typescript/README.md": "8d16c343bc16204f112319d55e44a7b8ac18a98649587ba1b2be53b207710096",
     "packs/typescript/pack.yaml": "9b019ab580885a74b2be2b1b0a2ae7692565aa828641434fe01d27f59c7d7a70",
+    "packs/unit-layout/README.md": "81dd3f81e38400f89ce5fac7659fe60d7b777c379c2d34b4b3a14c6b7b71c221",
     "packs/unit-layout/fs.js": "9a0210e9f7d3386a310a44a863781c6f8f52a691e45c61684340804b484c9294",
-    "packs/unit-layout/pack.yaml": "b58ec96f08743c29ab3586c2a6f128fb33cfd5b3212207f4861219c04e8b0a57",
-    "packs/unit-layout/public-interfaces.js": "2646da0e8ff0613bb1fed50f64b1f5c3fe1da707fe9633734914d27d75ca77b0",
+    "packs/unit-layout/pack.yaml": "d9527130f1a302fe2e139366604ed18b6684a2b872a306131068442419f055b2",
+    "packs/unit-layout/public-interfaces.js": "64b1512336307a8a20da5a43ea5eb8b7754ceb8a45c3497fe81e8cd80925c096",
     "tsconfig:tsconfig.json": "df382d28f8f433330d68e6329791ef816661ba7b5af22d207c2b6eb4fc94a56f"
   },
   "tools": {
@@ -84,13 +98,13 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "7120b04882df71670cfd6c1d8e335bab552f0e4dcd1e7b0776ee011325664bc6",
-    ".warden/generated/fs.rules.json": "324014ff7a9c60ee14845d285d754c40d25f1c26993de38628dd24d8c71ef79a",
-    ".warden/generated/graph.rules.json": "a74d1f2dc9944da3a72d3dd863731c8040b2a3d9cbb149ca2100896e28579d08",
-    ".warden/generated/hooks/pre-commit": "d03da52cc79eedf34b6fccb5692fe239b17c9fc6cc8fd129d819f1cf823f5b5f",
-    ".warden/generated/skills/change-review/SKILL.md": "c3e29982832f032f3d1e023ddd0c3450794482d56cb10ba05059f0714fcc3bb1",
-    ".warden/generated/skills/change-video/SKILL.md": "7f194bac3f13f78e4fed7b6fc2443ae69b88753db28215d3faf71e1746fa0ef9",
-    ".warden/generated/tsconfig.json": "35a77fb81e1c1d27c9b2414344fddf93ce1865df321bacb4d40931e06ab9969d"
+    ".warden/generated/eslint.rules.json": "40c5717f162212b99b3ca1b2bc3d227ca3f156e7bcc6a480d1e32584efad1865",
+    ".warden/generated/fs.rules.json": "949b1ca61b6632f134dedcdd5671f2332d899a4801048c298d71981dc1ffdf09",
+    ".warden/generated/graph.rules.json": "ae467a5476feb8d55f1f99c2c82c4aacee3a38b29f752db2517d6fce09152509",
+    ".warden/generated/hooks/pre-commit": "f30d0960690080823ee3ad46b4de6c20b28762fcc6ae1fc749fdb92d1444fad3",
+    ".warden/generated/skills/change-review/SKILL.md": "2e7494cf04a6d7cd32a2621630a5fbed1e5c34060fd3d87ab74de5af294d863b",
+    ".warden/generated/skills/change-video/SKILL.md": "b542d6a493cad91e0c181776a463331bd3f7a9753d1291c5653f6d9714529c37",
+    ".warden/generated/tsconfig.json": "b69b04a9e114d277d406068de145391b8a82b4d3e2c92c20ea56c336f8d4a46e"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -113,6 +127,11 @@
         "**/* & scripts/**/*",
         "**/* & src/**/*.ts",
         "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "setting": "groupCollections"
+        }
       ],
       "settings": {
         "groupCollections": [],
@@ -202,6 +221,11 @@
         "**/* & src/**/*.ts",
         "**/* & web/**/*.js"
       ],
+      "needs": [
+        {
+          "setting": "groupCollections"
+        }
+      ],
       "settings": {
         "groupCollections": [],
         "technicalCollections": [],
@@ -245,6 +269,11 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "setting": "groupCollections"
+        }
       ],
       "settings": {
         "groupCollections": [],
@@ -290,6 +319,11 @@
         "**/* & src/**/*.ts",
         "**/* & web/**/*.js"
       ],
+      "needs": [
+        {
+          "setting": "groupCollections"
+        }
+      ],
       "settings": {
         "groupCollections": [],
         "technicalCollections": [],
@@ -333,6 +367,11 @@
         "**/* & scripts/**/*",
         "**/* & src/**/*.ts",
         "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "setting": "groupCollections"
+        }
       ],
       "settings": {
         "groupCollections": [],
@@ -378,6 +417,11 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
+      "needs": [
+        {
+          "setting": "groupCollections"
+        }
+      ],
       "settings": {
         "groupCollections": [],
         "technicalCollections": [],
@@ -421,6 +465,11 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & scripts/**/*",
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & src/**/*.ts",
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "setting": "groupCollections"
+        }
       ],
       "settings": {
         "groupCollections": [],
@@ -466,6 +515,11 @@
         "**/* & src/**/*.ts",
         "**/* & web/**/*.js"
       ],
+      "needs": [
+        {
+          "setting": "groupCollections"
+        }
+      ],
       "settings": {
         "groupCollections": [],
         "technicalCollections": [],
@@ -509,6 +563,14 @@
         "**/* & scripts/**/*",
         "**/* & src/**/*.ts",
         "**/* & web/**/*.js"
+      ],
+      "needs": [
+        {
+          "setting": "groupCollections"
+        },
+        {
+          "setting": "technicalCollections"
+        }
       ],
       "settings": {
         "groupCollections": [],
@@ -730,6 +792,11 @@
         "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & src/**/*.ts",
         "!**/{sinks/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & web/**/*.js"
       ],
+      "needs": [
+        {
+          "setting": "sinkModules"
+        }
+      ],
       "settings": {
         "groupCollections": [],
         "technicalCollections": [],
@@ -890,6 +957,10 @@
       "budgetMs": 5000,
       "version": 2,
       "implementation": "eslint:declarative-ui/set-in-effect",
+      "target": {
+        "selector": "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/])",
+        "description": "No React effect call in scope."
+      },
       "options": null,
       "runs": [
         "commit",
@@ -912,6 +983,10 @@
       "budgetMs": 5000,
       "version": 2,
       "implementation": "eslint:no-restricted-syntax",
+      "target": {
+        "selector": "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/])",
+        "description": "No React effect call in scope."
+      },
       "options": [
         {
           "selector": "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/]) CallExpression[callee.property.name='subscribe']",
@@ -1342,6 +1417,10 @@
       "budgetMs": 5000,
       "version": 1,
       "implementation": "eslint:no-unused-private-class-members",
+      "target": {
+        "selector": "PrivateIdentifier",
+        "description": "No JavaScript private member in scope."
+      },
       "options": null,
       "runs": [
         "commit",
@@ -1370,6 +1449,10 @@
       "budgetMs": 5000,
       "version": 1,
       "implementation": "eslint:principles/unused-private",
+      "target": {
+        "selector": "[accessibility='private']",
+        "description": "No TypeScript private member in scope."
+      },
       "options": null,
       "runs": [
         "commit",
@@ -1877,7 +1960,7 @@
       "kind": "runtime",
       "budgetMs": 2000,
       "version": 1,
-      "implementation": "cmd:node -e ' const cp=require(\"node:child_process\"),fs=require(\"node:fs\"); const git=cp.spawnSync(\"git\",[\"rev-parse\",\"--is-inside-work-tree\"],{encoding:\"utf8\"}).stdout.trim()===\"true\"; const files=git?new Set(cp.execFileSync(\"git\",[\"ls-files\",\"-z\",\"--cached\",\"--others\",\"--exclude-standard\"],{encoding:\"utf8\",maxBuffer:1<<28}).split(\"\\0\").filter(Boolean)):fs.readdirSync(\".\",{recursive:true}).filter(f=>!f.split(\"/\").some(s=>s===\"node_modules\"||s===\".git\")&&fs.lstatSync(f).isFile()); const b=s=>/^\\[.*\\]$/.test(s); const held=new Map(),subs=new Map(); const add=(map,key,file)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(file)}; for(const f of files){\n  const dirs=f.split(\"/\"),name=dirs.pop(),collection=dirs.findIndex(b);\n  if(collection<0)continue;\n  for(let i=collection+2;i<dirs.length;i++)add(subs,dirs.slice(0,i).join(\"/\"),f);\n  if(collection===dirs.length-1||b(dirs[dirs.length-1]))continue;\n  add(held,dirs.join(\"/\"),name);\n} const bad=[]; for(const [dir,names] of held){\n  const descendants=subs.get(dir);\n  if(names.length<2||!descendants)continue;\n  const present=git?names.filter(name=>fs.existsSync(`${dir}/${name}`)):names;\n  if(present.length>1&&(!git||descendants.some(file=>fs.existsSync(file))))bad.push([dir,present]);\n} if(bad.length>0){console.log(bad.map(([d,n])=>`${d} has subfolders and ${n.length} files, where at most one is allowed: ${n.sort().join(\", \")}`).join(\"\\n\"));console.log(`${bad.length} folder(s) with subfolders hold more than one file. Next action: in each listed folder, keep at most one file and move the others into a subfolder that has no subfolders of its own.`);process.exitCode=1} '",
+      "implementation": "cmd:node -e ' const cp=require(\"node:child_process\"),fs=require(\"node:fs\"); const git=cp.spawnSync(\"git\",[\"rev-parse\",\"--is-inside-work-tree\"],{encoding:\"utf8\"}).stdout.trim()===\"true\"; const files=git?new Set(cp.execFileSync(\"git\",[\"ls-files\",\"-z\",\"--cached\",\"--others\",\"--exclude-standard\"],{encoding:\"utf8\",maxBuffer:1<<28}).split(\"\\0\").filter(Boolean)):fs.readdirSync(\".\",{recursive:true}).filter(f=>!f.split(\"/\").some(s=>s===\"node_modules\"||s===\".git\")&&fs.lstatSync(f).isFile()); const b=s=>/^\\[.*\\]$/.test(s); const held=new Map(),subs=new Map(); const add=(map,key,file)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(file)}; for(const f of files){\n  const dirs=f.split(\"/\"),name=dirs.pop(),collection=dirs.findIndex(b);\n  if(collection<0)continue;\n  for(let i=collection+2;i<dirs.length;i++)add(subs,dirs.slice(0,i).join(\"/\"),f);\n  if(collection===dirs.length-1||b(dirs[dirs.length-1]))continue;\n  add(held,dirs.join(\"/\"),name);\n} if(!subs.size)console.log(\"WARDEN_NOT_APPLICABLE No folder below a collection has subfolders.\"); const bad=[]; for(const [dir,names] of held){\n  const descendants=subs.get(dir);\n  if(names.length<2||!descendants)continue;\n  const present=git?names.filter(name=>fs.existsSync(`${dir}/${name}`)):names;\n  if(present.length>1&&(!git||descendants.some(file=>fs.existsSync(file))))bad.push([dir,present]);\n} if(bad.length>0){console.log(bad.map(([d,n])=>`${d} has subfolders and ${n.length} files, where at most one is allowed: ${n.sort().join(\", \")}`).join(\"\\n\"));console.log(`${bad.length} folder(s) with subfolders hold more than one file. Next action: in each listed folder, keep at most one file and move the others into a subfolder that has no subfolders of its own.`);process.exitCode=1} '",
       "options": null,
       "runs": [
         "commit",
@@ -2015,7 +2098,12 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "needs": [
+        {
+          "file": "**/*.machine.json"
+        }
+      ]
     },
     "warden-machine-reachability": {
       "kind": "model",
@@ -2027,7 +2115,12 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "needs": [
+        {
+          "file": "**/*.machine.json"
+        }
+      ]
     },
     "warden-machine-table-validity": {
       "kind": "model",
@@ -2039,7 +2132,12 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "needs": [
+        {
+          "file": "**/*.machine.json"
+        }
+      ]
     },
     "warden-machine-traces": {
       "kind": "runtime",
@@ -2051,7 +2149,18 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "needs": [
+        {
+          "file": "**/*.machine.json"
+        },
+        {
+          "companion": {
+            "suffix": ".trace.json",
+            "beside": ".machine.json"
+          }
+        }
+      ]
     },
     "warden-no-comments": {
       "kind": "lint",
@@ -2439,7 +2548,12 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "needs": [
+        {
+          "unitLayout": true
+        }
+      ]
     },
     "warden-unit-document-links": {
       "kind": "lint",

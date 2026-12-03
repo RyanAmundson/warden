@@ -46,7 +46,7 @@ const recordShared = ({ log, ...head }: Priced, measured: RunResult[], r: RunRes
   const rules = Object.fromEntries(members.map((x) => [x.guardrail, x.ruleMs ?? 0]));
   for (const [rule, ms] of Object.entries(rules)) log.rules[rule] = (log.rules[rule] ?? 0) + ms;
   log.passes[shared.id] = (log.passes[shared.id] ?? 0) + r.ms - Object.values(rules).reduce((a, b) => a + b, 0);
-  appendEvidence(head.project, { at: head.at, kind: "cost", shared: shared.id, guardrails: shared.guardrails, members: shared.members, status: over ? "over-budget" : "pass", ms: r.ms, ...sizeOf(head, r), rules });
+  appendEvidence(head.project, { at: head.at, kind: "cost", shared: shared.id, guardrails: shared.guardrails, members: shared.members, status: over ? "over-budget" : (members.find((x) => !["pass", "not-applicable"].includes(x.status)) ?? members.find((x) => x.status === "pass") ?? r).status, ms: r.ms, ...sizeOf(head, r), rules });
 };
 
 const packsOf = (set: RecordSet): Map<string, string> => new Map(set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails.map((g) => [g.id, p.id] as const))));

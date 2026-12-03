@@ -84,7 +84,7 @@ function contextFor(set: RecordSet, gs: Guardrail[], ctx: RunContext): RunContex
   };
   ctx = { ...ctx, selectedGuardrails: gs, settingsOf, ...(unitStructure === undefined ? {} : { unitStructure }) };
   if (gs.some((g) => prefixOf(g) === "tool")) {
-    ctx.toolCommands = set.packs.flatMap((pack) => pack.capabilities.filter((c) => c.kind === "tool").flatMap((c) => c.commands));
+    ctx.toolCommands ??= set.packs.flatMap((pack) => pack.capabilities.filter((c) => c.kind === "tool").flatMap((c) => c.commands));
   }
   return ctx;
 }

@@ -7,7 +7,7 @@ import { compilerReply } from "../io/sources/compiler-reply.js";
 import { RecordError } from "../records/load.js";
 import { targetOf } from "./pack-code.js";
 import { GENERATED_TSCONFIG } from "./tsc-config.js";
-import { PARSE_ERROR } from "./types.js";
+import { checkedTarget, PARSE_ERROR } from "./types.js";
 const BASELINE = "baseline-errors";
 const BASELINE_ID = `tsc:${BASELINE}`;
 const DIAGNOSTIC = /^((.+)\((\d+),\d+\)): error TS(\d+): (.*)$/;
@@ -164,9 +164,9 @@ const readerOf = (gs, ctx, reply) => {
     };
 };
 const killedResults = (r, ms) => [...r.byGuardrail].map(([guardrail, violations]) => ({ guardrail, status: "killed", violations, ms, command: `npx tsc -p ${r.project} --pretty false` }));
-const resultsOf = (r, ms) => {
+const resultsOf = (r, ms, roots) => {
     const size = r.ctx.omitTscProgramSize === true ? {} : { files: r.program.length, bytes: r.program.reduce((n, f) => n + readSnapshot(pathStatus(f)).size, 0) };
-    return [...r.byGuardrail].map(([guardrail, violations]) => ({ guardrail, status: violations.length > 0 ? "fail" : "pass", violations, ms, ...size }));
+    return [...r.byGuardrail].map(([guardrail, violations]) => ({ guardrail, ...checkedTarget(violations, roots > 0, "The TypeScript project includes no source files."), violations, ms, ...size }));
 };
 const run = async (gs, _files, ctx) => {
     const budgetMs = ctx.unbudgeted === true ? undefined : Math.min(...gs.map((g) => g.budgetMs));
@@ -188,6 +188,6 @@ const run = async (gs, _files, ctx) => {
     if (reply.code !== 0 && !parsed) {
         throw new Error(`tsc exited with ${reply.code} and printed no diagnostics`);
     }
-    return resultsOf(r, ms);
+    return resultsOf(r, ms, reply.roots);
 };
 export const tscAdapter = { id: "tsc", needs: [{ file: "tsconfig.json" }], emit, run };

@@ -163,7 +163,8 @@ const noLongerCovers = (now: LockedGuardrail, was: LockedGuardrail): boolean => 
 const lostProjectScope = (now: LockedGuardrail, was: LockedGuardrail): boolean => was.scope === "project" && now.scope !== "project";
 
 const needsChanged = (now: LockedGuardrail, was: LockedGuardrail, local: boolean): boolean =>
-  local && now.needs !== undefined && canonicalJson(now.needs) !== canonicalJson(was.needs ?? null);
+  local && ((now.needs !== undefined && canonicalJson(now.needs) !== canonicalJson(was.needs ?? null)) ||
+    (now.target !== undefined && now.target.selector !== was.target?.selector));
 
 const becameBenchmark = (now: LockedGuardrail, was: LockedGuardrail): boolean => was.benchmark === undefined && now.benchmark === "fixed-input";
 

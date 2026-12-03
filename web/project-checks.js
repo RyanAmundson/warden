@@ -14,7 +14,7 @@ const projectCheckRow = (rule, result, project, needs) => {
   const automated = rule.kind !== "instruction" && rule.runs.length > 0;
   const text = checkStatusText({ automated, result, needs, rule });
   const status = checkStatusClass({ automated, result, needs });
-  return `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p>${automated ? waitingNote(needs) : ""}</div><div class="project-check-result">${tag({ cls: status, text })}${automated ? `<span class="muted">Runs on ${esc(rule.runs.join(", "))}</span>` : ""}${automated && result?.run ? `<a href="${href("run", { project, run: result.run })}" title="${esc(result.at)}">Last result</a>` : ""}</div></li>`;
+  return `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p>${automated ? waitingNote(needs) : ""}${!needs && result?.reason ? `<p class="muted">${esc(result.reason)}</p>` : ""}</div><div class="project-check-result">${tag({ cls: status, text })}${automated ? `<span class="muted">Runs on ${esc(rule.runs.join(", "))}</span>` : ""}${automated && result?.run ? `<a href="${href("run", { project, run: result.run })}" title="${esc(result.at)}">Last result</a>` : ""}</div></li>`;
 };
 
 const enabledPackSections = (checks, project) => checks.packs.filter((pack) => pack.on).map(({ id }) => {
@@ -38,7 +38,11 @@ const projectStatusPanel = ({ data, project }, entry) => {
 ${projectAlertsSection(data, { alerts, project })}`;
 };
 
-const receiptResult = (receipt, id) => receipt?.ruleDetails?.[id] ? (receipt.failedRules?.includes(id) ? "Finding" : "Passed") : undefined;
+const receiptResult = (receipt, id) => {
+  const recorded = receipt?.ruleOutcomes?.[id];
+  if (recorded) return recorded.reason ?? ({ pass: "Passed", fail: "Finding", killed: "Timed out", error: "Could not run" })[recorded.status];
+  return receipt?.ruleDetails?.[id] ? (receipt.failedRules?.includes(id) ? "Finding" : "Passed") : undefined;
+};
 
 const checkStateTag = ({ automated, setting, needs }) => !automated ? "" : !setting.on ? tag({ cls: "idle", text: "Off" }) : needs ? tag({ cls: "err", text: "Waiting" }) : tag({ cls: "pass", text: "Active" });
 

@@ -11,9 +11,10 @@ import { RecordError } from "../records/load.js";
 import { pathGroups } from "../records/paths.js";
 import type { Guardrail, Practice, RecordSet } from "../records/types.js";
 import { BOM, NO_COMMENTS, NO_SUPPRESSIONS, doThisFor, rewrite, shippedDoThis } from "./eslint-hints.js";
+import { isProbe, probeId, targetPlugin } from "./eslint-target.js";
 import { packEntry, targetOf } from "./pack-code.js";
 import { inSandbox } from "./sandbox.js";
-import { type Adapter, PARSE_ERROR, type RunContext, type RunResult, type Violation } from "./types.js";
+import { checkedTarget, type Adapter, PARSE_ERROR, type RunContext, type RunResult, type Violation } from "./types.js";
 
 const RULES_PATH = ".warden/generated/eslint.rules.json";
 
@@ -83,7 +84,7 @@ const makeLinter = async (gs: Guardrail[], entries: Linter.Config[], ctx: RunCon
       return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
     },
   };
-  const plugins: Record<string, ESLint.Plugin> = { warden: plugin };
+  const plugins: Record<string, ESLint.Plugin> = { warden: plugin, ...targetPlugin(entries) };
   for (const g of gs) {
     const target = targetOf(g);
     if (isPluginRule(target)) continue;
@@ -159,7 +160,7 @@ const lintInSandbox = async (gs: Guardrail[], entries: Linter.Config[], files: s
     const first = pack[0];
     if (first === undefined) continue;
     const ids = new Set(pack.map((c) => `${c.namespace}/${c.name}`));
-    const config = entries.filter((e) => Object.keys(e.rules ?? {}).every((r) => ids.has(r)));
+    const config = entries.filter((e) => Object.keys(e.rules ?? {}).filter((id) => !isProbe(id)).every((r) => ids.has(r)));
     results.push(...(await inSandbox<{ results: ESLint.LintResult[] }>(first, { kind: "eslint", root: ctx.root, entries: pack, config, texts }, unread, { signal: ctx.signal })).results);
   }
   const ms = readSnapshot(monotonicTime()) - start;
@@ -184,7 +185,11 @@ const rulesOf = async (ctx: RunContext): Promise<Linter.Config[]> => {
 
 const entriesFor = (all: Linter.Config[], subset: Guardrail[]): Linter.Config[] => {
   const owned = new Set(subset.map(ruleId));
-  return all.filter((e) => Object.keys(e.rules ?? {}).every((r) => owned.has(r)));
+  return all.filter((e) => Object.keys(e.rules ?? {}).every((r) => owned.has(r))).map((entry) => {
+    const probes = subset.flatMap((g) => g.target && Object.hasOwn(entry.rules ?? {}, ruleId(g))
+      ? [[probeId(g.id), ["error", g.target.selector]]] : []);
+    return { ...entry, rules: { ...entry.rules, ...Object.fromEntries(probes) } };
+  });
 };
 
 interface Bucket {
@@ -193,6 +198,8 @@ interface Bucket {
 }
 
 interface Tally {
+  targeted: Set<string>;
+  eligible: Set<string>;
   namespaces: Set<string>;
   byRule: Map<string, Bucket>;
   parseErrors: Violation[];
@@ -207,6 +214,8 @@ interface Lined {
 }
 
 const tallyOf = (gs: Guardrail[], shipped: Guardrail[]): Tally => ({
+  targeted: new Set(gs.filter((g) => g.target).map(ruleId)),
+  eligible: new Set(),
   namespaces: new Set(shipped.map((g) => targetOf(g).split("/", 1)[0] ?? "")),
   byRule: new Map(gs.map((g): [string, Bucket] => [ruleId(g), { guardrail: g.id, violations: [] }])),
   parseErrors: [],
@@ -217,10 +226,19 @@ const tallyOf = (gs: Guardrail[], shipped: Guardrail[]): Tally => ({
 const shaOf = (result: ESLint.LintResult, inputShas: Linted["inputShas"], file: string): string | undefined =>
   result.messages.some((m) => m.fatal === true) ? undefined : inputShas?.get(file);
 
+function eligibleFile(tally: Tally, result: ESLint.LintResult & { activeRules?: string[] }, id: string): boolean {
+  const bucket = tally.byRule.get(id);
+  if (result.activeRules && !result.activeRules.includes(id)) return false;
+  if (!bucket || result.messages.some((m) => m.fatal)) return false;
+  return !tally.targeted.has(id) || result.messages.some((m) => m.ruleId === probeId(bucket.guardrail) || m.ruleId === id);
+}
+
 const judge = (tally: Tally, result: ESLint.LintResult, file: string, sha: string | undefined): void => {
   for (const pass of result.stats?.times.passes ?? []) {
     for (const [id, t] of Object.entries(pass.rules ?? {})) {
       tally.ruleMs.set(id, (tally.ruleMs.get(id) ?? 0) + t.total);
+      if (!eligibleFile(tally, result, id)) continue;
+      tally.eligible.add(id);
       if (sha === undefined) continue;
       const judged = tally.judgedFiles.get(id) ?? new Map<string, string>();
       judged.set(file, sha);
@@ -255,6 +273,7 @@ const collect = (tally: Tally, ctx: RunContext, result: ESLint.LintResult, input
   const lined: Lined = { result, file, source: (result.source ?? "").replace(BOM, "") };
   const suppressed = new Set(result.messages.filter((m) => m.ruleId === NO_SUPPRESSIONS).map((m) => `${m.line}:${m.column}`));
   for (const m of result.messages) {
+    if (isProbe(m.ruleId)) continue;
     if (m.ruleId === NO_COMMENTS && suppressed.has(`${m.line}:${m.column}`)) continue;
     if (m.ruleId === null && m.fatal === true) rememberParseError(tally.parseErrors, file, m);
     else addViolation(tally, lined, m);
@@ -278,7 +297,8 @@ const run = async (gs: Guardrail[], files: string[], ctx: RunContext): Promise<R
     const violations = tally.byRule.get(id)?.violations ?? [];
     const judged = tally.judgedFiles.get(id);
     const inputShas = (shippedRule(g) ? shippedRun : localRun)?.inputShas;
-    return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms, shared, ruleMs: tally.ruleMs.get(id) ?? 0, ...(inputShas === undefined ? {} : { inputShas }), ...(judged === undefined ? {} : { judgedFiles: judged }) };
+    const verdict = checkedTarget(violations, tally.eligible.has(id), g.target?.description ?? "No parsed file matched the rule scope.");
+    return { guardrail: g.id, ...verdict, violations, ms, shared, ruleMs: tally.ruleMs.get(id) ?? 0, ...(inputShas === undefined ? {} : { inputShas }), ...(judged === undefined ? {} : { judgedFiles: judged }) };
   });
   return tally.parseErrors.length > 0 ? [...out, { guardrail: PARSE_ERROR, status: "fail", violations: tally.parseErrors, ms, shared }] : out;
 };

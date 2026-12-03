@@ -106,7 +106,8 @@ const weakenedKind = (now, was, id, change) => {
 const noLongerRuns = (now, was) => !was.runs.every((run) => now.runs.includes(run));
 const noLongerCovers = (now, was) => !was.paths.every((path) => now.paths.some((candidate) => widens(candidate, path)));
 const lostProjectScope = (now, was) => was.scope === "project" && now.scope !== "project";
-const needsChanged = (now, was, local) => local && now.needs !== undefined && canonicalJson(now.needs) !== canonicalJson(was.needs ?? null);
+const needsChanged = (now, was, local) => local && ((now.needs !== undefined && canonicalJson(now.needs) !== canonicalJson(was.needs ?? null)) ||
+    (now.target !== undefined && now.target.selector !== was.target?.selector));
 const becameBenchmark = (now, was) => was.benchmark === undefined && now.benchmark === "fixed-input";
 const differentlyBuilt = (now, was, settings) => now.implementation !== was.implementation ||
     canonicalJson(now.options) !== canonicalJson(was.options) ||

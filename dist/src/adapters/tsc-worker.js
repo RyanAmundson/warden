@@ -49,11 +49,11 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
     catch (cause) {
         if (!(cause instanceof TscConfigError))
             throw cause;
-        return { stdout: "", code: 2, parameters: [], configError: { file: cause.file, message: cause.message } };
+        return { stdout: "", code: 2, parameters: [], roots: 0, configError: { file: cause.file, message: cause.message } };
     }
     const { config, fatal } = parsedConfig;
     if (config === undefined)
-        return { stdout: format(fatal === undefined ? [] : [fatal]), code: 1, parameters: [] };
+        return { stdout: format(fatal === undefined ? [] : [fatal]), code: 1, parameters: [], roots: 0 };
     const key = parseKey(config.options);
     if (key !== reusedFor) {
         parsed.clear();
@@ -76,7 +76,7 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
         return file;
     };
     const program = programOf(config, host);
-    const all = [...program.getConfigFileParsingDiagnostics()];
+    const all = program.getConfigFileParsingDiagnostics().filter((diagnostic) => diagnostic.code !== 18003);
     const fromConfig = all.length;
     all.push(...program.getSyntacticDiagnostics());
     if (all.length === fromConfig) {
@@ -87,6 +87,6 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
     const diagnostics = ts.sortAndDeduplicateDiagnostics(all);
     const files = includeProgramSize ? program.getSourceFiles().map((f) => `${f.fileName}\n`).join("") : "";
     const parameters = diagnostics.filter((d) => parameterCodes.includes(d.code) && atParameter(d)).map((d) => format([d]).slice(0, format([d]).indexOf("): ") + 1));
-    return { stdout: format(diagnostics) + files, code: diagnostics.some((d) => d.category === ts.DiagnosticCategory.Error) ? 1 : 0, parameters };
+    return { stdout: format(diagnostics) + files, roots: program.getRootFileNames().length, code: diagnostics.some((d) => d.category === ts.DiagnosticCategory.Error) ? 1 : 0, parameters };
 };
 workerRequests().subscribe(({ request, reply }) => reply(check(request)));

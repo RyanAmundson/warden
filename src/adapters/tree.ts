@@ -15,6 +15,7 @@ import { type PackEntry, packEntry } from "./pack-code.js";
 import { inSandbox } from "./sandbox.js";
 import { sha256 } from "../compiler/lock.js";
 import type { FileInput, InputValidation, RuleInputs } from "../runner/input-receipts.js";
+import { checkedTarget } from "./types.js";
 import type { Adapter, RunContext, RunResult, Violation } from "./types.js";
 
 interface Edge {
@@ -215,7 +216,7 @@ const sceneOf = async (id: TreeId, files: string[], ctx: RunContext): Promise<Sc
 const filesFor = (g: Guardrail, entry: Entry, scene: Scene): string[] =>
   g.scope === "project" ? scene.files : scene.files.filter((f) => enabledOn(f, entry.groups));
 
-const inputOf = (g: Guardrail, entry: Entry, scene: Scene): Record<string, unknown> => ({
+const inputOf = (g: Guardrail, entry: Entry, scene: Scene) => ({
   files: filesFor(g, entry, scene),
   ...(scene.nonRegular.size > 0 ? { nonRegular: [...scene.nonRegular] } : {}),
   all: scene.files,
@@ -289,7 +290,7 @@ const runGuardrail = async (g: Guardrail, scene: Scene): Promise<RunResult> => {
   const read = observeInput(files, "read", (file) => given(scene, file), capture);
   const loader = loadFor(scene);
   const load = loader === undefined ? undefined : observeInput(files, "load", loader, capture);
-  const { found, ms, problem, validation } = await inSandbox<{ found: Found[]; ms: number; problem?: string; validation: InputValidation[] }>(
+  const { found, ms, problem, noTarget, validation } = await inSandbox<{ found: Found[]; ms: number; problem?: string; noTarget?: string; validation: InputValidation[] }>(
     code, job, read, { signal: scene.ctx.signal, load },
   );
   const inputs: RuleInputs | undefined = capture
@@ -299,7 +300,8 @@ const runGuardrail = async (g: Guardrail, scene: Scene): Promise<RunResult> => {
   const violations = violationsOf(g, code, scene, found);
   const msWithSetup = scene.prepMs + ms;
   if (problem && !violations.length) return { guardrail: g.id, status: "error", violations, ms: msWithSetup, problem, ...evidence };
-  return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: msWithSetup, ...evidence };
+  const verdict = checkedTarget(violations, !noTarget && job.input.files.length > 0, noTarget ?? "No files match the rule scope.");
+  return { guardrail: g.id, ...verdict, violations, ms: msWithSetup, ...evidence };
 };
 
 const emitTree = (id: TreeId): Adapter["emit"] => (gs, set) => {

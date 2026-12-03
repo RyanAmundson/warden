@@ -32,6 +32,8 @@ practices:
           "service/src/port.ts": "export const ready = true;\n"
           "other/x.ts": "export {};\n"
       - id: warden-unit-allowed-paths
+        needs:
+          - unitLayout: true
         kind: lint
         runs: [boundary]
         budgetMs: 5000

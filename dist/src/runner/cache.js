@@ -7,7 +7,7 @@ import { canonicalJson, sha256 } from "../compiler/lock.js";
 import { wardenHome } from "./evidence.js";
 const VIOLATION_CACHE = "violation-range";
 const VERDICTS = ["fixed-input", "constant", "sublinear", "linear", "superlinear"];
-export const cacheKey = (file, contentSha, g, { lockSha, warden }) => sha256(canonicalJson([g.implementation.startsWith("eslint:") ? "eslint-source-proof" : VIOLATION_CACHE, g.id, g.version, g.implementation, g.options ?? null, file, contentSha, lockSha, warden]));
+export const cacheKey = (file, contentSha, g, { lockSha, warden }) => sha256(canonicalJson([g.implementation.startsWith("eslint:") ? "eslint-target-proof" : VIOLATION_CACHE, g.id, g.version, g.implementation, g.options ?? null, file, contentSha, lockSha, warden]));
 const cacheDir = (project) => join(wardenHome(), "cache", project);
 const isRecord = (value) => typeof value === "object" && value !== null;
 const isCached = (value) => isRecord(value) && Array.isArray(value.violations);

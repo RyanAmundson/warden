@@ -62,6 +62,10 @@ const usageError = (g, command, output) => {
     return new RecordError(g.packDir === undefined ? "" : join(g.packDir, "pack.yaml"), `/guardrails/${g.id}/implementation`, `${command} exited with 2, an error in its environment or usage, not a violation: ${said}`);
 };
 const hasReviewInputs = (g, ctx) => isBundledReview(g) && ctx.comparisonCommit !== undefined && ctx.settingsOf !== undefined;
+function successful(g, output, ms) {
+    const reason = /^WARDEN_NOT_APPLICABLE (.+)$/m.exec(output)?.[1];
+    return { guardrail: g.id, violations: [], ms, ...(reason ? { status: "not-applicable", problem: reason } : { status: "pass" }) };
+}
 const runOne = async (g, ctx) => {
     if (hasReviewInputs(g, ctx))
         return lastValueFrom(reviewExecution(g, ctx, spawnBudgeted));
@@ -76,7 +80,7 @@ const runOne = async (g, ctx) => {
         return { guardrail: g.id, status: "killed", violations: [], ms, command, ...recovery };
     }
     if (code === 0)
-        return { guardrail: g.id, status: "pass", violations: [], ms };
+        return successful(g, output, ms);
     if (code === 2)
         throw usageError(g, command, output);
     return {

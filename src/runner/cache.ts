@@ -14,7 +14,7 @@ const VIOLATION_CACHE = "violation-range";
 const VERDICTS: readonly string[] = ["fixed-input", "constant", "sublinear", "linear", "superlinear"];
 
 export const cacheKey = (file: string, contentSha: string, g: Guardrail, { lockSha, warden }: { lockSha: string; warden: string }): string =>
-  sha256(canonicalJson([g.implementation.startsWith("eslint:") ? "eslint-source-proof" : VIOLATION_CACHE, g.id, g.version, g.implementation, g.options ?? null, file, contentSha, lockSha, warden]));
+  sha256(canonicalJson([g.implementation.startsWith("eslint:") ? "eslint-target-proof" : VIOLATION_CACHE, g.id, g.version, g.implementation, g.options ?? null, file, contentSha, lockSha, warden]));
 
 const cacheDir = (project: string): string => join(wardenHome(), "cache", project);
 

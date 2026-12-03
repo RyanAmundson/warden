@@ -162,6 +162,6 @@ describe("collection-folders pack", () => {
   it("skips a collection whose most common shapes tie", async () => {
     await write("src/[widgets]/button/index.ts");
     await write("src/[widgets]/card/card.ts");
-    expect((await run("warden-collection-items-share-one-shape"))?.status).toBe("pass");
+    expect((await run("warden-collection-items-share-one-shape"))?.status).toBe("not-applicable");
   });
 });

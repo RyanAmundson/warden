@@ -99,6 +99,7 @@ practices:
         mustFail: "export class A {\n  constructor() {}\n}\n"
         mustPass: "export class A {\n  readonly x: number;\n  constructor() {\n    this.x = 1;\n  }\n}\n"
       - id: principles-unused-private-members
+        target: { selector: "PrivateIdentifier", description: "No JavaScript private member in scope." }
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
@@ -107,6 +108,7 @@ practices:
         mustFail: "export class A {\n  #x = 1;\n}\n"
         mustPass: "export class A {\n  #x = 1;\n  get x(): number {\n    return this.#x;\n  }\n}\n"
       - id: principles-unused-private-typescript
+        target: { selector: "[accessibility='private']", description: "No TypeScript private member in scope." }
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000

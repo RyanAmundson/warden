@@ -129,6 +129,11 @@
                 "version": { "type": "integer", "minimum": 1 },
                 "implementation": { "type": "string", "minLength": 1 },
                 "options": {},
+                "target": {
+                    "type": "object", "required": ["selector", "description"], "additionalProperties": false,
+                    "properties": { "selector": { "type": "string", "minLength": 1 }, "description": { "type": "string", "minLength": 1 } }
+                },
+                "exampleToolCommands": { "type": "array", "items": { "type": "string", "minLength": 1 } },
                 "scope": { "const": "project" },
                 "benchmark": { "const": "fixed-input" },
                 "needs": {
@@ -144,6 +149,11 @@
                             "env": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
                             "command": { "type": "string", "pattern": "^[A-Za-z0-9._+-]+$" },
                             "setting": { "type": "string", "minLength": 1 },
+                            "companion": {
+                                "type": "object", "required": ["suffix", "beside"], "additionalProperties": false,
+                                "properties": { "suffix": { "type": "string", "minLength": 1 }, "beside": { "type": "string", "minLength": 1 } }
+                            },
+                            "unitLayout": { "const": true },
                             "units": { "const": true }
                         }
                     }

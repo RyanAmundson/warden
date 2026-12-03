@@ -16,6 +16,11 @@ function bundled(g) {
     const entry = commands.get(g.id);
     return entry && entry.target === g.implementation && g.packDir === join(findWardenRoot(), "packs", entry.pack) ? entry : undefined;
 }
+function completedRow(row) {
+    if (row.problem)
+        return { status: "error", problem: row.problem };
+    return row.noTarget ? { status: "not-applicable", problem: row.noTarget } : { status: "pass" };
+}
 export function sharedPackCommand(g, ctx, options, spawn) {
     const entry = bundled(g);
     if (!entry || !g.packDir)
@@ -44,6 +49,6 @@ export function sharedPackCommand(g, ctx, options, spawn) {
             throw new Error(`The pack did not return findings for ${entry.mode}.`);
         if (row.findings.length)
             return { ...base, status: "fail", violations: row.findings.map((message) => ({ guardrail: g.id, file: "", line: 0, message })) };
-        return row.problem ? { ...base, status: "error", problem: row.problem } : { ...base, status: "pass" };
+        return { ...base, ...completedRow(row) };
     });
 }

@@ -21,8 +21,8 @@ const PLUGIN_CHECK_NAMES: ReadonlyMap<string, string> = new Map([
   ["warden-pq-interop-12", "Versioned slot contributions"],
 ]);
 
-export const recordedRuleIds = (run: Pick<Evidence, "rules" | "cachedRules" | "failedRules" | "killedRules" | "erroredRules" | "waitingRules">, findings: readonly { guardrail: string }[] = []): Set<string> =>
-  new Set([...Object.keys(run.rules ?? {}), ...(run.cachedRules ?? []), ...(run.failedRules ?? []), ...(run.killedRules ?? []), ...(run.erroredRules ?? []), ...(run.waitingRules ?? []), ...findings.map(({ guardrail }) => guardrail)]);
+export const recordedRuleIds = (run: Pick<Evidence, "rules" | "ruleOutcomes" | "cachedRules" | "failedRules" | "killedRules" | "erroredRules" | "waitingRules">, findings: readonly { guardrail: string }[] = []): Set<string> =>
+  new Set([...Object.keys(run.ruleOutcomes ?? {}), ...Object.keys(run.rules ?? {}), ...(run.cachedRules ?? []), ...(run.failedRules ?? []), ...(run.killedRules ?? []), ...(run.erroredRules ?? []), ...(run.waitingRules ?? []), ...findings.map(({ guardrail }) => guardrail)]);
 
 export function describeRule(pack: string, id: string, statement: string): RuleDetail {
   const label = id.replace(/^warden-/, "").replace(/[-_.]+/g, " ");

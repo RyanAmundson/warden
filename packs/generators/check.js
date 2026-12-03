@@ -24,7 +24,13 @@ const begun = (report, { i, offset, open, name, hash }) => {
   return { name, hash, line: i + 1, start: offset };
 };
 
-function inspectRegion(file, text, generators, modes) {
+function digestMismatch(open, body, modes, seen) {
+  if (open.hash === undefined) return false;
+  seen.add("digest");
+  return modes.includes("digest") && sha256(body) !== open.hash;
+}
+
+function inspectRegion(file, text, generators, { modes, seen = new Set() }) {
   const found = { markers: [], digest: [] };
   const report = (line, problem, name, mode = "markers") => found[mode].push(`${file}:${line}: ${problem}. Next action: ${rerun(generators, name)}.`);
   let open;
@@ -34,13 +40,14 @@ function inspectRegion(file, text, generators, modes) {
     offset += line.length + 1;
     const marker = MARKER.exec(line);
     if (marker === null) continue;
+    seen.add("markers");
     const [, edge, name, hash] = marker;
     if (edge === "begin") {
       open = begun(report, { i, offset, open, name, hash });
     } else if (open === undefined || open.name !== name) {
       report(i + 1, `the generated region ${name} ends here but does not begin above`, name);
     } else {
-      if (modes.includes("digest") && open.hash !== undefined && sha256(text.slice(open.start, start)) !== open.hash) {
+      if (digestMismatch(open, text.slice(open.start, start), modes, seen)) {
         report(open.line + 1, `the generated region ${name} no longer matches the hash its generator wrote`, name, "digest");
       }
       open = undefined;
@@ -51,7 +58,7 @@ function inspectRegion(file, text, generators, modes) {
 }
 
 export function regionFindings(file, text, generators) {
-  const result = inspectRegion(file, text, generators, ["markers", "digest"]);
+  const result = inspectRegion(file, text, generators, { modes: ["markers", "digest"] });
   return [...result.markers, ...result.digest];
 }
 
@@ -105,23 +112,29 @@ const changedInputs = () => {
     glob.startsWith("!") ? !matchesGlob(file, glob.slice(1)) : matchesGlob(file, glob)));
 };
 
+const missingRegion = { digest: "No complete generated region has a digest in scope.", markers: "No generated region marker in scope." };
+
 export default function runSelected(modes) {
   const { generators = [] } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
   const results = Object.fromEntries(modes.map((mode) => [mode, { findings: [] }]));
+  const seen = new Set();
   for (const file of changedInputs()) {
     if (!readSnapshot(pathExists(file)) || !readSnapshot(pathStatus(file)).isFile()) continue;
     const text = readSnapshot(fileText(file, "utf8"));
     if (!text.includes("warden:generated-")) continue;
-    const findings = inspectRegion(file, text, generators, modes);
+    const findings = inspectRegion(file, text, generators, { modes, seen });
     for (const mode of modes) results[mode].findings.push(...findings[mode]);
   }
+  for (const mode of modes.filter((mode) => !seen.has(mode))) results[mode].noTarget = missingRegion[mode];
   return results;
 }
 
 function run(mode) {
   if (mode === "outputs") {
     const { generators = [] } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
-    return outputFindings(changedInputs(), generators, shell);
+    let checked = false;
+    const result = outputFindings(changedInputs(), generators, (command) => { checked = true; return shell(command); });
+    return checked ? result : { ...result, noTarget: "No scoped file belongs to a generator with an output check." };
   }
   if (mode === "regions") return { findings: Object.values(runSelected(["markers", "digest"])).flatMap((r) => r.findings) };
   return runSelected([mode])[mode];
@@ -130,6 +143,7 @@ function run(mode) {
 if (import.meta.main) {
   try {
     const result = run(process.argv[2]);
+    if (result.noTarget) console.log(`WARDEN_NOT_APPLICABLE ${result.noTarget}`);
     for (const line of printed(result)) console.log(line);
     process.exitCode = result.findings.length > 0 ? 1 : 0;
   } catch (error) {

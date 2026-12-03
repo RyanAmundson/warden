@@ -82,6 +82,19 @@ const storeBaseline = (s, run, applied) => {
     if (live.trigger === "manual" && opts.format !== "json")
         process.stdout.write(`Staged ${BASELINE_PATH}, which now holds ${baselineTotal(next)} baselined violations; it held ${baselineTotal(previous)}.\n`);
 };
+function ruleOutcomes(plan, judged) {
+    const results = new Map([...judged.perFile, ...judged.wholeProject].map((r) => [r.guardrail, r]));
+    const outcomes = {};
+    for (const g of plan.chosen) {
+        const r = results.get(g.id);
+        const reason = r?.problem ?? r?.recovery;
+        outcomes[g.id] = r ? { status: r.status, ...(reason ? { reason } : {}) }
+            : { status: "not-applicable", reason: "No files matched the rule in this check." };
+    }
+    for (const { guardrail, needs } of plan.waiting)
+        outcomes[guardrail] = { status: "needs-input", reason: needs };
+    return outcomes;
+}
 const notesOf = ({ judged, waiting, sparsePaths, root }, fired) => ({
     ...(fired.repeated === undefined ? {} : { repeated: fired.repeated }),
     overBudget: judged.overBudget,
@@ -126,7 +139,7 @@ const extraOf = (costs, { run, judged, plan, applied }, decided) => ({
     cached: run.ran.cached,
     rules: costs.rules,
     passes: costs.passes,
-    cachedRules: plan.chosen.filter((g) => costs.rules[g.id] === undefined && !judged.errored.has(g.id)).map((g) => g.id),
+    cachedRules: judged.perFile.filter((r) => costs.rules[r.guardrail] === undefined && r.status === "pass" && r.judgedFiles?.size).map((r) => r.guardrail),
     ...(judged.wholeProject.some((result) => result.inputs !== undefined)
         ? { inputs: judged.wholeProject.flatMap((result) => result.inputs === undefined ? [] : [result.inputs]) } : {}),
     ratchet: [baselineTotal(applied.previous), baselineTotal(applied.next)],
@@ -156,10 +169,12 @@ export const conclude = async (s, plan, run) => {
     storeBaseline(s, run, applied);
     const costs = recordCosts(s, run);
     const fired = recordFired(s, run, judged.perFile, applied.failures);
+    const outcomes = ruleOutcomes(plan, judged);
     const notes = notesOf({ judged, waiting: plan.waiting, sparsePaths: run.sparsePaths, root: s.root }, fired);
+    notes.ruleOutcomes = outcomes;
     const weighed = { plan, run, judged, applied };
     const decided = decide(s, weighed, { notes, failed: failedOf(applied.failures, notes) });
-    const judgedRun = { set: s.set, failures: applied.failures, notes, extra: extraOf(costs, weighed, decided) };
+    const judgedRun = { set: s.set, failures: applied.failures, notes, extra: { ...extraOf(costs, weighed, decided), ruleOutcomes: outcomes } };
     const code = finish(s, { project: s.project, outcome: decided.outcome, files: run.scope.scanned, judged: judgedRun, blobs: { paths: run.blobPaths, bytes: run.blobBytes } }, decided.code);
     noteCoverage(s, weighed, decided);
     if (decided.alert === undefined && !decided.failed)

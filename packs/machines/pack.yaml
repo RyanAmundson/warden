@@ -9,6 +9,8 @@ practices:
     conflictsWith: []
     guardrails:
       - id: warden-machine-table-validity
+        needs:
+          - file: "**/*.machine.json"
         kind: model
         runs: [boundary]
         budgetMs: 5000
@@ -20,6 +22,8 @@ practices:
         mustFail:
           "workflow.machine.json": "{\"initial\": \"a\", \"states\": [\"a\", \"b\"], \"transitions\": [{\"to\": \"missing\", \"event\": \"go\", \"from\": \"a\"}]}\n"
       - id: warden-machine-determinism
+        needs:
+          - file: "**/*.machine.json"
         kind: model
         runs: [boundary]
         budgetMs: 5000
@@ -31,6 +35,8 @@ practices:
         mustFail:
           "workflow.machine.json": "{\"initial\": \"a\", \"states\": [\"a\", \"b\"], \"transitions\": [{\"to\": \"b\", \"event\": \"go\", \"from\": \"a\"}, {\"to\": \"b\", \"event\": \"go\", \"from\": \"a\"}]}\n"
       - id: warden-machine-reachability
+        needs:
+          - file: "**/*.machine.json"
         kind: model
         runs: [boundary]
         budgetMs: 5000
@@ -49,6 +55,9 @@ practices:
     conflictsWith: []
     guardrails:
       - id: warden-machine-traces
+        needs:
+          - file: "**/*.machine.json"
+          - companion: { suffix: ".trace.json", beside: ".machine.json" }
         kind: runtime
         runs: [boundary]
         budgetMs: 5000

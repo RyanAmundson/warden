@@ -86,12 +86,14 @@ const differences = (want, { entries }, name) => {
   return [lacks.length > 0 ? `lacks [${lacks.join(", ")}]` : "", extra.length > 0 ? `has extra [${extra.join(", ")}]` : ""].filter((x) => x !== "");
 };
 
-const itemsShareOneShape = ({ files }) => {
+const itemsShareOneShape = ({ files, notApplicable }) => {
+  let compared = false;
   const found = [];
   for (const [collection, items] of itemsIn(files)) {
     if (items.size < 2) continue;
     const want = shapeMostShare(items);
     if (want === undefined) continue;
+    compared = true;
     for (const [name, item] of items) {
       const parts = differences(want, item, name);
       if (parts === undefined) continue;
@@ -102,13 +104,20 @@ const itemsShareOneShape = ({ files }) => {
       });
     }
   }
+  if (!compared) notApplicable?.("No collection has comparable items with a common shape.");
   return found;
 };
 
+const inCollection = (check) => (input) => {
+  if (collectionNames(input).size) return check(input);
+  input.notApplicable?.("No bracketed collection folder in scope.");
+  return [];
+};
+
 export default {
-  "holds-only-folders": holdsOnlyFolders,
-  "do-not-nest": doNotNest,
-  "plural": naming(plural, "plural"),
-  "kebab-case": naming(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "lowercase kebab-case"),
-  "items-share-one-shape": itemsShareOneShape,
+  "holds-only-folders": inCollection(holdsOnlyFolders),
+  "do-not-nest": inCollection(doNotNest),
+  "plural": inCollection(naming(plural, "plural")),
+  "kebab-case": inCollection(naming(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "lowercase kebab-case")),
+  "items-share-one-shape": inCollection(itemsShareOneShape),
 };

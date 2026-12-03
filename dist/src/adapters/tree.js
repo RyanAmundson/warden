@@ -13,6 +13,7 @@ import { unitLookup } from "../records/units.js";
 import { packEntry } from "./pack-code.js";
 import { inSandbox } from "./sandbox.js";
 import { sha256 } from "../compiler/lock.js";
+import { checkedTarget } from "./types.js";
 let nextScene = 0;
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const lineStarts = (text) => {
@@ -231,7 +232,7 @@ const runGuardrail = async (g, scene) => {
     const read = observeInput(files, "read", (file) => given(scene, file), capture);
     const loader = loadFor(scene);
     const load = loader === undefined ? undefined : observeInput(files, "load", loader, capture);
-    const { found, ms, problem, validation } = await inSandbox(code, job, read, { signal: scene.ctx.signal, load });
+    const { found, ms, problem, noTarget, validation } = await inSandbox(code, job, read, { signal: scene.ctx.signal, load });
     const inputs = capture
         ? { pack: code.namespace, rule: g.id, coverage: "partial", files: [...files.values()], settings: [], validation }
         : undefined;
@@ -240,7 +241,8 @@ const runGuardrail = async (g, scene) => {
     const msWithSetup = scene.prepMs + ms;
     if (problem && !violations.length)
         return { guardrail: g.id, status: "error", violations, ms: msWithSetup, problem, ...evidence };
-    return { guardrail: g.id, status: violations.length > 0 ? "fail" : "pass", violations, ms: msWithSetup, ...evidence };
+    const verdict = checkedTarget(violations, !noTarget && job.input.files.length > 0, noTarget ?? "No files match the rule scope.");
+    return { guardrail: g.id, ...verdict, violations, ms: msWithSetup, ...evidence };
 };
 const emitTree = (id) => (gs, set) => {
     const entries = gs.map((g) => {

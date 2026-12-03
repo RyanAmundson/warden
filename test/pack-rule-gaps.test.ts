@@ -42,7 +42,7 @@ const declared = (text: string): Record<string, string> => ({ "plugin/plugin.ts"
 const manifest = 'const definePlugin = <T,>(d: T): T => d;\nexport const p = definePlugin({ manifest: { id: "p", name: "P", version: "1.0.0", features: [] }, main: () => import("./main.js") });\n';
 const peer = (id: string): Record<string, string> => ({ "plugin/plugin.ts": manifest, "plugin/main.ts": `export const go = (registry: { request(id: string): unknown }) => registry.request("${id}");\n`, "plugin/CONTRACT.md": "other.svc@1 and other.svc\n" });
 
-const cases: [pack: string, id: string, want: "fail" | "pass", files: Record<string, string>][] = [
+const cases: [pack: string, id: string, want: "fail" | "pass" | "not-applicable", files: Record<string, string>][] = [
   ["declarative-ui", "declarative-ui-subscribe-in-effect", "fail", ts("React.useEffect(() => { const s = a$.subscribe(f); return () => s.unsubscribe(); }, []);")],
   ["declarative-ui", "declarative-ui-set-in-effect", "fail", ts("React.useEffect(() => { setA(1); }, []);")],
   ["declarative-ui", "declarative-ui-set-in-effect", "fail", ts("const [a, dispatch] = useReducer(r, 0); useEffect(() => { dispatch(1); }, []);")],
@@ -137,7 +137,10 @@ const cases: [pack: string, id: string, want: "fail" | "pass", files: Record<str
   ["principles", "principles-single-implementation", "pass", { ...ts("export interface A { x: number }"), "src/b.ts": 'import type { A as Z } from "./a";\nexport class B implements Z { x = 1; }\nexport const c: Z = { x: 2 };\n' }],
   ["collection-folders", "warden-collection-plural", "fail", { "src/[process]/a/index.ts": "1;\n" }],
   ["collection-folders", "warden-collection-plural", "pass", { "src/[children]/a/index.ts": "1;\n", "src/[board-people]/a/index.ts": "1;\n", "src/[processes]/a/index.ts": "1;\n" }],
-  ["collection-folders", "warden-collection-items-share-one-shape", "pass", { "src/[widgets]/a/index.ts": "1;\n", "src/[widgets]/b/main.ts": "1;\n" }],
+  ["declarative-ui", "declarative-ui-subscribe-in-effect", "not-applicable", ts('export const description = "useEffect()";')],
+  ["declarative-ui", "declarative-ui-set-in-effect", "not-applicable", ts('export const description = "useLayoutEffect()";')],
+  ["principles", "principles-unused-private-members", "not-applicable", ts("export class Example { private value = 1; }")],
+  ["collection-folders", "warden-collection-items-share-one-shape", "not-applicable", { "src/[widgets]/a/index.ts": "1;\n", "src/[widgets]/b/main.ts": "1;\n" }],
   ["collection-folders", "warden-collection-items-share-one-shape", "fail", { "src/[widgets]/a/index.ts": "1;\n", "src/[widgets]/b/index.ts": "1;\n", "src/[widgets]/c/main.ts": "1;\n" }],
   ["architecture", "architecture-implements-port", "pass", { "src/[services]/git-service/create.ts": 'import type { CreateGitService } from "./git-service";\nexport const create = (() => 1) satisfies CreateGitService;\n' }],
   ["architecture", "architecture-implements-port", "fail", { "src/[services]/git-service/create.ts": 'import type { Other } from "./other";\nexport const create = (() => 1) satisfies Other;\n' }],

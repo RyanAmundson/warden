@@ -9,7 +9,7 @@ import { join, relative, sep } from "node:path";
 import { TSC_CONFIG_SOURCE } from "../adapters/tsc-config.js";
 import { isFields, RecordError } from "../records/load.js";
 import { pathGroups } from "../records/paths.js";
-import { type BenchSettings, type Kind, type Need, type ProjectConfig, type RecordSet, type Tier, benchSettings } from "../records/types.js";
+import { type BenchSettings, type Guardrail, type Kind, type Need, type ProjectConfig, type RecordSet, type Tier, benchSettings } from "../records/types.js";
 
 export const LOCK_FORMAT = 3;
 
@@ -28,6 +28,7 @@ export interface LockedGuardrail {
   budgetMs: number;
   version: number;
   implementation: string;
+  target?: Guardrail["target"];
   options: unknown;
   runs: Tier[];
   paths: string[];
@@ -151,6 +152,7 @@ export function computeLock(
             budgetMs: g.budgetMs,
             version: g.version,
             implementation: g.implementation,
+            ...(g.target === undefined ? {} : { target: g.target }),
             options: g.options ?? null,
             runs: [...g.runs].sort(),
             paths: g.scope === "project" ? [] : [...paths].sort(),
