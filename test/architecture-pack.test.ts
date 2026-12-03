@@ -108,6 +108,24 @@ describe("architecture pack world boundary", () => {
     expect(await check(modules, source, "src/g/a.ts")).toBe("fail");
   });
 
+  it("allows only named filesystem writes and types in a sink", async () => {
+    const file = "src/g/sinks/log.ts";
+    const writer = 'import { appendFile as append, type PathLike } from "node:fs";';
+    expect(await check(modules, writer, file)).toBe("pass");
+    expect(await check(modules, 'import { writeFile, mkdir } from "fs/promises";', file)).toBe("pass");
+    expect(await check(modules, 'import { writeFileSync } from "node:fs";', file)).toBe("pass");
+    expect(await check(modules, 'const { writeFile: save } = require("fs");', file)).toBe("pass");
+    expect(await check(modules, 'const { mkdir } = await import("node:fs/promises");', file)).toBe("pass");
+    expect(await check(modules, writer, "src/g/format.ts")).toBe("fail");
+    for (const source of [
+      'import { readFile as writeFile } from "node:fs/promises";', 'import { writeFile, readFile } from "fs";',
+      'import { open } from "node:fs/promises";', 'import * as fs from "node:fs";',
+      'import fs from "fs";', 'import "fs";', 'export { writeFile } from "node:fs";',
+      'const fs = require("fs");', 'const fs = import("node:fs");',
+      'const { writeFile, ...other } = require("fs");', 'const { readFile: save } = require("fs");',
+    ]) expect(await check(modules, source, file), source).toBe("fail");
+  });
+
   it("allows a type-only import from a world module", async () => {
     expect(await check(modules, "import type { Stats } from \"node:fs\";\nexport type S = Stats;\n", "src/g/a.ts")).toBe("pass");
   });

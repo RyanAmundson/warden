@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { ensureEvidenceDirectory } from "../runner/sinks/evidence-directory.js";
 import { findWardenRoot } from "../records/load.js";
 import { DEFAULT_PORT } from "../runner/daemon-state.js";
 import { wardenHome } from "../runner/evidence.js";
@@ -67,8 +66,7 @@ export function dashboardCommands(program, entry) {
             process.stdout.write(render(model, Number(process.env.COLUMNS) || 80));
             return;
         }
-        const watchDir = join(wardenHome(), "evidence");
-        mkdirSync(watchDir, { recursive: true });
+        const watchDir = await ensureEvidenceDirectory(wardenHome());
         let child;
         const rerun = () => {
             if (child !== undefined && child.exitCode === null)

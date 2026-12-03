@@ -104,11 +104,14 @@ async function baseTests(report, { project, settings, execute, scratch, files, c
 }
 
 async function baseEvidence(report, settings, snapshot, execute) {
+  const incomplete = [];
   for (const file of report.added.length ? report.added : report.files) {
     const outcome = await checkFile({ report, settings, execute }, file, snapshot, "base");
+    if (outcome === "inconclusive") incomplete.push(file);
     if (report.added.length === 0 && outcome === "assertion-failed") return;
     if (report.added.length > 0 && outcome === "passed") return `new test file passes on the base: ${file}`;
   }
+  if (incomplete.length) throw new Error(`base verification found errors without a body assertion in ${incomplete.join(", ")}`);
   if (report.added.length === 0) return "all copied tests pass on the base";
 }
 

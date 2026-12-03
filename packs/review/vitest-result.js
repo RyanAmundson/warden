@@ -28,7 +28,7 @@ function registeredAt(ts, callback, location) {
 }
 
 // Hook and cleanup errors also attach to a test case. Only a frame inside its registered callback proves a body assertion.
-function directAssertion(test, error, sources) {
+export function directBodyAssertion(test, error, sources) {
   const frame = error.stacks?.[0];
   const file = test.module.moduleId;
   if (error.name !== "AssertionError" || frame?.file !== file || !test.location) return false;
@@ -38,9 +38,9 @@ function directAssertion(test, error, sources) {
   return registeredAt(ts, testCallback(ts, source, sourcePosition(source, frame)), test.location);
 }
 
-export function assertionFailed(test, sources) {
+function assertionFailed(test, sources) {
   const result = test.result();
-  return result.state === "failed" && result.errors.some((error) => directAssertion(test, error, sources));
+  return result.state === "failed" && result.errors.some((error) => directBodyAssertion(test, error, sources));
 }
 
 function moduleResult(module, sources) {

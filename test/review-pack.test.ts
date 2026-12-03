@@ -302,6 +302,28 @@ it("automatically verifies default case groups on a cold check and reuses comple
   expect(completeReport(changed({ ...b, cases: [["other-project", "stale", "last [case]"]] }), expected)).toBe(false);
 });
 
+it.each([true, false])("records mixed base failures with a direct assertion witness present: %s", async (witnessed) => {
+  const { base } = await groupedFixture();
+  put("test/large.test.mjs", [
+    'import { beforeEach } from "vitest";',
+    vitestSource([
+      'beforeEach(({ task }) => { if (v === 1 && task.name.startsWith("setup")) throw new Error("old setup"); });',
+      'it("setup one", () => expect(v).toBeGreaterThan(0));',
+      'it("steady", () => expect(v).toBeGreaterThan(0));',
+      'it("setup two", () => expect(v).toBeGreaterThan(0));',
+      witnessed ? 'it("behavior", () => expect(v).toBe(2));' : 'it("behavior", () => expect(v).toBeGreaterThan(0));',
+    ].join("\n")),
+  ].join("\n"));
+  const result = verifyCommit(base);
+  expect(result.outcome, result.detail).toBe(witnessed ? "passed" : "incomplete");
+  const groups = result.scopes.filter((row: { phase: string }) => row.phase === "base-case-group");
+  expect(groups).toHaveLength(2);
+  expect(groups[0]).toMatchObject({ outcome: "inconclusive", assertions: [], errors: [{ message: "old setup" }] });
+  expect(groups[1].errors).toMatchObject([{ message: "old setup" }]);
+  expect(groups[1].errors[0].case[2]).toBe("setup two");
+  expect(groups[1].assertions.map((entry: string[]) => entry[2])).toEqual(witnessed ? ["behavior"] : []);
+});
+
 it("checks a selected untracked grouped file without covering an omitted regression", async () => {
   const { check } = await groupedFixture();
   put("test/omitted.test.mjs", vitestSource('it("fails", () => expect(v).toBe(3));'));

@@ -80,18 +80,20 @@ function matchesManifest(report, expected) {
     report.budgetMs === expected.budgetMs && expected.files.length > 0 && sameFiles(report.files, expected.files) && sameFiles(report.added, expected.added);
 }
 
-function expectedBaseScopes({ added, files }, lastFile) {
+function expectedBaseScopes({ added, files }, scopes) {
   if (added.length) return added.map((file) => ["base-test", file, "assertion-failed"]);
-  const witness = files.indexOf(lastFile);
+  const witness = files.indexOf(scopes.at(-1)?.[1]);
   if (witness < 0) return [];
-  return files.slice(0, witness + 1).map((file, i) => ["base-test", file, i === witness ? "assertion-failed" : "passed"]);
+  const inconclusive = new Set(scopes.filter(([phase, , status]) => phase === "base-test" && status === "inconclusive").map(([, file]) => file));
+  return files.slice(0, witness + 1).map((file, i) => ["base-test", file, i === witness ? "assertion-failed" : inconclusive.has(file) ? "inconclusive" : "passed"]);
 }
 
 export function completeReport(report, expected) {
   if (!matchesManifest(report, expected) || !Array.isArray(report.scopes)) return false;
   const rows = report.scopes;
   if (!rows.every((row) => Number.isFinite(row?.ms) && row.ms >= 0 && row.ms <= expected.budgetMs)) return false;
-  const base = expectedBaseScopes(expected, rows.at(-1)?.file);
+  const scopes = fileScopes(rows, nativeGroups(expected.settings, expected.project));
+  const base = expectedBaseScopes(expected, scopes);
   if (!base.length) return false;
   const planned = [
     ...(expected.build ? [["candidate-build", null, "passed"]] : []),
@@ -99,7 +101,7 @@ export function completeReport(report, expected) {
     ...(expected.build ? [["base-build", null, "passed"]] : []),
     ...base,
   ];
-  return JSON.stringify(planned) === JSON.stringify(fileScopes(rows, nativeGroups(expected.settings, expected.project)));
+  return JSON.stringify(planned) === JSON.stringify(scopes);
 }
 
 export function receiptFor(context, create = false) {

@@ -57,8 +57,8 @@ settings:
       sinkModules: [rxdb]
 practices:
   - id: architecture-world-only-in-sources
-    statement: Only a source reaches the world.
-    terms: [source, world]
+    statement: A source reads the world. A sink may import named filesystem operations that only write.
+    terms: [source, sink, world]
     paths: ["!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*}"]
     conflictsWith: []
     guardrails:
@@ -66,11 +66,12 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 2
+        version: 3
         implementation: "eslint:architecture/world-modules"
         mustFail:
           src/git/format.ts: "import { readFileSync } from \"node:fs\";\nexport const readConfig = (path: string): string => readFileSync(path, \"utf8\");\n"
         mustPass:
+          src/git/sinks/log.ts: 'import { appendFile } from "node:fs/promises"; export const logLine = (text: string) => appendFile("log", text);'
           src/git/sources/config-file.ts: "import { readFileSync } from \"node:fs\";\nexport const readConfig = (path: string): string => readFileSync(path, \"utf8\");\n"
           src/git/format.ts: "export const trimConfig = (text: string): string => text.trim();\n"
       - id: architecture-world-globals

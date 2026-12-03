@@ -1,5 +1,5 @@
 import { firstValueFrom } from "rxjs";
-import { mkdir } from "node:fs/promises";
+import { ensureEvidenceDirectory } from "./sinks/evidence-directory.js";
 import { isAbsolute, join } from "node:path";
 import { RecordError } from "../records/load.js";
 import { directoryEntries } from "./sources/directory-changes.js";
@@ -63,8 +63,7 @@ const watchEvidenceDirectory = async (rt, dir) => {
     }, rt.report);
 };
 export const followEvidence = async (rt) => {
-    const dir = join(wardenHome(), "evidence");
-    await mkdir(dir, { recursive: true });
+    const dir = await ensureEvidenceDirectory(wardenHome());
     const watcher = await watchEvidenceDirectory(rt, dir);
     try {
         await discoverCheckouts(rt);

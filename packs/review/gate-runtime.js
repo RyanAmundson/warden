@@ -195,5 +195,5 @@ export function nativeGroups(settings, cwd) {
   return settings.exhaustive ?? { fromFiles: 1, casesPerGroup: 32 };
 }
 
-export { again, base, baseBuildFailure, changedTests, changeBuildFailure, gate, git, message, mustGit, overlayTests,
-  quote, root, snapshotEnv, snapshotWorktree, stockVitestReports, testStatus, withSnapshots, words };
+export { again, base, baseBuildFailure, changedTests, changeBuildFailure, git as reviewGit, message, mustGit, overlayTests,
+  quote, root as reviewRoot, snapshotEnv, snapshotWorktree, stockVitestReports, testStatus, withSnapshots, words };

@@ -35,12 +35,37 @@ const references = (visit) => ({
 const SINK = /(^|\/)sinks(\/|$)/;
 const SOURCE = /(^|\/)sources(\/|$)/;
 
+const filesystemWrites = new Set([
+  "appendFile", "chmod", "chown", "createWriteStream", "fchmod", "fchown", "fdatasync", "fsync",
+  "ftruncate", "futimes", "lchmod", "lchown", "link", "lutimes", "mkdir", "rename", "rm",
+  "rmdir", "symlink", "truncate", "unlink", "utimes", "write", "writeFile", "writev",
+]);
+
+const isWrite = (name) => typeof name === "string" && filesystemWrites.has(name.replace(/Sync$/, ""));
+
+function writeOnlyFilesystemImport(node, specifier) {
+  if (!/^(?:node:)?fs(?:\/promises)?$/.test(specifier)) return false;
+  if (node.type === "ImportDeclaration") return node.specifiers.length > 0 && node.specifiers.every((entry) =>
+    entry.importKind === "type" || entry.type === "ImportSpecifier" && isWrite(entry.imported.name ?? entry.imported.value));
+  if (node.type !== "CallExpression" && node.type !== "ImportExpression") return false;
+  const expression = node.parent.type === "AwaitExpression" ? node.parent : node;
+  const binding = expression.parent;
+  return binding.type === "VariableDeclarator" && binding.init === expression && writeOnlyBinding(binding.id);
+}
+
+function writeOnlyBinding(pattern) {
+  return pattern.type === "ObjectPattern" && pattern.properties.length > 0 && pattern.properties.every((entry) =>
+    entry.type === "Property" && !entry.computed && isWrite(entry.key.name ?? entry.key.value));
+}
+
 const worldModules = {
-  meta: meta({ world: "{{name}} reaches the world, and only a source does. Move this read into the sources folder of its group, and return its data as an Observable." }),
+  meta: meta({ world: "{{name}} reaches the world. Move reads into an Observable source and filesystem writes into a sink with named write-only imports." }),
   create(context) {
     const settings = settingsOf(context);
-    if (isCompositionRoot(fileOf(context), settings)) return {};
+    const file = fileOf(context);
+    if (isCompositionRoot(file, settings)) return {};
     return references((node, specifier, typeOnly) => {
+      if (SINK.test(file) && writeOnlyFilesystemImport(node, specifier)) return;
       if (!typeOnly && listed(specifier, settings.world)) context.report({ node, messageId: "world", data: { name: specifier } });
     });
   },
