@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
 import { sha256 } from "../compiler/lock.js";
@@ -145,9 +145,6 @@ export async function runBrief(root, wardenRoot, o) {
     refuseDirtyCheckout(root, scope);
     carryPrevious(root, o, { adapter, scope, previousHead });
     const invocation = adapter.invocation(capability.review, scope);
-    if (invocation.tool === "Workflow" && !existsSync(invocation.input.scriptPath)) {
-        throw new Error(`No Component Quality workflow at ${invocation.input.scriptPath}. Next action: install the component-quality skill and rerun the brief`);
-    }
     process.stdout.write(`${JSON.stringify(invocation, null, 2)}\n`);
     return 0;
 }

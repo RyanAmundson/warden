@@ -1,3 +1,4 @@
+import { bansIn } from "../records/terms.js";
 import { join } from "node:path";
 import type { Capability, Pack, Practice, RecordSet, Term } from "../records/types.js";
 import { unmappedFlag } from "../adapters/tsc.js";
@@ -183,8 +184,6 @@ function checkTerms(audit: Audit): void {
     }
   }
 }
-
-const bansIn = (statement: string, term: Term): string[] => term.bans.filter((ban) => new RegExp(`(?<!\\w)${escape(ban)}(?!\\w)`, "i").test(statement));
 
 function checkBannedSynonyms(audit: Audit): void {
   for (const p of audit.practices) {

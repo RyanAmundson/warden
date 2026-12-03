@@ -45,7 +45,7 @@ describe("Component Quality review adapter", () => {
     });
     const invocation = componentQualityReview.invocation(rule, scope);
     expect(invocation).toMatchObject({
-      tool: "Workflow",
+      task: "component-quality",
       input: { scriptPath: expect.stringMatching(/\/component-quality\/component-quality\.js$/) },
     });
   });

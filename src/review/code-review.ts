@@ -7,13 +7,14 @@ import type { RawFinding, Touched } from "./findings.js";
 const PR_URL = /^https:\/\/github\.com\/([a-z\d][a-z\d-]*)\/([\w.-]+)\/pull\/[1-9]\d*$/i;
 export const isPullRequestUrl = (value: string | undefined): boolean => value !== undefined && PR_URL.test(value) && new URL(value).pathname === value.slice("https://github.com".length);
 
-const CLEAN = "No issues found. Checked for bugs and CLAUDE.md compliance.";
+const CLEAN = "No issues found. Checked for bugs and repository instruction compliance.";
+const LEGACY_CLEAN = "No issues found. Checked for bugs and CLAUDE.md compliance.";
 const SHAPE = `Return one JSON object without Markdown fences:
 {
   "pullRequest": "<pull request URL>",
   "reviewedBase": "<verified merge-base SHA>",
   "reviewedHead": "<verified full head SHA>",
-  "nativeSummary": "<actual terminal summary from code-review:code-review>",
+  "nativeSummary": "<actual summary of the completed review>",
   "findings": [
     { "title": "<validated issue>", "file": "<repository-relative path>",
       "line": <first head line>, "endLine": <last head line, optional>,
@@ -151,7 +152,7 @@ const findingsOf = (body: Report, evidence: Evidence): RawFinding[] | string => 
 const normalizeReport = (body: Report, scope: ReviewScope): Normalized => {
   const { reviewedBase, reviewedHead, nativeSummary, findings: reported } = body;
   if (namesOtherScope(body, scope)) return invalid(reviewedHead, "The Code Review report names a different pull request, merge base, or head");
-  const clean = nativeSummary.trim() === CLEAN;
+  const clean = nativeSummary.trim() === CLEAN || nativeSummary.trim() === LEGACY_CLEAN;
   if (clean !== (reported.length === 0)) return invalid(reviewedHead, "The Code Review summary and findings disagree");
   const evidence: Evidence = { scope, summary: nativeSummary, committed: clean ? undefined : scope.committedChanges?.(reviewedBase, reviewedHead) };
   const findings = findingsOf(body, evidence);
@@ -169,20 +170,18 @@ const normalize = (report: string, scope: ReviewScope): Normalized => {
 
 export const codeReview = {
   id: "code-review",
-  invocation: (rule, scope) => {
+  invocation: (_rule, scope) => {
     if (!isPullRequestUrl(scope.pullRequest)) throw new Error("Code Review needs a GitHub pull request URL");
     const instructions = [
       `Use gh read-only to verify the pull request URL ${scope.pullRequest}, its headRefOid, and its baseRefOid. Verify that the merge base of baseRefOid and headRefOid is ${scope.base} and that headRefOid is ${scope.head}. Stop if the commits are unavailable or differ from this scope. If the merge base has changed, give its verified SHA and tell the caller to rerun the brief with that --base.`,
-      `Run the code-review:code-review skill on ${scope.pullRequest} without --comment. Keep this review read-only. Never post comments, reviews, or other GitHub updates.`,
-      "Capture the terminal summary. Read the pull request metadata again and discard the report if either commit changed during the review. If the skill skipped the review, report the reason as an error.",
+      `Independently review the committed diff for bugs and repository instruction compliance on ${scope.pullRequest}. Keep this review read-only. Never post comments, reviews, or other GitHub updates.`,
+      "Capture the terminal summary. Read the pull request metadata again and discard the report if either commit changed during the review. If you could not complete the review, report the reason as an error.",
       "For each native finding, verify its file and location against the pull request diff at the reviewed head. Give one added or modified head line for the location, or a range entirely within one added or modified block. If any finding lacks a verifiable location or correction, report it as an error and preserve the native summary. Use earlier only for findings that match the previous findings listed above.",
     ].join("\n");
     return {
-      tool: "Agent",
+      task: "independent-review",
       input: {
         description: `GitHub Code Review of ${scope.head.slice(0, 12)}`,
-        subagent_type: "general-purpose",
-        model: rule.model,
         prompt: reviewPrompt(scope, SHAPE, instructions, "full"),
       },
     };

@@ -1,6 +1,6 @@
 import { Ajv, type ValidateFunction } from "ajv";
 import schema from "../../schema/records.schema.json" with { type: "json" };
-import type { Capability, Pack, Practice, ProjectConfig } from "./types.js";
+import type { Capability, Pack, Practice, ProjectConfig, Term } from "./types.js";
 
 export type PackRecord = Omit<Pack, "file" | "practices" | "capabilities"> & {
   practices: Omit<Practice, "pack">[];
@@ -8,6 +8,7 @@ export type PackRecord = Omit<Pack, "file" | "practices" | "capabilities"> & {
 };
 
 interface RecordsByKind {
+  term: Term;
   config: ProjectConfig;
   pack: PackRecord;
   capability: Omit<Capability, "pack">;

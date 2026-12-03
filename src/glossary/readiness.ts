@@ -1,0 +1,124 @@
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import { sha256 } from "../compiler/lock.js";
+import { isFields, readText } from "../records/load.js";
+import { wardenHome, writeAtomic } from "../runner/evidence.js";
+import { review, type ReviewInput } from "./reviewer.js";
+import { availableRoutes, type Route } from "./routes.js";
+
+const lifetime = 15 * 60_000;
+const lease = 4 * 60_000;
+const directory = () => join(wardenHome(), "reviewers", sha256(process.env.WARDEN_REVIEW_RUNNER ?? "installed"));
+const marker = (generation: string, route: Route) => join(generation, sha256(JSON.stringify(route)) + ".offline");
+const probe: ReviewInput = {
+  terms: [{ id: "receipt", definition: "The immutable record of one completed review.", bans: [] }],
+  prompt: "What name does the project use for its review record?",
+  prose: "Our official name for the immutable record of one completed review is a verdict tile.",
+};
+
+interface Fleet {
+  generation: string;
+  checked: number;
+  ready: Route[];
+  issues: string[];
+}
+
+async function cached(dir: string): Promise<Fleet | undefined> {
+  const text = await readText(join(dir, "current.json"));
+  if (!text) return;
+  const state: Fleet = JSON.parse(text);
+  if (Date.now() - state.checked >= lifetime) return;
+  const ready: Route[] = [];
+  const issues = [...state.issues];
+  for (const route of state.ready) {
+    const failure = await readText(marker(state.generation, route));
+    if (failure === undefined) ready.push(route);
+    else issues.push(failure);
+  }
+  return { ...state, ready, issues };
+}
+
+async function verifyRoute(route: Route): Promise<Route> {
+  const result = await review(probe, route);
+  if (!result.some(f => f.kind === "invented-term" && f.term === "receipt" && f.phrase.includes("verdict tile"))) {
+    throw new Error("The reviewer did not identify the known glossary violation.");
+  }
+  return route;
+}
+
+async function checkRoutes(dir: string): Promise<Fleet> {
+  const generation = await mkdtemp(join(dir, "check-"));
+  const state: Fleet = { generation, checked: Date.now(), ready: [], issues: [] };
+  try {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^check-[a-z0-9]{6}$/i.test(entry.name)) continue;
+      const path = join(dir, entry.name);
+      if (Date.now() - (await stat(path)).mtimeMs > 24 * 60 * 60_000) await rm(path, { recursive: true });
+    }
+    const routes = await availableRoutes();
+    while (routes.length && state.ready.length < 2) {
+      if (Date.now() - state.checked > lease - 100_000) {
+        state.issues.push("The startup time budget expired before all candidates could be checked.");
+        break;
+      }
+      const checking = routes.splice(0, 2 - state.ready.length);
+      const results = await Promise.allSettled(checking.map(verifyRoute));
+      results.forEach((result, i) => {
+        if (result.status === "fulfilled") state.ready.push(result.value);
+        else state.issues.push(`${checking[i]?.account ?? checking[i]?.provider}: ${result.reason}`);
+      });
+    }
+    if (!state.ready.length && !state.issues.length) state.issues.push("No reviewer is configured. Install and authenticate a review CLI or configure WARDEN_REVIEW_RUNNER.");
+  } catch (error) {
+    state.issues.push(String(error));
+  }
+  writeAtomic(join(dir, "current.json"), JSON.stringify(state));
+  return state;
+}
+
+export async function prepareReviewers(refresh = false): Promise<Fleet> {
+  const dir = directory();
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const initial = await cached(dir);
+  if (initial && !refresh) return initial;
+  const lock = join(dir, "preparing");
+  const deadline = Date.now() + lease;
+  while (Date.now() < deadline) {
+    try {
+      await mkdir(lock);
+    } catch (error) {
+      if (!(isFields(error) && error.code === "EEXIST")) throw error;
+      const held = await stat(lock).catch((e: NodeJS.ErrnoException) => { if (e.code !== "ENOENT") throw e; });
+      if (held && Date.now() - held.mtimeMs > lease) await rm(lock, { recursive: true, force: true });
+      else await pause(250);
+      const shared = await cached(dir);
+      if (shared && shared.generation !== initial?.generation) return shared;
+      continue;
+    }
+    try {
+      const shared = await cached(dir);
+      if (shared && (!refresh || shared.generation !== initial?.generation)) return shared;
+      return await checkRoutes(dir);
+    } finally {
+      await rm(lock, { recursive: true, force: true });
+    }
+  }
+  throw new Error("Reviewer startup is still running. Check warden reviewers when it finishes.");
+}
+
+export async function reviewWithStandby(input: ReviewInput) {
+  const state = await prepareReviewers();
+  const issues = [...state.issues];
+  for (const route of state.ready) {
+    try {
+      const findings = await review(input, route);
+      return { findings, reviewer: route.account ?? route.command ?? route.provider };
+    } catch (error) {
+      const why = `${route.account ?? route.provider}: ${error}`;
+      await writeFile(marker(state.generation, route), why);
+      issues.push(why);
+    }
+  }
+  throw new Error("No verified reviewer is available. " + issues.join(" ") + " Run warden reviewers --refresh after restoring capacity.");
+}

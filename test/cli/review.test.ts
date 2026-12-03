@@ -168,9 +168,10 @@ describe("warden review", () => {
   it("brief prints the Agent invocation for the resolved head", () => {
     const r = run("review", "brief", ...flags("HEAD"), "--requirements", REQ);
     expect(r.code).toBe(0);
-    const call = JSON.parse(r.out) as { tool: string; input: { model: string; prompt: string } };
-    expect(call.tool).toBe("Agent");
-    expect(call.input.model).toBe("opus");
+    const call = JSON.parse(r.out) as { task: string; input: { prompt: string } };
+    expect(call.task).toBe("independent-review");
+    expect(call.input).not.toHaveProperty("model");
+    expect(call.input).not.toHaveProperty("subagent_type");
     expect(call.input.prompt).toContain(head);
     expect(call.input.prompt).toContain("Keep every change small.");
   });
@@ -184,7 +185,7 @@ describe("warden review", () => {
     const brief = run("review", "brief", ...scope);
     expect(brief.code, brief.err).toBe(0);
     expect(JSON.parse(brief.out)).toMatchObject({
-      tool: "Workflow",
+      task: "component-quality",
       input: { scriptPath, args: { component: "Table", repoPath: realpathSync(root) } },
       scope: { base, head, requirements: [REQ] },
       instructions: [expect.stringContaining(head), expect.stringContaining("startup logs"), expect.stringContaining("tracked files")],

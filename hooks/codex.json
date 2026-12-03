@@ -1,5 +1,20 @@
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${PLUGIN_ROOT}/hooks/warden.sh\" glossary-start codex" }]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${PLUGIN_ROOT}/hooks/warden.sh\" glossary-feedback codex" }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${PLUGIN_ROOT}/hooks/warden.sh\" glossary codex" }]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "^(apply_patch|Bash)$",

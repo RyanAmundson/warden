@@ -12,6 +12,7 @@ export const packDescriptions: Partial<Record<string, PackDescription>> = {
   "folder-contents": { name: "Output-only Folders", description: "Flags scripts and source files in configured output folders, including files Git ignores." },
   "folder-json": { name: "JSON-shaped Folder Structures", description: "Checks folders beneath collections for the expected layout of files, subfolders, and leaves." },
   generators: { name: "Generated Code and Regions", description: "Checks that generator-owned files pass their generator's check and that marked generated regions still match their recorded hash." },
+  glossary: { name: "Project Glossary in Agent Replies", description: "Checks agent replies for banned synonyms, misused terms, and invented names for defined concepts." },
   idempotency: { name: "Replay and Crash-retry Idempotency", description: "Checks that declared operations reach the same state after replay or after a crash and retry." },
   machines: { name: "State Machine Definitions and Runtime Traces", description: "Checks deterministic, reachable state tables and compares recorded transitions with those tables." },
   performance: { name: "Nonblocking Event Loops", description: "Flags synchronous filesystem and subprocess calls in latency-sensitive code." },

@@ -61,9 +61,8 @@ install a newer `warden`:
 
 ## Review a GitHub pull request
 
-A Capability with `review: { adapter: code-review, model: opus }` uses Claude
-Code's native `code-review:code-review` skill. Install that plugin in the
-reviewer's harness. Pass the GitHub pull request URL, its current head, and
+A Capability with `review: { adapter: code-review }` prepares a read-only
+review for any available independent reviewer. Pass the pull request URL, its current head, and
 the merge base of the PR's head and target branches:
 
 ```bash
@@ -71,12 +70,18 @@ warden review brief --capability pr-audit --pull-request "$pr" \
   --base "$merge_base" --head "$head" --requirements requirements.md
 ```
 
-Run the JSON invocation in Claude Code and save its report. The invocation
+Give the JSON brief to an available independent reviewer and save its report. The brief
 keeps the review read-only and checks the pull request's scope before and
-after the skill runs. Triage uses the same flags with `warden review triage`
+after the review. Triage uses the same flags with `warden review triage`
 and adds `--report report.json`. Missing or stale evidence returns exit 2. If
 the PR is rebased, use its new merge base and head. For a follow-up, pass
 `--previous-head` and `--previous-report` for the previous round.
+
+Existing packs can retain a legacy review `model` field. Warden omits model and agent type from the brief. If the required evidence cannot be collected, report the limitation once.
+
+## Check glossary terms in agent replies
+
+Enable the glossary pack to check agent replies at the end of a turn and receive completed findings in the same chat. [Setup and reviewer configuration](packs/glossary/README.md)
 
 ## Inspect learning evidence
 

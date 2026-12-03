@@ -127,9 +127,9 @@ const normalize = (report, scope) => {
 };
 export const superpowersReview = {
     id: "superpowers-review",
-    invocation: (rule, scope) => ({
-        tool: "Agent",
-        input: { description: `Independent review of ${scope.head.slice(0, 12)}`, subagent_type: "general-purpose", model: rule.model, prompt: reviewPrompt(scope, REPORT_SHAPE, REPORT_INSTRUCTIONS) },
+    invocation: (_rule, scope) => ({
+        task: "independent-review",
+        input: { description: `Independent review of ${scope.head.slice(0, 12)}`, prompt: reviewPrompt(scope, REPORT_SHAPE, REPORT_INSTRUCTIONS) },
     }),
     normalize,
 };

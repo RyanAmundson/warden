@@ -1,3 +1,4 @@
+import { bansIn } from "../records/terms.js";
 import { join } from "node:path";
 import { unmappedFlag } from "../adapters/tsc.js";
 import { ESLINT_PASS, RUN_TOTAL } from "../runner/evidence.js";
@@ -151,7 +152,6 @@ function checkTerms(audit) {
         }
     }
 }
-const bansIn = (statement, term) => term.bans.filter((ban) => new RegExp(`(?<!\\w)${escape(ban)}(?!\\w)`, "i").test(statement));
 function checkBannedSynonyms(audit) {
     for (const p of audit.practices) {
         for (const term of audit.terms) {

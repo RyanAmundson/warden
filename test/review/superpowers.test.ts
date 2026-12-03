@@ -63,11 +63,9 @@ describe("superpowers-review adapter", () => {
     const call = superpowersReview.invocation(rule, scope);
     expect(superpowersReview.id).toBe("superpowers-review");
     expect(call).toEqual({
-      tool: "Agent",
+      task: "independent-review",
       input: {
         description: "Independent review of 111111111111",
-        subagent_type: "general-purpose",
-        model: "opus",
         prompt: [
           "You are an independent reviewer. Do not edit any file, commit, or push; report findings only.",
           `Head: ${HEAD}\nBase: ${BASE}`,

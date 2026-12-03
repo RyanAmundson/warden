@@ -20,8 +20,8 @@ export interface ReviewScope {
   resolveCommit?: (abbreviation: string) => string;
 }
 type Invocation =
-  | { tool: "Agent"; input: { description: string; subagent_type: string; model: string; prompt: string } }
-  | { tool: "Workflow"; input: { scriptPath: string; args: { component: string; repoPath: string } }; scope: Pick<ReviewScope, "base" | "head" | "requirements" | "upholds">; instructions: string[] };
+  | { task: "independent-review"; input: { description: string; prompt: string } }
+  | { task: "component-quality"; input: { scriptPath: string; args: { component: string; repoPath: string } }; scope: Pick<ReviewScope, "base" | "head" | "requirements" | "upholds">; instructions: string[] };
 export interface Normalized {
   verdict: "pass" | "fail";
   reviewedHead: string;

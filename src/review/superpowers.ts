@@ -140,9 +140,9 @@ const normalize = (report: string, scope: ReviewScope): Normalized => {
 
 export const superpowersReview = {
   id: "superpowers-review",
-  invocation: (rule: ReviewRule, scope: ReviewScope) => ({
-    tool: "Agent",
-    input: { description: `Independent review of ${scope.head.slice(0, 12)}`, subagent_type: "general-purpose", model: rule.model, prompt: reviewPrompt(scope, REPORT_SHAPE, REPORT_INSTRUCTIONS) },
+  invocation: (_rule: ReviewRule, scope: ReviewScope) => ({
+    task: "independent-review",
+    input: { description: `Independent review of ${scope.head.slice(0, 12)}`, prompt: reviewPrompt(scope, REPORT_SHAPE, REPORT_INSTRUCTIONS) },
   }),
   normalize,
 } satisfies ReviewAdapter;

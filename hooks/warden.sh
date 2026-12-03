@@ -7,6 +7,10 @@ until [ -f "$root/.warden/config.yaml" ]; do
   [ "$root" = / ] && exit 0
   root=$(dirname "$root")
 done
+if [ "$1" = glossary ] || [ "$1" = glossary-feedback ] || [ "$1" = glossary-start ]; then
+  [ -f "$root/.warden/generated/hooks/glossary.json" ] || exit 0
+  [ "${WARDEN_GLOSSARY_REVIEWER:-}" != 1 ] || exit 0
+fi
 input=$(cat)
 policy="$root/.warden/generated/hooks/command-replacements.json"
 here=$(dirname "$0")
@@ -34,8 +38,11 @@ case $1 in
     fi
     ;;
   check) printf '%s' "$input" | warden check --format agent --hook claude ;;
+  glossary-start) warden reviewers --hook ;;
+  glossary-feedback) printf '%s' "$input" | warden glossary "$2" --feedback ;;
+  glossary) printf '%s' "$input" | warden glossary "$2" ;;
   session-end) printf '%s' "$input" | warden session-end ;;
-  *) echo "usage: warden.sh guard|check|session-end" >&2 ;;
+  *) echo "usage: warden.sh guard|check|glossary|session-end" >&2 ;;
 esac
 code=$?
 [ "$code" -eq 0 ] || echo "warden exited $code. Warden never blocks a tool call, so the call continues. Next action: run warden doctor in $root and fix what it names." >&2

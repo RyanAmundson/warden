@@ -3,7 +3,7 @@ import { reviewError, reviewPrompt } from "./brief.js";
 const SHAPE = `Reviewed head: <full commit id>
 <file>:L<first>[-<last>]: <delete|stdlib|native|yagni|shrink>: <what to cut>. <replacement>.
 net: -<N> lines possible.`;
-const INSTRUCTIONS = "Use the ponytail:ponytail-review skill to review only unnecessary complexity. Include a repository-relative file even for a single-file change. For a finding still open from the previous round, append [earlier N] to the end of its line. If there are no findings, replace the finding and net lines with Lean already. Ship.";
+const INSTRUCTIONS = "Review only unnecessary complexity. Use the ponytail:ponytail-review skill when available. Include a repository-relative file even for a single-file change. For a finding still open from the previous round, append [earlier N] to the end of its line. If there are no findings, replace the finding and net lines with Lean already. Ship.";
 const FINDING = /^(.+):L([1-9]\d*)(?:-([1-9]\d*))?: (delete|stdlib|native|yagni|shrink): (.+?)\. (.+)$/;
 const HEAD = /^Reviewed head: (\S+)$/;
 const EARLIER = /^ \[earlier ([1-9]\d*)\]$/;
@@ -86,12 +86,10 @@ const normalize = (report, scope) => {
 };
 export const ponytailReview = {
     id: "ponytail-review",
-    invocation: (rule, scope) => ({
-        tool: "Agent",
+    invocation: (_rule, scope) => ({
+        task: "independent-review",
         input: {
             description: `Ponytail review of ${scope.head.slice(0, 12)}`,
-            subagent_type: "general-purpose",
-            model: rule.model,
             prompt: reviewPrompt(scope, SHAPE, INSTRUCTIONS),
         },
     }),

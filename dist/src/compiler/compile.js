@@ -11,7 +11,7 @@ import { SIGNERS_FILE, readBaseLock } from "../runner/tamper.js";
 import { adapters, prefixOf, refuseUnknownAdapters } from "../runner/run.js";
 import { admit } from "./bench.js";
 import { checkConsistency } from "./consistency.js";
-import { COMMAND_REPLACEMENTS, COMMIT_HOOK, commitHook, stamp } from "./emit.js";
+import { CHAT_GLOSSARY, COMMAND_REPLACEMENTS, COMMIT_HOOK, commitHook, stamp } from "./emit.js";
 import { runExamples } from "./examples.js";
 import { commandSources } from "./command-sources.js";
 import { LOCK_PATH, computeLock, packFiles, packageVersion, scriptsOf, sha256 } from "./lock.js";
@@ -145,6 +145,9 @@ function buildOutputs(set, version, sources) {
         .map(([path, content]) => `${path}\0${content}\0`)
         .join(""));
     const emitted = { ...emitAll(set), [COMMIT_HOOK]: commitHook(version, set.config.base) };
+    if (set.packs.some((pack) => pack.id === "glossary")) {
+        emitted[CHAT_GLOSSARY] = JSON.stringify({ project: set.config.project, terms: set.packs.flatMap((pack) => pack.terms) });
+    }
     const replacements = commandReplacements(set);
     if (replacements.length > 0)
         emitted[COMMAND_REPLACEMENTS] = JSON.stringify({ replacements });
@@ -194,7 +197,7 @@ const removeRetired = async (root, file) => {
 };
 const retireOutputs = async (root, previous, outputs) => {
     for (const file of Object.keys(previous?.generated ?? {})) {
-        const retired = isSkillPath(file) || file === COMMAND_REPLACEMENTS || /^\.warden\/generated\/(?:eslint|fs|graph|module)\.rules\.json$/.test(file);
+        const retired = isSkillPath(file) || file === CHAT_GLOSSARY || file === COMMAND_REPLACEMENTS || /^\.warden\/generated\/(?:eslint|fs|graph|module)\.rules\.json$/.test(file);
         if (retired && !(file in outputs))
             await removeRetired(root, file);
     }

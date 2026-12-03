@@ -24,7 +24,7 @@ import { reviewCommands } from "./review-commands.js";
 import { recordClaudeStalls } from "./session-end.js";
 import { runRuns } from "./runs.js";
 import { runWhere } from "./where.js";
-const NEVER_BLOCK = new Set(["check", "audit", "guard", "session-end", "publish", "candidate"]);
+const NEVER_BLOCK = new Set(["check", "audit", "guard", "session-end", "publish", "candidate", "reviewers", "glossary"]);
 const reportVerdict = (verdict) => {
     if (verdict !== 0)
         process.stderr.write(`Warden reported problems (verdict ${verdict}) and exits 0, because Warden never blocks work.\n`);
@@ -156,6 +156,34 @@ program
     const finding = guardFinding(checkout, readFileSync(0, "utf8"), options.compiledReplacements === true);
     if (finding !== undefined)
         process.stdout.write(agentNote("PreToolUse", finding));
+});
+program.command("reviewers")
+    .description("prepare and report available primary and standby reviewers")
+    .option("--refresh", "check capacity again now")
+    .option("--hook", "report unavailable reviewer capacity at session start")
+    .action(async (o) => {
+    if (o.hook && await isAuditOnlyCheckout(root()))
+        return;
+    const { prepareReviewers } = await import("../glossary/readiness.js");
+    const state = await prepareReviewers(o.refresh);
+    if (o.hook) {
+        if (!state.ready.length)
+            process.stdout.write(JSON.stringify({ systemMessage: "Warden glossary review is unavailable. " + state.issues.join(" ") }) + "\n");
+        else if (state.ready.length === 1 && !process.env.WARDEN_REVIEW_RUNNER)
+            process.stdout.write(JSON.stringify({ systemMessage: "Warden has one verified glossary reviewer. Standby capacity is unavailable." }) + "\n");
+        return;
+    }
+    process.stdout.write(JSON.stringify({ checked: new Date(state.checked).toISOString(), ready: state.ready, issues: state.issues }) + "\n");
+});
+program.command("glossary <harness>")
+    .description("check a Stop event from stdin against the compiled project glossary")
+    .option("--feedback", "deliver completed glossary advisories for this chat")
+    .action(async (harness, options) => {
+    const checkout = root();
+    if (await isAuditOnlyCheckout(checkout))
+        return;
+    const { checkReply } = await import("../glossary/check.js");
+    await checkReply(checkout, oneOf("glossary", "harness", harness, ["claude", "codex"]), readFileSync(0, "utf8"), options.feedback);
 });
 program
     .command("session-end", { hidden: true })

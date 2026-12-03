@@ -240,13 +240,13 @@ export const componentQualityReview = {
         const scriptPath = join(homedir(), ".agents", "skills", "component-quality", "component-quality.js");
         const { base, head, requirements, upholds, component } = scope;
         return {
-            tool: "Workflow",
+            task: "component-quality",
             input: { scriptPath, args: { component: component.name, repoPath: component.root } },
             scope: { base, head, requirements, upholds },
             instructions: [
-                `Reserve the worktree at ${component.root} for this audit. Keep it at ${head} and keep other writers out until the Workflow exits.`,
-                "Verify the Workflow startup logs confirm the expected repository and component. Cancel the audit if the arguments did not reach the Workflow.",
-                `After the Workflow exits, verify HEAD is still ${head} and that tracked files have no changes. Pass the JSON sidecar produced by this run to warden review triage.`,
+                `Reserve the worktree at ${component.root} for this audit. Keep it at ${head} and keep other writers out until the review finishes.`,
+                "Follow the component-quality rubric and verify the repository and component in the evidence. If you run the supplied workflow, verify its startup logs match the requested inputs.",
+                `After the review, verify HEAD is still ${head} and that tracked files have no changes. Pass the JSON sidecar produced by this run to warden review triage.`,
             ],
         };
     },

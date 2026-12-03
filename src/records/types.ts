@@ -46,7 +46,7 @@ export interface Practice {
 
 export interface ReviewRule {
   adapter: string;
-  model: string;
+  model?: string;
   roundLimit?: number;
 }
 

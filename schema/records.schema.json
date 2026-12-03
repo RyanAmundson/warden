@@ -215,7 +215,7 @@
         "review": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["adapter", "model"],
+          "required": ["adapter"],
           "properties": {
             "adapter": { "type": "string", "minLength": 1 },
             "model": { "type": "string", "minLength": 1 },

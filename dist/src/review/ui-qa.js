@@ -130,12 +130,10 @@ const normalize = (report, scope) => {
 };
 export const uiQaReview = {
     id: "ui-qa",
-    invocation: (rule, scope) => ({
-        tool: "Agent",
+    invocation: (_rule, scope) => ({
+        task: "independent-review",
         input: {
             description: `UI QA of ${scope.head.slice(0, 12)}`,
-            subagent_type: "general-purpose",
-            model: rule.model,
             prompt: reviewPrompt(scope, SHAPE, INSTRUCTIONS, "full"),
         },
     }),

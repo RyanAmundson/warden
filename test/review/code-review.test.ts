@@ -19,10 +19,10 @@ const summary = "1. The loop stops before the final item. See src/counter.ts.";
 const envelope = { pullRequest, reviewedBase: base, reviewedHead: head, nativeSummary: summary, findings: [issue] };
 const clean = "No issues found. Checked for bugs and CLAUDE.md compliance.";
 
-it("invokes the native read-only PR skill and preserves the validated native finding", () => {
+it("briefs an independent read-only PR reviewer and preserves the validated native finding", () => {
   const rule = { adapter: "code-review", model: "opus" };
   const prompt = codeReview.invocation(rule, scope).input.prompt;
-  expect(prompt).toContain(`Run the code-review:code-review skill on ${pullRequest} without --comment.`);
+  expect(prompt).toContain(`Independently review the committed diff for bugs and repository instruction compliance on ${pullRequest}.`);
   expect(prompt).toContain("Read the pull request metadata again");
   reviewConformance(codeReview, rule, scope, JSON.stringify(envelope), {
     verdict: "fail", reviewedHead: head, findings: [{

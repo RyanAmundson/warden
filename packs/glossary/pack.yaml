@@ -1,0 +1,17 @@
+id: glossary
+layer: 21
+terms:
+  - id: glossary-review
+    definition: A check of agent-authored prose against the terms in the project's enabled packs.
+    bans: []
+practices: []
+capabilities:
+  - id: review-chat-glossary
+    kind: tool
+    serves: glossary-review
+    purpose: Report banned synonyms, terms used with a different meaning, and invented names for defined concepts.
+    when: A Claude Code or Codex turn finishes in a project with this pack enabled.
+    upholds: []
+    replaces: []
+    commands:
+      - warden glossary --help
