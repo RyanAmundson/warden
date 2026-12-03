@@ -5,7 +5,8 @@ import { mkdirSync, rmdirSync, unlinkSync, writeFileSync } from "../io/sinks/fil
 import { fileDescriptor, releaseDescriptor } from "../io/sources/file-contents.js";
 import { existingLinkStatus } from "../io/sources/paths.js";
 import { readText, RecordError } from "../records/load.js";
-import { runNewUnit } from "./new-unit.js";
+import { packUnit, packKind } from "./pack-document.js";
+import { documentTemplate, runNewUnit } from "./new-unit.js";
 import { packCatalog } from "./packs.js";
 import { errnoCode } from "./type-guards.js";
 
@@ -37,10 +38,10 @@ function createFolder(path: string, onConflict: string): void {
   }
 }
 
-function writeManifest(file: string, id: string, layer: number): void {
+function writeNewFile(file: string, content: string): void {
   const fd = snapshot(fileDescriptor(file, "wx"));
   try {
-    writeFileSync(fd, stringify({ id, layer, terms: [], practices: [] }));
+    writeFileSync(fd, content);
   } catch (error) {
     unlinkSync(file);
     throw error;
@@ -58,6 +59,14 @@ async function nextLayer(root: string, source: string, id: string) {
   return layer;
 }
 
+async function documentPack(root: string, source: string, unit: { id: string; folder: string; kind: string }, useDefault: boolean) {
+  if (useDefault && !snapshot(existingLinkStatus(join(root, ".warden/config.yaml")))) {
+    writeNewFile(join(root, unit.folder, packKind.document), documentTemplate(unit.id, packKind));
+    return;
+  }
+  await runNewUnit(root, source, unit, useDefault ? packKind : undefined);
+}
+
 async function writePack(root: string, { source, folder }: { source: string; folder: string }, id: string, kind?: string) {
   const layer = await nextLayer(root, source, id);
   const path = join(root, folder, id);
@@ -65,9 +74,11 @@ async function writePack(root: string, { source, folder }: { source: string; fol
   createFolder(path, `The folder for pack ${id} already exists. Choose another ID.`);
   let written = false;
   try {
-    writeManifest(file, id, layer);
+    writeNewFile(file, stringify({ id, layer, terms: [], practices: [] }));
     written = true;
-    if (kind !== undefined) await runNewUnit(root, source, { id, kind, folder: `${folder}/${id}` });
+    const relative = `${folder}/${id}`;
+    const unit = kind === undefined ? packUnit(id, relative) : { id, kind, folder: relative };
+    await documentPack(root, source, unit, kind === undefined);
   } catch (error) {
     if (written) unlinkSync(file);
     try {

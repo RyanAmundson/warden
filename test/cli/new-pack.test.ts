@@ -30,6 +30,11 @@ it("generates a local pack that init can select and compile", () => {
   ok("new", "pack", "second");
   expect(record(".warden/packs/second/pack.yaml").layer).toBe(manifest.layer + 1);
   ok("init", "--packs", "core,null,second");
+  const project = record(".warden/config.yaml");
+  expect(project.unitKinds.pack).toEqual({ document: "README.md", sections: ["Configure the pack", "What the checks report"] });
+  expect(project.units).toEqual(["null", "second"].map((id) => ({ id: `${id}-pack`, kind: "pack", folder: `.warden/packs/${id}` })));
+  ok("new", "pack", "third");
+  expect(record(".warden/config.yaml").units).toContainEqual({ id: "third-pack", kind: "pack", folder: ".warden/packs/third" });
   ok("compile");
   expect(record(".warden/lock.json").sources[file]).toMatch(/^[a-f0-9]{64}$/);
   expect(run("new", "pack", "null").status).toBe(2);
@@ -45,6 +50,9 @@ it("registers a documented bundled pack through the configured Unit kind", async
     project: "fixture", base: "main", packs: [], units: [], unitKinds: { manual: { document: "README.md", sections: ["Setup", "Rules"] } },
     tierBudgetMs: { edit: 2000, commit: 10000, boundary: 120000 }, loopBreakerRepeats: 3,
   }));
+  ok("new", "pack", "standard", "--bundled");
+  expect(record(".warden/config.yaml").units).toContainEqual({ id: "standard-pack", kind: "pack", folder: "packs/standard" });
+  expect(readFileSync(join(root, "packs/standard/README.md"), "utf8")).toBe("# standard-pack\n\n## Configure the pack\n\n## What the checks report\n\n");
   ok("new", "pack", "gloss", "--bundled", "--unit-kind", "manual");
   expect(record(".warden/config.yaml").units).toContainEqual({ id: "gloss", kind: "manual", folder: "packs/gloss" });
   expect(readFileSync(join(root, "packs/gloss/README.md"), "utf8")).toBe("# gloss\n\n## Setup\n\n## Rules\n\n");
@@ -68,4 +76,16 @@ it("preserves existing folders and rejects invalid destinations", () => {
   symlinkSync(join(root, "outside"), join(root, ".warden/packs"));
   expect(run("new", "pack", "elsewhere").status).toBe(2);
   expect(readdirSync(join(root, "outside"))).toEqual([]);
+});
+
+it("registers every bundled manifest as a Unit with a README", () => {
+  const source = resolve(import.meta.dirname, "../..");
+  const config = parse(readFileSync(join(source, ".warden/config.yaml"), "utf8"));
+  const folders = readdirSync(join(source, "packs")).filter((id) => existsSync(join(source, "packs", id, "pack.yaml")));
+  const registered = config.units.filter((unit: { folder: string }) => unit.folder.startsWith("packs/"));
+  expect(registered.map((unit: { folder: string }) => unit.folder).sort()).toEqual(folders.map((id) => `packs/${id}`).sort());
+  for (const unit of registered) {
+    expect(config.unitKinds[unit.kind].document).toBe("README.md");
+    expect(existsSync(join(source, unit.folder, "README.md"))).toBe(true);
+  }
 });

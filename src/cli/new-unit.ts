@@ -8,6 +8,9 @@ import { RecordError, loadRecords, parseConfig, validateUnits } from "../records
 import type { UnitDeclaration, UnitKind } from "../records/types.js";
 import { errnoCode } from "./type-guards.js";
 
+export const documentTemplate = (id: string, kind: UnitKind): string =>
+  [`# ${id}`, ...kind.sections.map((section) => `## ${section}`), ""].join("\n\n");
+
 const requireDirectory = (dir: string): void => {
   if (!readSnapshot(linkStatus(dir)).isDirectory()) throw new Error(`${dir} must be a real directory to scaffold a Unit.`);
 };
@@ -53,17 +56,19 @@ interface UnitPlan {
   kind: UnitKind;
 }
 
-async function planUnit(root: string, wardenRoot: string, unit: UnitDeclaration, signal: AbortSignal): Promise<UnitPlan> {
+async function planUnit(root: string, wardenRoot: string, unit: UnitDeclaration, options: { signal: AbortSignal; defaultKind?: UnitKind | undefined }): Promise<UnitPlan> {
   const config = join(root, ".warden", "config.yaml");
   const mode = readSnapshot(linkStatus(config));
   if (!mode.isFile() || mode.nlink !== 1) throw new RecordError(config, "", "Use a regular project-owned config file.");
   const source = readSnapshot(fileText(config, "utf8"));
   const { config: records, packs, unitIgnoreCase } = await loadRecords(root, wardenRoot);
-  signal.throwIfAborted();
-  if (records.units === undefined) {
+  options.signal.throwIfAborted();
+  if (records.units === undefined && !options.defaultKind) {
     throw new RecordError(config, "/units", "Declare the project Units in .warden/config.yaml before scaffolding. Add units: [] for a new project.");
   }
   const amended = parseDocument(source);
+  if (records.units === undefined) amended.set("units", []);
+  if (options.defaultKind && !amended.hasIn(["unitKinds", unit.kind])) amended.setIn(["unitKinds", unit.kind], options.defaultKind);
   amended.addIn(["units"], unit);
   const output = String(amended);
   const next = parseConfig(config, output);
@@ -101,7 +106,7 @@ function finish(stop: () => void, lockFd: number | undefined, lock: string): voi
   }
 }
 
-export async function runNewUnit(root: string, wardenRoot: string, unit: UnitDeclaration): Promise<number> {
+export async function runNewUnit(root: string, wardenRoot: string, unit: UnitDeclaration, defaultKind?: UnitKind): Promise<number> {
   const control = join(root, ".warden");
   const config = join(control, "config.yaml");
   requireDirectory(control);
@@ -119,7 +124,7 @@ export async function runNewUnit(root: string, wardenRoot: string, unit: UnitDec
   try {
     lockFd = takeLock(lock);
     writeFileSync(lockFd, `${process.pid}\n`);
-    const plan = await planUnit(root, wardenRoot, unit, cancelled.signal);
+    const plan = await planUnit(root, wardenRoot, unit, { signal: cancelled.signal, defaultKind });
     documentPath = posix.join(unit.folder, plan.kind.document);
     const doc = join(root, documentPath);
 
@@ -130,7 +135,7 @@ export async function runNewUnit(root: string, wardenRoot: string, unit: UnitDec
 
     const docFd = createDocument(doc);
     writtenDocument = doc;
-    writeAndClose(docFd, [`# ${unit.id}`, ...plan.kind.sections.map((section) => `## ${section}`), ""].join("\n\n"));
+    writeAndClose(docFd, documentTemplate(unit.id, plan.kind));
     if (readSnapshot(fileText(config, "utf8")) !== plan.source) {
       throw new RecordError(config, "", "The config changed during scaffolding. Run the command again.");
     }

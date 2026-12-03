@@ -92,6 +92,9 @@ unitKinds:
       - "Enroll a project from outside"
       - "Daemon"
       - "Release"
+  pack:
+    document: README.md
+    sections: ["Configure the pack", "What the checks report"]
   review-history:
     document: README.md
     sections: ["Record a round", "Interfaces"]
@@ -138,6 +141,21 @@ units:
   - { id: machines-pack, kind: machines-pack, folder: packs/machines }
   - { id: proofs-pack, kind: proofs-pack, folder: packs/proofs }
   - { id: tla-pack, kind: tla-pack, folder: packs/tla }
+  - { id: architecture-pack, kind: pack, folder: packs/architecture }
+  - { id: collection-folders-pack, kind: pack, folder: packs/collection-folders }
+  - { id: core-pack, kind: pack, folder: packs/core }
+  - { id: declarative-ui-pack, kind: pack, folder: packs/declarative-ui }
+  - { id: folder-contents-pack, kind: pack, folder: packs/folder-contents }
+  - { id: folder-json-pack, kind: pack, folder: packs/folder-json }
+  - { id: performance-pack, kind: pack, folder: packs/performance }
+  - { id: plugin-compliance-pack, kind: pack, folder: packs/plugin-compliance }
+  - { id: principles-pack, kind: pack, folder: packs/principles }
+  - { id: review-pack, kind: pack, folder: packs/review }
+  - { id: rxjs-declarative-pack, kind: pack, folder: packs/rxjs-declarative }
+  - { id: signals-pack, kind: pack, folder: packs/signals }
+  - { id: tool-registration-pack, kind: pack, folder: packs/tool-registration }
+  - { id: typescript-pack, kind: pack, folder: packs/typescript }
+  - { id: unit-layout-pack, kind: pack, folder: packs/unit-layout }
   - { id: dashboard-fonts, kind: font-collection, folder: web/fonts }
   - { id: main-audit, kind: audit-skill, folder: skills/main-audit }
   - { id: record-architecture-pack-v1-plan, kind: implementation-plan, folder: docs/design/2026-11-18-architecture-pack-v1-plan }

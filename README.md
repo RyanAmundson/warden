@@ -48,7 +48,7 @@ enable both.
 
 Run `warden new pack my-pack` in a project checkout to create `.warden/packs/my-pack/pack.yaml`. When developing Warden itself, use `warden new pack my-pack --bundled` to create `packs/my-pack/pack.yaml`. Both commands write the pack ID, the first available layer, and empty Term and Practice lists. Add the rules the pack should check, select the pack in `.warden/config.yaml`, and run `warden compile`.
 
-If the project declares a Unit kind for this pack’s documentation, pass `--unit-kind <kind>`. Warden registers the folder as a Unit and generates its document from the configured headings.
+Warden registers the folder as a Unit of kind `pack` and generates its README. The default headings are `Configure the pack` and `What the checks report`. Use `--unit-kind <kind>` for another declared layout. If you create a local pack before `warden init`, init registers its README when it has the default headings.
 
 ## Upgrade a project from Warden 0.1.7 or earlier
 

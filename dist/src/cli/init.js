@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { stringify } from "yaml";
 import { compile } from "../compiler/compile.js";
 import { RecordError, loadRecords } from "../records/load.js";
+import { initialPackUnits } from "./pack-document.js";
 import { packCatalog } from "./packs.js";
 import { configEntry, withRequired } from "./switch-on.js";
 import { measureBaseline, writeBaseline } from "../runner/baseline.js";
@@ -57,7 +58,9 @@ export async function runInit(root, wardenRoot, requested = ["core"], base = "ma
     if (extra.length > 0)
         throw new Error(`.warden already holds ${extra.join(", ")}, and init must not delete files it did not create. Next action: move or delete ${extra.join(", ")}, then run warden init again.`);
     try {
-        await initialize(root, wardenRoot, entriesFor(root, catalog, requested), base);
+        const local = catalog.filter(({ row }) => row.source === "local").map(({ row }) => row.id);
+        const config = configText(basename(root), entriesFor(root, catalog, requested), base) + await initialPackUnits(root, local);
+        await initialize(root, wardenRoot, config);
     }
     catch (cause) {
         removeCreated(warden, wardenExisted);
@@ -87,9 +90,9 @@ const entriesFor = (root, catalog, requested) => {
         return configEntry(root, pack);
     });
 };
-async function initialize(root, wardenRoot, entries, base) {
+async function initialize(root, wardenRoot, config) {
     mkdirSync(join(root, ".warden"), { recursive: true });
-    writeFileSync(join(root, CONFIG_PATH), configText(basename(root), entries, base));
+    writeFileSync(join(root, CONFIG_PATH), config);
     const compiled = await compile(root, wardenRoot);
     if (compiled.findings.length > 0) {
         throw new RecordError(CONFIG_PATH, "", compiled.findings.map((f) => f.message).join("; "));

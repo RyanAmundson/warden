@@ -8,9 +8,9 @@ import { runNewUnit } from "./new-unit.js";
 export function newCommands(program: Command): void {
   const newRecord = program.command("new").description("scaffold Warden records");
   newRecord.command("pack <id>")
-    .description("create a project pack manifest at the first available layer")
+    .description("create a pack manifest and its Unit document")
     .option("--bundled", "create a bundled pack in the Warden source checkout")
-    .option("--unit-kind <kind>", "declare the pack as a Unit and generate the document for this kind")
+    .option("--unit-kind <kind>", "use a project-defined documentation layout (default: pack)")
     .action(async (id: string, options: { bundled?: boolean; unitKind?: string }) => {
       await runNewPack(root(), findWardenRoot(), id, options);
     });
