@@ -1,3 +1,5 @@
+import { firstValueFrom } from "rxjs";
+import { monotonicTime } from "../runner/sources/clock.js";
 import { runExamples } from "../compiler/examples.js";
 import { checkCommands, renderSkill, skillGenerationAdapter } from "../compiler/skills.js";
 import { loadRecords } from "../records/load.js";
@@ -24,7 +26,7 @@ async function capability(set, pack, entry, wardenRoot) {
     return completed(details);
 }
 async function measure(id, check, adapters, verify) {
-    const start = performance.now();
+    const start = await firstValueFrom(monotonicTime());
     let result;
     try {
         result = await verify();
@@ -32,7 +34,7 @@ async function measure(id, check, adapters, verify) {
     catch (cause) {
         result = { status: "failed", details: [cause instanceof Error ? cause.message : String(cause)] };
     }
-    return { id, check, adapters, ...result, ms: Math.round(performance.now() - start) };
+    return { id, check, adapters, ...result, ms: Math.round(await firstValueFrom(monotonicTime()) - start) };
 }
 async function verifyPack(set, pack, wardenRoot) {
     const entries = [];

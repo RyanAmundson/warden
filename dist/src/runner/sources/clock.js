@@ -4,3 +4,4 @@ export const clockTicks = (periodMs) => interval(periodMs);
 export const afterDelay = (ms) => timer(ms);
 export const nextEventLoopTurn = () => defer(() => yieldToEvents());
 export const wallTime = () => defer(() => of(Date.now()));
+export const monotonicTime = () => defer(() => of(performance.now()));

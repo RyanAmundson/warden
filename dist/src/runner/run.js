@@ -1,3 +1,5 @@
+import { firstValueFrom } from "rxjs";
+import { monotonicTime } from "./sources/clock.js";
 import { cmdAdapter } from "../adapters/cmd.js";
 import { eslintAdapter } from "../adapters/eslint.js";
 import { fsAdapter, graphAdapter, moduleAdapter } from "../adapters/tree.js";
@@ -42,9 +44,9 @@ const problemOf = (cause) => {
     return message.includes("Next action: ") ? message : `${message.replace(/\.$/, "")}. Next action: fix what stopped the rule, then run the check again.`;
 };
 const runIsolated = async (adapter, group, files, ctx) => {
-    const start = performance.now();
     if (adapter.independentRules === true && group.length > 1)
         return (await Promise.all(group.map((g) => runIsolated(adapter, [g], files, ctx)))).flat();
+    const start = await firstValueFrom(monotonicTime());
     try {
         return await adapter.run(group, files, ctx);
     }
@@ -52,7 +54,7 @@ const runIsolated = async (adapter, group, files, ctx) => {
         ctx.signal?.throwIfAborted();
         const [only] = group;
         if (group.length === 1 && only !== undefined) {
-            return [{ guardrail: only.id, status: "error", violations: [], ms: performance.now() - start, problem: problemOf(cause) }];
+            return [{ guardrail: only.id, status: "error", violations: [], ms: await firstValueFrom(monotonicTime()) - start, problem: problemOf(cause) }];
         }
         const results = [];
         for (const g of group)
