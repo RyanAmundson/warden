@@ -5,12 +5,9 @@ import { Command } from "commander";
 import { findWardenRoot } from "../records/load.js";
 import { DEFAULT_PORT } from "../runner/daemon-state.js";
 import { wardenHome } from "../runner/evidence.js";
-import { installDaemon, runDaemon, uninstallDaemon } from "./daemon.js";
 import { installMenuBar, uninstallMenuBar } from "./menubar.js";
 import { oneOf, root } from "./command-context.js";
-import { type Screen, type ViewModel, loadView, plainDeterminism, plainLayers, plainView, plainViolations } from "./view.js";
-
-import { liveView } from "./view-live.js";
+import type { Screen, ViewModel, loadView } from "./view.js";
 
 const portOf = (command: string, value: string, lowest: number): number => {
   const port = Number(value);
@@ -22,12 +19,6 @@ function screenOf(options: { layers?: boolean; violations?: boolean; determinism
   const screens = (["layers", "violations", "determinism"] as const).filter((name) => options[name] === true);
   if (screens.length > 1) throw new Error("--layers, --violations, and --determinism each open one screen. Next action: run warden with only one of them");
   return screens[0] ?? "runs";
-}
-
-function plainScreen(model: ViewModel, screen: Screen, cols: number): string {
-  if (screen === "violations") return plainViolations(model, cols);
-  if (screen === "layers") return plainLayers(model, cols);
-  return screen === "determinism" ? plainDeterminism(model, cols) : plainView(model, cols);
 }
 
 function toViewModel(model: Awaited<ReturnType<typeof loadView>>): ViewModel {
@@ -42,6 +33,7 @@ function serviceCommands(program: Command, entry: string): void {
     .action(async (action: string | undefined, o: { port: string }) => {
       const port = portOf("daemon", o.port, 0);
       const chosen = action === undefined ? "run" : oneOf("daemon", "action", action, ["install", "uninstall"] as const);
+      const { installDaemon, runDaemon, uninstallDaemon } = await import("./daemon.js");
       if (chosen === "install") process.exitCode = await installDaemon(entry, port);
       else if (chosen === "uninstall") process.exitCode = uninstallDaemon();
       else process.exitCode = await runDaemon(findWardenRoot(), port);
@@ -70,9 +62,11 @@ export function dashboardCommands(program: Command, entry: string): void {
       const project = root();
       const wardenRoot = findWardenRoot();
       const screen = screenOf(options);
-      const model = toViewModel(await loadView(project, wardenRoot));
+      const view = await import("./view.js");
+      const model = toViewModel(await view.loadView(project, wardenRoot));
       if (process.stdout.isTTY !== true || process.stdin.isTTY !== true) {
-        process.stdout.write(plainScreen(model, screen, Number(process.env.COLUMNS) || 80));
+        const render = { runs: view.plainView, layers: view.plainLayers, violations: view.plainViolations, determinism: view.plainDeterminism }[screen];
+        process.stdout.write(render(model, Number(process.env.COLUMNS) || 80));
         return;
       }
       const watchDir = join(wardenHome(), "evidence");
@@ -83,7 +77,8 @@ export function dashboardCommands(program: Command, entry: string): void {
         child = spawn(process.execPath, [entry, "check", "--base", model.base, "--trigger", "manual"], { cwd: project, stdio: "ignore" });
       };
       try {
-        process.exitCode = await liveView({ input: process.stdin, output: process.stdout, watchDir, file: `${model.project}.jsonl`, screen, rerun, load: async () => toViewModel(await loadView(project, wardenRoot)) });
+        const { liveView } = await import("./view-live.js");
+        process.exitCode = await liveView({ input: process.stdin, output: process.stdout, watchDir, file: `${model.project}.jsonl`, screen, rerun, load: async () => toViewModel(await view.loadView(project, wardenRoot)) });
       } finally {
         if (child !== undefined && child.exitCode === null) child.kill();
       }

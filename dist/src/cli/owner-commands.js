@@ -1,6 +1,4 @@
 import { findWardenRoot } from "../records/load.js";
-import { runEnrollCompile, runEnrollMigrate, runEnrollSign } from "./enroll.js";
-import { publishReport } from "./publish.js";
 import { runTrust } from "./trust.js";
 import { oneOf, root } from "./command-context.js";
 function trustCommand(program) {
@@ -18,8 +16,9 @@ function publishCommand(program) {
         .description("publish an external check report for an enrolled Git ref")
         .option("--snapshot <directory>", "Git checkout that produced the report", process.cwd())
         .option("--format <format>", "eslint or json; use json for a project-contributed adapter")
-        .action((adapter, project, report, o) => {
+        .action(async (adapter, project, report, o) => {
         const format = o.format === undefined && adapter === "eslint" ? "eslint" : oneOf("publish", "format", o.format ?? "missing", ["eslint", "json"]);
+        const { publishReport } = await import("./publish.js");
         const { run, ref, commit, result, files, kinds } = publishReport(format, adapter, { project, report, snapshot: o.snapshot, wardenRoot: findWardenRoot() });
         process.stdout.write(`${JSON.stringify({ project, run, ref, commit, result, files, findings: kinds?.lint })}\n`);
     });
@@ -35,6 +34,7 @@ function enrollCommands(program) {
         .option("--link <path...>", "repository paths linked into the audit checkout from the working tree, such as node_modules", [])
         .option("--initial-base <commit>", "the commit the first audit compares against; defaults to the first audited commit's parent")
         .action(async (repo, o) => {
+        const { runEnrollMigrate } = await import("./enroll.js");
         process.exitCode = await runEnrollMigrate(repo, o.ref, {
             wardenRoot: findWardenRoot(),
             data: o.data,
@@ -48,6 +48,7 @@ function enrollCommands(program) {
         .description("recompile an enrolled policy with this Warden, after an upgrade or a config change")
         .requiredOption("--ref <ref>", "the enrolled full ref")
         .action(async (repo, o) => {
+        const { runEnrollCompile } = await import("./enroll.js");
         process.exitCode = await runEnrollCompile(repo, o.ref, findWardenRoot());
     });
     enroll
@@ -55,7 +56,8 @@ function enrollCommands(program) {
         .description("as the owner, sign an enrolled policy so the daemon audits with it; asks for your trust key's passphrase")
         .requiredOption("--ref <ref>", "the enrolled full ref")
         .requiredOption("--key <file>", "your passphrase-protected private key listed in Warden's trust_signers")
-        .action((repo, o) => {
+        .action(async (repo, o) => {
+        const { runEnrollSign } = await import("./enroll.js");
         process.exitCode = runEnrollSign(repo, o.ref, o.key, findWardenRoot());
     });
 }

@@ -1,6 +1,5 @@
 import { findWardenRoot } from "../records/load.js";
 import { runDisputeRuling } from "./dispute.js";
-import { runMutationReview } from "./mutations.js";
 import { runBrief, runReviewRecord, runTriage } from "./review.js";
 import { reviewOptions } from "./review-options.js";
 import { runReviewConfirm, runReviewHistory, runReviewProposals, runReviewRule } from "./review-history.js";
@@ -104,6 +103,7 @@ function reviewFindings(review) {
         .option("--rule <id>", "select one Practice or Guardrail")
         .option("--format <format>", "text or json", "text")
         .action(async (o) => {
+        const { runMutationReview } = await import("./mutations.js");
         process.exitCode = await runMutationReview(root(), findWardenRoot(), { requestedBase: o.base, rule: o.rule, format: oneOf("review mutations", "format", o.format, ["text", "json"]) });
     });
     attributionFlags(review.command("dispute <id>").description("record an attributed Guardrail dispute ruling"))

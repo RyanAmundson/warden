@@ -2,6 +2,7 @@ import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { chmod, readFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const cli = resolve(import.meta.dirname, "../../dist/src/cli/main.js");
@@ -95,6 +96,26 @@ afterAll(async () => {
 });
 
 describe("record a completed review", () => {
+  it("reads review history without loading the daemon or the check command", async () => {
+    const probe = join(temp, "history-imports.mjs");
+    const trace = join(temp, "history-imports.json");
+    await writeFile(probe, `import { registerHooks } from "node:module";
+import { writeFileSync } from "node:fs";
+const loaded = [];
+registerHooks({ load(url, context, next) { loaded.push(url); return next(url, context); } });
+process.on("exit", () => writeFileSync(process.env.WARDEN_TEST_IMPORTS, JSON.stringify(loaded)));
+`);
+    const result = spawnSync(process.execPath, ["--import", probe, cli, "review", "history", ...seriesFlags("imports")], {
+      cwd: root, encoding: "utf8", env: { ...process.env, HOME: home, WARDEN_HOME: home, WARDEN_TEST_IMPORTS: trace },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual([]);
+    const loaded: string[] = JSON.parse(await readFile(trace, "utf8"));
+    const entry = pathToFileURL(cli);
+    expect(loaded).toContain(entry.href);
+    for (const module of ["daemon.js", "check.js"]) expect(loaded).not.toContain(new URL(module, entry).href);
+  });
+
   it("deduplicates concurrent retries, preserves the native report, and rejects changed immutable inputs", async () => {
     const report = await writeReport("race.txt", finding(1));
     const [a, b] = await Promise.all([record("race", report), record("race", report)]);

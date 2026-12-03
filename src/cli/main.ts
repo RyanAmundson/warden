@@ -9,20 +9,16 @@ import { compile, wardenVersion } from "../compiler/compile.js";
 import { thenRemoveExampleProjects } from "../compiler/examples.js";
 import { COMMAND_PROBE, renderSkill, SKILL_HARNESSES, UNKNOWN_COMMAND } from "../compiler/skills.js";
 import { RecordError, findWardenRoot, loadRecords } from "../records/load.js";
-import { checkCandidate } from "../runner/enrollment-candidate.js";
 import { isAuditOnlyCheckout } from "../runner/daemon-state.js";
 import { runBench } from "./bench.js";
-import { runAudit, runCheck } from "./check.js";
 import { oneOf, root } from "./command-context.js";
 import { dashboardCommands } from "./dashboard-commands.js";
 import { runDispute } from "./dispute.js";
 import { runExplain } from "./explain.js";
-import { runDoctor, runInit } from "./init.js";
 import { messageOf } from "./type-guards.js";
 import { runNewCapability } from "./new-capability.js";
 import { runNewUnit } from "./new-unit.js";
 import { ownerCommands } from "./owner-commands.js";
-import { runPacks } from "./packs.js";
 import { runLearningReport, runReport } from "./report.js";
 import { reviewCommands } from "./review-commands.js";
 import { recordClaudeStalls } from "./session-end.js";
@@ -51,6 +47,7 @@ program
   .option("--packs <ids>", "comma-separated pack ids; must include core", "core")
   .option("--base <ref>", "the branch or ref that changes are measured against; must resolve to a commit", "main")
   .action(async (o: { packs: string; base: string }) => {
+    const { runInit } = await import("./init.js");
     process.exitCode = await runInit(root(), findWardenRoot(), o.packs.split(",").map((id) => id.trim()), o.base);
   });
 
@@ -59,10 +56,12 @@ program
   .description("check Warden's tools, commands, hooks and generated skill links")
   .option("--harness <harness>", "which harness to check: claude or codex", "claude")
   .action(async ({ harness }: { harness: string }) => {
+    const { runDoctor } = await import("./init.js");
     process.exitCode = await runDoctor(root(), findWardenRoot(), oneOf("doctor", "harness", harness, SKILL_HARNESSES));
   });
 
 program.command("packs").description("list available packs and which are on").option("--format <format>", "text or json", "text").action(async (o: { format: string }) => {
+  const { runPacks } = await import("./packs.js");
   process.exitCode = await runPacks(root(), findWardenRoot(), oneOf("packs", "format", o.format, ["text", "json"] as const) === "json");
 });
 
@@ -99,6 +98,7 @@ program
     const checkout = root();
     const trigger = oneOf("check", "trigger", o.trigger, ["git-commit", "manual"] as const);
     if ((o.hook !== undefined || trigger === "git-commit") && (await isAuditOnlyCheckout(checkout))) return;
+    const { runCheck } = await import("./check.js");
     reportVerdict(await runCheck({
       root: checkout,
       wardenRoot: findWardenRoot(),
@@ -122,6 +122,7 @@ program
   .option("--format <format>", "text or json", "text")
   .option("--base <ref>", "the branch this work merges into")
   .action(async (paths: string[], o: { rule?: string; snapshotPack?: string; tier: string; format: string; base?: string }) => {
+    const { runAudit } = await import("./check.js");
     reportVerdict(await runAudit({
       root: root(),
       wardenRoot: findWardenRoot(),
@@ -138,6 +139,7 @@ const candidate = program.command("candidate <project> <ref> <base> <commit>")
   .description("report a signed enrollment rule's result for an exact Git candidate")
   .requiredOption("--rule <id>", "boundary Guardrail to run")
   .action(async (project: string, ref: string, base: string, commit: string) => {
+    const { checkCandidate } = await import("../runner/enrollment-candidate.js");
     const { rule } = candidate.opts<{ rule: string }>();
     const report = await checkCandidate({ project, ref, base, candidate: commit, rule }, root(), { wardenRoot: findWardenRoot() });
     process.stdout.write(`${JSON.stringify(report)}\n`);

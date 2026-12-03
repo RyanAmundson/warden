@@ -21,7 +21,7 @@ Use an empty findings array only with the exact clean terminal summary: ${CLEAN}
 If the review was skipped, invalidated, or a finding cannot be located, return an object with "error" describing why the review could not be completed. Preserve the native summary if you have it.`;
 const line = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 const nonempty = { type: "string", pattern: "\\S" };
-const valid = new Ajv().compile({
+const reportSchema = {
     type: "object", additionalProperties: false,
     required: ["pullRequest", "reviewedBase", "reviewedHead", "nativeSummary", "findings"],
     properties: {
@@ -35,7 +35,12 @@ const valid = new Ajv().compile({
             },
         },
     },
-});
+};
+let reportValidator;
+function valid(body) {
+    reportValidator ??= new Ajv().compile(reportSchema);
+    return reportValidator(body);
+}
 const sourcePath = (file) => !posix.isAbsolute(file) && !file.includes("\0") &&
     file.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
 const readReport = (report) => {

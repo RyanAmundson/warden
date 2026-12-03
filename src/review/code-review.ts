@@ -1,4 +1,4 @@
-import { Ajv } from "ajv";
+import { Ajv, type ValidateFunction } from "ajv";
 import { posix } from "node:path";
 import type { Normalized, ReviewAdapter, ReviewScope } from "./adapter.js";
 import { reviewError, reviewPrompt } from "./brief.js";
@@ -44,7 +44,7 @@ interface Report {
 
 const line = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 const nonempty = { type: "string", pattern: "\\S" };
-const valid = new Ajv().compile<Report>({
+const reportSchema = {
   type: "object", additionalProperties: false,
   required: ["pullRequest", "reviewedBase", "reviewedHead", "nativeSummary", "findings"],
   properties: {
@@ -58,7 +58,13 @@ const valid = new Ajv().compile<Report>({
       },
     },
   },
-});
+};
+let reportValidator: ValidateFunction<Report> | undefined;
+
+function valid(body: unknown): body is Report {
+  reportValidator ??= new Ajv().compile<Report>(reportSchema);
+  return reportValidator(body);
+}
 
 const sourcePath = (file: string): boolean =>
   !posix.isAbsolute(file) && !file.includes("\0") &&
