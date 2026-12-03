@@ -1,6 +1,6 @@
-import { writeSync } from "../io/sinks/files.js";
-import { fileText } from "../io/sources/file-contents.js";
-import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { writeSync } from "../io/sinks/files.ts";
+import { fileText } from "../io/sources/file-contents.ts";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.ts";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
