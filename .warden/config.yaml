@@ -45,7 +45,6 @@ packs:
   - id: review
     paths: ["**/*"]
     settings:
-      exhaustive: { fromFiles: 1, caseFiles: ["test/runner/check.test.ts"], casesPerGroup: 32 }
       build:
         command: npm run -s build:dist
         output: dist/src

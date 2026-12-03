@@ -18,7 +18,7 @@ function outcome(guardrail: string, review: ReviewVerification, ms: number): Run
 async function verify(g: Guardrail, ctx: RunContext, spawn: typeof spawnBudgeted, signal: AbortSignal): Promise<RunResult | undefined> {
   const start = performance.now();
   const settings = ctx.settingsOf?.(g);
-  if (!g.packDir || !ctx.comparisonCommit || !settings?.exhaustive) return undefined;
+  if (!g.packDir || !ctx.comparisonCommit || !settings) return undefined;
   const runner = await import(pathToFileURL(join(g.packDir, "verify.js")).href);
   const head = commitOf(ctx.root, "HEAD");
   if (!head) throw new Error("The review candidate has no commit.");

@@ -25,7 +25,7 @@ settings:
         fromFiles: { type: integer, minimum: 1 }
         caseFiles: { type: array, items: { type: string, minLength: 1 } }
         casesPerGroup: { type: integer, minimum: 1 }
-      description: Run large stock Vitest comparisons in bounded scopes and split matching files by collected case identity.
+      description: Override bounded stock Vitest execution. By default, review checks every changed test file in groups of up to 32 collected cases.
     vitestResults:
       type: boolean
       description: Require Vitest to record executed tests and distinguish assertion failures from setup errors.

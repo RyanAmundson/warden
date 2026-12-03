@@ -2,7 +2,7 @@
   "format": 3,
   "warden": "0.1.25",
   "sources": {
-    ".warden/config.yaml": "3da1b274605a900f9445b1c6df9412b549934982a77c7607f5c0317b01b205d6",
+    ".warden/config.yaml": "7080c9d59baa6f115ecc10a8bd735c33af41322f56a10e675762e8639ca3455e",
     ".warden/packs/warden-maintenance/pack.yaml": "e3dc49efa9ad6b6cb8d7feef82629e6ece66bf39525c081ca3aaaaa2070dfab7",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
     "packs/architecture/eslint.js": "4fdfe1fb039c39af113f68945246707d75cb5a178c6d7bcd3e9f11944839c3ab",
@@ -54,12 +54,12 @@
     "packs/proofs/conformance.js": "2fc46fa75689ea43f07e523eba388a612a673606fbdd87612913a7fa61965373",
     "packs/proofs/pack.yaml": "9bb4cee132aac9c570063fa2189183a41fcf02e902b556d398d08cebfbe862cd",
     "packs/review/case-worker.js": "2f0cf7768c0d74d29dd1e7828c3e11b27b9d06ea7a5fa5e792525a69a8243c8a",
-    "packs/review/cases.js": "084b93f31808eb359d77b9e9e84be92e0eda3ab8a9b2403e3c1699959fc58505",
-    "packs/review/gate-runtime.js": "c45100fb5fff137999bbc695a00b48b37263675f71205ca5838c5cf139f07200",
+    "packs/review/cases.js": "61c0b22953a079068fce960c53b532feaf8c9b13029ac0978f627774b763ad4b",
+    "packs/review/gate-runtime.js": "8e5b0f6a485b75ef85befc062ed4b5ab721505d2a33933cc971b9336d58d80f5",
     "packs/review/gate.js": "b1d273b6059a598d58b8d8c2bccdde8b1520f8adc26c56f95b16b1b165740298",
-    "packs/review/pack.yaml": "1dcd2ace64d7afe9e82b0078447f1396839d6ffe4b01c55771e6c7b90828ad3d",
-    "packs/review/receipt.js": "b4358541174d3e114989d2e69dceee6515c00ca54ed501c6c3b4ab6b08bebf87",
-    "packs/review/verify.js": "08c5b730d41fae71ba915b2e711dfeeaa971cb5300187f9abb7865b8f7a78220",
+    "packs/review/pack.yaml": "2520782cb281eb5f76d302fc860a12f7bf36ffc81ef854e1a193696c3210075a",
+    "packs/review/receipt.js": "a66a45373746f52d1bee8737c578aaf07036317441219a5ec7db64c50b9af0ce",
+    "packs/review/verify.js": "50647fe2525810c5c2fff57e5ca76c8e75d6e90b7fe1ec6476f05c574bce057d",
     "packs/review/vitest-result.js": "29276ce47948d36e55ec21f35730129c7d236558daf7dd541e6ae4a74ca77673",
     "packs/review/working-snapshot.js": "8571884fe986ed58ed065e7834e3550068b0838ef0cd47ec29c37387cf675b4a",
     "packs/rxjs-declarative/eslint.js": "f82f0d6f9cb7c6b63aecc17d5ea0ef6a736298057ccd7130d07e6bf26154e3b5",
@@ -82,14 +82,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "fd262acf8fe4c849ff23dc58ff120d62b0e9c786401c70c139a3a6ada1a44497",
-    ".warden/generated/fs.rules.json": "75eca0f6df8fce6338369a56715b4eff5417d8af330020819376d4604d18485f",
-    ".warden/generated/graph.rules.json": "94e9b55cade5c652076face0876fa30ef06568d6a43c97fe4b2e1c211a882b00",
-    ".warden/generated/hooks/pre-commit": "aa9640200419c272c81f4cd49197011112a384f1e309abf377623aa3016173c8",
-    ".warden/generated/module.rules.json": "50e223cd971be3312bd7007c9b42401458d3f96e1c3c92259a7a4d7b51699c5a",
-    ".warden/generated/skills/change-review/SKILL.md": "e17ccb853a8bc7d0d0b23c49c02f0373e20e84e7b3dc442f1047f25fd16d0e15",
-    ".warden/generated/skills/change-video/SKILL.md": "13e8b0dd4c048b5593115fb73885ddbeba0a7a1f380c71d9532e3f1083afcdaf",
-    ".warden/generated/tsconfig.json": "785524686dfd036fb153823fc292c4e61d56b12c0bd887be14dfe39b5e798aff"
+    ".warden/generated/eslint.rules.json": "ad3a60d120e49bf204125c6d43493326d39bf0c4cf06bf99cb3a079dd93aeb90",
+    ".warden/generated/fs.rules.json": "77af7c5fb1bf2671e21fbcf69b52d56a7c4460cabe4f6b87395a6c90e4b9e698",
+    ".warden/generated/graph.rules.json": "3352cf1e819bb9bc186600e4dbc1ffe032588ead01e39ddcda7c9708e4b98e69",
+    ".warden/generated/hooks/pre-commit": "fa6b3a074d7b866bcef25eb73377371554dfec1f143738e36d49444248803860",
+    ".warden/generated/module.rules.json": "1fde8a5482313385c65cc4a19e7b8845df9ebad30ba8836ee74ce297e96c6b95",
+    ".warden/generated/skills/change-review/SKILL.md": "3f9d5cd5ebae98b3ea75cbf6dce5c5fb8cb39e1a0cca06951fc8ba9a4051ac45",
+    ".warden/generated/skills/change-video/SKILL.md": "e718544923358142fd856d0088199b25065ce103679f7475d57474435c7258e9",
+    ".warden/generated/tsconfig.json": "5279d6977c6ad23f649619e6d516f18ce19db8001ee662cb12fbbea733740108"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -1279,13 +1279,6 @@
         "**/*"
       ],
       "settings": {
-        "exhaustive": {
-          "fromFiles": 1,
-          "caseFiles": [
-            "test/runner/check.test.ts"
-          ],
-          "casesPerGroup": 32
-        },
         "build": {
           "command": "npm run -s build:dist",
           "output": "dist/src"

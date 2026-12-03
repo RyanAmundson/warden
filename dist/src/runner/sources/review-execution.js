@@ -16,7 +16,7 @@ function outcome(guardrail, review, ms) {
 async function verify(g, ctx, spawn, signal) {
     const start = performance.now();
     const settings = ctx.settingsOf?.(g);
-    if (!g.packDir || !ctx.comparisonCommit || !settings?.exhaustive)
+    if (!g.packDir || !ctx.comparisonCommit || !settings)
         return undefined;
     const runner = await import(pathToFileURL(join(g.packDir, "verify.js")).href);
     const head = commitOf(ctx.root, "HEAD");

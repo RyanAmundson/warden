@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mustGit } from "./gate-runtime.js";
+import { mustGit, nativeGroups } from "./gate-runtime.js";
 
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const pack = dirname(fileURLToPath(import.meta.url));
@@ -99,7 +99,7 @@ export function completeReport(report, expected) {
     ...(expected.build ? [["base-build", null, "passed"]] : []),
     ...base,
   ];
-  return JSON.stringify(planned) === JSON.stringify(fileScopes(rows, expected.settings?.exhaustive));
+  return JSON.stringify(planned) === JSON.stringify(fileScopes(rows, nativeGroups(expected.settings, expected.project)));
 }
 
 export function receiptFor(context, create = false) {

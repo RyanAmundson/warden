@@ -215,7 +215,7 @@ async function cacheFixture() {
   const base = git("rev-parse", "HEAD").trim();
   const marker = join(process.env.WARDEN_HOME!, `runs-${root.split("/").at(-1)}`);
   change();
-  put("test/a.test.mjs", `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(marker)}, "ran\\n");\n${witness}`);
+  put("test/a.test.mjs", `import { appendFileSync } from "node:fs";\n${vitestSource(`it("detects the change", () => { appendFileSync(${JSON.stringify(marker)}, "ran\\n"); expect(v).toBe(2); });`)}`);
   const result = verifyCommit(base);
   expect(result.outcome, result.detail).toBe("passed");
   const runs = () => readFileSync(marker, "utf8").trim().split("\n").length;
@@ -251,7 +251,7 @@ it.each(["missing", "altered"])("runs the ordinary gate when exhaustive evidence
   expect(fixture.runs()).toBe(4);
 });
 
-async function groupedFixture() {
+async function groupedFixture(useDefaults = false) {
   put(".gitignore", "node_modules\n");
   put("vitest.config.mjs", [
     'if (process.env.VITEST !== "true" || process.env.TEST !== "true" || process.env.NODE_ENV !== "test") throw new Error("missing Vitest CLI environment");',
@@ -259,12 +259,13 @@ async function groupedFixture() {
   ].join("\n"));
   symlinkSync(join(warden, "node_modules"), join(root, "node_modules"), "dir");
   const exhaustive = { fromFiles: 8, caseFiles: ["test/large.test.mjs"], casesPerGroup: 2 };
-  const runner = { ...settings, test: "npx vitest run --maxWorkers=2", exhaustive };
+  const runner = { ...settings, test: "npx vitest run --maxWorkers=2", ...(useDefaults ? {} : { exhaustive }) };
   await configure(runner);
   const base = git("rev-parse", "HEAD").trim();
   git("switch", "-qc", "candidate");
   put("lib.mjs", "export const v = 2;\n");
-  put("test/large.test.mjs", vitestSource('it("change [case]", () => expect(v).toBe(2)); it.each([1, 2])("same display name", () => expect(v).toBeGreaterThan(0));'));
+  const additional = useDefaults ? 32 : 2;
+  put("test/large.test.mjs", vitestSource(`it("change [case]", () => expect(v).toBe(2)); it.each(Array.from({ length: ${additional} }, (_, i) => i))("same display name", () => expect(v).toBeGreaterThan(0));`));
   const check = (...paths: string[]) => {
     const env = { ...process.env, VITEST: undefined, TEST: undefined, NODE_ENV: undefined };
     const r = withVerdict(["check"], spawnSync(process.execPath, [cli, "check", "--tier", "boundary", "--base", "main", ...paths], { cwd: root, encoding: "utf8", env }));
@@ -276,8 +277,8 @@ async function groupedFixture() {
   return { base, check, runner };
 }
 
-it("automatically verifies all case groups on a cold check and reuses complete local evidence", async () => {
-  const { check, runner } = await groupedFixture();
+it("automatically verifies default case groups on a cold check and reuses complete local evidence", async () => {
+  const { check, runner } = await groupedFixture(true);
   git("add", "-A");
   git("commit", "-qm", "grouped candidate");
   const first = check();
@@ -286,13 +287,15 @@ it("automatically verifies all case groups on a cold check and reuses complete l
   expect(report.outcome).toBe("passed");
   const [inventory, a, b] = report.scopes;
   expect(inventory.phase).toBe("candidate-collection");
-  expect(inventory.cases).toHaveLength(3);
+  expect(inventory.cases).toHaveLength(33);
+  expect(a.cases).toHaveLength(32);
+  expect(b.cases).toHaveLength(1);
   expect(a.phase).toBe("candidate-case-group");
   expect(b.phase).toBe("candidate-case-group");
   expect([...a.cases, ...b.cases]).toEqual(inventory.cases);
   expect(check().review.reused).toBe(true);
   const { completeReport } = await import(pathToFileURL(join(warden, "packs/review/receipt.js")).href);
-  const expected = { base: report.base, head: report.head, budgetMs: report.budgetMs, files: report.files, added: report.added, settings: runner };
+  const expected = { project: root, base: report.base, head: report.head, budgetMs: report.budgetMs, files: report.files, added: report.added, settings: runner };
   const changed = (row: object) => ({ ...report, scopes: [inventory, a, row, ...report.scopes.slice(3)] });
   expect(completeReport(changed({ ...b, cases: a.cases }), expected)).toBe(false);
   expect(completeReport(changed({ ...b, cases: [] }), expected)).toBe(false);

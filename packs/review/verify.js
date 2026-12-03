@@ -1,7 +1,7 @@
 import { groupedFile, runGroups } from "./cases.js";
 import { workingSnapshot, requireSnapshot, restoreSnapshot } from "./working-snapshot.js";
 import { cleanCandidate, completeReport, receiptFor } from "./receipt.js";
-import { baseBuildFailure, changedTests, changeBuildFailure, overlayTests, snapshotEnv,
+import { baseBuildFailure, changedTests, changeBuildFailure, nativeGroups, overlayTests, snapshotEnv,
   snapshotWorktree, stockVitestReports, testStatus, withSnapshots, words } from "./gate-runtime.js";
 
 function executor(spawnBudgeted, budgetMs, signal) {
@@ -61,14 +61,14 @@ function manifest(cwd, base, settings, paths) {
 }
 
 export function needsExhaustive({ project, base, settings, paths }) {
-  if (settings?.test !== "npx vitest run --maxWorkers=2" || !settings.exhaustive || settings.vitestResults === false) return false;
+  const groups = nativeGroups(settings, project);
+  if (!groups) return false;
   const files = changedTests(base, settings.tests, { cwd: project, paths });
-  return files.length >= settings.exhaustive.fromFiles || files.some((file) => groupedFile(settings.exhaustive, file));
+  return files.length >= groups.fromFiles || files.some((file) => groupedFile(groups, file));
 }
 
 async function checkFile({ report, settings, execute }, file, scope, side) {
   if (groupedFile(settings.exhaustive, file)) {
-    if (settings.test !== "npx vitest run --maxWorkers=2") throw new Error("case grouping requires the stock Vitest runner");
     return runGroups({ report, measure, execute, size: settings.exhaustive.casesPerGroup }, file, scope, side);
   }
   return measure(report, side + "-test", file, async () =>
@@ -120,7 +120,7 @@ export async function verify({ project, base, head, settings, budgetMs, spawnBud
     const vitestResults = settings.vitestResults ?? stockVitestReports(settings.test, project);
     if (!vitestResults) throw new Error("exhaustive review requires a Vitest runner with assertion reports");
     const execute = executor(spawnBudgeted, budgetMs, signal);
-    const normalized = { ...settings, vitestResults };
+    const normalized = { ...settings, vitestResults, exhaustive: nativeGroups(settings, project) };
     const finding = await withSnapshots(project, async (scratch) => {
       const input = working ? workingSnapshot(project, scratch) : undefined;
       if (input?.head !== undefined && input.head !== head) throw new Error("the candidate moved before verification");
@@ -133,7 +133,7 @@ export async function verify({ project, base, head, settings, budgetMs, spawnBud
     });
     if (finding) report.detail = finding;
     report.outcome = finding ? "failed" : "passed";
-    if (!finding && !completeReport(report, { base, head, budgetMs, files: report.files, added: report.added, build: settings.build, settings })) {
+    if (!finding && !completeReport(report, { project, base, head, budgetMs, files: report.files, added: report.added, build: settings.build, settings })) {
       report.outcome = "incomplete";
       report.detail = "the recorded scopes do not cover the committed manifest within their deadlines";
     }

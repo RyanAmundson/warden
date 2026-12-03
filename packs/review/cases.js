@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const groupedFile = (settings, file) => settings?.caseFiles.some((glob) => matchesGlob(file, glob)) === true;
+export const groupedFile = (settings, file) => settings !== undefined && (settings.caseFiles?.some((glob) => matchesGlob(file, glob)) ?? true);
 
 const validIdentity = (value) => Array.isArray(value) && value.length === 3 && value.every((field) => typeof field === "string") && value[1].length > 0;
 const key = (entry) => JSON.stringify(entry);

@@ -190,5 +190,10 @@ function stockVitestReports(test, cwd = root) {
   return major === 4 && minor >= 1;
 }
 
+export function nativeGroups(settings, cwd) {
+  if (settings?.vitestResults === false || !stockVitestReports(settings?.test, cwd)) return;
+  return settings.exhaustive ?? { fromFiles: 1, casesPerGroup: 32 };
+}
+
 export { again, base, baseBuildFailure, changedTests, changeBuildFailure, gate, git, message, mustGit, overlayTests,
   quote, root, snapshotEnv, snapshotWorktree, stockVitestReports, testStatus, withSnapshots, words };
