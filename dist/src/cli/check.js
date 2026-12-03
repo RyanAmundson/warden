@@ -30,6 +30,9 @@ export function runCheck(opts) {
 export function runAudit(opts) {
     if (opts.tier !== "edit" && opts.tier !== "boundary")
         throw new Error("An audit tier must be edit or boundary.");
+    return runAuditScope(opts);
+}
+export function runAuditScope(opts) {
     return runCheckMode(opts, true);
 }
 const failedRun = (attempt, cause) => {

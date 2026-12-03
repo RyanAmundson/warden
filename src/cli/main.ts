@@ -25,7 +25,7 @@ import { recordClaudeStalls } from "./session-end.js";
 import { runRuns } from "./runs.js";
 import { runWhere } from "./where.js";
 
-const NEVER_BLOCK = new Set(["check", "audit", "guard", "session-end", "publish", "candidate", "reviewers", "glossary"]);
+const NEVER_BLOCK = new Set(["check", "audit", "audit-packs", "guard", "session-end", "publish", "candidate", "reviewers", "glossary"]);
 const reportVerdict = (verdict: number): void => {
   if (verdict !== 0) process.stderr.write(`Warden reported problems (verdict ${verdict}) and exits 0, because Warden never blocks work.\n`);
   process.exitCode = 0;
@@ -140,6 +140,13 @@ program
       tier: oneOf("audit", "tier", o.tier, ["edit", "boundary"] as const),
       format: oneOf("audit", "format", o.format, ["text", "json"] as const),
     }));
+  });
+
+program.command("audit-packs").description("audit all enabled packs in one process with a separate result for each scope")
+  .option("--base <ref>", "the branch or commit to compare against")
+  .action(async ({ base }: { base?: string }) => {
+    const { auditPacks } = await import("./audit-packs.js");
+    reportVerdict(await auditPacks(root(), findWardenRoot(), base));
   });
 
 const candidate = program.command("candidate <project> <ref> <base> <commit>")

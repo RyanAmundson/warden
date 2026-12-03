@@ -49,6 +49,10 @@ export function runCheck(opts: CheckOptions): Promise<number> {
 
 export function runAudit(opts: Omit<CheckOptions, "tier" | "hook" | "hookInput" | "trigger"> & { tier: "edit" | "boundary" }): Promise<number> {
   if (opts.tier !== "edit" && opts.tier !== "boundary") throw new Error("An audit tier must be edit or boundary.");
+  return runAuditScope(opts);
+}
+
+export function runAuditScope(opts: Omit<CheckOptions, "hook" | "hookInput" | "trigger"> & { tier: Tier }): Promise<number> {
   return runCheckMode(opts, true);
 }
 

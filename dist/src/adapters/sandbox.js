@@ -41,10 +41,11 @@ const stop = (b) => {
     b.guard.kill("SIGKILL");
     b.proc.kill("SIGKILL");
 };
-process.on("exit", () => {
+export function releaseAuditSandboxes() {
     for (const b of boxes.values())
         stop(b);
-});
+}
+process.on("exit", releaseAuditSandboxes);
 const start = (packDir) => {
     const dirs = new Set([...installDirs(), ...hops(packDir)]);
     const { proc, guard, replies } = readSnapshot(sandboxPipes(dirs, CHILD));

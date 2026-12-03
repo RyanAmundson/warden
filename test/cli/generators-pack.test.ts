@@ -64,6 +64,13 @@ bench: { baseFiles: 1, maxFiles: 4, minMarginalMs: 1000 }
     expect(drifted[0]?.message).toContain("gen/greeting.txt differs from what generator greeting produces");
     expect(drifted[0]?.message).toContain("Next action: run `node gen/make.mjs`");
 
+    const combined = run("audit-packs", "--base", "main");
+    expect(combined.status).toBe(0);
+    expect(combined.stdout).toContain("generators · edit");
+    expect(combined.stdout).toContain("src/stale.ts");
+    expect(combined.stdout).toContain("generators · boundary");
+    expect(combined.stdout).toContain("gen/greeting.txt differs");
+
     execFileSync(process.execPath, ["gen/make.mjs"], { cwd: root });
     write("gen/extra.txt", "a new owned file the check accepts\n");
     expect(failures("boundary", "warden-generator-outputs")).toEqual([]);

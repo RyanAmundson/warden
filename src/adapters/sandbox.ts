@@ -95,9 +95,11 @@ const stop = (b: Box): void => {
   b.proc.kill("SIGKILL");
 };
 
-process.on("exit", () => {
+export function releaseAuditSandboxes(): void {
   for (const b of boxes.values()) stop(b);
-});
+}
+
+process.on("exit", releaseAuditSandboxes);
 
 const start = (packDir: string): Box => {
   const dirs = new Set([...installDirs(), ...hops(packDir)]);

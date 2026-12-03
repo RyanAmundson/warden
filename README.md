@@ -434,6 +434,8 @@ process. A module that does not load makes `load` throw with the error.
 
 Run `warden packs verify` to exercise each enabled rule on its passing and failing examples using the installed adapters. The report includes elapsed time per rule, skill rendering, and command availability. Use `warden packs verify <pack-id> --format json` to check one pack. The regular `warden check` command checks the project source.
 
+Run `warden audit-packs --base <ref>` to check all enabled packs in one Warden process. Each pack keeps its configured paths and rule budgets. Edit and boundary rules scan the pack snapshot. Commit-only rules check the comparison with the base. Warden prints each scope with its findings and records the rule timings.
+
 ## Check plugin compliance
 
 The `plugin-compliance` pack checks plugins built on the plugin SDK's
