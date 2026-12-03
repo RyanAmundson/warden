@@ -1,15 +1,10 @@
 import { marked } from "marked";
 import { decodeHTML } from "entities";
+const hidden = new Set(["blockquote", "code", "codespan", "image", "html", "br", "space", "hr"]);
 function visible(token) {
+    if (hidden.has(token.type))
+        return "\n";
     switch (token.type) {
-        case "blockquote":
-        case "code":
-        case "codespan":
-        case "image":
-        case "html": return "\n";
-        case "br":
-        case "space":
-        case "hr": return "\n";
         case "list": return token.items.map(visible).join("\n");
         case "table": return [token.header, ...token.rows].flatMap(row => row.map((cell) => cell.tokens.map(visible).join(""))).join("\n");
     }

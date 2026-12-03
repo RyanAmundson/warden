@@ -43,17 +43,20 @@ async function verifyRoute(route) {
     }
     return route;
 }
+async function pruneOldChecks(dir) {
+    for (const entry of await firstValueFrom(listEntries(dir, { withFileTypes: true }))) {
+        if (!entry.isDirectory() || !/^check-[a-z0-9]{6}$/i.test(entry.name))
+            continue;
+        const path = join(dir, entry.name);
+        if (readSnapshot(wallTime()) - (await firstValueFrom(fileStatus(path))).mtimeMs > 24 * 60 * 60_000)
+            await rm(path, { recursive: true });
+    }
+}
 async function checkRoutes(dir) {
     const generation = await firstValueFrom(createTempDir(join(dir, "check-")));
     const state = { generation, checked: readSnapshot(wallTime()), ready: [], issues: [] };
     try {
-        for (const entry of await firstValueFrom(listEntries(dir, { withFileTypes: true }))) {
-            if (!entry.isDirectory() || !/^check-[a-z0-9]{6}$/i.test(entry.name))
-                continue;
-            const path = join(dir, entry.name);
-            if (readSnapshot(wallTime()) - (await firstValueFrom(fileStatus(path))).mtimeMs > 24 * 60 * 60_000)
-                await rm(path, { recursive: true });
-        }
+        await pruneOldChecks(dir);
         const routes = await availableRoutes();
         while (routes.length && state.ready.length < 2) {
             if (readSnapshot(wallTime()) - state.checked > lease - 100_000) {
@@ -78,6 +81,29 @@ async function checkRoutes(dir) {
     writeAtomic(join(dir, "current.json"), JSON.stringify(state));
     return state;
 }
+async function acquireLease(lock) {
+    try {
+        await mkdir(lock);
+        return true;
+    }
+    catch (error) {
+        if (!(isFields(error) && error.code === "EEXIST"))
+            throw error;
+        const held = await firstValueFrom(fileStatus(lock)).catch((e) => { if (e.code !== "ENOENT")
+            throw e; });
+        if (held && readSnapshot(wallTime()) - held.mtimeMs > lease)
+            await rm(lock, { recursive: true, force: true });
+        else
+            await firstValueFrom(afterDelay(250));
+        return false;
+    }
+}
+async function checkedGeneration(dir, initial, refresh) {
+    const shared = await cached(dir);
+    if (shared && (!refresh || shared.generation !== initial?.generation))
+        return shared;
+    return checkRoutes(dir);
+}
 export async function prepareReviewers(refresh = false) {
     const dir = directory();
     await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -87,28 +113,14 @@ export async function prepareReviewers(refresh = false) {
     const lock = join(dir, "preparing");
     const deadline = readSnapshot(wallTime()) + lease;
     while (readSnapshot(wallTime()) < deadline) {
-        try {
-            await mkdir(lock);
-        }
-        catch (error) {
-            if (!(isFields(error) && error.code === "EEXIST"))
-                throw error;
-            const held = await firstValueFrom(fileStatus(lock)).catch((e) => { if (e.code !== "ENOENT")
-                throw e; });
-            if (held && readSnapshot(wallTime()) - held.mtimeMs > lease)
-                await rm(lock, { recursive: true, force: true });
-            else
-                await firstValueFrom(afterDelay(250));
+        if (!await acquireLease(lock)) {
             const shared = await cached(dir);
             if (shared && shared.generation !== initial?.generation)
                 return shared;
             continue;
         }
         try {
-            const shared = await cached(dir);
-            if (shared && (!refresh || shared.generation !== initial?.generation))
-                return shared;
-            return await checkRoutes(dir);
+            return await checkedGeneration(dir, initial, refresh);
         }
         finally {
             await rm(lock, { recursive: true, force: true });

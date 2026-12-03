@@ -7,8 +7,14 @@ import type { spawnBudgeted } from "./cmd.js";
 import type { SpawnOptions } from "./sources/command-execution.js";
 import type { RunContext, RunResult } from "./types.js";
 
+function modeOf(target: string): string {
+  const mode = target.split(" ").at(-1);
+  if (!mode) throw new Error(`The bundled command has no check mode: ${target}`);
+  return mode;
+}
+
 const commands = new Map([...ruleSplits.values()].filter((s) => ["generators", "idempotency", "proofs"].includes(s.pack))
-  .flatMap((s) => Object.entries(s.replacements).map(([id, target]) => [id, { pack: s.pack, target, mode: target.split(" ").at(-1)! }] as const)));
+  .flatMap((s) => Object.entries(s.replacements).map(([id, target]) => [id, { pack: s.pack, target, mode: modeOf(target) }] as const)));
 const runs = new WeakMap<RunContext, Map<string, ReturnType<typeof spawnBudgeted>>>();
 const batch = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./pack-batch.ts" : "./pack-batch.js", import.meta.url));
 

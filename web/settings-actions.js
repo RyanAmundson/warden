@@ -72,7 +72,7 @@ const signEnrollment = async (app, selected, onChecks, revision) => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ revision }),
     });
-    if (onChecks()) state.data.signing = signing;
+    if (onChecks()) state.data = { ...state.data, signing };
   } catch (error) {
     if (onChecks()) {
       view.signingNotice = { project: selected, message: error.message };
@@ -111,7 +111,7 @@ const savePackSettings = async (app) => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ revision, changes: [...view.packDraft].map(([id, enabled]) => ({ id, enabled })) }),
     });
-    view.packDraft.clear();
+    view.packDraft = new Map();
     view.packMessage = saved.changed ? "Pack settings saved. Run warden compile and sign the policy commit in the project repository." : "No changes to save.";
     view.packSaving = false;
     await load();

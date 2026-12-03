@@ -5,93 +5,39 @@ import { defineConfig } from "rolldown";
 // each pack uses, including RxJS, inside its signed directory.
 const entries = {
   "folder-contents": [
-    "directoryItems",
-    "existingLinkStatus",
-    "firstValueFrom",
-    "openFile",
-    "snapshot"
+    "directoryItems", "existingLinkStatus", "firstValueFrom", "openFile", "snapshot",
   ],
   "generators": [
-    "fileText",
-    "pathExists",
-    "pathStatus",
-    "processText",
-    "shellResult",
-    "snapshot"
+    "fileText", "pathExists", "pathStatus", "processText", "shellResult", "snapshot",
   ],
   "idempotency": [
-    "directoryItems",
-    "snapshot"
+    "directoryItems", "snapshot",
   ],
   "proofs": [
-    "canonicalPath",
-    "directoryItems",
-    "fileText",
-    "linkStatus",
-    "pathExists",
-    "processText",
-    "snapshot"
+    "canonicalPath", "directoryItems", "fileText", "linkStatus", "pathExists", "processText",
+    "snapshot",
   ],
   "review": [
-    "canonicalPath",
-    "directoryItems",
-    "existingLinkStatus",
-    "fileBytes",
-    "fileCopy",
-    "fileText",
-    "linkStatus",
-    "mkdirSync",
-    "monotonicTime",
-    "pathExists",
-    "processResult",
-    "processText",
-    "renameSync",
-    "rmSync",
-    "snapshot",
-    "symlinkSync",
-    "temporaryDirectory",
-    "unlinkSync",
-    "writeFileSync"
+    "canonicalPath", "directoryItems", "existingLinkStatus", "fileBytes", "fileCopy", "fileText",
+    "linkStatus", "mkdirSync", "monotonicTime", "pathExists", "processResult", "processText",
+    "renameSync", "rmSync", "snapshot", "symlinkSync", "temporaryDirectory", "unlinkSync",
+    "writeFileSync",
   ],
   "tla": [
-    "canonicalPath",
-    "directoryNames",
-    "fileBytes",
-    "linkStatus",
-    "processText",
-    "rmSync",
-    "snapshot",
-    "temporaryDirectory",
-    "writeFileSync"
-  ]
+    "canonicalPath", "directoryNames", "fileBytes", "linkStatus", "processText", "rmSync",
+    "snapshot", "temporaryDirectory", "writeFileSync",
+  ],
 };
 
-const modules = {
-  "openFile": "src/io/sources/async-files",
-  "firstValueFrom": "rxjs",
-  "existingLinkStatus": "src/io/sources/paths",
-  "snapshot": "src/io/bridges/snapshot",
-  "directoryItems": "src/io/sources/paths",
-  "shellResult": "src/io/sources/process-output",
-  "processText": "src/io/sources/process-output",
-  "pathExists": "src/io/sources/paths",
-  "pathStatus": "src/io/sources/paths",
-  "fileText": "src/io/sources/file-contents",
-  "canonicalPath": "src/io/sources/paths",
-  "linkStatus": "src/io/sources/paths",
-  "writeFileSync": "src/io/sinks/files",
-  "mkdirSync": "src/io/sinks/files",
-  "rmSync": "src/io/sinks/files",
-  "symlinkSync": "src/io/sinks/files",
-  "unlinkSync": "src/io/sinks/files",
-  "processResult": "src/io/sources/process-output",
-  "temporaryDirectory": "src/io/sources/paths",
-  "fileCopy": "src/io/sources/paths",
-  "renameSync": "src/io/sinks/files",
-  "fileBytes": "src/io/sources/file-contents",
-  "monotonicTime": "src/runner/sources/clock",
-  "directoryNames": "src/io/sources/paths"
-};
+const operations = [
+  "src/io/sources/async-files.ts",
+  "src/io/sources/paths.ts",
+  "src/io/bridges/snapshot.ts",
+  "src/io/sources/process-output.ts",
+  "src/io/sources/file-contents.ts",
+  "src/io/sinks/files.ts",
+  "src/runner/sources/clock.ts",
+];
 
 export default defineConfig(Object.entries(entries).map(([pack, names]) => ({
   input: "warden:pack-io",
@@ -100,14 +46,15 @@ export default defineConfig(Object.entries(entries).map(([pack, names]) => ({
   external: /^node:/,
   plugins: [{
     name: "pack-io",
-    resolveId(id) { if (id === "warden:pack-io") return id; },
+    resolveId(id) {
+      if (id === "warden:pack-io" || id === "warden:operations") return id;
+    },
     load(id) {
-      if (id !== "warden:pack-io") return;
-      return names.map((name) => {
-        const module = modules[name];
-        const target = module === "rxjs" ? module : resolve(module + ".ts");
-        return `export { ${name} } from ${JSON.stringify(target)};`;
-      }).join("\n");
+      if (id === "warden:pack-io") return `export { ${names.join(", ")} } from "warden:operations";`;
+      if (id === "warden:operations") return [
+        'export { firstValueFrom } from "rxjs";',
+        ...operations.map((file) => `export * from ${JSON.stringify(resolve(file))};`),
+      ].join("\n");
     },
   }],
   output: { file: `packs/${pack}/dist/io.js`, format: "esm", minify: true },

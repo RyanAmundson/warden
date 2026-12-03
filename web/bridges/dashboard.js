@@ -25,9 +25,9 @@ const redrawSnapshot = (root, ruleCatalog, page) => {
   const ruleScroll = table ? { left: table.scrollLeft, top: table.scrollTop } : null;
   return { key, caret, playing, openBuckets, ruleScroll, ruleCount: ruleCatalog ? root.querySelector("#rule-count") : null };
 };
-const drawPage = (root, state) => {
+const drawPage = (root, state, pageHtml) => {
   try {
-    root.innerHTML = renderApp(state);
+    root.innerHTML = pageHtml();
   } catch (cause) {
     root.innerHTML = renderApp({ ...state, lost: false, error: { error: `This page could not be drawn: ${cause.message}`, next: "reload this page" } });
   }
@@ -66,11 +66,11 @@ const refocus = (root, { key, caret }, table) => {
 
 export const dashboardRoot = () => document.getElementById("app");
 
-export const drawDashboard = (root, state, navigating, { resetRuleScroll = false } = {}) => {
+export const drawDashboard = (root, state, navigating, { resetRuleScroll = false, pageHtml }) => {
   if (state.view.ruleSearchComposing) return;
   state.now = currentTime();
   const snapshot = redrawSnapshot(root, state.page === "rule-catalog" && !navigating, state.page);
-  drawPage(root, state);
+  drawPage(root, state, pageHtml);
   restoreVideo(root, snapshot.playing);
   reopenBuckets(root, snapshot.openBuckets);
   const table = restoreRuleScroll(root, snapshot.ruleScroll, resetRuleScroll);
@@ -116,8 +116,10 @@ export const expandRule = (el, view) => {
   const key = el.dataset.ruleExpand;
   const detail = document.getElementById(`${key}-detail`);
   const expanded = !view.expandedRules.has(key);
-  if (expanded) view.expandedRules.add(key);
-  else view.expandedRules.delete(key);
+  const rules = new Set(view.expandedRules);
+  if (expanded) rules.add(key);
+  else rules.delete(key);
+  view.expandedRules = rules;
   el.setAttribute("aria-expanded", String(expanded));
   detail.hidden = !expanded;
 };

@@ -110,6 +110,14 @@ export const drop = (rt: Runtime, w: Watched): void => {
   if (next !== undefined) schedule(rt, next);
 };
 
+const prepareGlossary = async (rt: Runtime, root: string): Promise<void> => {
+  if (await exists(join(root, CHAT_GLOSSARY))) {
+    const { prepareReviewers } = await import("../glossary/readiness.js");
+    const state = await prepareReviewers();
+    if (!state.ready.length) rt.report(new Error(state.issues.join(" ")));
+  }
+};
+
 const watchRoot = async (rt: Runtime, root: string): Promise<void> => {
   if (rt.projects.has(root)) return;
   const repo = commonDir(root);
@@ -122,11 +130,7 @@ const watchRoot = async (rt: Runtime, root: string): Promise<void> => {
   const w: Watched = { root, project, repo, specs, open: new Map(saved.map((d) => [key(d), d])), watchers: new Map(), changes: new Set(), filesChanged: true, recordFound: [] };
   rt.projects.set(root, w);
   void scan(rt, w);
-  if (await exists(join(root, CHAT_GLOSSARY))) {
-    const { prepareReviewers } = await import("../glossary/readiness.js");
-    const state = await prepareReviewers();
-    if (!state.ready.length) rt.report(new Error(state.issues.join(" ")));
-  }
+  await prepareGlossary(rt, root);
 };
 
 const worktreeRoots = async (rt: Runtime, repo: string): Promise<string[]> => {

@@ -105,7 +105,7 @@ const changedInputs = () => {
     glob.startsWith("!") ? !matchesGlob(file, glob.slice(1)) : matchesGlob(file, glob)));
 };
 
-export function runSelected(modes) {
+export default function runSelected(modes) {
   const { generators = [] } = JSON.parse(process.env.WARDEN_SETTINGS ?? "{}");
   const results = Object.fromEntries(modes.map((mode) => [mode, { findings: [] }]));
   for (const file of changedInputs()) {

@@ -1,3 +1,4 @@
+import type { Work } from "./worker.js";
 import { mkdir } from "../io/sinks/files.js";
 import { readBytes, readFileText } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
@@ -29,19 +30,38 @@ async function glossary(root: string) {
   return { terms: policy.terms, project: lock.config.project };
 }
 
+async function printFeedback(root: string, project: string, harness: Harness, event: string) {
+  const hook: unknown = JSON.parse(event);
+  if (!isFields(hook) || hook.hook_event_name !== "UserPromptSubmit" || typeof hook.session_id !== "string") throw new Error("Expected a UserPromptSubmit event with a session ID.");
+  const notes = await takeFeedback(sessionDirectory(root, project, harness, hook.session_id));
+  if (notes.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: {
+    hookEventName: "UserPromptSubmit", additionalContext: "Warden glossary advisories from previous replies:\n" + notes.join("\n"),
+  } }) + "\n");
+}
+
+function liveReceipt(existing: unknown): boolean {
+  if (!isFields(existing)) return false;
+  if (existing.status === "reviewed" || existing.status === "review-error") return true;
+  return existing.status === "pending" && typeof existing.at === "string" && readSnapshot(wallTime()) - Date.parse(existing.at) < 10 * 60_000;
+}
+
+async function claimReceipt(path: string, receipt: Work["receipt"]): Promise<boolean> {
+  try {
+    linkRecord(path, { ...receipt, status: "pending" });
+  } catch (error) {
+    if (!(isFields(error) && error.code === "EEXIST")) throw error;
+    const existing: unknown = JSON.parse(await firstValueFrom(readFileText(path, "utf8")));
+    if (liveReceipt(existing)) return false;
+    writeAtomic(path, JSON.stringify({ ...receipt, status: "pending" }));
+  }
+  return true;
+}
+
 export async function checkReply(root: string, harness: Harness, event: string, feedback = false) {
   if (process.env.WARDEN_GLOSSARY_REVIEWER === "1") return;
   const policy = await glossary(root);
   if (!policy) return;
-  if (feedback) {
-    const hook: unknown = JSON.parse(event);
-    if (!isFields(hook) || hook.hook_event_name !== "UserPromptSubmit" || typeof hook.session_id !== "string") throw new Error("Expected a UserPromptSubmit event with a session ID.");
-    const notes = await takeFeedback(sessionDirectory(root, policy.project, harness, hook.session_id));
-    if (notes.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: {
-      hookEventName: "UserPromptSubmit", additionalContext: "Warden glossary advisories from previous replies:\n" + notes.join("\n"),
-    } }) + "\n");
-    return;
-  }
+  if (feedback) return printFeedback(root, policy.project, harness, event);
   const reply = await readReply(event, harness);
   const prose = authoredProse(reply.messages, reply.prompt);
   if (!prose) return;
@@ -51,15 +71,7 @@ export async function checkReply(root: string, harness: Harness, event: string, 
   const key = sha256(JSON.stringify([root, harness, reply.session, reply.turn, prose, reply.prompt, policy.terms]));
   const path = join(dir, key + ".json");
   const receipt = { at: new Date(readSnapshot(wallTime())).toISOString(), harness, session: reply.session, turn: reply.turn, ...(reply.contextIssue ? { contextIssue: reply.contextIssue } : {}), synonyms };
-  try {
-    linkRecord(path, { ...receipt, status: "pending" });
-  } catch (error) {
-    if (!(isFields(error) && error.code === "EEXIST")) throw error;
-    const existing: unknown = JSON.parse(await firstValueFrom(readFileText(path, "utf8")));
-    if (isFields(existing) && (existing.status === "reviewed" || existing.status === "review-error" ||
-        (existing.status === "pending" && typeof existing.at === "string" && readSnapshot(wallTime()) - Date.parse(existing.at) < 10 * 60_000))) return;
-    writeAtomic(path, JSON.stringify({ ...receipt, status: "pending" }));
-  }
+  if (!await claimReceipt(path, receipt)) return;
   try {
     await firstValueFrom(reviewDispatch({ input: { terms: policy.terms, prose, prompt: reply.prompt }, receipt, path }));
   } catch (error) {

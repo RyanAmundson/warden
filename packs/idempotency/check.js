@@ -92,7 +92,7 @@ function findingsOf(rows) {
   return findings;
 }
 
-export async function runSelected(selected) {
+export default async function runSelected(selected) {
   const root = process.cwd();
   const settings = settingsOf({ runs: 50, seed: 1 });
   const paths = JSON.parse(process.env.WARDEN_CHECK_PATHS ?? "null");

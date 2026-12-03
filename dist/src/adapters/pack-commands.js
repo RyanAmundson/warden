@@ -2,8 +2,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findWardenRoot } from "../records/load.js";
 import { ruleSplits } from "../records/splits.js";
+function modeOf(target) {
+    const mode = target.split(" ").at(-1);
+    if (!mode)
+        throw new Error(`The bundled command has no check mode: ${target}`);
+    return mode;
+}
 const commands = new Map([...ruleSplits.values()].filter((s) => ["generators", "idempotency", "proofs"].includes(s.pack))
-    .flatMap((s) => Object.entries(s.replacements).map(([id, target]) => [id, { pack: s.pack, target, mode: target.split(" ").at(-1) }])));
+    .flatMap((s) => Object.entries(s.replacements).map(([id, target]) => [id, { pack: s.pack, target, mode: modeOf(target) }])));
 const runs = new WeakMap();
 const batch = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./pack-batch.ts" : "./pack-batch.js", import.meta.url));
 function bundled(g) {

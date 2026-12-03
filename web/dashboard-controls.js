@@ -52,7 +52,7 @@ const clearRuleFilters = (app) => {
 };
 const discardPacks = (app) => {
   const { view, load } = app;
-  view.packDraft.clear();
+  view.packDraft = new Map();
   view.packMessage = undefined;
   return load();
 };
@@ -120,8 +120,10 @@ const draftPack = (app, el, { checkout, revision, packs }) => {
   const { view, render } = app;
   if (view.packDraft.size === 0) startPackDraft(app, checkout, revision);
   const saved = packs.find((pack) => pack.id === el.dataset.pack);
-  if (el.checked === saved.on) view.packDraft.delete(saved.id);
-  else view.packDraft.set(saved.id, el.checked);
+  const draft = new Map(view.packDraft);
+  if (el.checked === saved.on) draft.delete(saved.id);
+  else draft.set(saved.id, el.checked);
+  view.packDraft = draft;
   view.packMessage = undefined;
   render();
 };
@@ -134,7 +136,7 @@ const onChange = (app, e) => {
   const { view, render, state } = app;
   const el = e.target;
   if (el.dataset.ruleFilter) {
-    view.ruleFilters[el.dataset.ruleFilter] = el.value;
+    view.ruleFilters = { ...view.ruleFilters, [el.dataset.ruleFilter]: el.value };
     return render({ resetRuleScroll: true });
   }
   if (el.dataset.nav === "checkout") changeCheckout(app, el);
@@ -152,7 +154,7 @@ const onChange = (app, e) => {
 
 const searchRules = (app, { target }) => {
   const { view, render } = app;
-  view.ruleFilters.query = target.value;
+  view.ruleFilters = { ...view.ruleFilters, query: target.value };
   render({ resetRuleScroll: true });
 };
 

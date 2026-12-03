@@ -161,7 +161,18 @@ const build = (project, where) => {
   return result;
 };
 
-export function runSelected(modes) {
+function recordBuild(project, where, rows) {
+  try {
+    const result = build(project, where);
+    for (const { mode, detail } of inspectBuild(project, result)) rows[mode]?.findings.push(detail);
+    if (rows.complete && !rows.complete.findings.length && result.status !== 0) rows.complete.problem = "Lean could not finish checking proof completeness.";
+  } catch (cause) {
+    if (rows.build) rows.build.problem = cause.message;
+    if (rows.complete && !rows.complete.findings.length) rows.complete.problem = cause.message;
+  }
+}
+
+export default function runSelected(modes) {
   const project = projectSetting();
   const { where, sources } = lakeProject(project, modes.includes("build") || modes.includes("complete"));
   const rows = Object.fromEntries(modes.map((mode) => [mode, { findings: [] }]));
@@ -169,14 +180,7 @@ export function runSelected(modes) {
     for (const file of sources) scan(join(project, file), readSnapshot(fileText(join(where, file), "utf8")), modes, (mode, detail) => rows[mode].findings.push(detail));
   }
   if (rows.build || rows.complete) {
-    try {
-      const result = build(project, where);
-      for (const { mode, detail } of inspectBuild(project, result)) rows[mode]?.findings.push(detail);
-      if (rows.complete && !rows.complete.findings.length && result.status !== 0) rows.complete.problem = "Lean could not finish checking proof completeness.";
-    } catch (cause) {
-      if (rows.build) rows.build.problem = cause.message;
-      if (rows.complete && !rows.complete.findings.length) rows.complete.problem = cause.message;
-    }
+    recordBuild(project, where, rows);
   }
   return rows;
 }

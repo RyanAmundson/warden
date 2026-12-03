@@ -9,6 +9,17 @@ export const currentTime = () => snapshot(wallTime());
 export const request = (url, options) => firstValueFrom(httpResponse(url, options));
 import { computed, signal } from "@angular/core";
 
+export { computed } from "@angular/core";
+
+export function signalFields(initial) {
+  const fields = {};
+  for (const [name, value] of Object.entries(initial)) {
+    const field = signal(value);
+    Object.defineProperty(fields, name, { enumerable: true, get: field, set: field.set });
+  }
+  return fields;
+}
+
 export function heartbeatClock(start) {
   const offline = signal(false);
   const lastBeat = signal(start);

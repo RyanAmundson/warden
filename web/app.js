@@ -1,9 +1,9 @@
-import { afterDelay, clockTicks, currentTime, dashboardEvents, heartbeatClock } from "./heartbeat.js";
+import { afterDelay, clockTicks, computed, currentTime, dashboardEvents, heartbeatClock, signalFields } from "./heartbeat.js";
 import { api, pageLoaders } from "./dashboard-data.js";
 import { bindDashboardControls } from "./dashboard-controls.js";
 import { dashboardRoot, drawDashboard, drawHeartbeat, focusPage } from "./bridges/dashboard.js";
 import { checkoutPageUnavailable } from "./dashboard-format.js";
-import { frozenHtml } from "./render.js";
+import { frozenHtml, renderApp } from "./render.js";
 
 // The page being opened. load() commits it to state with its data, so the old page stays on screen until then.
 let params;
@@ -38,13 +38,22 @@ const route = (url) => {
   return routedView(url);
 };
 const root = dashboardRoot();
-const view = { ...route(location), packDraft: new Map(), fresh: new Set() };
+const view = signalFields({
+  ...route(location), packDraft: new Map(), fresh: new Set(), packSaving: false, watchSaving: false,
+  packTarget: undefined, watchMessage: undefined, activationError: undefined, activationWork: undefined,
+  signingNotice: undefined, signingProject: undefined,
+});
 shown = at;
 if (typeof history.state?.n !== "number") history.replaceState({ n: 0 }, "", location.href);
 shownAt = position();
 let last = shownAt;
 const heartbeat = heartbeatClock(currentTime());
-const state = { page, project, health: null, projects: [], data: null, error: null, get lost() { return heartbeat.lost(); }, frozen: "", frozenAt: null, now: currentTime(), view };
+const state = signalFields({
+  page, project, health: null, projects: [], data: null, error: null, frozen: "", frozenAt: null,
+  now: currentTime(), loadedAt: undefined, streamClosed: false, view,
+});
+Object.defineProperty(state, "lost", { enumerable: true, get: heartbeat.lost });
+const pageHtml = computed(() => renderApp(state));
 const seen = new Set();
 let events;
 let pending;
@@ -55,7 +64,7 @@ const LOAD = pageLoaders(state);
 
 const runIds = (data) => (data.runs?.runs ?? Object.values(data.runs ?? {}).flat()).map((r) => r.run);
 
-const render = (options) => drawDashboard(root, state, next !== undefined, options);
+const render = (options) => drawDashboard(root, state, next !== undefined, { ...options, pageHtml });
 
 const goLost = () => {
   if (state.lost) return;
@@ -112,7 +121,7 @@ const pageUnavailable = (projects, needsProject) => {
 };
 const dropStalePackDraft = (loaded) => {
   if (view.packDraft.size && !view.packSaving && (view.packTarget.project !== project || view.packTarget.root !== loaded.layers?.packSettings?.root)) {
-    view.packDraft.clear();
+    view.packDraft = new Map();
     view.packMessage = "The selected project policy is unavailable. Your unsaved pack changes were discarded.";
   }
 };
@@ -169,7 +178,7 @@ const go = (url, push = true) => {
       if (!push) history.go(shownAt - position());
       return;
     }
-    view.packDraft.clear();
+    view.packDraft = new Map();
   }
   if (push && url.href === location.href) history.replaceState(history.state, "", url.href);
   else if (push) history.pushState({ n: position() + 1 }, "", url.href);
@@ -203,7 +212,7 @@ const connect = () => {
       heartbeat.received(currentTime());
       if (event.type === "heartbeat") {
         const beat = JSON.parse(event.data);
-        if (beat && state.health) state.health.heartbeatAt = beat.at;
+        if (beat && state.health) state.health = { ...state.health, heartbeatAt: beat.at };
       }
       if (state.lost) load();
     } else if (event.type === "error") {

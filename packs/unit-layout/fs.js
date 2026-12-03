@@ -57,10 +57,19 @@ const missingDocumentFindings = (units, documents) => units.filter((unit) => !do
   doThis: `Create ${unit.document} with the required level-two headings: ${unit.kindRecord.sections.join(", ")}.`,
 }));
 
+const classifyLayoutFile = (file, unit, inventory, { files, read }) => {
+  if (underControlFolder(unit, file)) return;
+  if (isUnitDocument(inventory.key, file, unit)) inventory.documents.push({ file, unit });
+  else if (isRootDoc(file, inventory.nonFiles) || isInstructionImport(file, files, inventory.nonFiles, read)) return;
+  else if (!unit) inventory.unowned.push(file);
+  else if (MARKDOWN.test(file)) inventory.extra.push({ file, unit });
+  else inventory.paths.push({ file, unit });
+};
+
 const layoutInventory = (input) => {
   const cached = input.cache?.get("layout");
   if (cached) return cached;
-  const { files, nonRegular = [], read, unitStructure } = input;
+  const { files, nonRegular = [], unitStructure } = input;
   const { units, owners } = unitStructure;
   const key = keyIn(unitStructure);
   const byId = new Map(units.map((unit) => [unit.id, unit]));
@@ -68,12 +77,7 @@ const layoutInventory = (input) => {
   const inventory = { key, nonFiles, documents: [], extra: [], unowned: [], paths: [] };
   for (const file of files) {
     const unit = byId.get(owners[file]);
-    if (underControlFolder(unit, file)) continue;
-    if (isUnitDocument(key, file, unit)) inventory.documents.push({ file, unit });
-    else if (isRootDoc(file, nonFiles) || isInstructionImport(file, files, nonFiles, read)) continue;
-    else if (!unit) inventory.unowned.push(file);
-    else if (MARKDOWN.test(file)) inventory.extra.push({ file, unit });
-    else inventory.paths.push({ file, unit });
+    classifyLayoutFile(file, unit, inventory, input);
   }
   input.cache?.set("layout", inventory);
   return inventory;
