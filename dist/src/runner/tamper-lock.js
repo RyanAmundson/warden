@@ -77,6 +77,9 @@ export const ruleSets = (set, wardenRoot, before) => {
     const bundledPrinciples = "packs/principles/pack.yaml";
     const principles = before.sources?.[bundledPrinciples] === undefined ? undefined : set.packs.find((pack) => pack.file === join(wardenRoot, bundledPrinciples));
     return {
+        reviewUpgrade: before.sources?.["packs/review/pack.yaml"] !== undefined &&
+            !("review-candidate-tests" in before.guardrails || "review-regression-witness" in before.guardrails) &&
+            set.packs.some((pack) => pack.file === join(wardenRoot, "packs/review/pack.yaml")),
         bundled: new Set(principles?.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id))),
         locals: new Set(set.packs.filter((pack) => !pack.file.startsWith(join(wardenRoot, "packs") + sep)).flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id)))),
     };
@@ -122,7 +125,18 @@ const guardReview = (r) => {
     const expected = { local: r.local, settings, stronger: change.stronger };
     return [...weakenedKind(now, was, id, change), ...(weaker(now, was, expected) ? loosenedGuardrail(id) : [])];
 };
-export const guardrailTampering = (w, rules) => Object.entries(w.before.guardrails).flatMap(([id, was]) => guardReview({ now: w.lock.guardrails[id], was, id, local: rules.locals.has(id), bundled: rules.bundled.has(id) }));
+const legacyReviewCommand = 'cmd:exec node "$WARDEN_PACK_DIR/gate.js"';
+const preservesReview = (now, was, side) => {
+    if (!now || now.implementation !== legacyReviewCommand + " " + side || now.budgetMs > was.budgetMs)
+        return false;
+    const comparable = { ...now, implementation: was.implementation, version: was.version, budgetMs: was.budgetMs };
+    return canonicalJson(comparable) === canonicalJson(was);
+};
+const replacedReview = ({ lock }, rules, id, was) => id === "review-gate" && rules.reviewUpgrade && lock.guardrails[id] === undefined &&
+    was.implementation === legacyReviewCommand && was.kind === "runtime" &&
+    preservesReview(lock.guardrails["review-candidate-tests"], was, "candidate") &&
+    preservesReview(lock.guardrails["review-regression-witness"], was, "base");
+export const guardrailTampering = (w, rules) => Object.entries(w.before.guardrails).flatMap(([id, was]) => replacedReview(w, rules, id, was) ? [] : guardReview({ now: w.lock.guardrails[id], was, id, local: rules.locals.has(id), bundled: rules.bundled.has(id) }));
 const editedSource = (key, { before, lock }) => ((/^\.warden\/packs\/[^/]+\/./.test(key) && !key.endsWith("/pack.yaml")) || key.startsWith(PROJECT_SOURCE)) && before.sources[key] !== lock.sources[key];
 export const loosenedBySources = (w) => {
     const edited = Object.keys(w.before.sources ?? {}).filter((key) => editedSource(key, w));

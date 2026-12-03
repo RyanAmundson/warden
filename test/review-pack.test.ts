@@ -11,7 +11,8 @@ import * as commands from "../src/adapters/cmd.js";
 import { runExamples } from "../src/compiler/examples.js";
 import { loadRecords } from "../src/records/load.js";
 import { skillPath } from "../src/compiler/skills.js";
-import { LOCK_PATH } from "../src/compiler/lock.js";
+import { guardrailTampering, ruleSets } from "../src/runner/tamper-lock.js";
+import { LOCK_PATH, readLock } from "../src/compiler/lock.js";
 import { withVerdict } from "./verdict.js";
 
 const warden = resolve(import.meta.dirname, "..");
@@ -108,6 +109,23 @@ it("records only selected changed tests and catches a failing omitted test on a 
   const sources = check("lib.mjs", "test/second.test.mjs");
   expect(sources.status).toBe(1);
   expect(sources.stdout + sources.stderr).toContain("every selected path");
+});
+
+it("requires both bundled review rules to preserve the old locked policy", async () => {
+  const set = await configure();
+  const lock = readLock(root);
+  const candidate = lock.guardrails["review-candidate-tests"]!;
+  const base = lock.guardrails["review-regression-witness"]!;
+  const legacy = { ...candidate, implementation: 'cmd:exec node "$WARDEN_PACK_DIR/gate.js"', version: 4 };
+  const before = { ...lock, guardrails: { "review-gate": legacy } };
+  const checks = (guardrails = lock.guardrails, bundle = warden) =>
+    guardrailTampering({ root, before, lock: { ...lock, guardrails } }, ruleSets(set, bundle, before));
+  const removal = [{ file: LOCK_PATH, detail: "loosened", guardrail: "review-gate" }];
+  expect(checks()).toEqual([]);
+  expect(checks({ "review-candidate-tests": candidate })).toEqual(removal);
+  expect(checks({ "review-regression-witness": base })).toEqual(removal);
+  expect(checks({ ...lock.guardrails, "review-regression-witness": { ...base, paths: [], budgetMs: base.budgetMs + 1 } })).toEqual(removal);
+  expect(checks(lock.guardrails, root)).toEqual(removal);
 });
 
 it("reports each review rule independently and runs each requested snapshot once", async () => {
