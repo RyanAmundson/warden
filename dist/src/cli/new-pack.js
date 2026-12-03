@@ -13,14 +13,14 @@ function directory(path) {
     if (!snapshot(existingLinkStatus(path))?.isDirectory())
         throw new Error(`Use a real directory at ${path}.`);
 }
-async function destination(root, bundled) {
+async function destination(root, wardenRoot, bundled) {
     if (!bundled)
-        return ".warden/packs";
+        return { folder: ".warden/packs", source: wardenRoot };
     const manifest = await readText(join(root, "package.json"));
     if (!manifest || JSON.parse(manifest).name !== "warden" || !snapshot(existingLinkStatus(join(root, "src/records/load.ts")))?.isFile()) {
         throw new Error("Run --bundled from Warden’s source checkout.");
     }
-    return "packs";
+    return { folder: "packs", source: root };
 }
 function createFolder(path, onConflict) {
     try {
@@ -55,7 +55,7 @@ async function nextLayer(root, source, id) {
         layer++;
     return layer;
 }
-async function writePack(root, source, folder, id, kind) {
+async function writePack(root, { source, folder }, id, kind) {
     const layer = await nextLayer(root, source, id);
     const path = join(root, folder, id);
     const file = join(path, "pack.yaml");
@@ -84,14 +84,14 @@ async function writePack(root, source, folder, id, kind) {
 export async function runNewPack(root, wardenRoot, id, options) {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
         throw new RecordError(id, "", "Use lowercase letters, digits, and hyphens for the pack ID.");
-    const folder = await destination(root, options.bundled === true);
+    const target = await destination(root, wardenRoot, options.bundled === true);
     const control = join(root, ".warden");
     directory(control);
-    directory(join(root, folder));
+    directory(join(root, target.folder));
     const lock = join(control, "pack-scaffold.lock");
     createFolder(lock, `Another pack scaffold holds ${lock}. Retry when it finishes. If it has exited, remove the empty lock directory first.`);
     try {
-        await writePack(root, options.bundled ? root : wardenRoot, folder, id, options.unitKind);
+        await writePack(root, target, id, options.unitKind);
     }
     finally {
         rmdirSync(lock);
