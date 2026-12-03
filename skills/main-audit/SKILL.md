@@ -1,9 +1,12 @@
 ---
 name: main-audit
 description: Find Warden's published findings for the files you are changing. Use when asked what to check or fix in the current task based on the main audit.
+
 ---
 
 # Check your change against published findings
+
+## Find published findings
 
 From your project or linked worktree, run the installed helper. Pass the
 repository-relative files you own in this task. Repeat `--path` for each file.

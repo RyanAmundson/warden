@@ -2,11 +2,12 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { serve } from "../../src/cli/daemon.js";
 import { approvedEnrollmentDir, enrollmentReview, signReviewedEnrollment, stagedEnrollmentDir } from "../../src/cli/enrollment-signing.js";
 import { recoverPackInstallations } from "../../src/cli/pack-activation.js";
 import { type Evidence, appendEvidence, evidenceFile, readEvidence } from "../../src/runner/evidence.js";
+import { auditExecution } from "../../src/runner/sources/audit-execution.js";
 import { auditEnrollment } from "../../src/runner/enrollment-audit.js";
 import { checkCandidate } from "../../src/runner/enrollment-candidate.js";
 import { enrollmentTampering, enrollmentManifest, readEnrollments, signEnrollment, writeEnrollmentSignature } from "../../src/runner/enrollment-record.js";
@@ -97,6 +98,28 @@ const enroll = async (f: ReturnType<typeof fixture>) => {
 };
 
 const receipts = () => readFileSync(join(process.env.WARDEN_HOME as string, "evidence", "sample.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+
+test.each(["unsubscribe", "abort"] as const)("stops the audit child on %s", async (cancel) => {
+  const ready = join(scratch, "ready");
+  const stopped = join(scratch, "stopped");
+  const script = `const {writeFileSync} = require("node:fs");
+process.on("SIGTERM", () => { writeFileSync(process.argv[2], "stopped"); process.exit(0); });
+writeFileSync(process.argv[1], "ready");
+setTimeout(() => process.exit(1), 10_000);`;
+  const abort = new AbortController();
+  const error = vi.fn();
+  const subscription = auditExecution({ args: ["-e", script, ready, stopped], checkout: scratch, auditHome: scratch, project: "sample", signal: abort.signal }).subscribe({ error });
+  try {
+    await vi.waitFor(() => expect(existsSync(ready)).toBe(true));
+    if (cancel === "abort") abort.abort();
+    else subscription.unsubscribe();
+    await vi.waitFor(() => expect(existsSync(stopped)).toBe(true));
+    expect(subscription.closed).toBe(true);
+    expect(error).toHaveBeenCalledTimes(cancel === "abort" ? 1 : 0);
+  } finally {
+    subscription.unsubscribe();
+  }
+});
 
 test("reviews and signs only the staged enrollment, rejecting changes during approval", { timeout: 120_000 }, async () => {
   const f = fixture();

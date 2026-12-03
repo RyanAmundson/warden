@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { firstValueFrom } from "rxjs";
+import { optionalRecordText } from "./sources/record-files.js";
 import { join } from "node:path";
 import { COMMIT_HOOK } from "../compiler/emit.js";
 import { LOCK_PATH, firstLine, readLock } from "../compiler/lock.js";
@@ -44,7 +45,6 @@ interface CommitScan extends RepoScan {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-const hasCode = (cause: unknown, code: string): boolean => cause instanceof Error && "code" in cause && cause.code === code;
 
 const nextOf = (message: string): string | undefined => {
   const at = message.indexOf("Next action: ");
@@ -69,14 +69,7 @@ const indexFor = (rt: Runtime, project: string): Index => {
 
 const owner = (rt: Runtime, w: Watched): boolean => [...rt.projects.values()].find((x) => x.repo === w.repo) === w;
 
-const signersText = async (file: string): Promise<string> => {
-  try {
-    return await readFile(file, "utf8");
-  } catch (cause) {
-    if (hasCode(cause, "ENOENT")) return "";
-    throw cause;
-  }
-};
+const signersText = async (file: string): Promise<string> => (await firstValueFrom(optionalRecordText(file))) ?? "";
 
 const untrustedTrust = (rt: Runtime, w: Watched, file: string, commit: string): string =>
   `delete ${file}, because it is not signed for ${w.repo} by a key in ${rt.trustSigners}. To trust a commit, ${trustAction(w.root, commit)}`;

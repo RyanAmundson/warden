@@ -143,6 +143,7 @@
               "file": { "type": "string", "minLength": 1 },
               "env": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
               "command": { "type": "string", "pattern": "^[A-Za-z0-9._+-]+$" },
+              "tool": { "const": "tlc" },
               "setting": { "type": "string", "minLength": 1 },
               "units": { "const": true }
             }

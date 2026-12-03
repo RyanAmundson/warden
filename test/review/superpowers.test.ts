@@ -56,7 +56,7 @@ const fromShape = (verdict: string, head: string, findings: RawFinding[]): strin
 
 describe("superpowers-review adapter", () => {
   it("superpowers-review passes the conformance harness", () => {
-    reviewConformance(superpowersReview, rule, scope, fixture("report-fail.md"), JSON.parse(fixture("expected-fail.json")) as Normalized);
+    reviewConformance(superpowersReview, rule, scope, fixture("report-fail.txt"), JSON.parse(fixture("expected-fail.json")) as Normalized);
   });
 
   it("compiles the rule to the full Agent invocation", () => {
@@ -90,14 +90,14 @@ describe("superpowers-review adapter", () => {
   });
 
   it("CRLF and surrounding prose parse the same", () => {
-    const report = fixture("report-fail.md");
+    const report = fixture("report-fail.txt");
     const crlf = `Preamble line.\r\n${report.replaceAll("\n", "\r\n")}\r\nTrailing words.\r\n`;
     expect(superpowersReview.normalize(crlf, scope)).toEqual(superpowersReview.normalize(report, scope));
   });
 
   it("a report for another head is one environment finding", () => {
     const other = "9999999999999999999999999999999999999999";
-    const report = fixture("report-fail.md").replace(`Reviewed head: ${HEAD}`, `Reviewed head: ${other}`);
+    const report = fixture("report-fail.txt").replace(`Reviewed head: ${HEAD}`, `Reviewed head: ${other}`);
     expect(superpowersReview.normalize(report, scope)).toEqual({
       verdict: "fail",
       reviewedHead: other,
@@ -113,11 +113,11 @@ describe("superpowers-review adapter", () => {
         },
       ],
     });
-    expect(superpowersReview.normalize(fixture("report-fail.md"), scope).findings.map((f) => f.title)).not.toContain(`The report reviewed ${other}, not ${HEAD}`);
+    expect(superpowersReview.normalize(fixture("report-fail.txt"), scope).findings.map((f) => f.title)).not.toContain(`The report reviewed ${other}, not ${HEAD}`);
   });
 
   it("a report with no verdict is one environment finding", () => {
-    const report = fixture("report-fail.md").replace("Verdict: FAIL\n", "");
+    const report = fixture("report-fail.txt").replace("Verdict: FAIL\n", "");
     expect(superpowersReview.normalize(report, scope)).toEqual({
       verdict: "fail",
       reviewedHead: HEAD,

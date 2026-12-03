@@ -5,12 +5,14 @@ Status: approved by Ryan, November 18, 2026.
 Builds on:
 
 - The Warden design spec,
-  [`2026-11-18-warden-guardrail-framework-design.md`](2026-11-18-warden-guardrail-framework-design.md),
+  [`../2026-11-18-warden-guardrail-framework-design/README.md`](../2026-11-18-warden-guardrail-framework-design/README.md),
   including its collection-folders pack.
 - Ryan's vocabulary: Source and sink, Adapter inversion, Co-location,
   Contract, Separability, Lean but swappable.
 
-## Intent
+## Design record
+
+### Intent
 
 Ryan's description (November 18, 2026): organize "by responsibility and
 implementation, so that things are organized in logical groups that also
@@ -36,7 +38,7 @@ obligations. A file's path says which Term it claims to be. Warden proves the
 file meets that Term's obligations. Paths carry the claim, Terms carry the
 meaning, and Guardrails check the match.
 
-## Goals
+### Goals
 
 - Every responsibility lives in one group folder, which is replaceable by
   changing only the composition root.
@@ -48,7 +50,7 @@ meaning, and Guardrails check the match.
 - An existing codebase adopts the pack through the ratchet without a big-bang
   move.
 
-## Non-goals
+### Non-goals
 
 - Designing the decision-model adapter. This doc lists only what the pack asks
   of it.
@@ -57,7 +59,7 @@ meaning, and Guardrails check the match.
 - Moving an existing codebase's files. The ratchet records the current state,
   and later tasks move files.
 
-## Anti-goals
+### Anti-goals
 
 - A second map of the folders. Groups are never listed one by one in
   configuration. ("Generate, don't maintain two copies.")
@@ -68,7 +70,7 @@ meaning, and Guardrails check the match.
 - Prose-only rules. Each Practice has at least one Guardrail whose kind is not
   `instruction`.
 
-## Approaches
+### Approaches
 
 | Approach | How groups are known | Trade-off | Verdict |
 |---|---|---|---|
@@ -76,7 +78,7 @@ meaning, and Guardrails check the match.
 | B. Declared groups | `.warden/` lists every group, its port, and its adapters. | Works on any layout, but the list is a second copy of the tree and drifts. | Rejected: breaks "Generate, don't maintain two copies." |
 | C. Model-judged structure | The decision model reads each folder and judges its role. | No layout rules, but probabilistic, slow, and not reproducible. | Rejected as primary; kept as a backstop for the one judgment that stays (see [What stays a judgment](#what-stays-a-judgment)). |
 
-## Terms
+### Terms
 
 Each Term has a fixed definition and the synonyms it bans. The obligations are
 the Practices below; a Term record links to them.
@@ -89,7 +91,7 @@ the Practices below; a Term record links to them.
 | `port` | The one file through which code outside a group reaches it. It declares the group's types and one factory type. In Ryan's vocabulary, the group's Contract. | `interface file`, `facade`, `api` (as a file name) |
 | `implementation` | The code inside a group that fulfills its port. With one implementation, it sits beside the port. | |
 | `adapter` | One of several swappable implementations of a port, in `<group>/adapters/<name>/`. | `driver`, `provider`, `plugin` (for an adapter) |
-| `conformance suite` | The tests a port defines, which every implementation of that port must pass. | `contract test` |
+| `conformance suite` | [Canonical definition](term:conformance-suite) in the [pack record](../../../packs/architecture/pack.yaml). | `contract test` |
 | `world` | Anything outside the process's own memory: the file system, child processes, the network, and the clock. | |
 | `source` | Code that reads the world and produces data as an Observable. It lives in a `sources/` folder. | `reader`, `fetcher`, `poller` (as folder names) |
 | `sink` | Code that consumes data and writes it to a store, a log, or a view. It lives in a `sinks/` folder. | `writer` (as a folder name) |
@@ -98,7 +100,7 @@ the Practices below; a Term record links to them.
 `plugin` stays a Term owned by the project pack. The `adapter` ban on `plugin`
 applies only inside a group's `adapters/` folder.
 
-## Layout
+### Layout
 
 ```text
 [services]/                         group collection
@@ -121,13 +123,13 @@ Reserved names inside a group: the port file, the conformance file,
 `create.ts` or `adapters/`, never both. Any other folder or file is part of
 the implementation.
 
-## Practices and Guardrails
+### Practices and Guardrails
 
 Each Practice names its paths, the tool that enforces it, and a must-fail and
 a must-pass example. "Group paths" means every file under an item of a
 declared group collection. Examples use `[services]/git-service`.
 
-### ARCH-1. Outside a group, code imports only its port
+#### ARCH-1. Outside a group, code imports only its port
 
 - **Paths:** every source file.
 - **Guardrail:** `eslint:warden/group-boundaries`, kind `lint`, runs at edit,
@@ -140,7 +142,7 @@ declared group collection. Examples use `[services]/git-service`.
   `../git-service/sources/status-watcher`.
 - **Must pass:** the same file imports `../git-service/git-service`.
 
-### ARCH-2. A port declares only types, and imports only types
+#### ARCH-2. A port declares only types, and imports only types
 
 - **Paths:** port files.
 - **Guardrail:** `eslint:warden/port-shape`, kind `lint`. It fails on any
@@ -161,7 +163,7 @@ The composition root imports an implementation's `create` directly: from
 `<group>/adapters/<name>/create.ts`. ARCH-1 allows exactly those two imports
 from a composition root and no other non-port import.
 
-### ARCH-3. Every implementation satisfies its port's factory type
+#### ARCH-3. Every implementation satisfies its port's factory type
 
 - **Paths:** `<group>/create.ts` for a single implementation, and each
   `<group>/adapters/<name>/create.ts`.
@@ -173,7 +175,7 @@ from a composition root and no other non-port import.
 - **Must pass:** `export const create: CreateGitService = (deps) => ({ status
   })`.
 
-### ARCH-4. Adapters never import each other
+#### ARCH-4. Adapters never import each other
 
 - **Paths:** `**/adapters/*/**` in group paths.
 - **Guardrail:** `eslint:warden/adapter-isolation`, kind `lint`. It fails on an
@@ -182,7 +184,7 @@ from a composition root and no other non-port import.
 - **Must pass:** both adapters import a shared parser from the group's
   implementation files or from a declared library.
 
-### ARCH-5. Every port has a conformance suite, and every implementation runs it
+#### ARCH-5. Every port has a conformance suite, and every implementation runs it
 
 - **Paths:** group folders.
 - **Guardrails:**
@@ -197,7 +199,7 @@ from a composition root and no other non-port import.
 
 This applies replacement by conformance to every group.
 
-### ARCH-6. Only sources reach the world
+#### ARCH-6. Only sources reach the world
 
 - **Paths:** every source file except `**/sources/**`, composition roots, and
   test files.
@@ -212,7 +214,7 @@ This applies replacement by conformance to every group.
 - **Must pass:** `[services]/git-service/sources/status-watcher.ts` imports
   `node:fs`.
 
-### ARCH-7. A source never imports a sink, and a sink never imports a source
+#### ARCH-7. A source never imports a sink, and a sink never imports a source
 
 - **Paths:** `**/sources/**` and `**/sinks/**`.
 - **Guardrail:** `eslint:warden/flow-direction`, kind `lint`. It fails when a
@@ -222,7 +224,7 @@ This applies replacement by conformance to every group.
 - **Must pass:** `status-watcher.ts` returns `Observable<GitStatus>`, and the
   composition root pipes it into the sink.
 
-### ARCH-8. Only sinks write a store
+#### ARCH-8. Only sinks write a store
 
 - **Paths:** every source file except `**/sinks/**`, composition roots, and
   test files.
@@ -232,7 +234,7 @@ This applies replacement by conformance to every group.
 - **Must fail:** `sources/status-watcher.ts` imports the store's write API.
 - **Must pass:** `sinks/status-collection.ts` imports it.
 
-### ARCH-9. A source returns an Observable
+#### ARCH-9. A source returns an Observable
 
 - **Paths:** exported functions in `**/sources/**`.
 - **Guardrail:** `eslint:warden/source-returns-observable`, kind `type`. It
@@ -241,7 +243,7 @@ This applies replacement by conformance to every group.
 - **Must pass:** `export function watchStatus(root: string):
   Observable<GitStatus>`.
 
-### ARCH-10. A group is named for a defined Term
+#### ARCH-10. A group is named for a defined Term
 
 - **Paths:** items of group collections.
 - **Guardrail:** `fs:warden/group-named-by-term`, kind `lint`. The folder name,
@@ -250,7 +252,7 @@ This applies replacement by conformance to every group.
 - **Must fail:** `[services]/helpers-service/` with no `helpers` Term.
 - **Must pass:** `[services]/git-service/` with a `git` Term.
 
-### ARCH-11. Responsibility before technical kind
+#### ARCH-11. Responsibility before technical kind
 
 - **Paths:** technical-kind collections that the project declares, such as
   `[hooks]`, `[utils]`, `[stores]`, and `[types]`.
@@ -262,7 +264,7 @@ This applies replacement by conformance to every group.
   `git-service`.
 - **Must pass:** `src/[utils]/canonical-json.ts` is imported by two groups.
 
-### ARCH-12. Groups depend on each other without cycles
+#### ARCH-12. Groups depend on each other without cycles
 
 - **Paths:** group collections.
 - **Guardrail:** `graph:warden/acyclic-groups`, kind `lint`. It builds the
@@ -274,14 +276,14 @@ This applies replacement by conformance to every group.
 - **Must pass:** the shared type moves to a third group, or into one of the
   two.
 
-### Proxies for one responsibility
+#### Proxies for one responsibility
 
 The `principles` pack already limits a Unit's import fan-out and file length.
 This pack adds no second copy. It sets those limits on group paths and adds one
 setting, the number of runtime exports a port may have, which is baselined
 like any other setting.
 
-## What stays a judgment
+### What stays a judgment
 
 One question stays that no static Guardrail answers: **does the group's code
 match its name?** A `git` group whose source also parses pull request comments
@@ -301,7 +303,7 @@ covers them until that adapter exists.
 The adapter's own design (kind, threshold, cache, budget, tamper rules)
 belongs to that adapter, not to this pack.
 
-## Configuration
+### Configuration
 
 A project declares its group collections once. Groups, roles, and Units are
 derived from the tree.
@@ -332,7 +334,7 @@ architecture:
   This pack holds only the general part (ports, flow direction, and the world
   boundary), which the project pack builds on.
 
-### With the collection-folders pack
+#### With the collection-folders pack
 
 - A group collection is a collection, so its items are directories. This pack
   requires that only for group collections.
@@ -343,7 +345,7 @@ architecture:
 - Technical-kind collections (ARCH-11) are collections that the collection-folders
   pack checks for shape. This pack checks only who imports their items.
 
-## What Warden needs, and who builds it
+### What Warden needs, and who builds it
 
 | Need | Why | Owner |
 |---|---|---|
@@ -367,7 +369,7 @@ emitting one zone per group. If the emitter generated per-group zones, every
 new folder would change a generated file and its lock, which would make adding a
 group a lock change.
 
-## Conflict to resolve in the principles pack
+### Conflict to resolve in the principles pack
 
 The `principles` pack's YAGNI row says "no interface with a single
 implementation." A port with one implementation is exactly that. Because a
@@ -383,7 +385,7 @@ takes layer 2.
 This needs no Warden change. Both packs are generic. Layer order here only
 says which one's Terms the other may use.
 
-## Calls made in this doc, for Ryan to check
+### Calls made in this doc, for Ryan to check
 
 These are the author's calls, not Ryan's decisions:
 
@@ -401,7 +403,7 @@ These are the author's calls, not Ryan's decisions:
 - The `graph` adapter uses the TypeScript compiler API, not
   dependency-cruiser.
 
-## Left to the builder
+### Left to the builder
 
 - The exact AST checks inside each custom rule, as long as each one fails its
   must-fail example and passes its must-pass example.
@@ -410,7 +412,7 @@ These are the author's calls, not Ryan's decisions:
 - Messages, which follow Warden's one-formatter rule: the compliant example and
   one next action.
 
-## Built in version 2
+### Built in version 2
 
 Version 2 ships every ARCH practice. The pack ships its own code beside
 `pack.yaml`: `eslint.js` holds ESLint rules, `fs.js` holds tree checks, and

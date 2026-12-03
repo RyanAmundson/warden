@@ -13,7 +13,7 @@ export interface Term {
 
 export type Example = string | Record<string, string>;
 
-export type Need = { file: string } | { env: string } | { command: string } | { setting: string } | { units: true };
+export type Need = { file: string } | { env: string } | { command: string } | { tool: "tlc" } | { setting: string } | { units: true };
 
 export interface Guardrail {
   id: string;

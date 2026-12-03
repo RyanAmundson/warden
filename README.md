@@ -376,8 +376,9 @@ Run `warden compile` and sign the commit that changes `.warden/`. The check
 examines tracked and non-ignored untracked paths. Unit documents must be
 regular Markdown files.
 The root can hold repository files such as `package.json` without a root
-Unit. `README.md` and `AGENTS.md` are the root Markdown exceptions. The check
-skips control folders unless a Unit is declared inside them. Run it from a
+Unit. The root can also hold `README.md`, `AGENTS.md`, and a regular
+`CLAUDE.md` containing only the import `@AGENTS.md` when the root `AGENTS.md`
+is a regular file. The check skips control folders unless a Unit is declared inside them. Run it from a
 full worktree:
 
 ```bash
@@ -445,7 +446,7 @@ Keep `paths` at `["**/*"]`; the `plugins` setting chooses the folders. An
 entry ending in `/*` names each folder directly inside it. Each plugin keeps
 its published contracts in `contracts.lock.json`; a finding for a new
 contract prints the entry to add. See
-[the design](docs/design/2026-11-25-plugin-compliance-pack-design.md) for
+[the design](docs/design/2026-11-25-plugin-compliance-pack-design/README.md) for
 each row and setting.
 
 ## Git pre-commit hook
@@ -983,6 +984,7 @@ under `needs`:
 | `setting: <name>` | The setting holds a value. |
 | `env: <name>` | The environment variable is set. |
 | `command: <name>` | The command is on `PATH`. |
+| `tool: tlc` | The configured or conventionally installed TLC JAR matches the official release pin. See [TLC setup](packs/tla/README.md#configure-tlc). |
 | `units: true` | `.warden/config.yaml` declares `units`. |
 
 A rule whose file existed at the merge base runs after the file is deleted. A

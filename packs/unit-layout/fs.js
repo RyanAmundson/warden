@@ -30,6 +30,11 @@ const documentFindings = ({ markdownSections, read }, file, unit, nonRegularEntr
 
 const isRootDoc = (file, nonRegularEntries) => posix.dirname(file) === "." && ROOT_DOCS.has(file) && !nonRegularEntries.has(file);
 
+const isInstructionImport = (file, files, nonRegularEntries, read) => file === "CLAUDE.md"
+  && !nonRegularEntries.has(file)
+  && files.includes("AGENTS.md") && !nonRegularEntries.has("AGENTS.md")
+  && /^@AGENTS\.md(?:\r?\n)?$/.test(read(file));
+
 const strayDocumentFinding = (file, unit) => ({
   file,
   message: unit === undefined ? `${file} has no owning Unit.` : `Unit ${unit.id} already has a document at ${unit.document}.`,
@@ -72,7 +77,7 @@ const unitLayout = ({ files, nonRegular = [], read, markdownSections, unitStruct
       found.push(...documentFindings({ markdownSections, read }, file, unit, nonRegularEntries));
       continue;
     }
-    if (isRootDoc(file, nonRegularEntries)) continue;
+    if (isRootDoc(file, nonRegularEntries) || isInstructionImport(file, files, nonRegularEntries, read)) continue;
     if (MARKDOWN.test(file)) {
       found.push(strayDocumentFinding(file, unit));
       continue;

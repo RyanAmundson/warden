@@ -1,104 +1,10 @@
-import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
-import { Worker } from "node:worker_threads";
+import { lastValueFrom } from "rxjs";
+import { commandExecution, workerExecution } from "./sources/command-execution.js";
 import { RecordError, findWardenRoot } from "../records/load.js";
 import { targetOf } from "./pack-code.js";
-const codeOf = (cause) => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
-const commandEnvironment = (overrides) => {
-    const env = { ...process.env };
-    delete env.WARDEN_BASE;
-    delete env.WARDEN_PACK_DIR;
-    delete env.WARDEN_SETTINGS;
-    return { ...env, ...overrides };
-};
-const killGroup = (pid) => {
-    if (pid === undefined)
-        return;
-    try {
-        process.kill(-pid, "SIGKILL");
-    }
-    catch (cause) {
-        if (codeOf(cause) !== "ESRCH")
-            throw cause;
-    }
-};
-const spawnBudgeted = (file, args, shell, options) => new Promise((resolve, reject) => {
-    const start = performance.now();
-    const child = spawn(file, args, { cwd: options.cwd, shell, env: commandEnvironment(options.env), detached: true, stdio: ["ignore", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    let output = "";
-    let killed = false;
-    child.stdout.on("data", (chunk) => {
-        stdout += chunk.toString();
-        output += chunk.toString();
-    });
-    child.stderr.on("data", (chunk) => {
-        stderr += chunk.toString();
-        output += chunk.toString();
-    });
-    const timer = options.budgetMs === undefined
-        ? undefined
-        : setTimeout(() => {
-            killed = true;
-            killGroup(child.pid);
-        }, options.budgetMs);
-    const abort = () => killGroup(child.pid);
-    options.signal?.addEventListener("abort", abort, { once: true });
-    child.on("error", (err) => {
-        clearTimeout(timer);
-        options.signal?.removeEventListener("abort", abort);
-        reject(err);
-    });
-    child.on("close", (code, exitSignal) => {
-        clearTimeout(timer);
-        options.signal?.removeEventListener("abort", abort);
-        resolve({ stdout, stderr, output, code, signal: exitSignal, killed, ms: performance.now() - start });
-    });
-});
-const BOOT = [
-    'const { workerData } = require("node:worker_threads");',
-    "process.cwd = () => workerData.cwd;",
-    "process.argv[1] = workerData.script;",
-    'import(require("node:url").pathToFileURL(workerData.script).href);',
-].join("\n");
-export const runInProcess = (words, options) => new Promise((resolve, reject) => {
-    options.signal?.throwIfAborted();
-    const start = performance.now();
-    const script = words[0];
-    const argv = words.slice(1);
-    const w = new Worker(BOOT, { eval: true, argv, env: commandEnvironment(options.env), stdout: true, stderr: true, workerData: { script, cwd: options.cwd } });
-    let output = "";
-    let killed = false;
-    const collect = (chunk) => {
-        output += chunk.toString();
-    };
-    w.stdout.on("data", collect);
-    w.stderr.on("data", collect);
-    w.on("error", (cause) => collect(Buffer.from(`${cause.stack ?? cause.message}\n`)));
-    const stop = () => {
-        w.unref();
-        void w.terminate();
-    };
-    const timer = options.budgetMs === undefined
-        ? undefined
-        : setTimeout(() => {
-            killed = true;
-            stop();
-        }, options.budgetMs);
-    const abort = () => {
-        clearTimeout(timer);
-        stop();
-        reject(options.signal?.reason);
-    };
-    options.signal?.addEventListener("abort", abort, { once: true });
-    const ended = Promise.all([new Promise((r) => w.stdout.on("end", r)), new Promise((r) => w.stderr.on("end", r))]);
-    w.on("exit", (code) => {
-        clearTimeout(timer);
-        options.signal?.removeEventListener("abort", abort);
-        void ended.then(() => resolve({ output, code, killed, ms: performance.now() - start }));
-    });
-});
+export const spawnBudgeted = (file, args, shell, options) => lastValueFrom(commandExecution(file, args, shell, options));
+export const runInProcess = (words, options) => lastValueFrom(workerExecution(words, options));
 const PACK_SCRIPT = /^node "\$WARDEN_PACK_DIR\/([\w.-]+)"((?: [\w./=:@%+,-]+)*)$/;
 export const bundledScript = (command, packDir) => {
     const m = PACK_SCRIPT.exec(command);
@@ -126,13 +32,15 @@ export const runIt = (g) => {
     return `run the implementation command of Guardrail ${g.id}${where}, and fix what it reports.`;
 };
 const tail = (output) => output.trimEnd().split("\n").filter((l) => l !== "").slice(-OUTPUT_LINES);
+const isBundledReview = (g) => g.id === "review-gate" && g.packDir === join(findWardenRoot(), "packs", "review");
 const spawnOptions = (g, ctx) => ({
     cwd: ctx.root,
     budgetMs: ctx.unbudgeted === true ? undefined : g.budgetMs,
     env: {
         ...(g.packDir === undefined ? {} : { [PACK_DIR]: g.packDir }),
-        ...(ctx.base === undefined ? {} : { [BASE_VAR]: ctx.base }),
+        ...(ctx.base === undefined ? {} : { [BASE_VAR]: isBundledReview(g) ? ctx.comparisonCommit ?? ctx.base : ctx.base }),
         [SETTINGS_VAR]: JSON.stringify(ctx.settingsOf?.(g) ?? {}),
+        ...(ctx.checkPaths === undefined ? {} : { WARDEN_CHECK_PATHS: JSON.stringify(ctx.checkPaths) }),
     },
     signal: ctx.signal,
 });
@@ -150,8 +58,12 @@ const usageError = (g, command, output) => {
 };
 const runOne = async (g, ctx) => {
     const { command, code, killed, ms, output } = await execute(targetOf(g), g, ctx);
-    if (killed)
-        return { guardrail: g.id, status: "killed", violations: [], ms, command };
+    if (killed) {
+        const base = ctx.comparisonCommit ?? ctx.base;
+        const review = isBundledReview(g) && base !== undefined;
+        const recovery = review ? { recovery: `run warden review verify --base ${shellWord(base)} to verify the committed change in bounded scopes.` } : {};
+        return { guardrail: g.id, status: "killed", violations: [], ms, command, ...recovery };
+    }
     if (code === 0)
         return { guardrail: g.id, status: "pass", violations: [], ms };
     if (code === 2)

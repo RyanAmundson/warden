@@ -7,7 +7,7 @@
     "node": ">=25"
   },
   "scripts": {
-    "build:dist": "tsc",
+    "build:dist": "tsc && rolldown web/heartbeat.js --platform browser --format esm --minify --transform.define ngDevMode:false --file dist/web/heartbeat.js",
     "test": "tsc && vitest run --maxWorkers=2",
     "typecheck": "tsc --noEmit",
     "release": "sh scripts/release.sh"
@@ -20,12 +20,15 @@
     "github-slugger": "2.0.0",
     "marked": "18.0.14",
     "parse5": "8.1.1",
+    "rxjs": "7.8.2",
     "typescript": "5.9.3",
     "typescript-eslint": "8.73.0",
     "yaml": "2.9.1"
   },
   "devDependencies": {
+    "@angular/core": "21.2.27",
     "@types/node": "25.9.9",
+    "rolldown": "1.2.19",
     "vitest": "4.1.12"
   },
   "bin": {
@@ -37,6 +40,7 @@
     "dist/eslint-plugin",
     "dist/schema",
     "packs",
+    "dist/web",
     "web",
     "menubar",
     "allowed_signers",

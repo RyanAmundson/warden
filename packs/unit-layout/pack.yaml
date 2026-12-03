@@ -15,7 +15,7 @@ practices:
         kind: lint
         runs: [boundary]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "fs:unit-layout/unit-layout"
         scope: project
         unitExample:

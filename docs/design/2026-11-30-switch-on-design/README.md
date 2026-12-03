@@ -6,7 +6,9 @@ or be able to get the information that it needs to fully work without a lot of
 fuss. We should be able to go from rules to whatever needs to be functional
 easily via a rule set and then adapters."
 
-## What happens today
+## Design record
+
+### What happens today
 
 Measured with the proof repository (`~/Code/warden-lab`) on Warden 0.1.22, at
 machine load 37 to 41, with an empty bench cache. The bench cache is per
@@ -44,7 +46,7 @@ starts cold again (`src/compiler/bench.ts`, `benchKey`).
 5. **On but idle:** unit-layout skips its rules when no Unit is declared, and
    generators has an empty default. The dashboard still says On.
 
-## Design
+### Design
 
 A pack holds rules. An adapter turns a rule into something that runs. Between
 them, one resolver turns what a pack needs into what the project has.
@@ -73,7 +75,7 @@ them, one resolver turns what a pack needs into what the project has.
 6. **Isolate each rule.** A rule that cannot run reports that for itself. The
    other rules still run and report.
 
-## Order of work
+### Order of work
 
 1. Isolate each rule (4 in the first list). Smallest change, worst defect.
 2. Admit at release. Removes nearly all switch-on time and the chance refusals.
@@ -81,13 +83,13 @@ them, one resolver turns what a pack needs into what the project has.
 4. Add needs, the resolver, and the waiting state.
 5. Show the state and the missing thing on the dashboard.
 
-## Proof
+### Proof
 
 In the proof repository, with one click and no settings: every pack compiles in
 under 5 s, every rule is active or names what it waits for, and no rule hides
 another's finding.
 
-## Built
+### Built
 
 Decisions made while building:
 
@@ -103,7 +105,7 @@ Decisions made while building:
 - Two packs that conflict still need folder scopes when both are on. Each one
   alone switches on with one click.
 
-## Open
+### Open
 
 - Whether Warden ships tools it can, such as the TLC JAR, or waits for them.
 - Edit-time budgets: no edit run exceeded 2 s at load 36 to 46, and 20 of 29

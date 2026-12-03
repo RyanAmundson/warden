@@ -4,17 +4,19 @@ Status: approved by Ryan, November 18, 2026. The second release waits on an
 engine task.
 
 Builds on the
-[Principles pack section](2026-11-18-warden-guardrail-framework-design.md#principles-pack)
+[Principles pack section](../2026-11-18-warden-guardrail-framework-design/README.md#principles-pack)
 of the Warden design spec.
 
-## Intent
+## Design record
+
+### Intent
 
 The spec lists deterministic proxies for each engineering principle (SSOT,
 DRY, YAGNI, KISS, and SOLID), so a principle fails a check instead of living
 only as prose. This pack ships the proxies that existing tools can prove
 today.
 
-## Decisions (Ryan, November 18, 2026)
+### Decisions (Ryan, November 18, 2026)
 
 - **Split the pack in two.** This release uses only stock ESLint rules. The
   cross-file proxies (duplicate code blocks for DRY, interfaces with one
@@ -31,7 +33,7 @@ today.
   one ESLint rule back only one Guardrail across all packs (a coordinator
   ruling). Sharing a rule is a separate engine task.
 
-## Approaches considered
+### Approaches considered
 
 | Approach | Trade-off | Outcome |
 |---|---|---|
@@ -39,14 +41,14 @@ today.
 | Inline each script as a `node -e` command in `pack.yaml` | Ships everything now, but the scripts can't be read, tested, or linted | Rejected |
 | Stock ESLint rules only, forever | Smallest, but DRY gets no check | Rejected |
 
-## Goals
+### Goals
 
 - Each Practice has at least one Guardrail proven by its own `mustFail` and
   `mustPass` examples, through `warden compile`.
 - Every Guardrail is a stock ESLint core rule, so the pack adds no code.
 - Every Guardrail runs at `edit` and `commit`, in Warden's single ESLint pass.
 
-## Non-goals
+### Non-goals
 
 - Open/closed and dependency inversion. The architecture pack
   owns registries and import direction.
@@ -56,7 +58,7 @@ today.
   adapter lands.
 - Import fan-out per Unit. No core ESLint rule measures it.
 
-## The Practices
+### The Practices
 
 Pack `principles`, layer 2. The architecture pack takes layer 1, so this pack
 may use its `port` Term in the second release. Every Practice covers
@@ -79,7 +81,7 @@ Every Guardrail: kind `lint`, `runs: [edit, commit]`, `budgetMs: 5000`
 
 That is three Practices and nine Guardrails in this release.
 
-## Measured on a sample codebase
+### Measured on a sample codebase
 
 All ten candidate rules ran in one ESLint pass over a sample of 483 files, every
 eleventh tracked TypeScript file of a large TypeScript codebase, November 18, 2026. The rules added about 80 ms of rule time
@@ -101,7 +103,7 @@ already pays.
 
 The baseline absorbs these at adoption, so the ratchet never blocks work.
 
-## Findings that shaped the design
+### Findings that shaped the design
 
 - **Unused parameters are not covered yet.** Core `no-unused-vars` treats
   parameter names inside TypeScript function types as unused: 626 false hits
@@ -119,7 +121,7 @@ The baseline absorbs these at adoption, so the ratchet never blocks work.
   architecture pack requires each port to have one implementation at first,
   so that proxy's statement must exclude a `port`.
 
-## Second release
+### Second release
 
 Cross-file checks as tree checks shipped in the pack, each an `fs` or
 `graph` Guardrail of kind `lint` at `boundary`:
@@ -135,7 +137,7 @@ Cross-file checks as tree checks shipped in the pack, each an `fs` or
   has at most 7 members. It uses `no-restricted-syntax` or a `warden/*`
   rule.
 
-### What shipped
+#### What shipped
 
 - Practices `no-repeated-code` (`principles-duplicate-blocks`),
   `no-speculative-code` (`principles-unused-exports`,
@@ -214,7 +216,7 @@ Cross-file checks as tree checks shipped in the pack, each an `fs` or
 - `composition-and-narrow-interfaces` is not built yet. Its engine
   dependency, letting Guardrails share an ESLint rule, is closed.
 
-## Left to the builder
+### Left to the builder
 
 - The exact example code for each Guardrail, as long as each `mustPass`
   example also passes every other Guardrail on its path, including `core`.

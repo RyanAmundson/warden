@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { describeRules } from "../runner/rule-details.js";
-import { accessibleFile, onPath } from "../runner/needs.js";
+import { accessibleFile, missingTlcJar, onPath } from "../runner/needs.js";
 import { adapters, prefixOf } from "../runner/run.js";
 import { isRecord } from "./type-guards.js";
 export function jevReadiness() {
@@ -20,12 +20,11 @@ export function jevReadiness() {
     };
 }
 const tlaReadiness = () => {
-    const jar = process.env.WARDEN_TLC_JAR;
     const java = onPath("java");
-    const jarReadable = jar !== undefined && isAbsolute(jar) && accessibleFile(jar, constants.R_OK);
+    const problem = missingTlcJar();
     return {
-        status: java && jarReadable ? "Verify in runner" : "Needs setup",
-        setup: `Java on PATH: ${java ? "found" : "missing"}. WARDEN_TLC_JAR: ${jarReadable ? "readable" : "missing or unreadable"}. Use the pinned TLC JAR and a project model and TLC config. Run the check to verify the pin and model.`,
+        status: java && problem === undefined ? "Verify in runner" : "Needs setup",
+        setup: `Java on PATH: ${java ? "found" : "missing"}. ${problem ?? "The official TLC 1.7.4 JAR matches its pin"}. Run the check to verify the project model and its configuration.`,
     };
 };
 const reviewReadiness = () => ({

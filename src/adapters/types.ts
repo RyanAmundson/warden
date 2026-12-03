@@ -42,6 +42,8 @@ export interface RunContext {
   unbudgeted?: boolean;
   base?: string;
   mergeBase?: string;
+  comparisonCommit?: string;
+  checkPaths?: readonly string[];
   settingsOf?: (g: Guardrail) => Record<string, unknown> | undefined;
   signal?: AbortSignal;
   captureLintSource?: boolean;

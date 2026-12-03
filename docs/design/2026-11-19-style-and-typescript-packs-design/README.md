@@ -6,19 +6,21 @@ No task is filed for it yet.
 Builds on:
 
 - The Warden design spec,
-  [`2026-11-18-warden-guardrail-framework-design.md`](2026-11-18-warden-guardrail-framework-design.md),
-  especially [The model](2026-11-18-warden-guardrail-framework-design.md#the-model-seven-record-types),
-  [Layers](2026-11-18-warden-guardrail-framework-design.md#layers),
-  [Adapters](2026-11-18-warden-guardrail-framework-design.md#adapters-how-records-reach-real-tools),
-  and [The learning layer](2026-11-18-warden-guardrail-framework-design.md#the-learning-layer).
-- The approved [principles pack](2026-11-18-warden-principles-pack-design.md)
-  and [architecture pack](2026-11-18-warden-architecture-pack-design.md), whose
+  [`../2026-11-18-warden-guardrail-framework-design/README.md`](../2026-11-18-warden-guardrail-framework-design/README.md),
+  especially [The model](../2026-11-18-warden-guardrail-framework-design/README.md#the-model-seven-record-types),
+  [Layers](../2026-11-18-warden-guardrail-framework-design/README.md#layers),
+  [Adapters](../2026-11-18-warden-guardrail-framework-design/README.md#adapters-how-records-reach-real-tools),
+  and [The learning layer](../2026-11-18-warden-guardrail-framework-design/README.md#the-learning-layer).
+- The approved [principles pack](../2026-11-18-warden-principles-pack-design/README.md)
+  and [architecture pack](../2026-11-18-warden-architecture-pack-design/README.md), whose
   structure this document copies.
 - Ryan's vocabulary, `~/.agents/instructions/vocabulary/data-flow-and-state.md`:
   Subscription model, Reactive composition, Sources pipelines database UI,
   Subscribe don't add a channel, and Empty stream is the correct empty state.
 
-## Intent
+## Design record
+
+### Intent
 
 The framework lists `typescript` as the language pack and `rxjs-declarative`,
 `signals`, and `declarative-ui` as style packs that apply "per path scope"
@@ -31,7 +33,7 @@ he treats them as interchangeable; a function such as `toSignal` bridges them.
 So these packs do not pick a winner. Each path picks one form, the bridge
 between forms stays legal, and compile refuses two forms on one path.
 
-## Goals
+### Goals
 
 - Each pack ships only Practices that a static Guardrail can prove today, or
   names the exact engine change that blocks it.
@@ -40,7 +42,7 @@ between forms stays legal, and compile refuses two forms on one path.
   compile finds it through `conflictsWith` and the pack scopes, and each
   pack's must-pass example passes both packs' Guardrails.
 
-## Non-goals
+### Non-goals
 
 - Angular template rules. `declarative-ui` covers React views only, because
   its measured consumer is React. See [declarative-ui Q2](#open-questions-for-ryan-3).
@@ -49,7 +51,7 @@ between forms stays legal, and compile refuses two forms on one path.
 - Building any engine change. This document names them; Warden's owner builds
   them.
 
-## How this was measured
+### How this was measured
 
 Nothing ran inside a consumer checkout that writes files. Every run used
 Warden's own `eslint` 9.39.5, `typescript-eslint` 8.73.0, and `typescript`
@@ -79,7 +81,7 @@ ESLint adapter runs (`src/adapters/eslint.ts:151-164`).
 - The graph at `graphify-out/graph.json` does not exist in either checkout,
   so the search used `git grep` and the scratch ESLint runs.
 
-## Engine gaps
+### Engine gaps
 
 Each gap was checked against Warden at `670f2c5` (0.1.11). The conflict
 behavior was run against `dist/src/compiler/consistency.js` with two-pack
@@ -102,7 +104,7 @@ so "TSX files that are not tests" can only be written as one negated glob.
 The packs below use one negated brace glob per Practice, as the architecture
 pack does. This is a limit, not a blocker.
 
-## Telemetry: help versus harm
+### Telemetry: help versus harm
 
 Ryan wants to see, per Guardrail, whether it does more good than harm. Each
 pack section ends with a table of three columns:
@@ -127,7 +129,7 @@ One new Evidence kind is needed:
 All thresholds that turn these signals into proposals are settings, as the
 framework design says.
 
-## Layers
+### Layers
 
 | Layer | Pack | Uses Terms from |
 |---|---|---|
@@ -149,23 +151,23 @@ each pack prefixes the ones that could collide: `signal-effect` and
 
 ---
 
-## Pack `typescript`
+### Pack `typescript`
 
-### Purpose and Terms
+#### Purpose and Terms
 
 The compiler checks everything it can, and code never tells it to stop.
 
 | Term | Definition | Bans |
 |---|---|---|
-| `escape-hatch` | A construct that tells the compiler to stop checking a value: the `any` type, a non-null assertion (`x!`), or a type assertion (`x as T`, `<T>x`) other than `as const`. | `cast` |
-| `floating-promise` | A Promise that is neither awaited, returned, nor given a rejection handler. | |
+| `escape-hatch` | [Canonical definition](term:escape-hatch) in the [pack record](../../../packs/typescript/pack.yaml). | `cast` |
+| `floating-promise` | [Canonical definition](term:floating-promise) in the [pack record](../../../packs/typescript/pack.yaml). | |
 
-### Practices
+#### Practices
 
 Paths for TS-2 to TS-4: `"!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**}"`,
 pending [Q1](#open-questions-for-ryan). TS-1 is per program (E4).
 
-#### TS-1. `typescript-strict-compiler`: The compiler runs with every strictness flag on
+##### TS-1. `typescript-strict-compiler`: The compiler runs with every strictness flag on
 
 - **Statement:** The compiler checks null, implicit `any`, implicit returns,
   overrides, optional properties, and indexed access.
@@ -190,7 +192,7 @@ pending [Q1](#open-questions-for-ryan). TS-1 is per program (E4).
   for implicit returns, and one such file per flag.
 - **Must pass:** the same function with a final `return 0;`.
 
-#### TS-2. `typescript-no-escape-hatches`: Code uses no escape-hatch
+##### TS-2. `typescript-no-escape-hatches`: Code uses no escape-hatch
 
 - **Statement:** Code uses no escape-hatch.
 - **Compliant:** a check runner in the React codebase uses
@@ -212,7 +214,7 @@ pending [Q1](#open-questions-for-ryan). TS-1 is per program (E4).
 - **Must fail:** `export const n = (v: unknown): number => v as number;`
 - **Must pass:** `export const n = (v: unknown): number => (typeof v === "number" ? v : 0);`
 
-#### TS-3. `typescript-promises-handled`: No floating-promise
+##### TS-3. `typescript-promises-handled`: No floating-promise
 
 - **Statement:** No floating-promise, and no Promise where the caller expects
   no result.
@@ -225,7 +227,7 @@ pending [Q1](#open-questions-for-ryan). TS-1 is per program (E4).
 - **Must fail:** `const save = async (): Promise<void> => {}; save();`
 - **Must pass:** `const save = async (): Promise<void> => {}; await save();`
 
-#### TS-4. `typescript-exhaustive-switch`: A switch over a union names every member
+##### TS-4. `typescript-exhaustive-switch`: A switch over a union names every member
 
 - **Statement:** A `switch` over a union type has a case for every member.
 - **Compliant / violating:** 0 hits in the 116-file sample; no `assertNever`
@@ -237,7 +239,7 @@ pending [Q1](#open-questions-for-ryan). TS-1 is per program (E4).
 - **Must fail:** `type K = "a" | "b"; export const f = (k: K): number => { switch (k) { case "a": return 1; default: return 0; } };`
 - **Must pass:** the same with `case "b": return 0;` and no `default`.
 
-### What it flags in the React codebase
+#### What it flags in the React codebase
 
 | Guardrail | Non-test hits (files) | All hits (files) |
 |---|---|---|
@@ -256,19 +258,19 @@ pending [Q1](#open-questions-for-ryan). TS-1 is per program (E4).
 The Electron counts are what E4 would let Warden see; today's adapter checks
 the renderer program only. A project's baseline absorbs these at adoption.
 
-### Layer, dependencies, and conflicts
+#### Layer, dependencies, and conflicts
 
 Layer 5. Depends on no pack. Conflicts with none. TS-2 overlaps `core`'s
 `no-suppressions` by intent only: `@ts-ignore` is a comment, which `core`
 already bans.
 
-### Left to review
+#### Left to review
 
 - Whether a type is precise or merely wide, such as `Record<string, unknown>`
   where a union belongs. Ryan's settled preference ("enums where they fit;
   never a bare string") has no static proxy.
 
-### Telemetry, help versus harm
+#### Telemetry, help versus harm
 
 | Guardrail | Helped | Harmed | Escape looks like |
 |---|---|---|---|
@@ -279,7 +281,7 @@ already bans.
 | `typescript-promises-handled` | `resolved` | `cost` (typed lint); `displaced` to `void promise`, which hides the rejection | a Promise stored in a field and never read |
 | `typescript-exhaustive-switch` | `resolved` | `displaced` to a `default` added only to pass | an `if` chain over the union instead of a `switch` |
 
-### Open questions for Ryan
+#### Open questions for Ryan
 
 1. **Q1. Do TS-2 to TS-4 cover test files?** Options: (a) all files, 13,976
    hits to baseline; (b) non-test only, 3,877; (c) non-test, plus `any` in
@@ -299,27 +301,27 @@ already bans.
 
 ---
 
-## Pack `rxjs-declarative`
+### Pack `rxjs-declarative`
 
-### Purpose and Terms
+#### Purpose and Terms
 
 State that changes over time is an Observable composed with operators. Code
 subscribes once, at the edge, and keeps every subscription so it can end.
 
 | Term | Definition | Bans |
 |---|---|---|
-| `observable` | An RxJS `Observable`: a value the reader subscribes to and that pushes each change. | `stream` (as a type name) |
-| `subject` | An RxJS `Subject`, `BehaviorSubject`, `ReplaySubject`, or `AsyncSubject`: an observable that code can push values into. | |
-| `subscription` | The result of calling `subscribe` on an observable, which ends the subscription when `unsubscribe` is called. | |
-| `operator` | A function passed to `pipe` that turns one observable into another. | |
+| `observable` | [Canonical definition](term:observable) in the [pack record](../../../packs/rxjs-declarative/pack.yaml). | `stream` (as a type name) |
+| `subject` | [Canonical definition](term:subject) in the [pack record](../../../packs/rxjs-declarative/pack.yaml). | |
+| `subscription` | [Canonical definition](term:subscription) in the [pack record](../../../packs/rxjs-declarative/pack.yaml). | |
+| `operator` | [Canonical definition](term:operator) in the [pack record](../../../packs/rxjs-declarative/pack.yaml). | |
 
-### Practices
+#### Practices
 
 Paths for every Practice: `"!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**}"`.
 The project's pack entry scopes the pack to folders (E2), for example
 `"[[]plugins]/**"`.
 
-#### RX-1. `rxjs-state-is-observable`: Changing state is an observable
+##### RX-1. `rxjs-state-is-observable`: Changing state is an observable
 
 - **Statement:** State that changes over time is an observable, never a
   signal.
@@ -337,7 +339,7 @@ The project's pack entry scopes the pack to folders (E2), for example
   It must not import a `subject`, so it also passes `signals-state-is-signal`
   wherever the compile-time cross-check runs both.
 
-#### RX-2. `rxjs-subjects-stay-private`: A subject is never exported or public
+##### RX-2. `rxjs-subjects-stay-private`: A subject is never exported or public
 
 - **Statement:** A subject is never exported and never a public class
   property; code outside its owner reads an observable.
@@ -357,7 +359,7 @@ The project's pack entry scopes the pack to folders (E2), for example
 - **Limit:** a subject returned from an exported function passes; the typed
   check waits for E6.
 
-#### RX-3. `rxjs-subscriptions-kept`: Every subscription is kept
+##### RX-3. `rxjs-subscriptions-kept`: Every subscription is kept
 
 - **Statement:** The subscription that `subscribe` returns is always kept,
   so the code can end it.
@@ -374,7 +376,7 @@ The project's pack entry scopes the pack to folders (E2), for example
   subscription, such as Zustand's, fails too. That is also a leak, so the
   statement holds.
 
-#### RX-4. `rxjs-no-nested-subscribe`: Code never subscribes inside a subscribe callback
+##### RX-4. `rxjs-no-nested-subscribe`: Code never subscribes inside a subscribe callback
 
 - **Statement:** Code never calls `subscribe` inside a `subscribe` callback;
   it composes with an operator such as `switchMap`.
@@ -387,7 +389,7 @@ The project's pack entry scopes the pack to folders (E2), for example
 - **Must fail:** `import { of } from "rxjs"; export const s = of(1).subscribe(() => { const t = of(2).subscribe(); t.unsubscribe(); });`
 - **Must pass:** `import { of, switchMap } from "rxjs"; export const s = of(1).pipe(switchMap(() => of(2))).subscribe();`
 
-#### RX-5. `rxjs-no-relay`: A subscribe callback never pushes into a subject
+##### RX-5. `rxjs-no-relay`: A subscribe callback never pushes into a subject
 
 - **Statement:** A `subscribe` callback never calls `next` on a subject;
   derived values come from an operator.
@@ -405,7 +407,7 @@ The project's pack entry scopes the pack to folders (E2), for example
 - **Must fail:** `import { of, Subject } from "rxjs"; const out = new Subject<number>(); export const s = of(1).subscribe((v) => out.next(v));`
 - **Must pass:** `import { Observable, type Subscriber } from "rxjs"; export const copy = (src: Observable<number>): Observable<number> => new Observable<number>((subscriber: Subscriber<number>) => { const s = src.subscribe((v: number) => subscriber.next(v)); return () => s.unsubscribe(); });`
 
-### What it flags in the React codebase
+#### What it flags in the React codebase
 
 | Guardrail | Non-test hits (files) | All hits (files) |
 |---|---|---|
@@ -419,19 +421,19 @@ In the Angular codebase, `rxjs-no-signal-imports` flags 36 imports in 29
 files: the codebase mixes both forms on the same paths, which is exactly
 what the conflict check exists to stop.
 
-### Layer, dependencies, and conflicts
+#### Layer, dependencies, and conflicts
 
 Layer 6. Depends on no pack. RX-1 conflicts with `signals-state-is-signal`,
 which needs E1 and E2 before compile can refuse an overlap honestly.
 
-### Left to review
+#### Left to review
 
 - Each operator chain is a few small named pieces (Reactive composition).
 - A view reads a live query and stays subscribed rather than taking one value
   with `firstValueFrom` (20 non-test files in the React codebase use it,
   mostly for commands, where one value is right). See Q2.
 
-### Telemetry, help versus harm
+#### Telemetry, help versus harm
 
 | Guardrail | Helped | Harmed | Escape looks like |
 |---|---|---|---|
@@ -441,7 +443,7 @@ which needs E1 and E2 before compile can refuse an overlap honestly.
 | `rxjs-nested-subscribe` | `resolved` | `displaced` to a helper function that subscribes | the inner `subscribe` moved into a named function called from the callback |
 | `rxjs-relay` | `resolved` | `cost` of scope analysis; `displaced` to `tap(v => out.next(v))` | `next` called through an alias, or inside `tap` |
 
-### Open questions for Ryan
+#### Open questions for Ryan
 
 1. **Q1. Third-party rules for RxJS?** Options: (a) the pack ships its own
    rules (`no-relay` now, typed versions after E6); (b) allow
@@ -456,9 +458,9 @@ which needs E1 and E2 before compile can refuse an overlap honestly.
 
 ---
 
-## Pack `signals`
+### Pack `signals`
 
-### Purpose and Terms
+#### Purpose and Terms
 
 The same subscription model, in signal form. State is a signal, derived state
 is computed, and an observable enters only through a bridge.
@@ -470,16 +472,16 @@ Angular codebase, so this pack is grounded there, and it targets Angular's
 
 | Term | Definition | Bans |
 |---|---|---|
-| `signal` | A writable Angular signal, made by `signal()`. | |
-| `computed-signal` | A read-only signal made by `computed()`, derived from other signals. | |
-| `signal-effect` | A function passed to Angular's `effect()`, which runs when the signals it reads change. | |
-| `signal-bridge` | `toSignal` or `toObservable` from `@angular/core/rxjs-interop`. | |
+| `signal` | [Canonical definition](term:signal) in the [pack record](../../../packs/signals/pack.yaml). | |
+| `computed-signal` | [Canonical definition](term:computed-signal) in the [pack record](../../../packs/signals/pack.yaml). | |
+| `signal-effect` | [Canonical definition](term:signal-effect) in the [pack record](../../../packs/signals/pack.yaml). | |
+| `signal-bridge` | [Canonical definition](term:signal-bridge) in the [pack record](../../../packs/signals/pack.yaml). | |
 
-### Practices
+#### Practices
 
 Paths for every Practice: the same non-test negated glob as `rxjs-declarative`.
 
-#### SIG-1. `signals-state-is-signal`: Changing state is a signal
+##### SIG-1. `signals-state-is-signal`: Changing state is a signal
 
 - **Statement:** State that changes over time is a signal; code makes no RxJS
   subject.
@@ -498,7 +500,7 @@ Paths for every Practice: the same non-test negated glob as `rxjs-declarative`.
   `rxjs-no-signal-imports` wherever compile's must-pass cross-check
   (`src/compiler/examples.ts:118-131`) runs both packs on one example path.
 
-#### SIG-2. `signals-writable-stays-private`: A signal is never exported or public
+##### SIG-2. `signals-writable-stays-private`: A signal is never exported or public
 
 - **Statement:** A `signal` is never exported and never a public class
   property; others read a `computed-signal` or `asReadonly()`.
@@ -514,7 +516,7 @@ Paths for every Practice: the same non-test negated glob as `rxjs-declarative`.
 - **Must pass:** a class with `readonly #count = signal(0);` and
   `readonly count = this.#count.asReadonly();`.
 
-#### SIG-3. `signals-derive-with-computed`: A signal-effect never writes a signal
+##### SIG-3. `signals-derive-with-computed`: A signal-effect never writes a signal
 
 - **Statement:** A `signal-effect` never sets or updates a `signal`; derived
   state is a `computed-signal`.
@@ -528,7 +530,7 @@ Paths for every Practice: the same non-test negated glob as `rxjs-declarative`.
 - **Must fail:** `import { effect, signal } from "@angular/core"; const a = signal(1); const b = signal(0); effect(() => b.set(a() * 2));`
 - **Must pass:** `import { computed, signal } from "@angular/core"; const a = signal(1); export const b = computed(() => a() * 2);`
 
-#### SIG-4. `signals-bridge-only`: An observable becomes a signal only through a signal-bridge
+##### SIG-4. `signals-bridge-only`: An observable becomes a signal only through a signal-bridge
 
 - **Statement:** A `subscribe` callback never sets a `signal`; an observable
   becomes a signal only through a `signal-bridge`.
@@ -542,7 +544,7 @@ Paths for every Practice: the same non-test negated glob as `rxjs-declarative`.
 - **Must fail:** `import { signal } from "@angular/core"; import { of } from "rxjs"; const s = signal(0); export const sub = of(1).subscribe((v) => s.set(v));`
 - **Must pass:** `import { toSignal } from "@angular/core/rxjs-interop"; import { of } from "rxjs"; export const s = toSignal(of(1));`
 
-### What it flags today
+#### What it flags today
 
 | Guardrail | Angular codebase, non-test (files) | React codebase, non-test (files), if enabled |
 |---|---|---|
@@ -551,18 +553,18 @@ Paths for every Practice: the same non-test negated glob as `rxjs-declarative`.
 | `signals-effect-writes` | 0 | 0 |
 | `signals-subscribe-sets` | 2 (1), selector form | 3 (2), all `Map.set` false positives in selector form |
 
-### Layer, dependencies, and conflicts
+#### Layer, dependencies, and conflicts
 
 Layer 7. Depends on no pack. SIG-1 conflicts with `rxjs-state-is-observable`
 (E1, E2). It never conflicts with `declarative-ui`, which is about React
 views.
 
-### Left to review
+#### Left to review
 
 - Whether a `signal-effect` does only outside work (logging, storage), which
   is its only legitimate use.
 
-### Telemetry, help versus harm
+#### Telemetry, help versus harm
 
 | Guardrail | Helped | Harmed | Escape looks like |
 |---|---|---|---|
@@ -571,7 +573,7 @@ views.
 | `signals-effect-writes` | `resolved` | `cost`; `displaced` to `untracked(() => b.set(...))` | the write moved into a function the effect calls |
 | `signals-subscribe-sets` | `resolved` | `displaced` to `tap(v => s.set(v))` | `set` inside `tap`, or through an alias |
 
-### Open questions for Ryan
+#### Open questions for Ryan
 
 1. **Q1. Build `signals` now, with the Angular codebase as its consumer, or wait
    for a consumer that adopts Warden?** Options: (a) build SIG-1 only now, so
@@ -584,9 +586,9 @@ views.
 
 ---
 
-## Pack `declarative-ui`
+### Pack `declarative-ui`
 
-### Purpose and Terms
+#### Purpose and Terms
 
 A React view describes what to show from its inputs. It reads changing state
 through a bridge hook, derives values while rendering, and changes the DOM
@@ -595,19 +597,19 @@ only by rendering. This is Ryan's "the UI just watches the database"
 
 | Term | Definition | Bans |
 |---|---|---|
-| `view` | A React component or hook that returns or computes what to render. | `widget` |
-| `view-state` | A value held by `useState` or `useReducer` in a view. | |
-| `react-effect` | A function passed to `useEffect` or `useLayoutEffect`. | |
+| `view` | [Canonical definition](term:view) in the [pack record](../../../packs/declarative-ui/pack.yaml). | `widget` |
+| `view-state` | [Canonical definition](term:view-state) in the [pack record](../../../packs/declarative-ui/pack.yaml). | |
+| `react-effect` | [Canonical definition](term:react-effect) in the [pack record](../../../packs/declarative-ui/pack.yaml). | |
 | `bridge-hook` | A hook in a `bridges/` folder, or from a library, that turns a subscription-model value into view-state, such as `useObservableState` or `useSyncExternalStore`. | |
 
-### Practices
+#### Practices
 
 Paths for every Practice:
 `"!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**}"`.
 The pack entry scopes it to renderer folders. Where a `bridge-hook` lives is
 [Q1](#open-questions-for-ryan-3).
 
-#### UI-1. `declarative-ui-reads-through-bridge-hooks`: A react-effect never subscribes
+##### UI-1. `declarative-ui-reads-through-bridge-hooks`: A react-effect never subscribes
 
 - **Statement:** A `view` reads changing state through a `bridge-hook`; a
   `react-effect` never calls `subscribe`.
@@ -623,7 +625,7 @@ The pack entry scopes it to renderer folders. Where a `bridge-hook` lives is
   The example project has no `observable-hooks`; the rule reads syntax only,
   so the import need not resolve.
 
-#### UI-2. `declarative-ui-derives-while-rendering`: A react-effect never sets view-state directly
+##### UI-2. `declarative-ui-derives-while-rendering`: A react-effect never sets view-state directly
 
 - **Statement:** A `react-effect` never sets `view-state` directly in its
   body; a value derived from inputs is computed while rendering.
@@ -639,7 +641,7 @@ The pack entry scopes it to renderer folders. Where a `bridge-hook` lives is
 - **Must fail:** `import { useEffect, useState } from "react"; export const useDouble = (n: number): number => { const [d, setD] = useState(0); useEffect(() => { setD(n * 2); }, [n]); return d; };`
 - **Must pass:** `export const useDouble = (n: number): number => n * 2;`
 
-#### UI-3. `declarative-ui-dom-by-rendering`: A view changes the DOM only by rendering
+##### UI-3. `declarative-ui-dom-by-rendering`: A view changes the DOM only by rendering
 
 - **Statement:** A `view` never queries the document and never writes markup
   or classes on an element directly.
@@ -652,7 +654,7 @@ The pack entry scopes it to renderer folders. Where a `bridge-hook` lives is
 - **Must fail:** `export const mark = (): void => { document.querySelector("#a")?.classList.add("on"); };`
 - **Must pass:** `export const mark = (on: boolean): string => (on ? "on" : "off");`
 
-#### UI-4. `declarative-ui-hook-rules`: Hooks follow React's rules
+##### UI-4. `declarative-ui-hook-rules`: Hooks follow React's rules
 
 - **Statement:** A `view` calls hooks unconditionally, and every
   `react-effect` lists what it reads.
@@ -663,7 +665,7 @@ The pack entry scopes it to renderer folders. Where a `bridge-hook` lives is
   The React codebase's own ESLint config already runs both, and turns them
   off for one scope, which is the bypass Warden exists to close.
 
-### What it flags in the React codebase
+#### What it flags in the React codebase
 
 | Guardrail | Non-test hits (files) | All hits (files) |
 |---|---|---|
@@ -675,19 +677,19 @@ The pack entry scopes it to renderer folders. Where a `bridge-hook` lives is
 
 Measured over every `.tsx` file and every `use*.ts` hook file.
 
-### Layer, dependencies, and conflicts
+#### Layer, dependencies, and conflicts
 
 Layer 8. Depends on no pack, and uses no `rxjs-declarative` Term, so a
 project on signals can enable it without RxJS. Conflicts with none.
 
-### Left to review
+#### Left to review
 
 - Whether a component is small and does one thing, beyond what `principles`
   measures.
 - Whether a view shows an empty stream as the empty state rather than fake
   data (Empty stream is the correct empty state).
 
-### Telemetry, help versus harm
+#### Telemetry, help versus harm
 
 | Guardrail | Helped | Harmed | Escape looks like |
 |---|---|---|---|
@@ -696,7 +698,7 @@ project on signals can enable it without RxJS. Conflicts with none.
 | `declarative-ui-dom-writes` | `resolved` | upheld `disputed` for markdown or third-party widgets that need raw HTML | `ref.current.setAttribute(...)`, or `document.body` access |
 | `react-hooks/*` | `resolved` | `cost`; `displaced` to a `useRef` that hides a dependency | a dependency read through a ref |
 
-### Open questions for Ryan
+#### Open questions for Ryan
 
 1. **Q1. How is a bridge-hook identified?** Options: (a) by path, a
    `bridges/` folder, like `sources/` and `sinks/` in the architecture pack;
@@ -717,7 +719,7 @@ project on signals can enable it without RxJS. Conflicts with none.
 
 ---
 
-## Calls made in this document, for Ryan to check
+### Calls made in this document, for Ryan to check
 
 These are the author's calls, not Ryan's decisions:
 
@@ -731,7 +733,7 @@ These are the author's calls, not Ryan's decisions:
 - The packs take layers 5 to 8 in the order the framework lists them.
 - A new Evidence kind, `displaced`.
 
-## Version split
+### Version split
 
 | Release | Ships | Waits on |
 |---|---|---|
@@ -742,7 +744,7 @@ These are the author's calls, not Ryan's decisions:
 Telemetry columns light up as E9 lands; until then only `fired`, `cost`, and
 `stalled` are recorded.
 
-## Left to the builder
+### Left to the builder
 
 - The exact example code, as long as each `mustPass` example passes every
   other Guardrail on its path, including `core` and the other style packs.
@@ -752,9 +754,9 @@ Telemetry columns light up as E9 lands; until then only `fired`, `cost`, and
 - Messages, which follow Warden's one-formatter rule: the compliant example
   and one next action.
 
-## Built in version 1
+### Built in version 1
 
-### Shipped Guardrails
+#### Shipped Guardrails
 
 | Pack | Practice | Guardrails |
 |---|---|---|
@@ -785,7 +787,7 @@ the slice of E5 that `exactOptionalPropertyTypes` needs.
 Not built in version 1: TS-1 unchecked index, TS-3, TS-4, SIG-2 to SIG-4,
 UI-4, and `typescript-index-signature-access`, which will never be built.
 
-### Deferred engine gaps
+#### Deferred engine gaps
 
 - **E4, more than one `tsc` program.** TS-1 checks only the root
   `tsconfig.json` program. A second program, such as an Electron main
@@ -803,7 +805,7 @@ UI-4, and `typescript-index-signature-access`, which will never be built.
   escape and displacement shapes from its Telemetry section with today's
   status.
 
-### Design gaps and what was done about each
+#### Design gaps and what was done about each
 
 1. **Five TS-1 flags ship, not four.** The version split says four. Q2 (a)
    adds exact optional properties, so five ship.

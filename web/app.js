@@ -1,3 +1,4 @@
+import { heartbeatClock } from "./heartbeat.js";
 import { api, pageLoaders } from "./dashboard-data.js";
 import { bindDashboardControls } from "./dashboard-controls.js";
 import { dashboardRoot, drawDashboard, drawHeartbeat, focusPage } from "./bridges/dashboard.js";
@@ -44,7 +45,7 @@ shownAt = position();
 let last = shownAt;
 const state = { page, project, health: null, projects: [], data: null, error: null, lost: false, frozen: "", frozenAt: null, now: Date.now(), view };
 const seen = new Set();
-let lastBeat = Date.now();
+const heartbeat = heartbeatClock(Date.now());
 let events;
 let pending;
 let loads = 0;
@@ -140,7 +141,7 @@ const load = async () => {
     state.lost = false;
     state.streamClosed = false;
     state.loadedAt = Date.now();
-    lastBeat = Date.now();
+    heartbeat.received(Date.now());
     return commit();
   } catch (cause) {
     if (seq !== loads) return;
@@ -199,7 +200,7 @@ const connect = () => {
   events?.close();
   events = new EventSource("/api/events");
   events.addEventListener("open", () => {
-    lastBeat = Date.now();
+    heartbeat.received(Date.now());
     if (state.lost) load();
   });
   events.addEventListener("error", () => {
@@ -211,7 +212,7 @@ const connect = () => {
   events.addEventListener("evidence", schedule);
   events.addEventListener("tamper", schedule);
   events.addEventListener("heartbeat", (e) => {
-    lastBeat = Date.now();
+    heartbeat.received(Date.now());
     const beat = JSON.parse(e.data);
     if (beat && state.health) state.health.heartbeatAt = beat.at;
     if (state.lost) load();
@@ -238,7 +239,7 @@ bindDashboardControls({
 
 setInterval(() => {
   const stale = state.health?.staleAfterMs ?? 30000;
-  if (!state.lost && state.health && Date.now() - lastBeat > stale) goLost();
+  if (!state.lost && state.health && heartbeat.isStale(Date.now(), stale)) goLost();
   drawHeartbeat(state.health);
 }, 1000);
 

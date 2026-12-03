@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const TLC_SHA256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
@@ -55,12 +55,17 @@ function modelPath() {
   return model;
 }
 
-function pinnedJarBytes() {
-  const jar = process.env.WARDEN_TLC_JAR;
-  if (!jar || !isAbsolute(jar)) throw new Error("Set WARDEN_TLC_JAR to the absolute path of the official TLC 1.7.4 JAR");
-  const jarBytes = regularBytes(realpathSync(jar));
+export function pinnedTlcJar() {
+  const jar = process.env.WARDEN_TLC_JAR ?? join(homedir(), ".local", "share", "warden", "local-tools", "tla2tools-1.7.4.jar");
+  if (!isAbsolute(jar)) throw new Error("WARDEN_TLC_JAR must name an absolute path to the official TLC 1.7.4 JAR");
+  let jarBytes;
+  try {
+    jarBytes = regularBytes(realpathSync(jar));
+  } catch (error) {
+    throw new Error(`The official TLC 1.7.4 JAR is unavailable at ${jar}: ${error.message}`);
+  }
   if (createHash("sha256").update(jarBytes).digest("hex") !== TLC_SHA256) {
-    throw new Error("The JAR at WARDEN_TLC_JAR does not match the pinned official TLC 1.7.4 release");
+    throw new Error(`The JAR at ${jar} does not match the pinned official TLC 1.7.4 release`);
   }
   return jarBytes;
 }
@@ -76,7 +81,7 @@ function modelDirectory(root, model) {
 
 function run() {
   const model = modelPath();
-  const jarBytes = pinnedJarBytes();
+  const jarBytes = pinnedTlcJar();
   const root = realpathSync(process.cwd());
   const directory = modelDirectory(root, model);
   const module = basename(model);

@@ -1,12 +1,14 @@
 # Review history
 
-The [Capabilities plan](2026-11-19-capabilities-first-slice-plan.md) keeps
+The [Capabilities plan](../2026-11-19-capabilities-first-slice-plan/README.md) keeps
 `warden review brief` and `warden review triage` stateless. The controller owns
 the invocation and the native report. A separate recording step can add history
 after it can validate and persist the records below. Existing review callers
 can continue to use their reports and previous-round inputs.
 
-## Record completed rounds
+## Design record
+
+### Record completed rounds
 
 A review series covers one configured repository, one Unit or other named
 review target, and one Capability. The controller supplies a stable series ID
@@ -37,7 +39,7 @@ storage operation must check those conditions and write the record together,
 including across processes. The caller cannot choose the round number. It
 follows from the previous accepted record.
 
-## Record or inspect a round from the CLI
+### Record or inspect a round from the CLI
 
 Recording requires Git 2.41 or later to use the compared commit’s attributes.
 
@@ -75,7 +77,7 @@ recurrence and escalation. The full saved round, its verdict, and the exit
 status of the original recording stay available. A repeated submission with
 the same details returns the existing ruling.
 
-## Derive signals from the records
+### Derive signals from the records
 
 | Signal | Evidence required | Next action |
 | --- | --- | --- |
@@ -89,7 +91,7 @@ later ruling changes which findings count toward current signals without
 changing the original round. Review settings that affect escalation belong in
 the Capability's approved configuration.
 
-## Feed learning from confirmed findings
+### Feed learning from confirmed findings
 
 To record a finding as an escape, have an independent reviewer or repository
 owner confirm the finding and name its Practice.
@@ -123,7 +125,7 @@ The command prints JSON records with the supporting confirmations, including
 their round, reviewed head, finding number and evidence reference. A
 reviewer-error ruling removes the affected evidence from future output. The
 command reads the existing records and leaves policy changes to the approval
-process described in the [learning layer](2026-11-18-warden-guardrail-framework-design.md#the-learning-layer).
+process described in the [learning layer](../2026-11-18-warden-guardrail-framework-design/README.md#the-learning-layer).
 
 Omit all three scope flags to run `warden review proposals` for the Git
 repository. The query combines active confirmations across change series,
@@ -140,7 +142,7 @@ repository, restore the round from backup before running a repository-wide
 query. Reconfirming a finding in an intact round also saves its series owner
 and returns the original confirmation.
 
-## Acceptance
+### Acceptance
 
 1. Replaying the same scope and report or racing two writers leaves one
    completed successor. A different base or requirement digest cannot reuse it.

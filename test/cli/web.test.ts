@@ -1007,6 +1007,7 @@ loopBreakerRepeats: 3
 
   it.each([
     ["/app.css", "text/css; charset=utf-8", ".tag{"],
+    ["/heartbeat.js", "text/javascript; charset=utf-8", "heartbeatClock"],
     ["/app.js", "text/javascript; charset=utf-8", 'from "./render.js"'],
     ["/render.js", "text/javascript; charset=utf-8", "export const renderApp"],
   ])("serves %s with its content type", async (path, type, text) => {

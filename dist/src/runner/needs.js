@@ -1,6 +1,8 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { posix, delimiter, isAbsolute, join } from "node:path";
 import { LOCK_PATH, canonicalJson, locksTypes, readLockFile } from "../compiler/lock.js";
+import { findWardenRoot } from "../records/load.js";
 import { matchesPath } from "../records/paths.js";
 import { isRepository, treeFiles, worktreeFiles } from "./changed.js";
 import { adapters, prefixOf } from "./run.js";
@@ -20,7 +22,21 @@ const needsOf = (g) => g.kind === "instruction" ? [] : [
     ...(g.unitExample === undefined ? [] : [{ units: true }]),
     ...(g.needs ?? []),
 ];
+export const missingTlcJar = () => {
+    const checker = createRequire(import.meta.url)(join(findWardenRoot(), "packs/tla/check.js"));
+    try {
+        checker.pinnedTlcJar();
+        return undefined;
+    }
+    catch (error) {
+        if (!(error instanceof Error))
+            throw error;
+        return error.message;
+    }
+};
 const missingTool = (need) => {
+    if ("tool" in need)
+        return missingTlcJar();
     if ("env" in need && !process.env[need.env])
         return `the environment variable ${need.env}`;
     if ("command" in need && !onPath(need.command))

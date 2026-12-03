@@ -87,7 +87,8 @@ it("a rule waits for a setting, a Unit, a TypeScript config, and a tool", async 
   mkdirSync(bin);
   symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), join(bin, "git"));
   vi.stubEnv("PATH", `${bin}:/usr/bin:/bin`);
-  vi.stubEnv("WARDEN_TLC_JAR", "");
+  vi.stubEnv("HOME", root);
+  vi.stubEnv("WARDEN_TLC_JAR", undefined);
   write("Token.tla", "---- MODULE Token ----\n====\n");
   write(".warden/config.yaml", config(["folder-contents", "generators", "unit-layout", "typescript", "tla"].map((id) => `  - id: ${id}\n    paths: ["**/*"]\n`).join("")));
   const found = await waiting();
@@ -95,7 +96,9 @@ it("a rule waits for a setting, a Unit, a TypeScript config, and a tool", async 
   expect(found["warden-generator-outputs"]).toBe("a value for the generators setting of pack generators in .warden/config.yaml");
   expect(found["warden-generated-regions"]).toBeUndefined();
   expect(found["warden-unit-layout"]).toBe("a Unit under units in .warden/config.yaml");
-  expect(found["warden-tla-model"]).toBe("the environment variable WARDEN_TLC_JAR");
+  expect(found["warden-tla-model"]).toContain(join(root, ".local/share/warden/local-tools/tla2tools-1.7.4.jar"));
+  vi.stubEnv("WARDEN_TLC_JAR", join(root, "Token.tla"));
+  expect((await waiting())["warden-tla-model"]).toContain("does not match the pinned official TLC 1.7.4 release");
   expect(new Set(Object.values(found))).toContain("the file tsconfig.json");
 });
 

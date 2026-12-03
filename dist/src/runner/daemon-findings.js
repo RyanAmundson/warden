@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { firstValueFrom } from "rxjs";
+import { optionalRecordText } from "./sources/record-files.js";
 import { join } from "node:path";
 import { COMMIT_HOOK } from "../compiler/emit.js";
 import { LOCK_PATH, firstLine, readLock } from "../compiler/lock.js";
@@ -13,7 +14,6 @@ import { formatFeedback } from "./feedback.js";
 import { findTampering } from "./tamper.js";
 import { readTrustFiles, signatureValid } from "./trust.js";
 const isRecord = (value) => typeof value === "object" && value !== null;
-const hasCode = (cause, code) => cause instanceof Error && "code" in cause && cause.code === code;
 const nextOf = (message) => {
     const at = message.indexOf("Next action: ");
     return at === -1 ? undefined : message.slice(at + "Next action: ".length).replace(/\.$/, "");
@@ -32,16 +32,7 @@ const indexFor = (rt, project) => {
     return ix;
 };
 const owner = (rt, w) => [...rt.projects.values()].find((x) => x.repo === w.repo) === w;
-const signersText = async (file) => {
-    try {
-        return await readFile(file, "utf8");
-    }
-    catch (cause) {
-        if (hasCode(cause, "ENOENT"))
-            return "";
-        throw cause;
-    }
-};
+const signersText = async (file) => (await firstValueFrom(optionalRecordText(file))) ?? "";
 const untrustedTrust = (rt, w, file, commit) => `delete ${file}, because it is not signed for ${w.repo} by a key in ${rt.trustSigners}. To trust a commit, ${trustAction(w.root, commit)}`;
 const noteTrust = ({ rt, w, text, trusted, found }, t) => {
     if (t.record === undefined) {

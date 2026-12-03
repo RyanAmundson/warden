@@ -1,6 +1,8 @@
-import type { FSWatcher } from "node:fs";
-import { readFile, realpath, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { type Subscription, filter, firstValueFrom } from "rxjs";
+import { canonicalCheckout, runningVersion } from "./sources/watch-targets.js";
+import { clockTicks } from "./sources/clock.js";
 import { commonDir } from "./changed.js";
 import { addWatch, auditEnrolled, followEvidence, setWatch, withEnrollmentAudit } from "./daemon-audit.js";
 import { type Daemon, type DaemonOptions, type Runtime, type Watched, isPaused, saveState } from "./daemon-runtime.js";
@@ -9,17 +11,8 @@ import { discover, discoverInBackground, heartbeat, scan, tick } from "./daemon-
 import { TRUST_SIGNERS } from "./trust.js";
 import { type WatchSettings, readWatchSettings } from "./watch-settings.js";
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-
 const stderr = (e: Error): void => {
   process.stderr.write(`${e.message}\n`);
-};
-
-const runningVersion = async (wardenRoot: string): Promise<unknown> => {
-  const file = join(wardenRoot, "package.json");
-  const value: unknown = JSON.parse(await readFile(file, "utf8"));
-  if (value === null) throw new Error(`${file} holds null, which names no Warden version. Next action: install Warden again`);
-  return isRecord(value) ? value.version : undefined;
 };
 
 const forgetExcluded = (rt: Runtime): boolean => {
@@ -39,7 +32,7 @@ const forgetExcluded = (rt: Runtime): boolean => {
 
 const runtimeOf = async (opts: DaemonOptions): Promise<Runtime> => {
   const auditOnly = await readAuditOnly();
-  for (const project of auditOnly.values()) project.root = await realpath(project.root);
+  for (const project of auditOnly.values()) project.root = await firstValueFrom(canonicalCheckout(project.root));
   const rt: Runtime = {
     opts,
     debounce: opts.debounceMs ?? 200,
@@ -63,13 +56,13 @@ const runtimeOf = async (opts: DaemonOptions): Promise<Runtime> => {
     auditErrors: new Map<string, string>(),
   };
   if (forgetExcluded(rt)) saveState(rt);
-  rt.running = await runningVersion(opts.wardenRoot);
+  rt.running = await firstValueFrom(runningVersion(opts.wardenRoot));
   return rt;
 };
 
 interface Handles {
-  evidenceWatcher: FSWatcher;
-  interval: NodeJS.Timeout;
+  evidenceWatcher: Subscription;
+  ticks: Subscription;
 }
 
 const rescan = async (rt: Runtime): Promise<void> => {
@@ -78,22 +71,25 @@ const rescan = async (rt: Runtime): Promise<void> => {
   await Promise.all([...rt.projects.values()].map((w) => scan(rt, w)));
 };
 
+const isSettled = (rt: Runtime): boolean =>
+  rt.rootDiscovery.size === 0 && rt.discoveries.size === 0 && [...rt.projects.values()].every((w) => w.scanning === undefined && w.timer === undefined);
+
 const settled = async (rt: Runtime): Promise<void> => {
-  while (rt.rootDiscovery.size > 0 || rt.discoveries.size > 0 || [...rt.projects.values()].some((w) => w.scanning !== undefined || w.timer !== undefined)) await new Promise((r) => setTimeout(r, 20));
+  if (!isSettled(rt)) await firstValueFrom(clockTicks(20).pipe(filter(() => isSettled(rt))));
 };
 
-const stop = async (rt: Runtime, { evidenceWatcher, interval }: Handles): Promise<void> => {
+const stop = async (rt: Runtime, { evidenceWatcher, ticks }: Handles): Promise<void> => {
   rt.stopped = true;
-  clearInterval(interval);
+  ticks.unsubscribe();
   for (const { abort } of rt.audits.values()) abort.abort();
   await Promise.all([...rt.audits.values()].map(({ done }) => done));
   await Promise.allSettled(rt.rootDiscovery);
   await Promise.all(rt.discoveries.values());
-  evidenceWatcher.close();
+  evidenceWatcher.unsubscribe();
   for (const w of rt.projects.values()) {
-    clearTimeout(w.timer);
+    w.timer?.unsubscribe();
     w.timer = undefined;
-    for (const watcher of w.watchers.values()) watcher.close();
+    for (const watcher of w.watchers.values()) watcher.unsubscribe();
   }
   await Promise.all([...rt.projects.values()].map((w) => w.scanning));
   const beat = await readHeartbeat();
@@ -120,10 +116,10 @@ export async function startWatching(opts: DaemonOptions): Promise<Daemon> {
   const evidenceWatcher = await followEvidence(rt);
   await tick(rt);
   auditEnrolled(rt);
-  const interval = setInterval(() => {
+  const ticks = clockTicks(opts.intervalMs ?? HEARTBEAT_MS).subscribe(() => {
     void tick(rt).catch(rt.report);
     discoverInBackground(rt);
     auditEnrolled(rt);
-  }, opts.intervalMs ?? HEARTBEAT_MS);
-  return daemonOf(rt, { evidenceWatcher, interval });
+  });
+  return daemonOf(rt, { evidenceWatcher, ticks });
 }

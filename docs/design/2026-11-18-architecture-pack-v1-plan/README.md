@@ -1,9 +1,11 @@
 # Architecture pack, version 1: build plan
 
-Spec: `docs/design/2026-11-18-warden-architecture-pack-design.md` (approved by
+Spec: `docs/design/2026-11-18-warden-architecture-pack-design/README.md` (approved by
 Ryan, November 18, 2026).
 
-## Scope
+## Implementation plan
+
+### Scope
 
 Version 1 ships what existing adapters enforce with per-file results that the
 ratchet can baseline:
@@ -20,7 +22,7 @@ Every other ARCH practice waits on these engine changes:
 - The ESLint adapter registers only the `warden` plugin.
 - `ProjectConfig` has no per-pack settings.
 
-## Global constraints
+### Global constraints
 
 - Write only `packs/architecture/**`, `test/architecture-pack.test.ts`, and
   `docs/design/**`. Never edit `src/`, `eslint-plugin/`, `schema/`, `scripts/`,
@@ -34,7 +36,7 @@ Every other ARCH practice waits on these engine changes:
 - Terms carry no `bans`. A ban applies to every pack's practice statements.
 - The pack is `layer: 1`.
 
-## Task 1: Pack file with the world boundary
+### Task 1: Pack file with the world boundary
 
 Create `packs/architecture/pack.yaml`:
 
@@ -116,7 +118,7 @@ directory. The tests:
 6. A parameter named `fetch` (`export const call = (fetch: () => void): void
    => fetch();`) passes in `src/g/a.ts`.
 
-## Task 2: Sources only emit
+### Task 2: Sources only emit
 
 Add to `practices` in `packs/architecture/pack.yaml`:
 
@@ -163,14 +165,14 @@ Add tests to `test/architecture-pack.test.ts`:
 4. An import from `../sinkhole/x` in a source passes.
 
 Then add a section **Built in version 1** at the end of
-`docs/design/2026-11-18-warden-architecture-pack-design.md`:
+`docs/design/2026-11-18-warden-architecture-pack-design/README.md`:
 
 - Name the three Guardrails and their practices.
 - Say the merged practice covers ARCH-7 in one direction only.
 - Say it covers ARCH-9 by the declared return type, not the inferred one.
 - Say every other ARCH practice waits on the engine changes listed in Scope.
 
-## Release (controller, not a task)
+### Release (controller, not a task)
 
 1. Merge `architecture-pack` into Warden `main` and push.
 2. In a scratch git repo with `WARDEN_HOME` set to scratch, run

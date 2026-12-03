@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { changesSinceMergeBase, fetchedTips, lastCommittedText, newCommits, reachable, showAtCommit } from "../../src/runner/changed.js";
+import { blobHeader, changesSinceMergeBase, fetchedTips, lastCommittedText, newCommits, reachable, showAtCommit } from "../../src/runner/changed.js";
 
 it("reads a committed file in one Git call and preserves empty and missing results", () => {
   const root = mkdtempSync(join(tmpdir(), "warden-committed-file-"));
@@ -65,6 +65,21 @@ it("keeps history checks accurate when tips stay put, advance, or disappear", as
     }
     expect(await fetchedTips(root)).toEqual([start]);
     expect((await newCommits(root, [tip], [])).map((entry) => entry.commit)).toEqual([tip]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("reads only the requested bytes of a Git blob and reports missing objects", async () => {
+  const root = mkdtempSync(join(tmpdir(), "warden-blob-prefix-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    const hash = (body: Buffer) => execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: root, input: body, encoding: "utf8" }).trim();
+    const oid = hash(Buffer.concat([Buffer.from("#!/bin/sh\n"), Buffer.alloc(2 ** 21, 0x78)]));
+    expect(await blobHeader(root, oid, 10)).toBe("#!/bin/sh\n");
+    expect(await blobHeader(root, hash(Buffer.from("abc")), 128)).toBe("abc");
+    expect(await blobHeader(root, hash(Buffer.alloc(0)), 128)).toBe("");
+    await expect(blobHeader(root, "0".repeat(40), 128)).rejects.toThrow("Git could not read blob");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import { firstValueFrom } from "rxjs";
+import { blobPrefix } from "./sources/git-blobs.js";
 import { RecordError } from "../records/load.js";
 import { type BaseRef, env, gitRecords, mergeBase, must, names } from "./changed-git.js";
 
@@ -71,27 +72,5 @@ export async function treeBlobsAt(root: string, at: string, folders: string[]): 
   return result;
 }
 
-export async function blobHeader(root: string, oid: string, size: number): Promise<string> {
-  const child = spawn("git", ["cat-file", "blob", oid], { cwd: root, env: env(), stdio: ["ignore", "pipe", "ignore"] });
-  const header = Buffer.alloc(size);
-  let length = 0;
-  let stopped = false;
-  const completed = new Promise<boolean>((done) => {
-    child.once("error", () => done(false));
-    child.once("close", (code, signal) => done(code === 0 || (stopped && (signal === "SIGTERM" || signal === "SIGPIPE"))));
-  });
-  try {
-    const out: AsyncIterable<Buffer> = child.stdout;
-    for await (const chunk of out) {
-      length += chunk.copy(header, length, 0, size - length);
-      if (length === size) {
-        stopped = child.kill();
-        break;
-      }
-    }
-  } finally {
-    if (length < size && child.exitCode === null && child.signalCode === null) child.stdout.resume();
-    if (!await completed) throw new RecordError(root, "", `Git could not read blob ${oid}. Next action: verify the comparison commit is available locally, then rerun the check.`);
-  }
-  return header.toString("utf8", 0, length);
-}
+export const blobHeader = (root: string, oid: string, size: number): Promise<string> =>
+  firstValueFrom(blobPrefix(root, oid, size, env()));

@@ -10,9 +10,11 @@
 
 **Tech Stack:** Node 25, TypeScript 5.9 (ESM), `commander` 12, `yaml`, `ajv`, ESLint 9 with `typescript-eslint` 8, Vitest 4.
 
-**Spec:** [`2026-11-18-warden-guardrail-framework-design.md`](2026-11-18-warden-guardrail-framework-design.md).
+**Spec:** [`../2026-11-18-warden-guardrail-framework-design/README.md`](../2026-11-18-warden-guardrail-framework-design/README.md).
 
-## Global Constraints
+## Implementation plan
+
+### Global Constraints
 
 - Warden's own source contains no comments except the allowlist: `/// <reference`, `@vitest-environment`, and the `@generated` header. It runs its own `no-comments` Guardrail on itself from Task 4 on.
 - Every finding is an error. No warnings anywhere.
@@ -25,7 +27,7 @@
 - Build carefully: one task at a time, a fresh implementer and an independent reviewer per task, and the next task starts only after the reviewer passes the previous one.
 - Out of scope for this slice: Unit and Capability records, `warden where`, `fix`, `dispute`, `review`, `new`, mutation (`hollow`) runs, signature verification, the `principles` and style packs, `model` and `runtime` kinds, Codex and git-hook emitters.
 
-## Review Focus
+### Review Focus
 
 1. **A record file with a YAML syntax error or an unknown field.** Expect exit 2 naming the file and field, never a crash or a silently ignored field. Test in Task 1.
 2. **A file deleted on the branch that has baseline entries.** Expect its entries to drop from the baseline, not a "file not found" failure. Test in Task 6.
@@ -35,7 +37,7 @@
 
 ---
 
-## File Structure
+### File Structure
 
 ```
 warden/
@@ -68,7 +70,7 @@ warden/
   test/fixtures/project-*/ throwaway projects
 ```
 
-## Record shapes (decided here, used by every task)
+### Record shapes (decided here, used by every task)
 
 ```ts
 type Kind = "lint" | "type" | "model" | "runtime" | "review" | "instruction" | "legacy";
@@ -96,7 +98,7 @@ interface RecordSet { config: ProjectConfig; packs: Pack[]; root: string }
 
 ---
 
-### Task 1: Repository, schema, and record loading
+#### Task 1: Repository, schema, and record loading
 
 **Files:**
 - Create: `package.json`, `tsconfig.json`, `vitest.config.ts`, `schema/records.schema.json`, `src/records/types.ts`, `src/records/load.ts`
@@ -116,7 +118,7 @@ interface RecordSet { config: ProjectConfig; packs: Pack[]; root: string }
 - [ ] **Step 5:** Run the tests. Expected: PASS.
 - [ ] **Step 6:** Commit `Warden loads and validates rule records`.
 
-### Task 2: Consistency checks
+#### Task 2: Consistency checks
 
 **Files:**
 - Create: `src/compiler/consistency.ts`
@@ -137,7 +139,7 @@ First-slice finding codes include `duplicate-term`, `duplicate-practice`, `dupli
 - [ ] **Step 4:** Run the tests. Expected: PASS.
 - [ ] **Step 5:** Commit `Warden rejects duplicate, prose-only, conflicting, and loosening records`.
 
-### Task 3: Adapter contract, ESLint and command adapters, budgets
+#### Task 3: Adapter contract, ESLint and command adapters, budgets
 
 **Files:**
 - Create: `src/adapters/types.ts`, `src/adapters/eslint.ts`, `src/adapters/cmd.ts`, `src/runner/run.ts`
@@ -165,7 +167,7 @@ First-slice finding codes include `duplicate-term`, `duplicate-practice`, `dupli
 - [ ] **Step 4:** Run the tests. Expected: PASS.
 - [ ] **Step 5:** Commit `Adapters translate Guardrails into ESLint and shell runs within budgets`.
 
-### Task 3b: TypeScript adapter
+#### Task 3b: TypeScript adapter
 
 **Files:**
 - Create: `src/adapters/tsc.ts`
@@ -180,7 +182,7 @@ First-slice finding codes include `duplicate-term`, `duplicate-practice`, `dupli
 - [ ] **Step 4:** Run the tests. Expected: PASS.
 - [ ] **Step 5:** Commit `TypeScript adapter emits strictness flags and normalizes diagnostics`.
 
-### Task 4: Core pack and ESLint plugin
+#### Task 4: Core pack and ESLint plugin
 
 **Files:**
 - Create: `eslint-plugin/index.ts`, `packs/core/pack.yaml`, `packs/core/practices/no-comments.yaml`, `packs/core/practices/no-suppressions.yaml`, `packs/core/fixtures/{comment-fail.ts,directive-pass.ts,suppression-fail.ts,skip-fail.test.ts,clean-pass.ts}`
@@ -199,7 +201,7 @@ First-slice finding codes include `duplicate-term`, `duplicate-practice`, `dupli
 - [ ] **Step 6:** Remove every comment from Warden's own `src/` and `eslint-plugin/`, then add `test/self.test.ts` asserting `runGuardrails` with the core pack over Warden's own source has no violations. Run it. Expected: PASS.
 - [ ] **Step 7:** Commit `Core pack bans comments and inline suppressions`.
 
-### Task 5: Emit, lock, and compile
+#### Task 5: Emit, lock, and compile
 
 **Files:**
 - Create: `src/compiler/emit.ts`, `src/compiler/lock.ts`, `src/compiler/compile.ts`
@@ -224,7 +226,7 @@ First-slice finding codes include `duplicate-term`, `duplicate-practice`, `dupli
 - [ ] **Step 4:** Run the tests. Expected: PASS.
 - [ ] **Step 5:** Commit `warden compile emits locked configuration from records`.
 
-### Task 6: Check: changed files, baseline ratchet, tamper checks, cache, evidence
+#### Task 6: Check: changed files, baseline ratchet, tamper checks, cache, evidence
 
 **Files:**
 - Create: `src/runner/changed.ts`, `src/runner/baseline.ts`, `src/runner/cache.ts`, `src/runner/evidence.ts`, `src/runner/feedback.ts`, and the `check` path in `src/cli/check.ts`
@@ -268,7 +270,7 @@ First-slice finding codes include `duplicate-term`, `duplicate-practice`, `dupli
 - [ ] **Step 4:** Run the tests. Expected: PASS.
 - [ ] **Step 5:** Commit `warden check ratchets from a baseline and catches tampering`.
 
-### Task 7: CLI commands init, explain, report
+#### Task 7: CLI commands init, explain, report
 
 **Files:**
 - Create: `src/cli/main.ts`, `src/cli/init.ts`, `src/cli/explain.ts`, `src/cli/report.ts`

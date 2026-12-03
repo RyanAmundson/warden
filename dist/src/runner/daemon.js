@@ -1,5 +1,8 @@
-import { readFile, realpath, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { filter, firstValueFrom } from "rxjs";
+import { canonicalCheckout, runningVersion } from "./sources/watch-targets.js";
+import { clockTicks } from "./sources/clock.js";
 import { commonDir } from "./changed.js";
 import { addWatch, auditEnrolled, followEvidence, setWatch, withEnrollmentAudit } from "./daemon-audit.js";
 import { isPaused, saveState } from "./daemon-runtime.js";
@@ -7,16 +10,8 @@ import { HEARTBEAT_MS, heartbeatFile, now, readAuditOnly, readHeartbeat, readSta
 import { discover, discoverInBackground, heartbeat, scan, tick } from "./daemon-watching.js";
 import { TRUST_SIGNERS } from "./trust.js";
 import { readWatchSettings } from "./watch-settings.js";
-const isRecord = (value) => typeof value === "object" && value !== null;
 const stderr = (e) => {
     process.stderr.write(`${e.message}\n`);
-};
-const runningVersion = async (wardenRoot) => {
-    const file = join(wardenRoot, "package.json");
-    const value = JSON.parse(await readFile(file, "utf8"));
-    if (value === null)
-        throw new Error(`${file} holds null, which names no Warden version. Next action: install Warden again`);
-    return isRecord(value) ? value.version : undefined;
 };
 const forgetExcluded = (rt) => {
     let changed = false;
@@ -37,7 +32,7 @@ const forgetExcluded = (rt) => {
 const runtimeOf = async (opts) => {
     const auditOnly = await readAuditOnly();
     for (const project of auditOnly.values())
-        project.root = await realpath(project.root);
+        project.root = await firstValueFrom(canonicalCheckout(project.root));
     const rt = {
         opts,
         debounce: opts.debounceMs ?? 200,
@@ -62,7 +57,7 @@ const runtimeOf = async (opts) => {
     };
     if (forgetExcluded(rt))
         saveState(rt);
-    rt.running = await runningVersion(opts.wardenRoot);
+    rt.running = await firstValueFrom(runningVersion(opts.wardenRoot));
     return rt;
 };
 const rescan = async (rt) => {
@@ -71,24 +66,25 @@ const rescan = async (rt) => {
     await Promise.all([...rt.projects.values()].map((w) => scan(rt, w)));
     await Promise.all([...rt.projects.values()].map((w) => scan(rt, w)));
 };
+const isSettled = (rt) => rt.rootDiscovery.size === 0 && rt.discoveries.size === 0 && [...rt.projects.values()].every((w) => w.scanning === undefined && w.timer === undefined);
 const settled = async (rt) => {
-    while (rt.rootDiscovery.size > 0 || rt.discoveries.size > 0 || [...rt.projects.values()].some((w) => w.scanning !== undefined || w.timer !== undefined))
-        await new Promise((r) => setTimeout(r, 20));
+    if (!isSettled(rt))
+        await firstValueFrom(clockTicks(20).pipe(filter(() => isSettled(rt))));
 };
-const stop = async (rt, { evidenceWatcher, interval }) => {
+const stop = async (rt, { evidenceWatcher, ticks }) => {
     rt.stopped = true;
-    clearInterval(interval);
+    ticks.unsubscribe();
     for (const { abort } of rt.audits.values())
         abort.abort();
     await Promise.all([...rt.audits.values()].map(({ done }) => done));
     await Promise.allSettled(rt.rootDiscovery);
     await Promise.all(rt.discoveries.values());
-    evidenceWatcher.close();
+    evidenceWatcher.unsubscribe();
     for (const w of rt.projects.values()) {
-        clearTimeout(w.timer);
+        w.timer?.unsubscribe();
         w.timer = undefined;
         for (const watcher of w.watchers.values())
-            watcher.close();
+            watcher.unsubscribe();
     }
     await Promise.all([...rt.projects.values()].map((w) => w.scanning));
     const beat = await readHeartbeat();
@@ -114,10 +110,10 @@ export async function startWatching(opts) {
     const evidenceWatcher = await followEvidence(rt);
     await tick(rt);
     auditEnrolled(rt);
-    const interval = setInterval(() => {
+    const ticks = clockTicks(opts.intervalMs ?? HEARTBEAT_MS).subscribe(() => {
         void tick(rt).catch(rt.report);
         discoverInBackground(rt);
         auditEnrolled(rt);
-    }, opts.intervalMs ?? HEARTBEAT_MS);
-    return daemonOf(rt, { evidenceWatcher, interval });
+    });
+    return daemonOf(rt, { evidenceWatcher, ticks });
 }

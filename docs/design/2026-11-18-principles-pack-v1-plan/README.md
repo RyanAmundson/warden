@@ -8,9 +8,11 @@
 
 **Tech Stack:** YAML records, ESLint 9 core rules, vitest 4.
 
-**Spec:** [`2026-11-18-warden-principles-pack-design.md`](2026-11-18-warden-principles-pack-design.md)
+**Spec:** [`../2026-11-18-warden-principles-pack-design/README.md`](../2026-11-18-warden-principles-pack-design/README.md)
 
-## Global Constraints
+## Implementation plan
+
+### Global Constraints
 
 - Write only `packs/principles/`, `test/principles-pack.test.ts`, and `docs/`. No change under `src/`, `eslint-plugin/`, `schema/`, or `scripts/`.
 - No comments in any source or test file.
@@ -19,7 +21,7 @@
 - Every Guardrail: `kind: lint`, `runs: [edit, commit]`, `budgetMs: 5000`, `version: 1`.
 - Tests: `npx vitest run --maxWorkers=2 <file>`, affected files only. Tests use a temp directory, never `~/.warden`.
 
-## Review Focus
+### Review Focus
 
 - A `mustPass` example that fails another Guardrail on the same path, including `core`'s `no-comments`. `runExamples` reports `example-conflict`; the examples test catches it.
 - A limit off by one. Each limit gets a test at the limit (passes) and one past it (fails).
@@ -28,7 +30,7 @@
 
 ---
 
-### Task 1: The principles pack and its proof
+#### Task 1: The principles pack and its proof
 
 **Files:**
 - Create: `packs/principles/pack.yaml`
@@ -60,7 +62,7 @@ Each `mustFail` breaks only its own Guardrail's limit by one. Each `mustPass` is
 - [ ] **Step 5: Run** `npx tsc --noEmit` and `bash scripts/self-check.sh` if it covers tests. Expected: exit 0.
 - [ ] **Step 6: Commit** `packs/principles/pack.yaml test/principles-pack.test.ts`.
 
-### Task 2: The CLI lists the bundled packs, whatever they are
+#### Task 2: The CLI lists the bundled packs, whatever they are
 
 Cancelled: the collection-folders branch fixed these tests on main (920df24).
 
@@ -71,7 +73,7 @@ The pack-picker tests in `test/cli/cli.test.ts` assume `core` is the only bundle
 - [ ] **Step 3: Run** `npx vitest run --maxWorkers=2 test/cli/cli.test.ts -t "pack picker"`. Expected: PASS.
 - [ ] **Step 4: Commit** if Step 2 changed anything.
 
-### Task 3: Release proof
+#### Task 3: Release proof
 
 - [ ] **Step 1:** In a scratch repo with `WARDEN_HOME` set to a scratch folder, install Warden from this branch, run `warden packs`, and confirm a `principles  bundled  3 practices  lint=9` row.
 - [ ] **Step 2:** Run `warden init --packs core,principles`. Expected: exit 0.

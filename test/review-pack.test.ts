@@ -1,11 +1,13 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { setTimeout } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { expectedOutputs } from "../src/compiler/compile.js";
+import * as commands from "../src/adapters/cmd.js";
 import { runExamples } from "../src/compiler/examples.js";
 import { loadRecords } from "../src/records/load.js";
 import { skillPath } from "../src/compiler/skills.js";
@@ -56,21 +58,26 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-it("emits the generated review skill and passes the boundary gate through the CLI", async () => {
+async function configure(runner = settings) {
   put(".warden/config.yaml", [
     "warden: 0.1.0", "project: review-test", "base: main", "packs:",
-    '  - { id: review, paths: ["**/*"], settings: { tests: ["test/**/*.test.mjs"], test: "node --test --test-isolation=none" } }',
+    `  - { id: review, paths: ["**/*"], settings: ${JSON.stringify(runner)} }`,
     "tierBudgetMs: { edit: 1000, commit: 2000, boundary: 120000 }", "loopBreakerRepeats: 3", "",
   ].join("\n"));
   const set = await loadRecords(root, warden);
-  expect(await runExamples(set)).toEqual([]);
   const { files, lock } = await expectedOutputs(set, root, warden);
   put(LOCK_PATH, `${JSON.stringify(lock, null, 2)}\n`);
   for (const [path, content] of Object.entries(files)) put(path, content);
+  git("add", "-A");
+  git("commit", "-qm", "configure review");
+  return set;
+}
+
+it("emits the generated review skill and passes the boundary gate through the CLI", async () => {
+  const set = await configure();
+  expect(await runExamples(set)).toEqual([]);
   const skill = readFileSync(join(root, skillPath("change-review")), "utf8");
   for (const step of ["warden check --rule review-gate", "warden review brief", "warden review triage"]) expect(skill).toContain(step);
-  git("add", ".warden");
-  git("commit", "-qm", "configure review");
   change();
   const check = (status?: string) => withVerdict(["check"], spawnSync(process.execPath, [cli, "check", "--rule", "review-gate", "--tier", "boundary", "--base", "main"], {
     cwd: root, encoding: "utf8", env: { ...process.env, WARDEN_TEST_EXIT: status },
@@ -81,6 +88,167 @@ it("emits the generated review skill and passes the boundary gate through the CL
   expect(operational.stdout + operational.stderr).toContain("a test failure must exit 1");
   const pass = check();
   expect(pass.status, pass.stdout + pass.stderr).toBe(0);
+});
+
+it("records only selected changed tests and catches a failing omitted test on a full check", async () => {
+  await configure();
+  change("test/a[1].test.mjs");
+  change("test/second.test.mjs");
+  put("test/omitted.test.mjs", "import assert from 'node:assert/strict'; assert.fail('outside scope');");
+  const check = (...paths: string[]) => withVerdict(["check"], spawnSync(process.execPath, [cli, "check", "--rule", "review-gate", "--tier", "boundary", "--base", "main", ...paths], {
+    cwd: root, encoding: "utf8", env: { ...process.env, WARDEN_CHECK_PATHS: '["test/second.test.mjs"]' },
+  }));
+  const selected = check("test/a[1].test.mjs", "test/second.test.mjs");
+  expect(selected.status, selected.stdout + selected.stderr).toBe(0);
+  const receipts = readFileSync(join(process.env.WARDEN_HOME!, "evidence/review-test.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  expect(receipts.filter((row) => row.guardrail === "run").at(-1)).toMatchObject({ scope: "partial", files: 2 });
+  const full = check();
+  expect(full.status, full.stdout + full.stderr).toBe(1);
+  expect(full.stdout + full.stderr).toContain("omitted.test.mjs");
+  const sources = check("lib.mjs", "test/second.test.mjs");
+  expect(sources.status).toBe(1);
+  expect(sources.stdout + sources.stderr).toContain("every selected path");
+});
+
+const vitestSource = (body: string) => `import { it, expect, beforeAll } from 'vitest'; import { v } from '../lib.mjs';\n${body}\n`;
+const witness = vitestSource('it("detects the change", () => expect(v).toBe(2));');
+
+async function exhaustiveFixture() {
+  put(".gitignore", "node_modules\n");
+  symlinkSync(join(warden, "node_modules"), join(root, "node_modules"), "dir");
+  put("test/known.test.mjs", vitestSource('it("reads the value", () => expect(v).toBeGreaterThan(0));'));
+  const runner = { ...settings, test: `node "${join(warden, "node_modules/vitest/vitest.mjs")}" run --maxWorkers=1`, vitestResults: true };
+  await configure(runner);
+  const base = git("rev-parse", "HEAD").trim();
+  change("test/added.test.mjs");
+  put("test/added.test.mjs", witness);
+  put("test/known.test.mjs", vitestSource('it("still reads the value", () => expect(v).toBeGreaterThan(0));'));
+  return base;
+}
+
+function verifyCommit(base: string) {
+  git("add", "-A");
+  git("commit", "-qm", "candidate");
+  const r = spawnSync(process.execPath, [cli, "review", "verify", "--base", base], { cwd: root, encoding: "utf8" });
+  expect(r.status, r.stderr).toBe(0);
+  return JSON.parse(r.stdout);
+}
+
+it("verifies the complete committed manifest and the new file on the base", async () => {
+  const base = await exhaustiveFixture();
+  const result = verifyCommit(base);
+  expect(result).toMatchObject({ outcome: "passed", head: git("rev-parse", "HEAD").trim(), base, budgetMs: 120000,
+    added: ["test/added.test.mjs"], files: ["test/added.test.mjs", "test/known.test.mjs"],
+    scopes: [{ phase: "candidate-test", file: "test/added.test.mjs", outcome: "passed" },
+      { phase: "candidate-test", file: "test/known.test.mjs", outcome: "passed" },
+      { phase: "base-test", file: "test/added.test.mjs", outcome: "assertion-failed" }] });
+  expect(worktrees()).toEqual([`worktree ${root}`]);
+  const { completeReport } = await import(pathToFileURL(join(warden, "packs/review/receipt.js")).href);
+  const expected = { base, head: result.head, budgetMs: result.budgetMs, files: result.files, added: result.added };
+  expect(completeReport(result, expected)).toBe(true);
+  expect(completeReport(result, { ...expected, head: base })).toBe(false);
+  expect(completeReport(result, { ...expected, base: result.head })).toBe(false);
+  expect(completeReport(result, { ...expected, files: result.files.slice(1) })).toBe(false);
+  expect(completeReport({ ...result, scopes: result.scopes.slice(1) }, expected)).toBe(false);
+  expect(completeReport({ ...result, scopes: result.scopes.slice(0, -1) }, expected)).toBe(false);
+});
+
+it("reports a failing candidate file after a different file passes", async () => {
+  const base = await exhaustiveFixture();
+  put("test/known.test.mjs", vitestSource('it("fails on the candidate", () => expect(v).toBe(3));'));
+  const result = verifyCommit(base);
+  expect(result).toMatchObject({ outcome: "failed", detail: "candidate assertion failed in test/known.test.mjs" });
+  expect(result.scopes.at(-1)).toMatchObject({ phase: "candidate-test", file: "test/known.test.mjs", outcome: "assertion-failed" });
+});
+
+it("reports a base setup failure as incomplete", async () => {
+  const base = await exhaustiveFixture();
+  put("test/added.test.mjs", vitestSource('beforeAll(() => expect(v).toBe(2)); it("runs the test", () => expect(v).toBeGreaterThan(0));'));
+  const result = verifyCommit(base);
+  expect(result).toMatchObject({ outcome: "incomplete" });
+  expect(result.scopes.at(-1)).toMatchObject({ phase: "base-test", file: "test/added.test.mjs", outcome: "incomplete" });
+});
+
+it("requires one real base witness when only existing files changed", async () => {
+  const base = await exhaustiveFixture();
+  rmSync(join(root, "test/added.test.mjs"));
+  put("test/known.test.mjs", witness);
+  const result = verifyCommit(base);
+  expect(result).toMatchObject({ outcome: "passed", added: [], files: ["test/known.test.mjs"],
+    scopes: [{ phase: "candidate-test", outcome: "passed" }, { phase: "base-test", outcome: "assertion-failed" }] });
+});
+
+it("refuses a new test that remains green beside a verified regression", async () => {
+  const base = await exhaustiveFixture();
+  put("test/other.test.mjs", vitestSource('it("always passes", () => expect(v).toBeGreaterThan(0));'));
+  const result = verifyCommit(base);
+  expect(result).toMatchObject({ outcome: "failed", detail: "new test file passes on the base: test/other.test.mjs" });
+});
+
+it("identifies a timed-out file and terminates its runner's subprocesses", async () => {
+  const base = git("rev-parse", "HEAD").trim();
+  const marker = join(process.env.WARDEN_HOME!, "deadline-descendant");
+  put("test/slow.test.mjs", green);
+  put("slow.mjs", [
+    'import { spawn } from "node:child_process";',
+    'import { writeFileSync } from "node:fs";',
+    `writeFileSync(${JSON.stringify(marker + ".started")}, "started");`,
+    `spawn(process.execPath, ["--input-type=module", "-e", ${JSON.stringify('import { writeFileSync } from "node:fs"; setTimeout(() => writeFileSync(' + JSON.stringify(marker) + ', "survived"), 800)')}], { stdio: "inherit" });`,
+  ].join("\n"));
+  git("add", "-A");
+  git("commit", "-qm", "slow candidate");
+  const { verify } = await import(pathToFileURL(join(warden, "packs/review/verify.js")).href);
+  const result = await verify({ project: root, head: git("rev-parse", "HEAD").trim(), base, budgetMs: 350, spawnBudgeted: commands.spawnBudgeted,
+    settings: { ...settings, test: "node slow.mjs", vitestResults: true } });
+  expect(result).toMatchObject({ outcome: "incomplete", files: ["test/slow.test.mjs"],
+    scopes: [{ phase: "candidate-test", file: "test/slow.test.mjs", outcome: "incomplete", detail: "exceeded the 350 ms deadline" }] });
+  expect(existsSync(marker + ".started")).toBe(true);
+  await setTimeout(850);
+  expect(existsSync(marker)).toBe(false);
+  expect(worktrees()).toEqual([`worktree ${root}`]);
+});
+
+async function cacheFixture() {
+  put(".gitignore", "node_modules\n");
+  symlinkSync(join(warden, "node_modules"), join(root, "node_modules"), "dir");
+  await configure({ ...settings, test: "npx vitest run --maxWorkers=2" });
+  const base = git("rev-parse", "HEAD").trim();
+  const marker = join(process.env.WARDEN_HOME!, `runs-${root.split("/").at(-1)}`);
+  change();
+  put("test/a.test.mjs", `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(marker)}, "ran\\n");\n${witness}`);
+  const result = verifyCommit(base);
+  expect(result.outcome, result.detail).toBe("passed");
+  const runs = () => readFileSync(marker, "utf8").trim().split("\n").length;
+  const check = () => withVerdict(["check"], spawnSync(process.execPath, [cli, "check", "--rule", "review-gate", "--tier", "boundary", "--base", base], {
+    cwd: root, encoding: "utf8",
+  }));
+  const dir = join(process.env.WARDEN_HOME!, "cache/review-verification");
+  const target = readdirSync(dir).find((file) => file.endsWith(".json") && JSON.parse(readFileSync(join(dir, file), "utf8")).report.head === result.head)!;
+  return { base, dir, check, runs, result, receipt: join(dir, target) };
+}
+
+it("reuses complete local evidence on a clean candidate and reruns a dirty one", async () => {
+  const fixture = await cacheFixture();
+  expect(fixture.runs()).toBe(2);
+  const clean = fixture.check();
+  expect(clean.status, clean.stdout + clean.stderr).toBe(0);
+  expect(fixture.runs()).toBe(2);
+  put("lib.mjs", "export const v = 3;\n");
+  expect(fixture.check().status).toBe(1);
+  expect(fixture.runs()).toBe(3);
+});
+
+it.each(["missing", "altered"])("runs the ordinary gate when exhaustive evidence is %s", async (state) => {
+  const fixture = await cacheFixture();
+  if (state === "missing") rmSync(fixture.receipt);
+  else {
+    const saved = JSON.parse(readFileSync(fixture.receipt, "utf8"));
+    saved.report.scopes.pop();
+    writeFileSync(fixture.receipt, JSON.stringify(saved));
+  }
+  const result = fixture.check();
+  expect(result.status, result.stdout + result.stderr).toBe(0);
+  expect(fixture.runs()).toBe(4);
 });
 
 it("refuses passing tests on the base until a regression test replaces them", () => {

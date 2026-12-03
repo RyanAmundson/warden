@@ -21,12 +21,12 @@ practices:
         kind: model
         runs: [boundary]
         budgetMs: 25000
-        version: 1
+        version: 2
         benchmark: fixed-input
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js"'
         needs:
           - file: "{model}.tla"
-          - env: WARDEN_TLC_JAR
+          - tool: tlc
           - command: java
         mustPass:
           Token.tla: |

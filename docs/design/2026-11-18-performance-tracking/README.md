@@ -2,10 +2,12 @@
 
 Status: approved by Ryan, 2026-11-18 ("Approve design"). Depends on the
 ESLint timing fix. Destination:
-`~/Code/warden/docs/design/2026-11-18-performance-tracking.md`, landed by the
+`~/Code/warden/docs/design/2026-11-18-performance-tracking/README.md`, landed by the
 Warden first-slice coordinator, who is the only writer in that repository.
 
-## Intent
+## Design record
+
+### Intent
 
 Ryan wants to know how long Warden takes and whether that time grows in
 proportion to what it checks. In his words: "a combined total and individual
@@ -18,7 +20,7 @@ times every run" and "Over budget is a framework defect, not a pass." A
 Guardrail whose cost grows faster than its input is the same kind of defect
 caught earlier, before the project grows into the budget.
 
-## Goals
+### Goals
 
 1. `warden report` shows, for each tier, a total for each pack and a combined
    total.
@@ -27,7 +29,7 @@ caught earlier, before the project grows into the budget.
    `sublinear`, `linear`, or `superlinear`. A superlinear verdict is a defect,
    and it fails.
 
-## Non-goals
+### Non-goals
 
 - Measuring scaling by line count within one file. Size here is files and
   bytes. Add a line axis when a Guardrail is shown to scale with file length.
@@ -35,7 +37,7 @@ caught earlier, before the project grows into the budget.
   why.
 - Charts. The report stays text and JSON.
 
-## Anti-goals
+### Anti-goals
 
 - **A warning.** Ryan wants no warnings. A verdict either passes or fails.
 - **A raised budget or a loosened threshold** as the fix for a superlinear
@@ -43,7 +45,7 @@ caught earlier, before the project grows into the budget.
 - **A verdict computed from real runs.** Those runs vary in size and machine
   load, so a verdict from them would not be deterministic.
 
-## Approaches considered
+### Approaches considered
 
 | Approach | Trade-off | Outcome |
 |---|---|---|
@@ -51,9 +53,9 @@ caught earlier, before the project grows into the budget.
 | B. Benchmark only | Deterministic verdict, but the report would show no real time spent. | Rejected: Ryan asked for real totals. |
 | C. Both: real-run totals plus a benchmark verdict | Totals reflect what agents actually wait for. The verdict comes from fixed inputs. | **Chosen by Ryan, 2026-11-18: "C: both (recommended)".** |
 
-## Design
+### Design
 
-### 1. Timing model, built on the ESLint timing fix
+#### 1. Timing model, built on the ESLint timing fix
 
 The model assumes the ESLint timing fix has landed: ESLint batch times are
 summed, and the shared ESLint pass is charged once. This design adds the
@@ -75,7 +77,7 @@ The ESLint timing fix had not landed when this was written. This work starts aft
 it lands. If it charges the shared pass differently, this section follows its
 model, and the brief is updated to match before work starts.
 
-### 2. Cost Evidence gains run, tier, and size
+#### 2. Cost Evidence gains run, tier, and size
 
 `Evidence` in `src/runner/evidence.ts` gains these optional fields on `cost`
 records:
@@ -104,7 +106,7 @@ A cost record written by an older Warden has none of these fields. The report
 leaves such records out of the pack and combined totals. It does not guess at
 the missing values. (Ryan is the only user, so this needs no migration.)
 
-### 3. Report: pack and combined totals for each tier
+#### 3. Report: pack and combined totals for each tier
 
 `warden report` changes in `src/cli/report.ts`:
 
@@ -141,7 +143,7 @@ scaling (warden bench at 0.1.3, 2026-11-18)
 
 `--format json` returns the same rows.
 
-### 4. Benchmark: `warden bench`
+#### 4. Benchmark: `warden bench`
 
 A new command, `warden bench [--rule <id>] [--pack <id>]`, measures how each
 non-instruction Guardrail's time grows with input size, on generated input.
@@ -261,7 +263,7 @@ wired into a check tier.
   release. This follows the bootstrap rule that Warden checks itself.
 - **`warden bench`** on its own reruns the benchmark on demand.
 
-### 5. Files touched
+#### 5. Files touched
 
 | File | Change |
 |---|---|
@@ -276,7 +278,7 @@ wired into a check tier.
 | `src/records/types.ts`, `schema/records.schema.json` | `bench` config settings. |
 | `test/cli/bench.test.ts` (new), `test/cli/cli.test.ts`, `test/runner/check.test.ts` | Tests below. |
 
-### 6. Tests, each failing without its change
+#### 6. Tests, each failing without its change
 
 - A check run writes one `run` record and one `cost` record per Guardrail,
   each with `run`, `tier`, `pack`, `files`, and `bytes`. `files` for lint
@@ -299,14 +301,14 @@ wired into a check tier.
   because vitest's import graph cannot see YAML and `vitest related` selects
   no test for it.
 
-## Decided by Ryan
+### Decided by Ryan
 
 - Totals from real runs; verdict from a deterministic benchmark (approach C).
 - No warnings; superlinear fails (from the brief and the Speed section).
 - Re-measure before failing (Ryan, 2026-11-18: "Tell it to re-measure before
   failing").
 
-## My calls, open for Ryan to overrule
+### My calls, open for Ryan to overrule
 
 - Size counts files and bytes, not lines.
 - Default sizes: 25, 50, 100, and 200 files. Default linear band: 0.9 to 1.15.
@@ -323,7 +325,7 @@ wired into a check tier.
 - Early-exit checks write a `run` record but are left out of the combined
   median. A pack's median leaves out runs where it did no work.
 
-## Left to the builder
+### Left to the builder
 
 - The exact name and wording of each report column.
 - How `tsc` reports its program's file count (for example,

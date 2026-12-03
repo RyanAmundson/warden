@@ -1,8 +1,9 @@
 import { gitLines } from "./changed-git.js";
-import type { FSWatcher } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { type Subscription, firstValueFrom } from "rxjs";
+import { type DirectoryChange, directoryChanges } from "./sources/directory-changes.js";
+import { configuredProject, watchTargetPresent } from "./sources/watch-targets.js";
 import { basename, dirname, join, resolve } from "node:path";
-import { RecordError, parseConfig } from "../records/load.js";
+import { RecordError } from "../records/load.js";
 import { type AuditOnlyProject, type Detection, type Heartbeat, type Index, type State, stateFile } from "./daemon-state.js";
 import { claudeDir } from "./doctor.js";
 import { writeAtomic } from "./evidence.js";
@@ -14,6 +15,21 @@ interface WatchSpec {
   recursive: boolean;
   accept?: (name: string) => boolean;
   changes?: boolean;
+}
+
+export function subscribeToDirectory(path: string, recursive: boolean, next: (change: DirectoryChange) => void, onError: (cause: unknown) => void): Subscription {
+  let opening = true;
+  let openingError: unknown;
+  const subscription = directoryChanges(path, recursive).subscribe({
+    next,
+    error(cause: unknown) {
+      if (opening) openingError = cause;
+      else onError(cause);
+    },
+  });
+  opening = false;
+  if (subscription.closed) throw openingError;
+  return subscription;
 }
 
 const REPO_FILE = /^(config|packed-refs|HEAD|refs\/heads\/.+|worktrees\/[^/]+\/HEAD)$/;
@@ -37,7 +53,7 @@ export const watchSpecs = async (root: string, repo: string): Promise<WatchSpec[
 
 export const projectOf = async (root: string): Promise<string> => {
   try {
-    return parseConfig(".warden/config.yaml", await readFile(join(root, ".warden/config.yaml"), "utf8")).project;
+    return await firstValueFrom(configuredProject(join(root, ".warden/config.yaml"), ".warden/config.yaml"));
   } catch (cause) {
     if (!(cause instanceof RecordError)) throw cause;
     return basename(root);
@@ -61,12 +77,12 @@ export interface Watched {
   repo: string;
   specs: WatchSpec[];
   open: Map<string, Detection>;
-  watchers: Map<string, FSWatcher>;
+  watchers: Map<string, Subscription>;
   changes: Set<string>;
   filesChanged: boolean;
   recordFound: Detection[];
   base?: string;
-  timer?: NodeJS.Timeout | undefined;
+  timer?: Subscription | undefined;
   scanning?: Promise<void> | undefined;
   again?: boolean;
 }
@@ -125,4 +141,4 @@ export const updateSettings = (rt: Runtime, next: WatchSettings): void => {
 
 export const saveState = (rt: Runtime): void => writeAtomic(stateFile(), `${JSON.stringify(rt.state)}\n`);
 
-export const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false);
+export const exists = (path: string): Promise<boolean> => firstValueFrom(watchTargetPresent(path));

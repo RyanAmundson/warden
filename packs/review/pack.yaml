@@ -44,7 +44,7 @@ practices:
         kind: runtime
         runs: [boundary]
         budgetMs: 120000
-        version: 3
+        version: 4
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/gate.js"'
         mustFail:
           test/a.test.mjs: |
@@ -61,7 +61,7 @@ capabilities:
   - id: change-review
     kind: skill
     serves: change
-    purpose: Review a change against its requirements.
+    purpose: Review a change against its requirements. For a committed comparison that exceeds the boundary deadline, run `warden review verify --base <base>` and require a passed result before briefing the reviewer.
     when: A change is ready for independent review.
     upholds: [review-gate-first]
     replaces: ["dispatching a reviewer before the gate passes", "reading a review report and choosing what to do by hand"]

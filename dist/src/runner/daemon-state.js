@@ -1,4 +1,7 @@
-import { access, readFile, realpath } from "node:fs/promises";
+import { firstValueFrom } from "rxjs";
+import { wallTime } from "./sources/clock.js";
+import { optionalRecordText } from "./sources/record-files.js";
+import { canonicalCheckout, legacyAuditPresent } from "./sources/watch-targets.js";
 import { join } from "node:path";
 import { RecordError } from "../records/load.js";
 import { commonDir, covers } from "./changed.js";
@@ -13,16 +16,6 @@ export const heartbeatFile = () => join(wardenHome(), "daemon", "heartbeat.json"
 export const stateFile = () => join(wardenHome(), "daemon", "state.json");
 const isRecord = (value) => typeof value === "object" && value !== null;
 const hasCode = (cause, code) => cause instanceof Error && "code" in cause && cause.code === code;
-const readOptional = async (file) => {
-    try {
-        return await readFile(file, "utf8");
-    }
-    catch (cause) {
-        if (hasCode(cause, "ENOENT"))
-            return undefined;
-        throw cause;
-    }
-};
 const parsed = (text) => {
     try {
         return JSON.parse(text);
@@ -33,7 +26,7 @@ const parsed = (text) => {
 };
 const isHeartbeat = (value) => isRecord(value) && typeof value.pid === "number" && typeof value.at === "string" && !Number.isNaN(Date.parse(value.at)) && typeof value.port === "number";
 export async function readHeartbeat() {
-    const text = await readOptional(heartbeatFile());
+    const text = await firstValueFrom(optionalRecordText(heartbeatFile()));
     if (text === undefined)
         return undefined;
     const value = parsed(text);
@@ -50,14 +43,15 @@ const alive = (pid) => {
         return hasCode(cause, "EPERM");
     }
 };
-export async function heartbeatProblem(now = Date.now()) {
+export async function heartbeatProblem(now) {
+    const sampledAt = now ?? await firstValueFrom(wallTime());
     const beat = await readHeartbeat();
     const file = heartbeatFile();
     if (beat === undefined)
         return `Warden's daemon is not running: ${file} is missing. Next action: ${START_DAEMON}`;
     if (beat === null)
         return `${file} does not hold a heartbeat. Next action: ${START_DAEMON}`;
-    const age = now - Date.parse(beat.at);
+    const age = sampledAt - Date.parse(beat.at);
     if (age < -SKEW_MS)
         return `Warden's daemon heartbeat is dated ${Math.round(-age / 1000)} s in the future, so the daemon did not write it. Next action: ${START_DAEMON}`;
     if (age > STALE_MS)
@@ -71,7 +65,7 @@ const isStateFile = (value) => isRecord(value) && isSection(value.roots) && isSe
 const unreadableState = (file, shape) => new RecordError(file, "", `is not ${shape}. Next action: delete ${file} and restart the daemon; it rebuilds the file from git and Evidence`);
 export async function readState() {
     const file = stateFile();
-    const text = await readOptional(file);
+    const text = await firstValueFrom(optionalRecordText(file));
     if (text === undefined)
         return { roots: {}, repos: {} };
     const value = parsed(text);
@@ -83,7 +77,7 @@ export async function readState() {
 }
 export const readAuditOnly = async () => {
     const legacy = join(wardenHome(), "daemon", "audit-only.json");
-    if (await access(legacy).then(() => true, () => false))
+    if (await firstValueFrom(legacyAuditPresent(legacy)))
         process.stderr.write(`Warden no longer reads ${legacy}. Next action: for each repository it lists, run warden enroll migrate <repo> --ref <ref> and warden enroll sign <repo> --ref <ref> --key <your trust key>, then delete ${legacy} and restart the daemon.\n`);
     return readEnrollments();
 };
@@ -94,7 +88,7 @@ export async function isAuditOnlyCheckout(root) {
     const repo = commonDir(root);
     for (const project of projects.values()) {
         try {
-            if (commonDir(await realpath(project.root)) === repo)
+            if (commonDir(await firstValueFrom(canonicalCheckout(project.root))) === repo)
                 return true;
         }
         catch (error) {

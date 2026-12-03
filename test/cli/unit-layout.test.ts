@@ -72,6 +72,7 @@ beforeAll(async () => {
   await write(".claude/settings.json", "{}\n");
   await write("README.md", "# Fixture\n");
   await write("AGENTS.md", "# Project commands\n");
+  await write("CLAUDE.md", "@AGENTS.md\n");
   await write("package.json", "{}\n");
   await symlink("port.ts", join(root, "api/src/alias.ts"));
   git("add", "-A");
@@ -91,12 +92,14 @@ const check = () => run("check", "--rule", "warden-unit-layout", "--tier", "boun
 it("checks the whole opted-in project, reports document and layout failures and accepts their corrections", async () => {
   const before = check();
   expect(before.status, before.stderr + before.stdout).toBe(0);
-  const invalid = ["docs/extra.markdown", "api/image.svg", "unowned/assets/data.json", "NOTES.md"];
+  const invalid = ["docs/extra.markdown", "api/image.svg", "unowned/assets/data.json", "NOTES.md", "api/CLAUDE.md"];
   try {
     await write("docs/extra.markdown", "# Repeated documentation\n");
     await write("api/image.svg", "<svg/>\n");
     await write("unowned/assets/data.json", "{}\n");
-    await write("NOTES.md", "# Root notes\n");
+    await write("NOTES.md", "@AGENTS.md\n");
+    await write("api/CLAUDE.md", "@AGENTS.md\n");
+    await write("CLAUDE.md", "@AGENTS.md\n\nExtra project instructions.\n");
     const child = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
     git("update-index", "--add", "--cacheinfo", `160000,${child},unowned-module`);
     await write("api/CONTRACT.md", "# Unit\n\n## Interfaces\n\n## Purpose\n");
@@ -111,11 +114,14 @@ it("checks the whole opted-in project, reports document and layout failures and 
       expect.objectContaining({ file: "api/image.svg", message: expect.stringContaining("outside the layout") }),
       expect.objectContaining({ file: "unowned/assets/data.json", message: expect.stringContaining("has no owning Unit") }),
       expect.objectContaining({ file: "NOTES.md", message: expect.stringContaining("has no owning Unit") }),
+      expect.objectContaining({ file: "api/CLAUDE.md", message: expect.stringContaining("already has a document") }),
+      expect.objectContaining({ file: "CLAUDE.md", message: expect.stringContaining("has no owning Unit") }),
       expect.objectContaining({ file: "unowned-module", message: expect.stringContaining("has no owning Unit") }),
     ]));
   } finally {
     git("update-index", "--force-remove", "--", "unowned-module");
     await Promise.all(invalid.map((file) => rm(join(root, file))));
+    await write("CLAUDE.md", "@AGENTS.md\n");
     await write("api/CONTRACT.md", doc);
     await rm(join(root, "docs/CONTRACT.md"), { force: true });
     const missing = check();

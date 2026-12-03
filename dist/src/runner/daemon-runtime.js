@@ -1,12 +1,31 @@
 import { gitLines } from "./changed-git.js";
-import { readFile, stat } from "node:fs/promises";
+import { firstValueFrom } from "rxjs";
+import { directoryChanges } from "./sources/directory-changes.js";
+import { configuredProject, watchTargetPresent } from "./sources/watch-targets.js";
 import { basename, dirname, join, resolve } from "node:path";
-import { RecordError, parseConfig } from "../records/load.js";
+import { RecordError } from "../records/load.js";
 import { stateFile } from "./daemon-state.js";
 import { claudeDir } from "./doctor.js";
 import { writeAtomic } from "./evidence.js";
 import { trustDir } from "./trust.js";
 import { writeWatchSettings } from "./watch-settings.js";
+export function subscribeToDirectory(path, recursive, next, onError) {
+    let opening = true;
+    let openingError;
+    const subscription = directoryChanges(path, recursive).subscribe({
+        next,
+        error(cause) {
+            if (opening)
+                openingError = cause;
+            else
+                onError(cause);
+        },
+    });
+    opening = false;
+    if (subscription.closed)
+        throw openingError;
+    return subscription;
+}
 const REPO_FILE = /^(config|packed-refs|HEAD|refs\/heads\/.+|worktrees\/[^/]+\/HEAD)$/;
 const named = (...names) => (name) => names.includes(name);
 export const gitPath = async (root, args) => resolve(root, (await gitLines(root, args)).join("\n").trim());
@@ -21,7 +40,7 @@ export const watchSpecs = async (root, repo) => [
 ];
 export const projectOf = async (root) => {
     try {
-        return parseConfig(".warden/config.yaml", await readFile(join(root, ".warden/config.yaml"), "utf8")).project;
+        return await firstValueFrom(configuredProject(join(root, ".warden/config.yaml"), ".warden/config.yaml"));
     }
     catch (cause) {
         if (!(cause instanceof RecordError))
@@ -36,4 +55,4 @@ export const updateSettings = (rt, next) => {
     rt.settings = next;
 };
 export const saveState = (rt) => writeAtomic(stateFile(), `${JSON.stringify(rt.state)}\n`);
-export const exists = (path) => stat(path).then(() => true, () => false);
+export const exists = (path) => firstValueFrom(watchTargetPresent(path));

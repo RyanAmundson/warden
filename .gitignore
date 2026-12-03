@@ -3,3 +3,4 @@ dist/*
 !dist/src
 !dist/eslint-plugin
 !dist/schema
+!dist/web

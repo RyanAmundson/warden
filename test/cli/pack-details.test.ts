@@ -51,6 +51,7 @@ practices:
     vi.stubEnv("WARDEN_TYPESAFE", undefined);
     vi.stubEnv("TYPESAFE_API_KEY", undefined);
     vi.stubEnv("WARDEN_TLC_JAR", undefined);
+    vi.stubEnv("HOME", root);
     const settings = await detailsResponse(root);
     expect(settings.packs).toContainEqual({ id: "custom", on: false, required: false });
     expect(settings.details).toBeDefined();

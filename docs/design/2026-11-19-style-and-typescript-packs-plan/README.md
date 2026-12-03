@@ -16,11 +16,13 @@ Evidence.
 **Tech Stack:** YAML records, ESLint 9.39.5 core rules and pack rules,
 `typescript` 5.9.3 through the `tsc` adapter, vitest 4.
 
-**Spec:** [`2026-11-19-style-and-typescript-packs-design.md`](2026-11-19-style-and-typescript-packs-design.md),
+**Spec:** [`../2026-11-19-style-and-typescript-packs-design/README.md`](../2026-11-19-style-and-typescript-packs-design/README.md),
 approved by Ryan on November 19, 2026, with every open question's
 recommendation.
 
-## Global Constraints
+## Implementation plan
+
+### Global Constraints
 
 - No source comments.
 - Exit codes: 0 pass, 1 violation, 2 usage or environment.
@@ -32,7 +34,7 @@ recommendation.
 - No new dependency.
 - Each Guardrail carries the design's help, harm, and miss telemetry signals as far as the existing Evidence kinds allow.
 
-## Plan-wide requirements: the builder checklist
+### Plan-wide requirements: the builder checklist
 
 Copied from the first-slice builder checklist. Check every item before you
 report a task.
@@ -46,7 +48,7 @@ report a task.
 7. No raised timeout, no loosened bench setting, no source comments.
 8. Lists of Guardrails or packs come from the loaded records, never a hand-written list.
 
-## Conventions
+### Conventions
 
 - Tests: `npx vitest run --maxWorkers=2 <file>`, affected files only. Each
   test sets `WARDEN_HOME` to a temp folder and writes only temp folders.
@@ -69,7 +71,7 @@ report a task.
 - The non-test glob, called `NON_TEST` below, is exactly
   `"!**/{*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**}"`.
 
-## Deferred engine gaps
+### Deferred engine gaps
 
 Version 1 needs none of these. Each one waits with the v2 Guardrails it
 blocks.
@@ -92,7 +94,7 @@ blocks.
 - **Not built in v1 at all:** SIG-2 to SIG-4 (signals Q1 (a)), UI-4,
   `typescript-index-signature-access` (Q2 (a): never).
 
-## Task order and parallel groups
+### Task order and parallel groups
 
 | Task | Owns these files | Waits on |
 |---|---|---|
@@ -116,7 +118,7 @@ Parallel waves, each in its own worktree:
 Task numbers follow the requested order, engine first. The waves are the
 run order.
 
-## Review Focus
+### Review Focus
 
 - **A bracketed collection scope.** With `[[]plugins]/**`, example and bench
   files must land under `[plugins]/`, not under a literal `[[]plugins]/`
@@ -141,7 +143,7 @@ run order.
 
 ---
 
-### Task 1: E1, conflicts resolve against every pack
+#### Task 1: E1, conflicts resolve against every pack
 
 **Files:**
 - Modify: `src/compiler/consistency.ts:43`, `:77-97`
@@ -191,7 +193,7 @@ Behavior:
 - [ ] **Step 5: Run** `npx tsc --noEmit`. Expected: exit 0.
 - [ ] **Step 6: Commit.**
 
-### Task 2: E2, conflicts need plain folder scopes
+#### Task 2: E2, conflicts need plain folder scopes
 
 **Files:**
 - Modify: `src/compiler/consistency.ts:27-37`, `:86-96`, and `CODES`
@@ -251,7 +253,7 @@ every Practice it names, whether or not the other pack is enabled:
 - [ ] **Step 5: Run** `npx tsc --noEmit`. Expected: exit 0.
 - [ ] **Step 6: Commit.**
 
-### Task 3: E3, no backslash in a pack glob
+#### Task 3: E3, no backslash in a pack glob
 
 **Files:**
 - Modify: `src/records/load.ts` (`parseConfig`, `readPack`)
@@ -304,7 +306,7 @@ backslash is removed.
 - [ ] **Step 5: Run** `npx tsc --noEmit`. Expected: exit 0.
 - [ ] **Step 6: Commit.**
 
-### Task 4: E5 slice, flag prerequisites and options errors
+#### Task 4: E5 slice, flag prerequisites and options errors
 
 **Files:**
 - Modify: `src/adapters/tsc.ts:38-45`, `:108-118`
@@ -340,7 +342,7 @@ backslash is removed.
 - [ ] **Step 5: Run** `npx tsc --noEmit`. Expected: exit 0.
 - [ ] **Step 6: Commit.**
 
-### Task 5: Pack `typescript`
+#### Task 5: Pack `typescript`
 
 **Files:**
 - Create: `packs/typescript/pack.yaml`
@@ -418,7 +420,7 @@ Examples. Each `mustFail` breaks only its own Guardrail:
   Expected: PASS.
 - [ ] **Step 6: Commit.**
 
-### Task 6: Pack `rxjs-declarative`
+#### Task 6: Pack `rxjs-declarative`
 
 **Files:**
 - Create: `packs/rxjs-declarative/pack.yaml`, `packs/rxjs-declarative/eslint.js`
@@ -500,7 +502,7 @@ and `readonly open$ = this.#open.asObservable();`.
   Expected: PASS.
 - [ ] **Step 6: Commit.**
 
-### Task 7: Pack `signals` and the conflict pair
+#### Task 7: Pack `signals` and the conflict pair
 
 **Files:**
 - Create: `packs/signals/pack.yaml`
@@ -558,7 +560,7 @@ Examples are the design's SIG-1 must-fail and must-pass.
   Expected: PASS.
 - [ ] **Step 6: Commit.**
 
-### Task 8: Pack `declarative-ui`
+#### Task 8: Pack `declarative-ui`
 
 **Files:**
 - Create: `packs/declarative-ui/pack.yaml`
@@ -610,11 +612,11 @@ Examples are the design's UI-1 to UI-3 must-fail and must-pass sources.
   Expected: PASS.
 - [ ] **Step 6: Commit.**
 
-### Task 9: All four packs together, and their Evidence
+#### Task 9: All four packs together, and their Evidence
 
 **Files:**
 - Create: `test/style-packs.test.ts`
-- Modify: `docs/design/2026-11-19-style-and-typescript-packs-design.md`, a
+- Modify: `docs/design/2026-11-19-style-and-typescript-packs-design/README.md`, a
   new last section
 
 **Interfaces:**
@@ -644,7 +646,7 @@ Examples are the design's UI-1 to UI-3 must-fail and must-pass sources.
   about each.
 - [ ] **Step 4: Commit.**
 
-## Release proof (controller, not a task)
+### Release proof (controller, not a task)
 
 1. Run `npm run build:dist`, then confirm `git status` shows no dist drift
    after commit.
@@ -659,7 +661,7 @@ Examples are the design's UI-1 to UI-3 must-fail and must-pass sources.
    `mustFail` and its `mustPass`. Expected: exit 1, then exit 0.
 5. Record the commands and exit codes in the plan's bead.
 
-## Design gaps found while planning
+### Design gaps found while planning
 
 1. **Five TS-1 flags ship, not four.** The version split says "four mapped
    flags", but Q2 (a) ships exact optional properties now. All five flags

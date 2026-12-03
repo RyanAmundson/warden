@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 const wardenRoot = resolve(import.meta.dirname, "../..");
 const scratch = mkdtempSync(join(tmpdir(), "warden-web-app-"));
 const source = readFileSync(join(wardenRoot, "web/app.js"), "utf8").replace(/from "(\.\/[^"]+)"/g, (_, path: string) =>
-  `from ${JSON.stringify(pathToFileURL(join(wardenRoot, "web", path)).href)}`);
+  `from ${JSON.stringify(pathToFileURL(join(wardenRoot, path === "./heartbeat.js" ? "dist/web" : "web", path)).href)}`);
 let copies = 0;
 
 class FakeSource {
@@ -252,6 +252,16 @@ it("shows the lost state when the daemon stops answering fetches", async () => {
   up = false;
   es.fire("evidence", JSON.stringify({ project: "warden" }));
   await vi.advanceTimersByTimeAsync(300);
+  expect(html).toContain("stopped answering");
+});
+
+it("refreshes heartbeat age on an event and freezes only after the stale threshold", async () => {
+  const es = await boot("/");
+  await vi.advanceTimersByTimeAsync(20_000);
+  es.fire("heartbeat", JSON.stringify({ at: new Date().toISOString() }));
+  await vi.advanceTimersByTimeAsync(health.staleAfterMs);
+  expect(html).not.toContain("stopped answering");
+  await vi.advanceTimersByTimeAsync(1_000);
   expect(html).toContain("stopped answering");
 });
 

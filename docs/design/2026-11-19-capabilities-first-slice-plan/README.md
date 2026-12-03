@@ -19,12 +19,14 @@ prints one next action.
 **Tech Stack:** TypeScript on Node 25, `commander` 12, `ajv` 8, `yaml` 2,
 vitest 4. No new dependency.
 
-**Spec:** [`2026-11-18-warden-guardrail-framework-design.md`](2026-11-18-warden-guardrail-framework-design.md),
+**Spec:** [`../2026-11-18-warden-guardrail-framework-design/README.md`](../2026-11-18-warden-guardrail-framework-design/README.md),
 section "Capabilities: skills and tools", approved by Ryan on November 18,
 2026, and Ryan's notes of November 19, 2026. Source process: the first-slice
 files `review-triage.md`, `builder-checklist.md`, and `pre-review-gate.sh`.
 
-## Rulings for Ryan to check
+## Implementation plan
+
+### Rulings for Ryan to check
 
 Each one is repeated where it applies, marked "Ruling".
 
@@ -51,7 +53,7 @@ Each one is repeated where it applies, marked "Ruling".
 21. Finding kinds and actions are string unions, matching `Kind` in `src/records/types.ts`.
 22. The `review` pack is not enabled in Warden's own `.warden/config.yaml` in this slice. The previous release checks this repository and does not know the pack, so enabling it waits for the release that ships it.
 
-## Deferred, and why
+### Deferred, and why
 
 - **Harness deny rules for `replaces`.** The field is recorded and rendered in the skill. The change review replaces a process step, not a shell command a deny rule can match.
 - **Skill scenario tests.** A scenario needs an agent run. Ruling 5's command check is the slice's proxy.
@@ -61,7 +63,7 @@ Each one is repeated where it applies, marked "Ruling".
 - **`warden where <purpose>`, `warden new skill|tool`, and the "no unregistered tools" structure Guardrail.** They need the Unit and structure records, which do not exist yet.
 - **Review Evidence.** Findings could feed the learning layer later. Nothing reads them yet.
 
-## Global Constraints
+### Global Constraints
 
 - Exit codes: 0 pass, 1 violation, 2 usage or environment.
 - Every failure ends in exactly one `Next action:`, and a test runs that action and proves it clears the failure.
@@ -71,7 +73,7 @@ Each one is repeated where it applies, marked "Ruling".
 - Warden writes only its own `.warden/` folder in a project. The gate's scratch worktree lives in the OS temporary folder and is removed on every exit path.
 - No new dependency.
 
-### Builder checklist
+#### Builder checklist
 
 Copied from `builder-checklist.md`. Check every item before you report a task.
 
@@ -84,7 +86,7 @@ Copied from `builder-checklist.md`. Check every item before you report a task.
 7. No raised timeout, no loosened bench setting, no source comments.
 8. Lists of Guardrails, packs, or Capabilities come from the loaded records, never a hand-written list.
 
-### Per-task closing steps
+#### Per-task closing steps
 
 Every task ends with these, after its own steps:
 
@@ -93,7 +95,7 @@ Every task ends with these, after its own steps:
 - `npm run build:dist`, then stage `dist/` with the source.
 - Commit with subject `<what is true now>`. Never `--no-verify`.
 
-## Review Focus
+### Review Focus
 
 The inputs no task's main tests cover that are most likely to bite. Each has
 its test in the named task.
@@ -106,7 +108,7 @@ its test in the named task.
 
 ---
 
-### Task 1: Capability records load and are checked for consistency
+#### Task 1: Capability records load and are checked for consistency
 
 **Files:**
 - Modify: `schema/records.schema.json` (add `$defs/capability`; add optional `capabilities` to `$defs/pack`)
@@ -184,7 +186,7 @@ Same command. Expected: PASS.
 
 ---
 
-### Task 2: Compile emits a locked skill for each skill Capability
+#### Task 2: Compile emits a locked skill for each skill Capability
 
 **Files:**
 - Create: `src/compiler/skills.ts`
@@ -280,7 +282,7 @@ Same command, after `npm run build:dist` (the command check runs `bin/warden.js`
 
 ---
 
-### Task 3: cmd Guardrails see the base and their pack settings
+#### Task 3: cmd Guardrails see the base and their pack settings
 
 **Files:**
 - Modify: `src/adapters/types.ts` (`RunContext`)
@@ -340,7 +342,7 @@ Same command. Expected: PASS, with every existing test in those files still pass
 
 ---
 
-### Task 4: Review findings are classified by kind and triaged to one next action
+#### Task 4: Review findings are classified by kind and triaged to one next action
 
 **Files:**
 - Create: `src/review/findings.ts`
@@ -429,7 +431,7 @@ Same command. Expected: PASS.
 
 ---
 
-### Task 5: The superpowers review adapter compiles the rule to the reviewer's invocation and normalizes its report
+#### Task 5: The superpowers review adapter compiles the rule to the reviewer's invocation and normalizes its report
 
 **Files:**
 - Create: `src/review/adapter.ts`
@@ -437,7 +439,7 @@ Same command. Expected: PASS.
 - Modify: `src/compiler/consistency.ts` (code `unknown-review-adapter`)
 - Create: `test/review/conformance.ts`
 - Test: `test/review/superpowers.test.ts`
-- Create: `test/fixtures/review/superpowers/report-fail.md`, `test/fixtures/review/superpowers/expected-fail.json`
+- Create: `test/fixtures/review/superpowers/report-fail.txt`, `test/fixtures/review/superpowers/expected-fail.json`
 
 **Interfaces:**
 - Consumes: `RawFinding` (Task 4), `Capability` and `ReviewRule` (Task 1).
@@ -512,7 +514,7 @@ which asserts both directions for any adapter:
 - inbound: `normalize(report, scope)` deep-equals `expected`.
 
 In `test/review/superpowers.test.ts`:
-- `superpowers-review passes the conformance harness`: with `report-fail.md` (three findings: one Important with `Earlier: 1`, one Minor with `Reproduces on: base`, one Environment) and `expected-fail.json`.
+- `superpowers-review passes the conformance harness`: with `report-fail.txt` (three findings: one Important with `Earlier: 1`, one Minor with `Reproduces on: base`, one Environment) and `expected-fail.json`.
 - `a report filled from REPORT_SHAPE normalizes to what was filled`: build a report by filling the shape for two findings; `normalize` returns them field for field.
 - `CRLF and surrounding prose parse the same`.
 - `a report for another head is one environment finding`.
@@ -537,7 +539,7 @@ Same command. Expected: PASS.
 
 ---
 
-### Task 6: `warden review brief` and `warden review triage`
+#### Task 6: `warden review brief` and `warden review triage`
 
 **Files:**
 - Create: `src/cli/review.ts`
@@ -612,7 +614,7 @@ Same command. Expected: PASS.
 
 ---
 
-### Task 7: The `review` pack: the pre-review gate and the change-review Capability, end to end
+#### Task 7: The `review` pack: the pre-review gate and the change-review Capability, end to end
 
 **Files:**
 - Create: `packs/review/pack.yaml`
@@ -698,7 +700,7 @@ and confirm Warden's own check still passes with `review` not enabled (Ruling 22
 
 ---
 
-## After the slice
+### After the slice
 
 - Release Warden, then enable `review` in Warden's own `.warden/config.yaml` with `build: { command: "npm run -s build:dist", output: "dist/src" }`, and link `.claude/skills/change-review`. This replaces `pre-review-gate.sh` and the hand triage in the next build.
 - File one task per deferred item above.

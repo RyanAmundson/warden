@@ -35,7 +35,7 @@ packs:
   - id: performance
     paths: ["src/runner/daemon*.ts", "src/cli/daemon*.ts"]
   - id: plugin-compliance
-    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+    paths: ["**/*"]
   - id: principles
     settings:
       generatedPaths: [packs/proofs/cases.js]
@@ -53,15 +53,102 @@ packs:
   - id: signals
     paths: ["web/**"]
   - id: tla
-    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+    settings: { model: models/review/ReviewRound }
+    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs", "models/review/**"]
   - id: tool-registration
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: typescript
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: unit-layout
-    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+    paths: ["**/*"]
 tierBudgetMs:
   edit: 2000
   commit: 10000
   boundary: 120000
 loopBreakerRepeats: 3
+unitKinds:
+  project:
+    document: README.md
+    sections:
+      - "Warden never blocks"
+      - "Install"
+      - "Upgrade a project from Warden 0.1.7 or earlier"
+      - "Review a GitHub pull request"
+      - "Inspect learning evidence"
+      - "Check output-only folders"
+      - "Configure a System One decision Guardrail"
+      - "Resolve a conflict in .warden/baseline.json"
+      - "Sign changes to .warden"
+      - "Claude Code plugin"
+      - "Codex plugin"
+      - "Read your project's published audit"
+      - "Publish an external check"
+      - "Unit records"
+      - "Module Guardrails"
+      - "Check plugin compliance"
+      - "Git pre-commit hook"
+      - "Audit mode"
+      - "Advisory checks"
+      - "Check for blocking calls"
+      - "Enroll a project from outside"
+      - "Daemon"
+      - "Release"
+  review-history:
+    document: README.md
+    sections: ["Record a round", "Interfaces"]
+  change-video-pack:
+    document: README.md
+    sections: ["Record a change", "Where recordings live", "Limits"]
+  generators-pack:
+    document: README.md
+    sections: ["Declare the project's generators", "What the checks report", "Mark a generated region"]
+  idempotency-pack:
+    document: README.md
+    sections: ["Write an operation spec", "What the check proves"]
+  machines-pack:
+    document: README.md
+    sections: ["Declare the machine", "Check observed transitions"]
+  proofs-pack:
+    document: README.md
+    sections: ["Setup", "Write the proofs", "Bind the model to the code"]
+  tla-pack:
+    document: README.md
+    sections: ["Configure TLC", "Check the model"]
+  font-collection:
+    document: README.md
+    sections: ["Sources and licensing"]
+  audit-skill:
+    document: SKILL.md
+    sections: ["Find published findings"]
+  implementation-plan:
+    document: README.md
+    sections: ["Implementation plan"]
+  design-record:
+    document: README.md
+    sections: ["Design record"]
+units:
+  - { id: warden, kind: project, folder: . }
+  - { id: review-history, kind: review-history, folder: src/review, publicEntry: history.ts }
+  - { id: change-video-pack, kind: change-video-pack, folder: packs/change-video }
+  - { id: generators-pack, kind: generators-pack, folder: packs/generators }
+  - { id: idempotency-pack, kind: idempotency-pack, folder: packs/idempotency }
+  - { id: machines-pack, kind: machines-pack, folder: packs/machines }
+  - { id: proofs-pack, kind: proofs-pack, folder: packs/proofs }
+  - { id: tla-pack, kind: tla-pack, folder: packs/tla }
+  - { id: dashboard-fonts, kind: font-collection, folder: web/fonts }
+  - { id: main-audit, kind: audit-skill, folder: skills/main-audit }
+  - { id: record-architecture-pack-v1-plan, kind: implementation-plan, folder: docs/design/2026-11-18-architecture-pack-v1-plan }
+  - { id: record-collection-folders-pack, kind: design-record, folder: docs/design/2026-11-18-collection-folders-pack }
+  - { id: record-folder-json-pack, kind: design-record, folder: docs/design/2026-11-18-folder-json-pack }
+  - { id: record-performance-tracking, kind: design-record, folder: docs/design/2026-11-18-performance-tracking }
+  - { id: record-principles-pack-v1-plan, kind: implementation-plan, folder: docs/design/2026-11-18-principles-pack-v1-plan }
+  - { id: record-warden-architecture-pack-design, kind: design-record, folder: docs/design/2026-11-18-warden-architecture-pack-design }
+  - { id: record-warden-first-slice, kind: implementation-plan, folder: docs/design/2026-11-18-warden-first-slice }
+  - { id: record-warden-guardrail-framework-design, kind: design-record, folder: docs/design/2026-11-18-warden-guardrail-framework-design }
+  - { id: record-warden-principles-pack-design, kind: design-record, folder: docs/design/2026-11-18-warden-principles-pack-design }
+  - { id: record-capabilities-first-slice-plan, kind: implementation-plan, folder: docs/design/2026-11-19-capabilities-first-slice-plan }
+  - { id: record-style-and-typescript-packs-design, kind: design-record, folder: docs/design/2026-11-19-style-and-typescript-packs-design }
+  - { id: record-style-and-typescript-packs-plan, kind: implementation-plan, folder: docs/design/2026-11-19-style-and-typescript-packs-plan }
+  - { id: record-warden-review-history, kind: design-record, folder: docs/design/2026-11-19-warden-review-history }
+  - { id: record-plugin-compliance-pack-design, kind: design-record, folder: docs/design/2026-11-25-plugin-compliance-pack-design }
+  - { id: record-switch-on-design, kind: design-record, folder: docs/design/2026-11-30-switch-on-design }

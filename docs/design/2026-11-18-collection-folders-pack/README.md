@@ -3,7 +3,9 @@
 A collection is a folder with a bracketed name, such as `[services]`. It is an
 array: it holds item folders of one kind. Every other folder is an object.
 
-## Practices
+## Design record
+
+### Practices
 
 | Practice | Guardrail | Fails on |
 |---|---|---|
@@ -14,7 +16,7 @@ array: it holds item folders of one kind. Every other folder is an object.
 
 Each failure names one file, says what is wrong there, and gives one "Do this" line.
 
-## Decisions (Ryan, November 18, 2026)
+### Decisions (Ryan, November 18, 2026)
 
 - A collection holds only folders. Single-file items are deviations.
 - "Items are one type" uses a same-shape check: every item has the same
@@ -32,7 +34,7 @@ Each failure names one file, says what is wrong there, and gives one "Do this" l
 - Plural is approximated: the last word ends in `s`. `[lib]`, `[delivery]`,
   and `[timeline]` fail.
 
-## How the Guardrails run
+### How the Guardrails run
 
 Each Guardrail is an `fs` Guardrail of kind `lint`, whose check ships in
 `packs/collection-folders/fs.js`. `warden check` runs it over every file in
@@ -48,7 +50,7 @@ existing deviations file by file:
   path order.
 - An item that differs in shape is reported on its first file.
 
-## Limits
+### Limits
 
 - A collection or an item is anchored to its first file. When a file sorts
   before the anchor, the baselined entry moves to the new file and counts as a

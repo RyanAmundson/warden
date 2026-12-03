@@ -81,6 +81,12 @@ cover, such as other widths, empty states, or error states.`)
 }
 
 function reviewRounds(review: Command): void {
+  review.command("verify").description("check every changed test in a committed comparison with a separate deadline per build and test file, and print the JSON result")
+    .requiredOption("--base <ref>", "the trusted base to compare with this checkout's clean HEAD")
+    .action(async (o: { base: string }) => {
+      const { runReviewVerify } = await import("./review-verify.js");
+      await runReviewVerify(root(), findWardenRoot(), o.base);
+    });
   reviewFlags(review.command("brief").description("print the reviewer's full invocation as JSON"))
     .option("--previous <file>", "the triage JSON of the previous round")
     .action(async (o: Partial<ReviewOptions>) => {

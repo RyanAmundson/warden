@@ -15,7 +15,9 @@ host application and ran 17 rows against one plugin folder. The pack reads
 nothing of an app: only the plugin's folder and the SDK package the plugin has
 installed.
 
-## What the pack is
+## Design record
+
+### What the pack is
 
 - The SDK's plugin contract is the pack's domain, the way Lean is the proofs
   pack's domain: `definePlugin`, the manifest's shape, the reserved `host`
@@ -33,7 +35,7 @@ installed.
   tool. The `fs:` adapter hands it file text and the TypeScript parser; the
   new `module:` adapter also hands it a module's exports.
 
-## How a plugin author runs it
+### How a plugin author runs it
 
 ```bash
 warden check --tier boundary --base main
@@ -53,7 +55,7 @@ A clean run prints nothing and records `pass` for all 17 rules, which
 `FAIL plugins/notes/main/main.ts:12  pq-logs-1`. Add `--rule pq-sdk-2` to run
 one row.
 
-## Settings
+### Settings
 
 ```yaml
 packs:
@@ -84,7 +86,7 @@ import aliases, its plugin package prefix, its legacy bridges, its extra world
 modules, its command-line folders, its story file patterns, and its archive
 folders are settings too.
 
-## The 17 rows
+### The 17 rows
 
 Eight rows are decided from the plugin's source files. They run as `fs:`
 Guardrails and parse each file with the TypeScript parser that the adapter
@@ -136,7 +138,7 @@ Each row keeps the old check's logic, with these changes:
 - PQ-interop.11's finding for an unrecorded contract prints the entry to add,
   so no recording command is needed.
 
-## The module adapter
+### The module adapter
 
 `module:` is a Warden adapter, not pack code, so any pack can use it. It is
 the `fs:` adapter's input plus `load(file)`:
@@ -155,7 +157,7 @@ the `fs:` adapter's input plus `load(file)`:
   because loading runs the module's code. The check itself still runs in the
   sandbox.
 
-## How the ratchet becomes a Warden baseline
+### How the ratchet becomes a Warden baseline
 
 Warden's `.warden/baseline.json` holds counts per Guardrail and per file:
 
@@ -173,7 +175,7 @@ PQ-interop.11's record of published contracts is not a gap count. It is the
 plugin's statement of what it published, so it stays in the plugin folder, in
 `contracts.lock.json`, an object of `"<id>@<major>": { "<part>": "<fingerprint>" }`.
 
-## What stays in the app
+### What stays in the app
 
 The replaced check ran five steps besides compliance. They all read the app's
 configuration, so they stay app gates:
@@ -186,7 +188,7 @@ configuration, so they stay app gates:
 | lint | applies the app's own lint rules |
 | strict types (PQ-types.1) | the app's strict TypeScript profile for certification |
 
-## Decisions (Ryan, November 25, 2026)
+### Decisions (Ryan, November 25, 2026)
 
 1. **How the manifest rows get the manifest.** Ryan: "It needs to follow
    Warden's pack rules. They're normalized definitions, and then an adapter is
@@ -198,7 +200,7 @@ configuration, so they stay app gates:
 3. **Contract record.** `contracts.lock.json` in each plugin folder.
 4. **App gates.** None of the five other steps move.
 
-## Evidence
+### Evidence
 
 - `test/plugin-compliance-pack.test.ts` runs every Guardrail's must-pass and
   must-fail example, and checks the exact findings of each row on sample
@@ -211,7 +213,7 @@ configuration, so they stay app gates:
   contract fingerprint. Seeding the baseline, adding one gap, and fixing one
   gap behaved as described above.
 
-## Limits
+### Limits
 
 - Loading `plugin.ts` runs the plugin's declaration module and what it
   imports. `main` and `renderer` stay unloaded when they are lazy imports.

@@ -1,0 +1,134 @@
+import { spawn } from "node:child_process";
+import { Worker } from "node:worker_threads";
+import { Observable } from "rxjs";
+
+export interface Spawned {
+  stdout: string;
+  stderr: string;
+  output: string;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  killed: boolean;
+  ms: number;
+}
+
+export interface SpawnOptions {
+  cwd: string;
+  budgetMs: number | undefined;
+  env: Record<string, string>;
+  signal: AbortSignal | undefined;
+}
+
+const codeOf = (cause: unknown): unknown => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
+
+const commandEnvironment = (overrides: SpawnOptions["env"]): NodeJS.ProcessEnv => {
+  const env = { ...process.env };
+  delete env.WARDEN_BASE;
+  delete env.WARDEN_PACK_DIR;
+  delete env.WARDEN_SETTINGS;
+  delete env.WARDEN_CHECK_PATHS;
+  return { ...env, ...overrides };
+};
+
+const killGroup = (pid: number | undefined): void => {
+  if (pid === undefined) return;
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch (cause) {
+    if (codeOf(cause) !== "ESRCH") throw cause;
+  }
+};
+
+export const commandExecution = (file: string, args: string[], shell: boolean, options: SpawnOptions): Observable<Spawned> =>
+  new Observable((subscriber) => {
+    options.signal?.throwIfAborted();
+    const start = performance.now();
+    const child = spawn(file, args, { cwd: options.cwd, shell, env: commandEnvironment(options.env), detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let output = "";
+    let killed = false;
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString();
+      output += chunk.toString();
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+      output += chunk.toString();
+    });
+    const timer =
+      options.budgetMs === undefined
+        ? undefined
+        : setTimeout(() => {
+            killed = true;
+            killGroup(child.pid);
+          }, options.budgetMs);
+    let closed = false;
+    const abort = (): void => subscriber.error(options.signal?.reason);
+    options.signal?.addEventListener("abort", abort, { once: true });
+    child.on("error", (err) => {
+      subscriber.error(err);
+    });
+    child.on("close", (code, exitSignal) => {
+      closed = true;
+      subscriber.next({ stdout, stderr, output, code, signal: exitSignal, killed, ms: performance.now() - start });
+      subscriber.complete();
+    });
+    return () => {
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", abort);
+      if (!closed) killGroup(child.pid);
+    };
+  });
+
+const BOOT = [
+  'const { workerData } = require("node:worker_threads");',
+  "process.cwd = () => workerData.cwd;",
+  "process.argv[1] = workerData.script;",
+  'import(require("node:url").pathToFileURL(workerData.script).href);',
+].join("\n");
+
+export const workerExecution = (words: string[], options: SpawnOptions): Observable<Pick<Spawned, "output" | "code" | "killed" | "ms">> =>
+  new Observable((subscriber) => {
+    options.signal?.throwIfAborted();
+    const start = performance.now();
+    const script = words[0];
+    const argv = words.slice(1);
+    const w = new Worker(BOOT, { eval: true, argv, env: commandEnvironment(options.env), stdout: true, stderr: true, workerData: { script, cwd: options.cwd } });
+    let output = "";
+    let killed = false;
+    const collect = (chunk: Buffer): void => {
+      output += chunk.toString();
+    };
+    w.stdout.on("data", collect);
+    w.stderr.on("data", collect);
+    w.on("error", (cause: Error) => collect(Buffer.from(`${cause.stack ?? cause.message}\n`)));
+    const stop = (): void => {
+      w.unref();
+      void w.terminate();
+    };
+    const timer =
+      options.budgetMs === undefined
+        ? undefined
+        : setTimeout(() => {
+            killed = true;
+            stop();
+          }, options.budgetMs);
+    let exited = false;
+    const abort = (): void => subscriber.error(options.signal?.reason);
+    options.signal?.addEventListener("abort", abort, { once: true });
+    const ended = Promise.all([new Promise((r) => w.stdout.on("end", r)), new Promise((r) => w.stderr.on("end", r))]);
+    w.on("exit", (code) => {
+      exited = true;
+      clearTimeout(timer);
+      void ended.then(() => {
+        subscriber.next({ output, code, killed, ms: performance.now() - start });
+        subscriber.complete();
+      });
+    });
+    return () => {
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", abort);
+      if (!exited) stop();
+    };
+  });

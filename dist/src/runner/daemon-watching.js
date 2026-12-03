@@ -1,22 +1,22 @@
-import { watch } from "node:fs";
+import { firstValueFrom } from "rxjs";
 import { join } from "node:path";
-import { setImmediate as yieldToEvents } from "node:timers/promises";
+import { afterDelay, nextEventLoopTurn } from "./sources/clock.js";
 import { commonDir, worktrees } from "./changed.js";
 import { discoverRoots } from "./daemon-alerts.js";
 import { scanRoot } from "./daemon-findings.js";
 import { heartbeatFile, now } from "./daemon-state.js";
-import { active, exists, isPaused, projectOf, saveState, watchSpecs } from "./daemon-runtime.js";
+import { active, exists, isPaused, projectOf, saveState, subscribeToDirectory, watchSpecs } from "./daemon-runtime.js";
 import { appendEvidence, writeAtomic } from "./evidence.js";
 const SELF_CHECK_MARKER = ".warden-self-check";
 const key = (d) => `${d.root ?? ""}\0${d.file ?? ""}\0${d.detail ?? ""}`;
 export const schedule = (rt, w) => {
     if (!active(rt, w))
         return;
-    clearTimeout(w.timer);
-    w.timer = setTimeout(() => {
+    w.timer?.unsubscribe();
+    w.timer = afterDelay(rt.debounce).subscribe(() => {
         w.timer = undefined;
         void scan(rt, w);
-    }, rt.debounce);
+    });
 };
 const ensureWatchers = async (rt, w) => {
     const had = w.watchers.size;
@@ -27,16 +27,14 @@ const ensureWatchers = async (rt, w) => {
             return false;
         if (w.watchers.has(spec.path))
             continue;
-        const watcher = watch(spec.path, { recursive: spec.recursive }, (_event, name) => {
+        const watcher = subscribeToDirectory(spec.path, spec.recursive, ({ name }) => {
             if (spec.accept !== undefined && (name === null || !spec.accept(name)))
                 return;
             if (spec.changes === true && name !== null && !name.includes(".warden-tmp-"))
                 w.changes.add(`.warden/${name}`);
             w.filesChanged = true;
             schedule(rt, w);
-        });
-        watcher.on("error", () => {
-            watcher.close();
+        }, () => {
             w.watchers.delete(spec.path);
             w.filesChanged = true;
             schedule(rt, w);
@@ -65,7 +63,7 @@ const settleFindings = (rt, w, found) => {
 const scanOnce = async (rt, w) => {
     if (!active(rt, w))
         return;
-    await yieldToEvents();
+    await firstValueFrom(nextEventLoopTurn());
     if (!active(rt, w))
         return;
     const present = await exists(w.root);
@@ -103,10 +101,10 @@ export const scan = (rt, w) => {
     return w.scanning;
 };
 export const drop = (rt, w) => {
-    clearTimeout(w.timer);
+    w.timer?.unsubscribe();
     w.timer = undefined;
     for (const watcher of w.watchers.values())
-        watcher.close();
+        watcher.unsubscribe();
     rt.projects.delete(w.root);
     delete rt.state.roots[w.root];
     saveState(rt);

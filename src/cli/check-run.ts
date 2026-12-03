@@ -257,7 +257,7 @@ const groupNote = (live: Live, groups: { n: number }, files: string[]) => (adapt
 const runContext = (s: Ready, onGroup: NonNullable<RunContext["onGroup"]>): RunContext => {
   const { working } = s;
   const locked = working === undefined ? {} : { lockedTscConfig: { generated: working.generated[GENERATED_TSCONFIG], sources: Object.fromEntries(Object.entries(working.sources).filter(([name]) => name.startsWith(TSC_CONFIG_SOURCE))) } };
-  return { root: s.root, generatedDir: join(s.root, ".warden/generated"), base: s.base, mergeBase: s.mergeBase, isolate: true, onGroup, ...locked };
+  return { root: s.root, generatedDir: join(s.root, ".warden/generated"), base: s.base, comparisonCommit: s.comparison.commit, mergeBase: s.mergeBase, isolate: true, onGroup, ...locked };
 };
 
 const coverageRulesOf = (s: Ready, guardrails: Guardrail[]): Set<string> => {
@@ -273,7 +273,9 @@ export const execute = async (s: Ready, plan: Plan, scope: Scope): Promise<Execu
   const lockSha = sha256(readFileSync(join(root, LOCK_PATH)));
   const coverageRules = coverageRulesOf(s, plan.guardrails);
   const beforeCoverage = coverageRules.size === 0 ? undefined : cleanHead(root);
-  const ran = await runCached({ set: s.set, gs: plan.guardrails, scanned: scope.scanned, shas, ctx: runContext(s, groupNote(live, groups, scope.scanned)), project, lockSha, warden: running, tier: live.tier });
+  const ctx = runContext(s, groupNote(live, groups, scope.scanned));
+  if (s.opts.paths !== undefined) ctx.checkPaths = scope.scanned;
+  const ran = await runCached({ set: s.set, gs: plan.guardrails, scanned: scope.scanned, shas, ctx, project, lockSha, warden: running, tier: live.tier });
   const blobs = [...scope.absent, ...scope.inherited];
   const blobPaths = blobs.map((b) => b.path);
   const blobsJudged = await judgeBlobs({ root, set: s.set, gs: scope.blobRules, blobs, ctx: runContext(s, groupNote(live, groups, blobPaths)) });

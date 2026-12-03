@@ -2,7 +2,9 @@
 
 Status: approved by Ryan, November 18, 2026, with the boundary and signing key left open.
 
-## Intent
+## Design record
+
+### Intent
 
 Ryan lets coding agents (Claude Code, Codex) work in his repositories with
 little supervision. Agents repeatedly do three things that rules written as
@@ -17,7 +19,7 @@ Warden is a development environment that makes those moves fail
 deterministically, explains every failure, and learns which of its own rules
 earn their place. It is a standalone, reusable tool.
 
-## Goals
+### Goals
 
 - Every rule is data in one normalized source. A compiler turns that source
   into the configurations that existing tools already enforce.
@@ -34,7 +36,7 @@ earn their place. It is a standalone, reusable tool.
 - A coverage report shows each practice, its guardrails, their kind, their
   strength, and their measured confidence.
 
-## Non-goals
+### Non-goals
 
 - Formal proofs in Lean. Nothing in the target repositories needs proofs of
   mathematics, and the cost would exceed every other layer combined.
@@ -44,7 +46,7 @@ earn their place. It is a standalone, reusable tool.
 - Rewriting a project's existing check scripts in the first version.
   They are registered as guardrails as they are.
 
-## Anti-goals
+### Anti-goals
 
 Warden fails, even if it technically works, when:
 
@@ -55,7 +57,7 @@ Warden fails, even if it technically works, when:
 - Warden's own files spread across the consuming repository instead of living
   in one folder named for the tool.
 
-## The model: seven record types
+### The model: seven record types
 
 | Record | Holds | Example |
 |---|---|---|
@@ -75,7 +77,7 @@ Guardrail `kind` is one of `lint`, `type`, `model`, `runtime`, `review`, or
 (git hook), and `boundary` (the final check, see
 [Open decisions](#open-decisions)).
 
-### Example record
+#### Example record
 
 ```yaml
 id: no-suppressions
@@ -91,7 +93,7 @@ guardrails:
     mustPass: fixtures/clean.ts
 ```
 
-## Structure: folders and documentation
+### Structure: folders and documentation
 
 With comments banned, documentation needs one home that anyone can find
 without searching. Unit records give every system that home, and they drive
@@ -139,7 +141,7 @@ per Unit kind (for example `CONTRACT.md`). Nothing else documents that Unit.
 `warden new unit` scaffolds the folder, the document with its required
 sections, and the Unit record together.
 
-## Capabilities: skills and tools
+### Capabilities: skills and tools
 
 Agents break rules most often by building their own way to do something the
 environment already does. Capability records list everything an agent may use,
@@ -171,7 +173,7 @@ commands, and what ad-hoc actions it replaces.
 - `warden new skill` and `warden new tool` scaffold the record, the files, and
   the test together.
 
-## Principles pack
+### Principles pack
 
 Core engineering principles are Practices in a generic `principles` pack, so
 they are enforced the same way as everything else. Many principles are only
@@ -201,7 +203,7 @@ principle is protected.
 Proxies such as length or complexity limits are settings, and baselined like
 everything else.
 
-## Collection-folders pack
+### Collection-folders pack
 
 An optional pack for repositories that follow Ryan's collection-folder
 convention. Ryan's description (November 18, 2026): folders are laid out like
@@ -228,7 +230,7 @@ collection may hold single-file items, which is one of the deviations.
 The `fs` adapter is a new adapter: it emits nothing and runs over the
 directory tree.
 
-## Layers
+### Layers
 
 Packs stack. A consuming project lists the packs it uses and the paths each
 one covers.
@@ -245,7 +247,7 @@ Precedence rule: a higher pack may add Practices or narrow a lower Practice's
 scope exceptions. It can never remove or disable a lower Practice. The
 compiler rejects any attempt.
 
-## The compiler
+### The compiler
 
 `warden compile` runs four steps and stops at the first failure.
 
@@ -271,7 +273,7 @@ compiler rejects any attempt.
 `warden check` fails when any generated file differs from its locked hash, so a
 hand edit to `eslint.config.js` surfaces as drift instead of taking effect.
 
-## Adapters: how records reach real tools
+### Adapters: how records reach real tools
 
 Records never run anything themselves. Each real tool is reached through one
 adapter, and every adapter has the same three jobs:
@@ -369,7 +371,7 @@ Adding a tool means adding one adapter. Each adapter passes a conformance
 test: given a fixture with known violations, it emits configuration, runs, and
 normalizes to exactly the expected Violations.
 
-## Building Warden with Warden
+### Building Warden with Warden
 
 Warden checks its own repository from the first task that can. To stop a
 change to the checker from approving itself, the repository is checked by the
@@ -377,7 +379,7 @@ previous tagged release, not by its own working copy, the way a compiler is
 built by its previous version. A new release becomes the checker only after it
 passes under the old one.
 
-## The CLI
+### The CLI
 
 | Command | Does |
 |---|---|
@@ -394,7 +396,7 @@ passes under the old one.
 The CLI is TypeScript on Node and uses `commander`. Exit status is the only
 pass or fail signal; output names the Practice, the path, and the fix.
 
-## Speed
+### Speed
 
 Validation must be fast enough that agents run it on every change and never
 learn to avoid it.
@@ -427,7 +429,7 @@ learn to avoid it.
 - **The report shows speed.** Median and slowest run per Guardrail, and the
   total per tier against its budget.
 
-## Adopting Warden in an existing repository
+### Adopting Warden in an existing repository
 
 Existing repositories fail many Guardrails on day one. Warden ratchets every
 Guardrail, not only the comment ban, so adoption never blocks work.
@@ -444,7 +446,7 @@ Guardrail, not only the comment ban, so adoption never blocks work.
 - **The report shows the burn-down:** remaining baseline entries per
   Guardrail, over time.
 
-## When an agent hits a Guardrail
+### When an agent hits a Guardrail
 
 A failing Guardrail is never a reason to stop. Warden is built so the agent's
 cheapest path is the compliant one.
@@ -467,7 +469,7 @@ cheapest path is the compliant one.
 - **The agent skill says it plainly:** fix the code, never the check; the
   compliant pattern is in the failure message.
 
-### From tool output to feedback
+#### From tool output to feedback
 
 Adapters normalize every tool's output to Violations; one formatter turns
 Violations into feedback, so every tool speaks the same way:
@@ -492,7 +494,7 @@ Next action: change the code at the lines above to match "Do this".
   thing immediately instead of meeting a wall of failures at commit time.
 - `--format json` gives the same fields for tools and dashboards.
 
-## Closing the bypasses
+### Closing the bypasses
 
 | Bypass | Cover |
 |---|---|
@@ -503,7 +505,7 @@ Next action: change the code at the lines above to match "Do this".
 | Claiming work is done | "Done" is a predicate the runner executes. Reports are generated from Evidence, never written by the agent. |
 | Writing a protected file through a shell command | The harness deny rules block the common paths; drift detection catches the rest at the boundary. |
 
-### The comment ban
+#### The comment ban
 
 Comments are banned because they give an agent a place to justify not doing
 the right thing. The legitimate outlet is `warden dispute`, which Ryan or a
@@ -515,7 +517,7 @@ reviewer rules on. Two existing conflicts:
   simplification's ceiling. That rule moves into Warden as a record type or is
   retired; it cannot remain a comment.
 
-## The learning layer
+### The learning layer
 
 The runner, never the agent, appends Evidence to `~/.warden/evidence/<project>.jsonl`.
 
@@ -544,7 +546,7 @@ An independent reviewer may accept a proposal that tightens. A proposal that
 loosens or removes needs Ryan's signature. Thresholds are settings, not
 constants.
 
-## Packaging
+### Packaging
 
 Warden lives in its own repository, `~/Code/warden`, under Ryan's personal
 GitHub identity.
@@ -574,7 +576,7 @@ git tag, and keeps everything Warden-related in one folder:
 Generated files sit where their tools expect them (`eslint.config.js` at the
 root) and carry the Warden header.
 
-## First slice (walking skeleton)
+### First slice (walking skeleton)
 
 - Repository, schema, compiler with validate, consistency, emit, and lock.
 - Core pack with three Guardrails: `no-suppressions`,
@@ -585,7 +587,7 @@ root) and carry the Warden header.
 The learning layer, style packs, model and runtime kinds, and the remaining
 emitters follow.
 
-## Builder-check answers
+### Builder-check answers
 
 An independent builder read this design and asked six questions. Answers:
 
@@ -622,7 +624,7 @@ An independent builder read this design and asked six questions. Answers:
    `~/.warden/evidence/<project>.jsonl`, so it survives deleted worktrees.
    Merging evidence across machines waits for the boundary decision.
 
-## Open decisions
+### Open decisions
 
 1. **Boundary.** Where the authoritative check runs. Options: a GitHub
    required check (needs pull requests and GitHub-run checks in this repo), or
@@ -631,7 +633,7 @@ An independent builder read this design and asked six questions. Answers:
 2. **Signing key.** Which key signs framework changes, held where agents
    cannot use it.
 
-## Calls made in this design (Ryan to check)
+### Calls made in this design (Ryan to check)
 
 - Name `warden` and CLI `warden`, chosen to avoid clashing with existing
   `*Guard` names.

@@ -33,13 +33,15 @@ const ASSETS = {
     "/fonts/JetBrainsMono.woff2": "font/woff2",
 };
 export const assetOf = (pathname) => {
+    if (pathname === "/heartbeat.js")
+        return { file: "dist/web/heartbeat.js", type: "text/javascript; charset=utf-8" };
     if (PAGES.has(pathname))
-        return { file: "index.html", type: "text/html; charset=utf-8" };
+        return { file: "web/index.html", type: "text/html; charset=utf-8" };
     const type = Object.hasOwn(ASSETS, pathname) ? ASSETS[pathname] : undefined;
-    return type === undefined ? undefined : { file: pathname.slice(1), type };
+    return type === undefined ? undefined : { file: `web${pathname}`, type };
 };
 export const sendAsset = (res, wardenRoot, asset) => {
-    readFile(join(wardenRoot, "web", asset.file)).then((body) => res.writeHead(200, { "content-type": asset.type, "cache-control": "no-cache" }).end(body), (cause) => sendJson(res, 500, { error: cause.message, next: "reinstall Warden so its web folder is present" }));
+    readFile(join(wardenRoot, asset.file)).then((body) => res.writeHead(200, { "content-type": asset.type, "cache-control": "no-cache" }).end(body), (cause) => sendJson(res, 500, { error: cause.message, next: "reinstall Warden so its web folder is present" }));
 };
 const MEDIA = { webm: "video/webm", jpg: "image/jpeg" };
 const isPresent = (path) => stat(path).then(() => true, () => false);

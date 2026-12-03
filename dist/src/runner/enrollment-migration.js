@@ -1,12 +1,11 @@
-import { execFile } from "node:child_process";
+import { firstValueFrom } from "rxjs";
+import { enrolledBlob } from "./sources/git-blobs.js";
 import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
-import { promisify } from "node:util";
 import { compile } from "../compiler/compile.js";
 import { parseConfig } from "../records/load.js";
 import { BASELINE, DATA, POLICY, baselineGaps, enrollmentDir, readEnrollment } from "./enrollment-record.js";
 import { commitAt, enrolledCheckout, checkoutGit as git, gitEnv, withScratch } from "./enrollment-checkout.js";
-const exec = promisify(execFile);
 export async function compileEnrollment(dir, wardenRoot) {
     const e = { ...readEnrollment(dir), dir };
     return withScratch(async (scratch) => {
@@ -29,7 +28,7 @@ export async function migrateEnrollment(repo, { ref, from, data, links, initialB
         throw new Error(`${repo} is not the top of a Git checkout. Next action: pass the repository's root folder`);
     const commit = await commitAt(root, from);
     await commitAt(root, ref);
-    const show = (path) => exec("git", ["cat-file", "blob", `${commit}:${path}`], { cwd: root, env: gitEnv(), encoding: "buffer", maxBuffer: 256 * 1024 * 1024 }).then((r) => r.stdout);
+    const show = (path) => firstValueFrom(enrolledBlob(root, `${commit}:${path}`, gitEnv()));
     const listed = (await git(root, ["ls-tree", "-r", "-z", "--name-only", commit])).split("\0").filter((file) => file !== "");
     const policy = listed.filter((file) => file.startsWith(".warden/"));
     if (!policy.includes(".warden/config.yaml"))

@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 
 const entry = resolve(import.meta.dirname, "../../packs/tla/check.js");
@@ -15,15 +17,26 @@ const simulate = async () => {
 const message = (code: number, severity: number, text: string) =>
   `@!@!@STARTMSG ${code}:${severity} @!@!@\n${text}\n@!@!@ENDMSG ${code} @!@!@\n`;
 
-it("reports a missing TLC installation as a setup error", () => {
+it("looks up the pinned JAR in the user's local tools directory and honors an explicit override", async () => {
+  const home = await mkdtemp(join(tmpdir(), "warden-tlc-home-"));
   const { WARDEN_TLC_JAR: _jar, ...env } = process.env;
-  const result = spawnSync(process.execPath, [entry], {
+  const check = (overrides = {}) => spawnSync(process.execPath, [entry], {
     cwd: import.meta.dirname,
-    env: { ...env, WARDEN_SETTINGS: JSON.stringify({ model }) },
+    env: { ...env, HOME: home, WARDEN_HOME: join(home, "isolated-state"), WARDEN_SETTINGS: JSON.stringify({ model }), ...overrides },
     encoding: "utf8",
   });
-  expect(result.status, result.stdout + result.stderr).toBe(2);
-  expect(result.stderr).toContain("Set WARDEN_TLC_JAR");
+  const installed = join(home, ".local/share/warden/local-tools/tla2tools-1.7.4.jar");
+  try {
+    expect(check()).toMatchObject({ status: 2, stderr: expect.stringContaining(`unavailable at ${installed}`) });
+    await mkdir(dirname(installed), { recursive: true });
+    await writeFile(installed, "wrong JAR");
+    expect(check()).toMatchObject({ status: 2, stderr: expect.stringContaining(`at ${installed} does not match`) });
+    const missing = join(home, "explicit.jar");
+    expect(check({ WARDEN_TLC_JAR: missing })).toMatchObject({ status: 2, stderr: expect.stringContaining(`unavailable at ${missing}`) });
+    expect(check({ WARDEN_TLC_JAR: "relative.jar" })).toMatchObject({ status: 2, stderr: expect.stringContaining("must name an absolute path") });
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 it("keeps the named invariant after a long counterexample", async () => {

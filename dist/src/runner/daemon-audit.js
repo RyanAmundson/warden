@@ -1,9 +1,11 @@
-import { watch } from "node:fs";
-import { mkdir, readFile, readdir, realpath } from "node:fs/promises";
+import { firstValueFrom } from "rxjs";
+import { mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { RecordError, parseConfig } from "../records/load.js";
+import { RecordError } from "../records/load.js";
+import { directoryEntries } from "./sources/directory-changes.js";
+import { canonicalCheckout, configuredProject } from "./sources/watch-targets.js";
 import { commonDir } from "./changed.js";
-import { exists, gitPath, isPaused, updateSettings } from "./daemon-runtime.js";
+import { exists, gitPath, isPaused, subscribeToDirectory, updateSettings } from "./daemon-runtime.js";
 import { discover, discoverCheckouts, discoverWorktrees, discoverInBackground, drop, schedule } from "./daemon-watching.js";
 import { auditEnrollment, recordAuditFailure } from "./enrollment-audit.js";
 import { wardenHome } from "./evidence.js";
@@ -26,13 +28,13 @@ const evidenceOf = (rt, files) => {
         discoverInBackground(rt);
 };
 const watchEvidenceDirectory = async (rt, dir) => {
-    let known = new Set(await readdir(dir));
+    let known = new Set(await firstValueFrom(directoryEntries(dir)));
     let reading = false;
     let changed = false;
     const reconcile = async () => {
         do {
             changed = false;
-            const current = new Set(await readdir(dir));
+            const current = new Set(await firstValueFrom(directoryEntries(dir)));
             if (rt.stopped)
                 return;
             const added = [...current].filter((file) => !known.has(file));
@@ -43,7 +45,7 @@ const watchEvidenceDirectory = async (rt, dir) => {
             evidenceOf(rt, added);
         } while (changed);
     };
-    return watch(dir, (event, file) => {
+    return subscribeToDirectory(dir, false, ({ event, name: file }) => {
         if (file !== null)
             known.add(file);
         evidenceOf(rt, [file]);
@@ -58,7 +60,7 @@ const watchEvidenceDirectory = async (rt, dir) => {
             rt.rootDiscovery.delete(read);
         });
         rt.rootDiscovery.add(read);
-    });
+    }, rt.report);
 };
 export const followEvidence = async (rt) => {
     const dir = join(wardenHome(), "evidence");
@@ -69,7 +71,7 @@ export const followEvidence = async (rt) => {
         void discoverWorktrees(rt).catch(rt.report);
     }
     catch (cause) {
-        watcher.close();
+        watcher.unsubscribe();
         throw cause;
     }
     return watcher;
@@ -147,13 +149,13 @@ const gitRoot = async (root) => {
 export const addWatch = async (rt, path) => {
     if (!isAbsolute(path) || !(await exists(path)))
         throw new RecordError(path, "", "Choose an existing absolute checkout path.");
-    const root = await realpath(path);
+    const root = await firstValueFrom(canonicalCheckout(path));
     const config = join(root, ".warden", "config.yaml");
     if (!(await exists(config)))
         throw new RecordError(config, "", "This checkout has no Warden configuration. Next action: run warden init in the checkout before adding it");
     if (await gitRoot(root) !== root)
         throw new RecordError(root, "", "Choose the root of the Git checkout.");
-    const project = parseConfig(config, await readFile(config, "utf8")).project;
+    const project = await firstValueFrom(configuredProject(config));
     if (rt.excludedRepos.has(commonDir(root)) || rt.auditOnly.has(project))
         throw new RecordError(root, "", "This project uses a published audit. Resume it from the project list.");
     const entry = { project, root };

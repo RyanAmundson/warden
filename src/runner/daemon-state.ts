@@ -1,4 +1,7 @@
-import { access, readFile, realpath } from "node:fs/promises";
+import { firstValueFrom } from "rxjs";
+import { wallTime } from "./sources/clock.js";
+import { optionalRecordText } from "./sources/record-files.js";
+import { canonicalCheckout, legacyAuditPresent } from "./sources/watch-targets.js";
 import { join } from "node:path";
 import { RecordError } from "../records/load.js";
 import { type Committed, commonDir, covers } from "./changed.js";
@@ -65,15 +68,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 const hasCode = (cause: unknown, code: string): boolean => cause instanceof Error && "code" in cause && cause.code === code;
 
-const readOptional = async (file: string): Promise<string | undefined> => {
-  try {
-    return await readFile(file, "utf8");
-  } catch (cause) {
-    if (hasCode(cause, "ENOENT")) return undefined;
-    throw cause;
-  }
-};
-
 const parsed = (text: string): unknown => {
   try {
     return JSON.parse(text);
@@ -86,7 +80,7 @@ const isHeartbeat = (value: unknown): value is Heartbeat =>
   isRecord(value) && typeof value.pid === "number" && typeof value.at === "string" && !Number.isNaN(Date.parse(value.at)) && typeof value.port === "number";
 
 export async function readHeartbeat(): Promise<Heartbeat | null | undefined> {
-  const text = await readOptional(heartbeatFile());
+  const text = await firstValueFrom(optionalRecordText(heartbeatFile()));
   if (text === undefined) return undefined;
   const value = parsed(text);
   return isHeartbeat(value) ? value : null;
@@ -102,12 +96,13 @@ const alive = (pid: number): boolean => {
   }
 };
 
-export async function heartbeatProblem(now = Date.now()): Promise<string | undefined> {
+export async function heartbeatProblem(now?: number): Promise<string | undefined> {
+  const sampledAt = now ?? await firstValueFrom(wallTime());
   const beat = await readHeartbeat();
   const file = heartbeatFile();
   if (beat === undefined) return `Warden's daemon is not running: ${file} is missing. Next action: ${START_DAEMON}`;
   if (beat === null) return `${file} does not hold a heartbeat. Next action: ${START_DAEMON}`;
-  const age = now - Date.parse(beat.at);
+  const age = sampledAt - Date.parse(beat.at);
   if (age < -SKEW_MS) return `Warden's daemon heartbeat is dated ${Math.round(-age / 1000)} s in the future, so the daemon did not write it. Next action: ${START_DAEMON}`;
   if (age > STALE_MS) return `Warden's daemon heartbeat is ${Math.round(age / 1000)} s old; it is stale after ${STALE_MS / 1000} s. Next action: ${START_DAEMON}`;
   if (!alive(beat.pid)) return `Warden's daemon heartbeat names process ${beat.pid}, which is not a running daemon. Next action: ${START_DAEMON}`;
@@ -123,7 +118,7 @@ const unreadableState = (file: string, shape: string): RecordError =>
 
 export async function readState(): Promise<State> {
   const file = stateFile();
-  const text = await readOptional(file);
+  const text = await firstValueFrom(optionalRecordText(file));
   if (text === undefined) return { roots: {}, repos: {} };
   const value = parsed(text);
   if (value === undefined || !isRecord(value)) throw unreadableState(file, "valid JSON");
@@ -135,7 +130,7 @@ export type AuditOnlyProject = EnrolledProject;
 
 export const readAuditOnly = async (): Promise<Map<string, AuditOnlyProject>> => {
   const legacy = join(wardenHome(), "daemon", "audit-only.json");
-  if (await access(legacy).then(() => true, () => false)) process.stderr.write(`Warden no longer reads ${legacy}. Next action: for each repository it lists, run warden enroll migrate <repo> --ref <ref> and warden enroll sign <repo> --ref <ref> --key <your trust key>, then delete ${legacy} and restart the daemon.\n`);
+  if (await firstValueFrom(legacyAuditPresent(legacy))) process.stderr.write(`Warden no longer reads ${legacy}. Next action: for each repository it lists, run warden enroll migrate <repo> --ref <ref> and warden enroll sign <repo> --ref <ref> --key <your trust key>, then delete ${legacy} and restart the daemon.\n`);
   return readEnrollments();
 };
 
@@ -145,7 +140,7 @@ export async function isAuditOnlyCheckout(root: string): Promise<boolean> {
   const repo = commonDir(root);
   for (const project of projects.values()) {
     try {
-      if (commonDir(await realpath(project.root)) === repo) return true;
+      if (commonDir(await firstValueFrom(canonicalCheckout(project.root))) === repo) return true;
     } catch (error) {
       process.stderr.write(`Warden could not resolve the published audit checkout at ${project.root}: ${String(error)}\n`);
     }

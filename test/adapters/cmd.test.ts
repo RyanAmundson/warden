@@ -62,6 +62,18 @@ describe("cmd adapter", () => {
     expect(spawnSync("pgrep", ["-f", "sleep 4.731"]).status).toBe(1);
   });
 
+  it("points a timed-out bundled review to bounded verification of the same base", async () => {
+    const gate = { ...legacy('cmd:node "$WARDEN_PACK_DIR/gate.js"', 1), id: "review-gate", packDir: join(findWardenRoot(), "packs", "review") };
+    const [r] = await cmdAdapter.run([gate], [], { ...ctx, base: "main", mergeBase: "different", comparisonCommit: "main^" });
+    expect(r).toMatchObject({ status: "killed", recovery: "run warden review verify --base 'main^' to verify the committed change in bounded scopes." });
+  });
+
+  it("rejects an already-cancelled command before starting its process", async () => {
+    const signal = AbortSignal.abort(new Error("cancelled before dispatch"));
+    const run = cmdAdapter.run([legacy("cmd:exit 0")], [], { ...ctx, signal });
+    await expect(run).rejects.toThrow("cancelled before dispatch");
+  });
+
   it("a process group that is already gone at the budget is still reported as killed", async () => {
     const orphan = `node -e "require('child_process').spawn('sleep', ['1'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] }).unref()"`;
     const gone = legacy(`cmd:${orphan}`, 300);
@@ -169,15 +181,22 @@ describe("cmd adapter", () => {
   });
 
   it("starts a nested command without its parent’s base or pack when the run supplies neither", async () => {
+    vi.stubEnv("WARDEN_CHECK_PATHS", '["inherited.ts"]');
     vi.stubEnv("WARDEN_BASE", "parent-base");
     vi.stubEnv("WARDEN_PACK_DIR", "/parent-pack");
     try {
-      const g = legacy(`cmd:test -z "\${WARDEN_BASE+set}" && test -z "\${WARDEN_PACK_DIR+set}" && test "$WARDEN_SETTINGS" = "{}"`);
+      const g = legacy(`cmd:test -z "\${WARDEN_BASE+set}" && test -z "\${WARDEN_PACK_DIR+set}" && test -z "\${WARDEN_CHECK_PATHS+set}" && test "$WARDEN_SETTINGS" = "{}"`);
       const [result] = await runGuardrails(setOf(g), [g], [], ctx);
       expect(result?.status).toBe("pass");
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("preserves explicit paths as separate command inputs", async () => {
+    const g = legacy('cmd:node -e \'const paths = JSON.parse(process.env.WARDEN_CHECK_PATHS); process.exitCode = paths.length === 2 && paths[0] === "first file.ts" && paths[1] === "second.ts" ? 0 : 1\'');
+    const [result] = await cmdAdapter.run([g], [], { ...ctx, checkPaths: ["first file.ts", "second.ts"] });
+    expect(result?.status).toBe("pass");
   });
 
   it("emits nothing", () => {

@@ -8,7 +8,7 @@ import { serve } from "../../src/cli/daemon.js";
 import { compile } from "../../src/compiler/compile.js";
 import * as changed from "../../src/runner/changed.js";
 import { openAlerts } from "../../src/runner/daemon-alerts.js";
-import { type Daemon } from "../../src/runner/daemon-runtime.js";
+import { type Daemon, subscribeToDirectory } from "../../src/runner/daemon-runtime.js";
 import { startWatching } from "../../src/runner/daemon.js";
 import { stateFile } from "../../src/runner/daemon-state.js";
 import { appendEvidence, readEvidence } from "../../src/runner/evidence.js";
@@ -35,6 +35,37 @@ loopBreakerRepeats: 3
   git(root, "add", ".warden/config.yaml");
   git(root, "commit", "-qm", "Register fixture");
 }
+
+it("propagates watcher registration errors and releases live watchers on failure or cancellation", () => {
+  const root = mkdtempSync(join(tmpdir(), "warden-watch-source-"));
+  const watching = vi.spyOn(fs, "watch");
+  syncBuiltinESMExports();
+  const next = vi.fn();
+  const error = vi.fn();
+  try {
+    expect(() => subscribeToDirectory(join(root, "missing"), false, next, error)).toThrow();
+    expect(error).not.toHaveBeenCalled();
+    const first = subscribeToDirectory(root, false, next, error);
+    const native = watching.mock.results.at(-1)!.value as fs.FSWatcher;
+    const close = vi.spyOn(native, "close");
+    native.emit("change", "rename", "new-file");
+    expect(next).toHaveBeenCalledWith({ event: "rename", name: "new-file" });
+    const cause = new Error("watcher stopped");
+    native.emit("error", cause);
+    expect(error).toHaveBeenCalledWith(cause);
+    expect(first.closed).toBe(true);
+    expect(close).toHaveBeenCalledOnce();
+    const second = subscribeToDirectory(root, false, next, error);
+    const nextWatcher = watching.mock.results.at(-1)!.value as fs.FSWatcher;
+    const nextClose = vi.spyOn(nextWatcher, "close");
+    second.unsubscribe();
+    expect(nextClose).toHaveBeenCalledOnce();
+  } finally {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 it("discovers every linked worktree with one listing per repository on each discovery", async () => {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), "warden-discovery-")));

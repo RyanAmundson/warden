@@ -1,5 +1,7 @@
 # Dashboard fonts
 
+## Sources and licensing
+
 The fonts use the SIL Open Font License 1.1. The accompanying files contain each font's copyright and license.
 
 - [Archivo source](https://github.com/google/fonts/tree/95f4904fc8bcf26d3420fe315560c96417c6dec7/ofl/archivo)
