@@ -67,7 +67,7 @@ async function planUnit(root: string, wardenRoot: string, unit: UnitDeclaration,
     throw new RecordError(config, "/units", "Declare the project Units in .warden/config.yaml before scaffolding. Add units: [] for a new project.");
   }
   const amended = parseDocument(source);
-  if (records.units === undefined) amended.set("units", []);
+  if (records.units === undefined) amended.set("units", amended.createNode([]));
   if (options.defaultKind && !amended.hasIn(["unitKinds", unit.kind])) amended.setIn(["unitKinds", unit.kind], options.defaultKind);
   amended.addIn(["units"], unit);
   const output = String(amended);

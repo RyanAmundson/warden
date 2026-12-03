@@ -61,7 +61,7 @@ async function planUnit(root, wardenRoot, unit, options) {
     }
     const amended = parseDocument(source);
     if (records.units === undefined)
-        amended.set("units", []);
+        amended.set("units", amended.createNode([]));
     if (options.defaultKind && !amended.hasIn(["unitKinds", unit.kind]))
         amended.setIn(["unitKinds", unit.kind], options.defaultKind);
     amended.addIn(["units"], unit);

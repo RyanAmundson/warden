@@ -41,6 +41,14 @@ it("generates a local pack that init can select and compile", () => {
   expect(record(file)).toEqual(manifest);
 });
 
+it("registers the first pack README after plain init", () => {
+  expect(spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "Fixture"], { cwd: root }).status).toBe(0);
+  ok("init");
+  ok("new", "pack", "team");
+  expect(record(".warden/config.yaml").units).toEqual([{ id: "team-pack", kind: "pack", folder: ".warden/packs/team" }]);
+  expect(readFileSync(join(root, ".warden/packs/team/README.md"), "utf8")).toBe("# team-pack\n\n## Configure the pack\n\n## What the checks report\n\n");
+});
+
 it("registers a documented bundled pack through the configured Unit kind", async () => {
   mkdirSync(join(root, "src/records"), { recursive: true });
   writeFileSync(join(root, "src/records/load.ts"), "");
