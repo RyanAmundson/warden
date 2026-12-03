@@ -18,6 +18,7 @@ import { runDispute } from "./dispute.js";
 import { runExplain } from "./explain.js";
 import { messageOf } from "./type-guards.js";
 import { runNewCapability } from "./new-capability.js";
+import { runNewPack } from "./new-pack.js";
 import { runNewUnit } from "./new-unit.js";
 import { ownerCommands } from "./owner-commands.js";
 import { runLearningReport, runReport } from "./report.js";
@@ -215,6 +216,14 @@ program.command("where <term-unit-or-path>")
   });
 
 const newRecord = program.command("new").description("scaffold Warden records");
+newRecord.command("pack <id>")
+  .description("create a project pack manifest at the first available layer")
+  .option("--bundled", "create a bundled pack in the Warden source checkout")
+  .option("--unit-kind <kind>", "declare the pack as a Unit and generate the document for this kind")
+  .action(async (id: string, options: { bundled?: boolean; unitKind?: string }) => {
+    await runNewPack(root(), findWardenRoot(), id, options);
+  });
+
 newRecord
   .command("unit <id> <folder>")
   .description("create a Unit record and its required document")

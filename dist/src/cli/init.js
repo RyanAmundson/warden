@@ -4,6 +4,7 @@ import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { commandBytes } from "../io/sources/process-output.js";
 import { wallTime } from "../runner/sources/clock.js";
 import { basename, join } from "node:path";
+import { stringify } from "yaml";
 import { compile } from "../compiler/compile.js";
 import { RecordError, loadRecords } from "../records/load.js";
 import { packCatalog } from "./packs.js";
@@ -19,7 +20,7 @@ const configText = (project, entries, base) => [
     `base: ${JSON.stringify(base)}`,
     "packs:",
     ...entries.flatMap(({ id, paths, settings }) => [
-        `  - id: ${id}`, `    paths: ${JSON.stringify(id === "core" ? CORE_PATHS : paths)}`,
+        `  - id: ${stringify(id).trimEnd()}`, `    paths: ${JSON.stringify(id === "core" ? CORE_PATHS : paths)}`,
         ...(settings === undefined ? [] : [`    settings: ${JSON.stringify(settings)}`]),
     ]),
     "tierBudgetMs:",

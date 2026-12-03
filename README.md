@@ -44,6 +44,12 @@ A pack compiles with no settings. See [Rule states](#rule-states).
 For example, give RxJS Declarative and Signals separate folder scopes if you
 enable both.
 
+### Create a pack
+
+Run `warden new pack my-pack` in a project checkout to create `.warden/packs/my-pack/pack.yaml`. When developing Warden itself, use `warden new pack my-pack --bundled` to create `packs/my-pack/pack.yaml`. Both commands write the pack ID, the first available layer, and empty Term and Practice lists. Add the rules the pack should check, select the pack in `.warden/config.yaml`, and run `warden compile`.
+
+If the project declares a Unit kind for this pack’s documentation, pass `--unit-kind <kind>`. Warden registers the folder as a Unit and generates its document from the configured headings.
+
 ## Upgrade a project from Warden 0.1.7 or earlier
 
 Warden 0.1.7 and earlier wrote Claude Code hooks and deny rules into the
