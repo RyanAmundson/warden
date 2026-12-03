@@ -497,8 +497,8 @@ describe("architecture pack graph checks", () => {
 
 describe("architecture pack helpers", () => {
   it("match globs exactly as Warden's own matcher does, negation included", async () => {
-    const groups = (await import(join(wardenRoot, "packs/architecture/groups.js"))) as { matchesPath: (file: string, glob: string) => boolean };
+    const groups = (await import(join(wardenRoot, "packs/architecture/groups.js"))) as { isCompositionRoot: (file: string, settings: { compositionRoots: string[] }) => boolean };
     const cases: [string, string][] = [["src/main.ts", "**/main.ts"], ["src/main.ts", "!**/main.ts"], ["src/a/b.ts", "!src/x/**"], ["src/[s]/a.ts", "src/*/a.ts"], ["a.ts", "*.ts"]];
-    for (const [file, glob] of cases) expect([file, glob, groups.matchesPath(file, glob)]).toEqual([file, glob, matchesPath(file, glob)]);
+    for (const [file, glob] of cases) expect([file, glob, groups.isCompositionRoot(file, { compositionRoots: [glob] })]).toEqual([file, glob, matchesPath(file, glob)]);
   });
 });
