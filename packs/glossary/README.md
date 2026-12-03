@@ -1,5 +1,7 @@
 # Check glossary terms in agent replies
 
+## Enable the glossary
+
 Add `{ id: glossary, paths: [] }` to the packs in `.warden/config.yaml`, then run `warden compile`. Install the matching Warden CLI and harness plugin. In Codex, review and trust the plugin hooks. The pack applies to conversations in the project, including turns with zero tool calls.
 
 Define each project concept once in an enabled pack's `terms`. The `id` names the concept, the `definition` explains its meaning, and `bans` lists literal substitutes. For example:
@@ -10,6 +12,8 @@ terms:
     definition: The immutable record of one completed review.
     bans: [review-slip]
 ```
+
+## Review agent replies
 
 At `Stop`, Warden checks agent prose for listed substitutes using case-insensitive word boundaries. The chat's harness selects the transcript format. Enabling the pack sends this turn’s agent prose, preceding user prompt, and glossary to an available reviewer using the host’s configured credentials.
 

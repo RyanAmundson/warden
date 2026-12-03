@@ -72,6 +72,7 @@ unitKinds:
       - "Install"
       - "Upgrade a project from Warden 0.1.7 or earlier"
       - "Review a GitHub pull request"
+      - "Check glossary terms in agent replies"
       - "Inspect learning evidence"
       - "Check output-only folders"
       - "Configure a System One decision Guardrail"
@@ -97,6 +98,9 @@ unitKinds:
   change-video-pack:
     document: README.md
     sections: ["Record a change", "Where recordings live", "Limits"]
+  glossary-pack:
+    document: README.md
+    sections: ["Enable the glossary", "Review agent replies"]
   generators-pack:
     document: README.md
     sections: ["Declare the project's generators", "What the checks report", "Mark a generated region"]
@@ -128,6 +132,7 @@ units:
   - { id: warden, kind: project, folder: . }
   - { id: review-history, kind: review-history, folder: src/review, publicEntry: history.ts }
   - { id: change-video-pack, kind: change-video-pack, folder: packs/change-video }
+  - { id: glossary-pack, kind: glossary-pack, folder: packs/glossary }
   - { id: generators-pack, kind: generators-pack, folder: packs/generators }
   - { id: idempotency-pack, kind: idempotency-pack, folder: packs/idempotency }
   - { id: machines-pack, kind: machines-pack, folder: packs/machines }
