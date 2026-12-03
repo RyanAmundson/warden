@@ -49,12 +49,17 @@ function writeManifest(file: string, id: string, layer: number): void {
   }
 }
 
-async function writePack(root: string, source: string, folder: string, id: string, kind?: string) {
+async function nextLayer(root: string, source: string, id: string) {
   const catalog = await packCatalog(root, source);
   if (catalog.some(({ pack }) => pack.id === id)) throw new Error(`Pack ${id} already exists. Choose another ID.`);
   const occupied = new Set(catalog.map(({ pack }) => pack.layer));
   let layer = 0;
   while (occupied.has(layer)) layer++;
+  return layer;
+}
+
+async function writePack(root: string, source: string, folder: string, id: string, kind?: string) {
+  const layer = await nextLayer(root, source, id);
   const path = join(root, folder, id);
   const file = join(path, "pack.yaml");
   createFolder(path, `The folder for pack ${id} already exists. Choose another ID.`);
