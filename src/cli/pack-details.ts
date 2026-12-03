@@ -2,7 +2,8 @@ import { constants } from "node:fs";
 import { join } from "node:path";
 import { type Pack } from "../records/types.js";
 import { describeRules } from "../runner/rule-details.js";
-import { accessibleFile, missingTlcJar, onPath } from "../runner/needs.js";
+import { accessibleFile, onPath } from "../runner/needs.js";
+import { missingTlcJar } from "../runner/tlc.js";
 import { adapters, prefixOf } from "../runner/run.js";
 import { isRecord } from "./type-guards.js";
 

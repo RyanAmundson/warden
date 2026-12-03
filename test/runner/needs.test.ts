@@ -7,7 +7,7 @@ import { runCheck } from "../../src/cli/check.js";
 import { PackSettingsError, packSettings, savePackSettings } from "../../src/cli/pack-settings.js";
 import { compile } from "../../src/compiler/compile.js";
 import { loadRecords } from "../../src/records/load.js";
-import { waitingRules } from "../../src/runner/needs.js";
+import { missingTools, waitingRules } from "../../src/runner/needs.js";
 import { readEvidence } from "../../src/runner/evidence.js";
 import { findTampering } from "../../src/runner/tamper.js";
 
@@ -97,6 +97,9 @@ it("a rule waits for a setting, a Unit, a TypeScript config, and a tool", async 
   expect(found["warden-generated-regions"]).toBeUndefined();
   expect(found["warden-unit-layout"]).toBe("a Unit under units in .warden/config.yaml");
   expect(found["warden-tla-model"]).toContain(join(root, ".local/share/warden/local-tools/tla2tools-1.7.4.jar"));
+  const policy = await loadRecords(root, wardenRoot);
+  const model = policy.packs.find((pack) => pack.id === "tla")!.practices[0]!.guardrails[0]!;
+  expect(missingTools({ ...model, packDir: join(root, ".warden/packs/tla") })).toContain("the environment variable WARDEN_TLC_JAR");
   vi.stubEnv("WARDEN_TLC_JAR", join(root, "Token.tla"));
   expect((await waiting())["warden-tla-model"]).toContain("does not match the pinned official TLC 1.7.4 release");
   expect(new Set(Object.values(found))).toContain("the file tsconfig.json");

@@ -27,6 +27,7 @@ export interface Evidence {
   policy?: string;
   mutations?: { caught: string[]; missed: string[] };
   judgment?: RunResult["judgment"];
+  review?: RunResult["review"];
   tier?: Tier;
   pack?: string;
   packs?: string[];

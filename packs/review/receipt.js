@@ -1,3 +1,4 @@
+import { fileScopes } from "./cases.js";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -98,7 +99,7 @@ export function completeReport(report, expected) {
     ...(expected.build ? [["base-build", null, "passed"]] : []),
     ...base,
   ];
-  return JSON.stringify(planned) === JSON.stringify(rows.map((row) => [row.phase, row.file ?? null, row.outcome]));
+  return JSON.stringify(planned) === JSON.stringify(fileScopes(rows, expected.settings?.exhaustive));
 }
 
 export function receiptFor(context, create = false) {
@@ -118,13 +119,14 @@ export function receiptFor(context, create = false) {
       writeFileSync(tmp, JSON.stringify({ report, mac: seal(key, id, report).toString("hex") }), { mode: 0o600, flush: true });
       renameSync(tmp, path);
     },
-    covers(expected) {
+    covers(expected) { return Boolean(this.read(expected)); },
+    read(expected) {
       try {
         const saved = JSON.parse(readFileSync(path, "utf8"));
         if (!saved || typeof saved !== "object") return false;
         const { report, mac } = saved;
         return typeof mac === "string" && /^[a-f0-9]{64}$/.test(mac) &&
-          timingSafeEqual(Buffer.from(mac, "hex"), seal(key, id, report)) && completeReport(report, { ...context, ...expected, budgetMs });
+          timingSafeEqual(Buffer.from(mac, "hex"), seal(key, id, report)) && completeReport(report, { ...context, ...expected, budgetMs }) ? report : undefined;
       } catch (cause) {
         if (cause.code === "ENOENT" || cause instanceof SyntaxError) return false;
         throw cause;

@@ -26,7 +26,7 @@ practices:
         implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js"'
         needs:
           - file: "{model}.tla"
-          - tool: tlc
+          - env: WARDEN_TLC_JAR
           - command: java
         mustPass:
           Token.tla: |

@@ -30,6 +30,21 @@ const setOf = (g: Guardrail): RecordSet => ({
 });
 
 describe("cmd adapter", () => {
+  it("supplies the conventional TLC path only to the bundled model check", async () => {
+    vi.stubEnv("WARDEN_TLC_JAR", undefined);
+    const needs = [{ env: "WARDEN_TLC_JAR" }];
+    const base = { ...legacy('cmd:test "$WARDEN_TLC_JAR" = "$HOME/.local/share/warden/local-tools/tla2tools-1.7.4.jar"'), id: "warden-tla-model", needs };
+    try {
+      const [bundled] = await cmdAdapter.run([{ ...base, packDir: join(findWardenRoot(), "packs/tla") }], [], ctx);
+      expect(bundled?.status).toBe("pass");
+      const local = { ...base, implementation: 'cmd:test -z "${WARDEN_TLC_JAR+set}"', packDir: "/local/packs/tla" };
+      const [isolated] = await cmdAdapter.run([local], [], ctx);
+      expect(isolated?.status).toBe("pass");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("cmd pass", async () => {
     const [r] = await cmdAdapter.run([legacy("cmd:true")], [], ctx);
     expect(r?.status).toBe("pass");

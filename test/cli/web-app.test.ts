@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 const wardenRoot = resolve(import.meta.dirname, "../..");
 const scratch = mkdtempSync(join(tmpdir(), "warden-web-app-"));
 const source = readFileSync(join(wardenRoot, "web/app.js"), "utf8").replace(/from "(\.\/[^"]+)"/g, (_, path: string) =>
-  `from ${JSON.stringify(pathToFileURL(join(wardenRoot, path === "./heartbeat.js" ? "dist/web" : "web", path)).href)}`);
+  `from ${JSON.stringify(pathToFileURL(join(wardenRoot, path === "./heartbeat.js" ? "web-dist" : "web", path)).href)}`);
 let copies = 0;
 
 class FakeSource {

@@ -200,8 +200,8 @@ it("identifies a timed-out file and terminates its runner's subprocesses", async
   const { verify } = await import(pathToFileURL(join(warden, "packs/review/verify.js")).href);
   const result = await verify({ project: root, head: git("rev-parse", "HEAD").trim(), base, budgetMs: 350, spawnBudgeted: commands.spawnBudgeted,
     settings: { ...settings, test: "node slow.mjs", vitestResults: true } });
-  expect(result).toMatchObject({ outcome: "incomplete", files: ["test/slow.test.mjs"],
-    scopes: [{ phase: "candidate-test", file: "test/slow.test.mjs", outcome: "incomplete", detail: "exceeded the 350 ms deadline" }] });
+  expect(result).toMatchObject({ outcome: "incomplete", timedOut: true, files: ["test/slow.test.mjs"],
+    scopes: [{ phase: "candidate-test", file: "test/slow.test.mjs", outcome: "incomplete", timedOut: true, detail: "exceeded the 350 ms deadline" }] });
   expect(existsSync(marker + ".started")).toBe(true);
   await setTimeout(850);
   expect(existsSync(marker)).toBe(false);
@@ -249,6 +249,80 @@ it.each(["missing", "altered"])("runs the ordinary gate when exhaustive evidence
   const result = fixture.check();
   expect(result.status, result.stdout + result.stderr).toBe(0);
   expect(fixture.runs()).toBe(4);
+});
+
+async function groupedFixture() {
+  put(".gitignore", "node_modules\n");
+  put("vitest.config.mjs", [
+    'if (process.env.VITEST !== "true" || process.env.TEST !== "true" || process.env.NODE_ENV !== "test") throw new Error("missing Vitest CLI environment");',
+    "export default {};",
+  ].join("\n"));
+  symlinkSync(join(warden, "node_modules"), join(root, "node_modules"), "dir");
+  const exhaustive = { fromFiles: 8, caseFiles: ["test/large.test.mjs"], casesPerGroup: 2 };
+  const runner = { ...settings, test: "npx vitest run --maxWorkers=2", exhaustive };
+  await configure(runner);
+  const base = git("rev-parse", "HEAD").trim();
+  git("switch", "-qc", "candidate");
+  put("lib.mjs", "export const v = 2;\n");
+  put("test/large.test.mjs", vitestSource('it("change [case]", () => expect(v).toBe(2)); it.each([1, 2])("same display name", () => expect(v).toBeGreaterThan(0));'));
+  const check = (...paths: string[]) => {
+    const env = { ...process.env, VITEST: undefined, TEST: undefined, NODE_ENV: undefined };
+    const r = withVerdict(["check"], spawnSync(process.execPath, [cli, "check", "--tier", "boundary", "--base", "main", ...paths], { cwd: root, encoding: "utf8", env }));
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    const events = readFileSync(join(process.env.WARDEN_HOME!, "evidence/review-test.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    return { review: events.filter((e) => e.guardrail === "review-gate" && e.kind === "cost").at(-1).review,
+      run: events.filter((e) => e.guardrail === "run" && e.kind === "cost").at(-1) };
+  };
+  return { base, check, runner };
+}
+
+it("automatically verifies all case groups on a cold check and reuses complete local evidence", async () => {
+  const { check, runner } = await groupedFixture();
+  git("add", "-A");
+  git("commit", "-qm", "grouped candidate");
+  const first = check();
+  const report = first.review;
+  expect(first.run.scope).toBe("full");
+  expect(report.outcome).toBe("passed");
+  const [inventory, a, b] = report.scopes;
+  expect(inventory.phase).toBe("candidate-collection");
+  expect(inventory.cases).toHaveLength(3);
+  expect(a.phase).toBe("candidate-case-group");
+  expect(b.phase).toBe("candidate-case-group");
+  expect([...a.cases, ...b.cases]).toEqual(inventory.cases);
+  expect(check().review.reused).toBe(true);
+  const { completeReport } = await import(pathToFileURL(join(warden, "packs/review/receipt.js")).href);
+  const expected = { base: report.base, head: report.head, budgetMs: report.budgetMs, files: report.files, added: report.added, settings: runner };
+  const changed = (row: object) => ({ ...report, scopes: [inventory, a, row, ...report.scopes.slice(3)] });
+  expect(completeReport(changed({ ...b, cases: a.cases }), expected)).toBe(false);
+  expect(completeReport(changed({ ...b, cases: [] }), expected)).toBe(false);
+  expect(completeReport(changed({ ...b, cases: [["other-project", "stale", "last [case]"]] }), expected)).toBe(false);
+});
+
+it("checks a selected untracked grouped file without covering an omitted regression", async () => {
+  const { check } = await groupedFixture();
+  put("test/omitted.test.mjs", vitestSource('it("fails", () => expect(v).toBe(3));'));
+  git("add", "lib.mjs");
+  const index = git("diff", "--cached");
+  const dirty = check("test/large.test.mjs");
+  expect(dirty.run.scope).toBe("partial");
+  expect(dirty.review).toMatchObject({ outcome: "passed", files: ["test/large.test.mjs"], paths: ["test/large.test.mjs"] });
+  expect(dirty.review.reused).toBeUndefined();
+  expect(dirty.review.workingTree).toMatch(/^[a-f0-9]{40}$/);
+  expect(dirty.review.indexTree).not.toBe(dirty.review.workingTree);
+  expect(git("diff", "--cached")).toBe(index);
+  expect(git("ls-files", "--others", "--exclude-standard")).toContain("test/omitted.test.mjs");
+});
+
+it("withholds a dirty verification result if an input changes while the isolated tests run", async () => {
+  const { base, runner } = await groupedFixture();
+  const source = join(root, "lib.mjs");
+  put("test/large.test.mjs", `import { writeFileSync } from "node:fs";\n${vitestSource(`it("detects the change", () => {writeFileSync(${JSON.stringify(source)}, "export const v = 9;"); expect(v).toBe(2);});`)}`);
+  const { verifyOrReuse } = await import(pathToFileURL(join(warden, "packs/review/verify.js")).href);
+  const report = await verifyOrReuse({ project: root, head: base, base, settings: runner, budgetMs: 120000, spawnBudgeted: commands.spawnBudgeted });
+  expect(report.outcome).toBe("incomplete");
+  expect(report.detail).toMatch(/changed during verification/);
+  expect(readFileSync(source, "utf8")).toContain("v = 9");
 });
 
 it("refuses passing tests on the base until a regression test replaces them", () => {

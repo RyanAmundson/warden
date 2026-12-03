@@ -18,7 +18,22 @@ export interface SharedPass {
   budgetMs?: number;
 }
 
+export interface ReviewVerification {
+  base: string;
+  head: string;
+  outcome: "passed" | "failed" | "incomplete";
+  detail?: string;
+  ms: number;
+  budgetMs: number;
+  files: string[];
+  added: string[];
+  reused?: boolean;
+  timedOut?: boolean;
+  scopes: { phase: string; file?: string; outcome: string; ms: number }[];
+}
+
 export interface RunResult {
+  review?: ReviewVerification;
   guardrail: string;
   status: "pass" | "fail" | "killed" | "error";
   problem?: string;

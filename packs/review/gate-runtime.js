@@ -19,12 +19,12 @@ const gate = (ref) => `warden check --rule review-gate --tier boundary --base ${
 const again = gate(base ? quote(base) : "<base>");
 const message = (code, reason, action) => ({ code, reason, action });
 
-function git(args, cwd = root) {
-  return spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, env: gitEnv, encoding: "utf8", maxBuffer: 16 * 1024 ** 2 });
+function git(args, cwd = root, env = {}) {
+  return spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, env: { ...gitEnv, ...env }, encoding: "utf8", maxBuffer: 16 * 1024 ** 2 });
 }
 
-function mustGit(args, cwd = root) {
-  const result = git(args, cwd);
+function mustGit(args, cwd = root, env) {
+  const result = git(args, cwd, env);
   if (result.status !== 0) throw new Error(result.error?.message ?? result.stderr.trim());
   return result.stdout;
 }

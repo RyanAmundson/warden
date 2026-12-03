@@ -76,7 +76,8 @@ function contextFor(set, gs, ctx) {
     }
     return ctx;
 }
-const exceedsBudget = (r, g, budget, ctx) => ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && r.ms > budget;
+const budgetedMs = (r) => r.review === undefined ? r.ms : r.review.scopes.reduce((longest, scope) => Math.max(longest, scope.ms), 0);
+const exceedsBudget = (r, g, budget, ctx) => ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && budgetedMs(r) > budget;
 function withBudgets(results, group, ctx) {
     const out = [];
     const passBudget = group.reduce((n, x) => n + x.budgetMs, 0);

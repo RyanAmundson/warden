@@ -1,8 +1,7 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
 import { posix, delimiter, isAbsolute, join } from "node:path";
 import { LOCK_PATH, canonicalJson, locksTypes, readLockFile } from "../compiler/lock.js";
-import { findWardenRoot } from "../records/load.js";
+import { bundledTlcRule, missingTlcJar } from "./tlc.js";
 import { matchesPath } from "../records/paths.js";
 import { isRepository, treeFiles, worktreeFiles } from "./changed.js";
 import { adapters, prefixOf } from "./run.js";
@@ -22,20 +21,8 @@ const needsOf = (g) => g.kind === "instruction" ? [] : [
     ...(g.unitExample === undefined ? [] : [{ units: true }]),
     ...(g.needs ?? []),
 ];
-export const missingTlcJar = () => {
-    const checker = createRequire(import.meta.url)(join(findWardenRoot(), "packs/tla/check.js"));
-    try {
-        checker.pinnedTlcJar();
-        return undefined;
-    }
-    catch (error) {
-        if (!(error instanceof Error))
-            throw error;
-        return error.message;
-    }
-};
-const missingTool = (need) => {
-    if ("tool" in need)
+const missingTool = (g, need) => {
+    if ("env" in need && need.env === "WARDEN_TLC_JAR" && bundledTlcRule(g))
         return missingTlcJar();
     if ("env" in need && !process.env[need.env])
         return `the environment variable ${need.env}`;
@@ -43,7 +30,7 @@ const missingTool = (need) => {
         return `${need.command} on PATH`;
     return undefined;
 };
-export const missingTools = (g) => needsOf(g).flatMap((need) => missingTool(need) ?? []);
+export const missingTools = (g) => needsOf(g).flatMap((need) => missingTool(g, need) ?? []);
 const isEmpty = (value) => value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
 const PLACEHOLDER = /\{(\w+)\}/g;
 const isRecord = (value) => typeof value === "object" && value !== null;
@@ -88,18 +75,18 @@ const missingFile = (pattern, w) => {
     const found = (files, onDisk) => globs.some((glob) => files.some((file) => matchesPath(file, glob) && (!onDisk || existsSync(join(w.root, file)))));
     return found(w.now(), true) || found(w.before(), false) ? undefined : named(globs);
 };
-const missingNeed = (need, w) => {
+const missingNeed = (g, need, w) => {
     if ("units" in need)
         return w.set.config.units === undefined ? "a Unit under units in .warden/config.yaml" : undefined;
     if ("setting" in need)
         return isEmpty(w.settings?.[need.setting]) ? `a value for the ${need.setting} setting of pack ${w.pack.id} in .warden/config.yaml` : undefined;
     if ("file" in need)
         return missingFile(need.file, w);
-    return missingTool(need);
+    return missingTool(g, need);
 };
 const firstMissing = (g, w) => {
     for (const need of needsOf(g)) {
-        const thing = missingNeed(need, w);
+        const thing = missingNeed(g, need, w);
         if (thing !== undefined)
             return thing;
     }

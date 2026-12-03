@@ -17,6 +17,15 @@ settings:
       items: { type: string, minLength: 1 }
       default: ["test/**/*.test.ts"]
     test: { type: string, minLength: 1, default: "npx vitest run --maxWorkers=2" }
+    exhaustive:
+      type: object
+      additionalProperties: false
+      required: [fromFiles, caseFiles, casesPerGroup]
+      properties:
+        fromFiles: { type: integer, minimum: 1 }
+        caseFiles: { type: array, items: { type: string, minLength: 1 } }
+        casesPerGroup: { type: integer, minimum: 1 }
+      description: Run large stock Vitest comparisons in bounded scopes and split matching files by collected case identity.
     vitestResults:
       type: boolean
       description: Require Vitest to record executed tests and distinguish assertion failures from setup errors.

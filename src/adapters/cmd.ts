@@ -1,8 +1,10 @@
 import { dirname, join } from "node:path";
 import { lastValueFrom } from "rxjs";
+import { reviewExecution } from "../runner/sources/review-execution.js";
 import { commandExecution, workerExecution, type Spawned, type SpawnOptions } from "./sources/command-execution.js";
 import { RecordError, findWardenRoot } from "../records/load.js";
 import type { Guardrail } from "../records/types.js";
+import { tlcEnvironment } from "../runner/tlc.js";
 import { targetOf } from "./pack-code.js";
 import type { Adapter, RunContext, RunResult } from "./types.js";
 
@@ -60,6 +62,7 @@ const spawnOptions = (g: Guardrail, ctx: RunContext): SpawnOptions => ({
   cwd: ctx.root,
   budgetMs: ctx.unbudgeted === true ? undefined : g.budgetMs,
   env: {
+    ...tlcEnvironment(g),
     ...(g.packDir === undefined ? {} : { [PACK_DIR]: g.packDir }),
     ...(ctx.base === undefined ? {} : { [BASE_VAR]: isBundledReview(g) ? ctx.comparisonCommit ?? ctx.base : ctx.base }),
     [SETTINGS_VAR]: JSON.stringify(ctx.settingsOf?.(g) ?? {}),
@@ -83,6 +86,10 @@ const usageError = (g: Guardrail, command: string, output: string): RecordError 
 };
 
 const runOne = async (g: Guardrail, ctx: RunContext): Promise<RunResult> => {
+  if (isBundledReview(g)) {
+    const scoped = await lastValueFrom(reviewExecution(g, ctx, spawnBudgeted));
+    if (scoped) return scoped;
+  }
   const { command, code, killed, ms, output } = await execute(targetOf(g), g, ctx);
   if (killed) {
     const base = ctx.comparisonCommit ?? ctx.base;

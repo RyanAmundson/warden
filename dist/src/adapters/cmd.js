@@ -1,7 +1,9 @@
 import { dirname, join } from "node:path";
 import { lastValueFrom } from "rxjs";
+import { reviewExecution } from "../runner/sources/review-execution.js";
 import { commandExecution, workerExecution } from "./sources/command-execution.js";
 import { RecordError, findWardenRoot } from "../records/load.js";
+import { tlcEnvironment } from "../runner/tlc.js";
 import { targetOf } from "./pack-code.js";
 export const spawnBudgeted = (file, args, shell, options) => lastValueFrom(commandExecution(file, args, shell, options));
 export const runInProcess = (words, options) => lastValueFrom(workerExecution(words, options));
@@ -37,6 +39,7 @@ const spawnOptions = (g, ctx) => ({
     cwd: ctx.root,
     budgetMs: ctx.unbudgeted === true ? undefined : g.budgetMs,
     env: {
+        ...tlcEnvironment(g),
         ...(g.packDir === undefined ? {} : { [PACK_DIR]: g.packDir }),
         ...(ctx.base === undefined ? {} : { [BASE_VAR]: isBundledReview(g) ? ctx.comparisonCommit ?? ctx.base : ctx.base }),
         [SETTINGS_VAR]: JSON.stringify(ctx.settingsOf?.(g) ?? {}),
@@ -57,6 +60,11 @@ const usageError = (g, command, output) => {
     return new RecordError(g.packDir === undefined ? "" : join(g.packDir, "pack.yaml"), `/guardrails/${g.id}/implementation`, `${command} exited with 2, an error in its environment or usage, not a violation: ${said}`);
 };
 const runOne = async (g, ctx) => {
+    if (isBundledReview(g)) {
+        const scoped = await lastValueFrom(reviewExecution(g, ctx, spawnBudgeted));
+        if (scoped)
+            return scoped;
+    }
     const { command, code, killed, ms, output } = await execute(targetOf(g), g, ctx);
     if (killed) {
         const base = ctx.comparisonCommit ?? ctx.base;

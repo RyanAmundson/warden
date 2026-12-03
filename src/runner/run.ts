@@ -87,8 +87,10 @@ function contextFor(set: RecordSet, gs: Guardrail[], ctx: RunContext): RunContex
   return ctx;
 }
 
+const budgetedMs = (r: RunResult): number => r.review === undefined ? r.ms : r.review.scopes.reduce((longest, scope) => Math.max(longest, scope.ms), 0);
+
 const exceedsBudget = (r: RunResult, g: Guardrail | undefined, budget: number | undefined, ctx: RunContext): boolean =>
-  ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && r.ms > budget;
+  ctx.unbudgeted !== true && r.status !== "killed" && r.status !== "error" && g !== undefined && budget !== undefined && budgetedMs(r) > budget;
 
 function withBudgets(results: RunResult[], group: Guardrail[], ctx: RunContext): RunResult[] {
   const out: RunResult[] = [];

@@ -43,7 +43,7 @@ const ASSETS: Record<string, string> = {
 };
 
 export const assetOf = (pathname: string): Asset | undefined => {
-  if (pathname === "/heartbeat.js") return { file: "dist/web/heartbeat.js", type: "text/javascript; charset=utf-8" };
+  if (pathname === "/heartbeat.js") return { file: "web-dist/heartbeat.js", type: "text/javascript; charset=utf-8" };
   if (PAGES.has(pathname)) return { file: "web/index.html", type: "text/html; charset=utf-8" };
   const type = Object.hasOwn(ASSETS, pathname) ? ASSETS[pathname] : undefined;
   return type === undefined ? undefined : { file: `web${pathname}`, type };

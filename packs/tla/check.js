@@ -55,8 +55,10 @@ function modelPath() {
   return model;
 }
 
+export const tlcJarPath = () => process.env.WARDEN_TLC_JAR ?? join(homedir(), ".local", "share", "warden", "local-tools", "tla2tools-1.7.4.jar");
+
 export function pinnedTlcJar() {
-  const jar = process.env.WARDEN_TLC_JAR ?? join(homedir(), ".local", "share", "warden", "local-tools", "tla2tools-1.7.4.jar");
+  const jar = tlcJarPath();
   if (!isAbsolute(jar)) throw new Error("WARDEN_TLC_JAR must name an absolute path to the official TLC 1.7.4 JAR");
   let jarBytes;
   try {

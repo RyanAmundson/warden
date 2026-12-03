@@ -984,8 +984,9 @@ under `needs`:
 | `setting: <name>` | The setting holds a value. |
 | `env: <name>` | The environment variable is set. |
 | `command: <name>` | The command is on `PATH`. |
-| `tool: tlc` | The configured or conventionally installed TLC JAR matches the official release pin. See [TLC setup](packs/tla/README.md#configure-tlc). |
 | `units: true` | `.warden/config.yaml` declares `units`. |
+
+Warden supplies the pinned JAR location to its bundled TLC check. [TLC setup](packs/tla/README.md#configure-tlc)
 
 A rule whose file existed at the merge base runs after the file is deleted. A
 path that the project sets explicitly counts as present, so its rule runs and

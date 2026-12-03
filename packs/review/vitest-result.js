@@ -38,7 +38,7 @@ function directAssertion(test, error, sources) {
   return registeredAt(ts, testCallback(ts, source, sourcePosition(source, frame)), test.location);
 }
 
-function assertionFailed(test, sources) {
+export function assertionFailed(test, sources) {
   const result = test.result();
   return result.state === "failed" && result.errors.some((error) => directAssertion(test, error, sources));
 }

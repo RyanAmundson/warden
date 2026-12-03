@@ -14,7 +14,7 @@ const recordOwn = ({ log, packOf, ...head }, r) => {
     if (r.guardrail !== PARSE_ERROR && r.status !== "error")
         log.rules[r.guardrail] = (log.rules[r.guardrail] ?? 0) + r.ms;
     const pack = packOf.get(r.guardrail);
-    appendEvidence(head.project, { at: head.at, kind: "cost", guardrail: r.guardrail, status: r.overBudget === true ? "over-budget" : r.status, ms: r.ms, ...sizeOf(head, r), ...(pack === undefined ? {} : { pack }), ...(r.judgment === undefined ? {} : { judgment: r.judgment }) });
+    appendEvidence(head.project, { at: head.at, kind: "cost", guardrail: r.guardrail, status: r.overBudget === true ? "over-budget" : r.status, ms: r.ms, ...sizeOf(head, r), ...(r.review === undefined ? {} : { review: r.review }), ...(pack === undefined ? {} : { pack }), ...(r.judgment === undefined ? {} : { judgment: r.judgment }) });
 };
 const recordShared = ({ log, ...head }, measured, r, shared) => {
     const members = measured.filter((x) => x.shared === shared && x.guardrail !== PARSE_ERROR);
