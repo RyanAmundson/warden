@@ -1,0 +1,15 @@
+{
+  "initial": "clear",
+  "steps": [
+    {"event": "checked", "state": "clear"},
+    {"event": "trusted", "state": "clear"},
+    {"event": "in-boundary", "state": "clear"},
+    {"event": "unchecked", "state": "flagged"},
+    {"event": "unchecked", "state": "flagged"},
+    {"event": "checked", "state": "clear"},
+    {"event": "unchecked", "state": "flagged"},
+    {"event": "trusted", "state": "clear"},
+    {"event": "unchecked", "state": "flagged"},
+    {"event": "in-boundary", "state": "clear"}
+  ]
+}

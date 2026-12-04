@@ -71,3 +71,12 @@ it("runs its own repository with every applicable bundled pack enabled and compi
   const rules = records.packs.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails));
   expect(rules.filter((rule) => !(rule.id in locked)).map((rule) => rule.id)).toEqual([]);
 });
+
+it("accepts a bundled font and flags a source file misplaced in Warden's font collection", async () => {
+  const records = await loadRecords(repo, repo);
+  const rules = records.packs.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails))
+    .filter((rule) => rule.id === "warden-unit-allowed-paths");
+  const misplaced = "web/fonts/renderer.ts";
+  const results = await runGuardrails(records, rules, ["web/fonts/Archivo.woff2", misplaced], { root: repo, generatedDir: join(repo, ".warden/generated") });
+  expect(results.map((result) => result.violations.map((finding) => finding.file))).toEqual([[misplaced]]);
+});

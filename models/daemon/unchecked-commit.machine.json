@@ -1,0 +1,14 @@
+{
+  "initial": "clear",
+  "states": ["clear", "flagged"],
+  "transitions": [
+    { "from": "clear", "event": "unchecked", "to": "flagged" },
+    { "from": "clear", "event": "checked", "to": "clear" },
+    { "from": "clear", "event": "trusted", "to": "clear" },
+    { "from": "clear", "event": "in-boundary", "to": "clear" },
+    { "from": "flagged", "event": "unchecked", "to": "flagged" },
+    { "from": "flagged", "event": "checked", "to": "clear" },
+    { "from": "flagged", "event": "trusted", "to": "clear" },
+    { "from": "flagged", "event": "in-boundary", "to": "clear" }
+  ]
+}

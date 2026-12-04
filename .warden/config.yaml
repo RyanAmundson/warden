@@ -31,7 +31,7 @@ packs:
   - id: idempotency
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs", "test/properties/**"]
   - id: machines
-    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+    paths: ["models/**/*.machine.json", "models/**/*.trace.json", "src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: performance
     paths: ["src/runner/daemon*.ts", "src/cli/daemon*.ts"]
   - id: principles
@@ -93,42 +93,55 @@ unitKinds:
       - "Daemon"
       - "Release"
   pack:
+    layout: ["pack.yaml", "*.js", "fixtures/**", "dist/io.js"]
     document: README.md
     sections: ["Configure the pack", "What the checks report"]
   review-history:
+    layout: ["*.ts"]
     document: README.md
     sections: ["Record a round", "Interfaces"]
   change-video-pack:
+    layout: ["pack.yaml", "*.sh"]
     document: README.md
     sections: ["Record a change", "Where recordings live", "Limits"]
   glossary-pack:
+    layout: ["pack.yaml"]
     document: README.md
     sections: ["Enable the glossary", "Review agent replies"]
   generators-pack:
+    layout: ["pack.yaml", "*.js", "dist/io.js"]
     document: README.md
     sections: ["Declare the project's generators", "What the checks report", "Mark a generated region"]
   idempotency-pack:
+    layout: ["pack.yaml", "*.js", "dist/io.js"]
     document: README.md
     sections: ["Write an operation spec", "What the check proves"]
   machines-pack:
+    layout: ["pack.yaml", "*.js"]
     document: README.md
     sections: ["Declare the machine", "Check observed transitions"]
   proofs-pack:
+    layout: ["pack.yaml", "*.js", "dist/io.js"]
     document: README.md
     sections: ["Setup", "Write the proofs", "Bind the model to the code"]
   tla-pack:
+    layout: ["pack.yaml", "*.js", "dist/io.js"]
     document: README.md
     sections: ["Configure TLC", "Check the model"]
   font-collection:
+    layout: ["*.woff2", "*-OFL.txt"]
     document: README.md
     sections: ["Sources and licensing"]
   audit-skill:
+    layout: ["scripts/*.py"]
     document: SKILL.md
     sections: ["Find published findings"]
   implementation-plan:
+    layout: []
     document: README.md
     sections: ["Implementation plan"]
   design-record:
+    layout: []
     document: README.md
     sections: ["Design record"]
 units:
