@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const cli = resolve(import.meta.dirname, "../../bin/warden.js");
 
@@ -112,13 +112,32 @@ function checkChangedCommand({ root, git, run }: Fixture, base: string) {
 }
 
 function checkFailedGate({ root, git, run, runner, calls }: Fixture, base: string) {
-  rmSync(calls);
   writeFileSync(runner, "#!/usr/bin/env node\nrequire('node:fs').writeFileSync(" + JSON.stringify(calls) + ", 'called');\n");
   writeFileSync(join(root, "test/result.test.mjs"), "import assert from 'node:assert/strict'; assert.fail('candidate regression');\n");
   git("add", "test/result.test.mjs");
   git("commit", "-qm", "Introduce a failing candidate test");
   expect(run("audit-packs", "--base", base)).toContain("JUDGMENT change-review · incomplete");
   expect(existsSync(calls)).toBe(false);
+}
+
+async function checkLateFailure({ root, home, runner, calls }: Fixture, base: string) {
+  const { auditPacks } = await import("../../src/cli/audit-packs.js");
+  const resolutions = await import("../../src/runner/resolutions.js");
+  const failed = vi.spyOn(resolutions, "recordResolutions").mockImplementation(() => { throw new Error("Could not record resolutions"); });
+  rmSync(calls);
+  writeFileSync(runner, "#!/usr/bin/env node\nrequire('node:fs').writeFileSync(" + JSON.stringify(calls) + ", 'called');\n");
+  vi.stubEnv("WARDEN_REVIEW_RUNNER", runner);
+  vi.stubEnv("WARDEN_HOME", home);
+  try {
+    expect(await auditPacks(root, resolve(import.meta.dirname, "../.."), base)).toBeGreaterThan(0);
+    expect(failed).toHaveBeenCalled();
+    expect(existsSync(calls)).toBe(false);
+    const latest = readFileSync(join(home, "evidence/test.jsonl"), "utf8").trim().split("\n").at(-1)!;
+    expect(JSON.parse(latest)).toMatchObject({ kind: "audit-review", status: "incomplete" });
+  } finally {
+    failed.mockRestore();
+    vi.unstubAllEnvs();
+  }
 }
 
 it("runs the independent reviewer after the test gate and records findings, errors and missing input", async () => {
@@ -130,6 +149,7 @@ it("runs the independent reviewer after the test gate and records findings, erro
     const head = commitCandidate(fixture);
     await checkReviewerReplies(fixture, head, base);
     checkReceipts(fixture, head, base, beforeEnrollment);
+    await checkLateFailure(fixture, base);
     checkFailedGate(fixture, base);
     checkChangedCommand(fixture, base);
   } finally {
