@@ -128,6 +128,17 @@ function checkLocalInstall({ root, runner, env }: Fixture, head: string, base: s
   expect(result.stdout + result.stderr).toContain("JUDGMENT change-review · pass");
 }
 
+function checkInvalidPatch({ root, git, run, calls }: Fixture, base: string) {
+  writeFileSync(join(root, ".gitattributes"), "forced.txt diff\n");
+  writeFileSync(join(root, "forced.txt"), Buffer.from([0xff, 0x0a]));
+  git("add", ".gitattributes", "forced.txt");
+  git("commit", "-qm", "Add text that cannot be decoded as UTF-8");
+  const output = run("audit-packs", "--base", base);
+  expect(output).toContain("JUDGMENT change-review · error");
+  expect(output).toContain("Git evidence contains invalid UTF-8");
+  expect(existsSync(calls)).toBe(false);
+}
+
 function checkFailedGate({ root, git, run, runner, calls }: Fixture, base: string) {
   writeFileSync(runner, "#!/usr/bin/env node\nrequire('node:fs').writeFileSync(" + JSON.stringify(calls) + ", 'called');\n");
   writeFileSync(join(root, "test/result.test.mjs"), "import assert from 'node:assert/strict'; assert.fail('candidate regression');\n");
@@ -190,6 +201,7 @@ it("runs the independent reviewer after the test gate and records findings, erro
     checkLocalInstall(fixture, head, base);
     await checkInputLimit(fixture, head, base);
     await checkLateFailure(fixture, base);
+    checkInvalidPatch(fixture, base);
     checkFailedGate(fixture, base);
     checkChangedCommand(fixture, base);
   } finally {
