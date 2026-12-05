@@ -31,8 +31,8 @@ async function auditScope(set: RecordSet, pack: Pack, scope: Scope, opts: { ward
   let gate: { base: string; head: string } | undefined;
   const result = await runAuditScope({ root, wardenRoot, format: "text", ...scope,
     onAuditOutcomes: (mergeBase, outcomes) => {
-      const eligible = ["review-candidate-tests", "review-regression-witness"].every(id => ["pass", "not-applicable"].includes(outcomes[id]?.status ?? ""));
-      if (head && eligible) gate = { base: mergeBase, head };
+      const eligible = ["review-candidate-tests", "review-regression-witness"].every(id => outcomes[id]?.status === "pass");
+      if (head && (eligible || head === mergeBase)) gate = { base: mergeBase, head };
     }, ...(base === undefined ? {} : { base }) });
   return capability ? Math.max(result, await auditChangeReview(set, capability, gate)) : result;
 }

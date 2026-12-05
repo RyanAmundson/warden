@@ -84,6 +84,8 @@ export const ruleSets = (set, wardenRoot, before) => {
             const practice = set.packs.find((p) => p.file === join(wardenRoot, source))?.practices.find((p) => p.id === split.practice);
             return before.sources?.[source] !== undefined && Object.entries(split.replacements).every(([id, target]) => !(id in before.guardrails) && practice?.guardrails.some((g) => g.id === id && g.implementation === target));
         }).map(([id]) => id)),
+        reviewGates: new Set(set.packs.filter(p => p.file === join(wardenRoot, "packs/review/pack.yaml") && before.sources?.["packs/review/pack.yaml"] !== undefined)
+            .flatMap(p => p.practices.flatMap(practice => practice.guardrails.map(rule => rule.id))).filter(id => ["review-candidate-tests", "review-regression-witness"].includes(id))),
         bundled: new Set(principles?.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id))),
         locals: new Set(set.packs.filter((pack) => !pack.file.startsWith(join(wardenRoot, "packs") + sep)).flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id)))),
     };
@@ -121,12 +123,19 @@ const weaker = (now, was, expected) => now.budgetMs > was.budgetMs ||
     (!expected.stronger && differentlyBuilt(now, was, expected.settings));
 const loosenedGuardrail = (guardrail) => [{ file: LOCK_PATH, detail: "loosened", guardrail }];
 export const lockLoosened = () => [{ file: LOCK_PATH, detail: "loosened" }];
+function expectedGateSettings(was, now) {
+    const previous = was.settings?.auditRequirements ?? [];
+    const paths = now.settings?.auditRequirements;
+    if (!Array.isArray(paths) || !paths.length || !Array.isArray(previous) || !previous.every(path => paths.includes(path)))
+        return was.settings ?? null;
+    return { ...was.settings, auditRequirements: paths };
+}
 const guardReview = (r) => {
     const { now, was, id } = r;
     if (now === undefined)
         return loosenedGuardrail(id);
     const change = kindChange(now, was);
-    const settings = was.settings ?? (r.bundled ? { contractExports: [] } : null);
+    const settings = r.reviewGate ? expectedGateSettings(was, now) : was.settings ?? (r.bundled ? { contractExports: [] } : null);
     const expected = { local: r.local, settings, stronger: change.stronger };
     return [...weakenedKind(now, was, id, change), ...(weaker(now, was, expected) ? loosenedGuardrail(id) : [])];
 };
@@ -144,7 +153,7 @@ const replacedRule = ({ lock }, rules, id, was) => {
     return rules.upgrades.has(id) && lock.guardrails[id] === undefined && split?.previous === was.implementation &&
         Object.entries(split.replacements).every(([child, target]) => preservesRule(lock.guardrails[child], was, target));
 };
-export const guardrailTampering = (w, rules) => Object.entries(w.before.guardrails).flatMap(([id, was]) => replacedRule(w, rules, id, was) ? [] : guardReview({ now: w.lock.guardrails[id], was, id, local: rules.locals.has(id), bundled: rules.bundled.has(id) }));
+export const guardrailTampering = (w, rules) => Object.entries(w.before.guardrails).flatMap(([id, was]) => replacedRule(w, rules, id, was) ? [] : guardReview({ now: w.lock.guardrails[id], was, id, local: rules.locals.has(id), bundled: rules.bundled.has(id), reviewGate: rules.reviewGates.has(id) }));
 const editedSource = (key, { before, lock }) => ((/^\.warden\/packs\/[^/]+\/./.test(key) && !key.endsWith("/pack.yaml")) || key.startsWith(PROJECT_SOURCE)) && before.sources[key] !== lock.sources[key];
 export const loosenedBySources = (w) => {
     const edited = Object.keys(w.before.sources ?? {}).filter((key) => editedSource(key, w));

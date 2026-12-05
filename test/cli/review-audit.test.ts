@@ -34,10 +34,14 @@ it("runs the independent reviewer after the test gate and records findings, erro
     git("add", ".");
     git("commit", "-qm", "Record project requirements");
     expect(run("audit-packs", "--base", "HEAD")).toContain("needs-input");
+    const beforeEnrollment = git("rev-parse", "HEAD");
     config(["spec.md"]);
     run("compile");
     git("add", ".");
     git("commit", "-qm", "Enable review");
+    const enrollment = run("audit-packs", "--base", beforeEnrollment);
+    expect(enrollment).toContain("unsigned");
+    expect(enrollment).not.toContain("loosened");
     const base = git("rev-parse", "HEAD");
     writeFileSync(join(root, "result.mjs"), "export const result = 1;\n");
     writeFileSync(join(root, "test/result.test.mjs"), 'import {existsSync} from "node:fs";\nimport assert from "node:assert/strict";\nimport test from "node:test";\ntest("result exists", () => assert.ok(existsSync("result.mjs")));\n');
@@ -60,8 +64,15 @@ it("runs the independent reviewer after the test gate and records findings, erro
     writeFileSync(runner, "#!/bin/sh\necho '{}'\n");
     expect(run("audit-packs", "--base", base)).toContain("JUDGMENT change-review · error");
     const evidence = readFileSync(join(home, "evidence/test.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l)).filter(r => r.kind === "audit-review");
-    expect(evidence.map(r => r.status)).toEqual(["needs-input", "fail", "pass", "error", "error"]);
-    expect(evidence[1]).toMatchObject({ commit: head, base, detail: expect.stringContaining("Missing second result") });
+    expect(evidence.map(r => r.status)).toEqual(["needs-input", "incomplete", "fail", "pass", "error", "error"]);
+    expect(evidence[2]).toMatchObject({ commit: head, base, detail: expect.stringContaining("Missing second result") });
+    const file = join(root, ".warden/config.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace("node --test", "node --version"));
+    run("compile");
+    git("add", ".");
+    git("commit", "-qm", "Change the test command");
+    expect(run("audit-packs", "--base", base)).toContain("loosened review-candidate-tests");
+
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

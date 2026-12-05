@@ -103,6 +103,7 @@ export const configLoosened = (w: Weakening, tiers: string[]): boolean =>
 interface RuleSets {
   upgrades: Set<string>;
   bundled: Set<string>;
+  reviewGates: Set<string>;
   locals: Set<string>;
 }
 
@@ -116,6 +117,8 @@ export const ruleSets = (set: RecordSet, wardenRoot: string, before: Lock): Rule
       return before.sources?.[source] !== undefined && Object.entries(split.replacements).every(([id, target]) =>
         !(id in before.guardrails) && practice?.guardrails.some((g) => g.id === id && g.implementation === target));
     }).map(([id]) => id)),
+    reviewGates: new Set(set.packs.filter(p => p.file === join(wardenRoot, "packs/review/pack.yaml") && before.sources?.["packs/review/pack.yaml"] !== undefined)
+      .flatMap(p => p.practices.flatMap(practice => practice.guardrails.map(rule => rule.id))).filter(id => ["review-candidate-tests", "review-regression-witness"].includes(id))),
     bundled: new Set(principles?.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id))),
     locals: new Set(set.packs.filter((pack) => !pack.file.startsWith(join(wardenRoot, "packs") + sep)).flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails.map((guardrail) => guardrail.id)))),
   };
@@ -127,6 +130,7 @@ interface GuardReview {
   id: string;
   local: boolean;
   bundled: boolean;
+  reviewGate: boolean;
 }
 
 interface KindChange {
@@ -186,11 +190,18 @@ const loosenedGuardrail = (guardrail: string): Tamper[] => [{ file: LOCK_PATH, d
 
 export const lockLoosened = (): Tamper[] => [{ file: LOCK_PATH, detail: "loosened" }];
 
+function expectedGateSettings(was: LockedGuardrail, now: LockedGuardrail) {
+  const previous = was.settings?.auditRequirements ?? [];
+  const paths = now.settings?.auditRequirements;
+  if (!Array.isArray(paths) || !paths.length || !Array.isArray(previous) || !previous.every(path => paths.includes(path))) return was.settings ?? null;
+  return { ...was.settings, auditRequirements: paths };
+}
+
 const guardReview = (r: GuardReview): Tamper[] => {
   const { now, was, id } = r;
   if (now === undefined) return loosenedGuardrail(id);
   const change = kindChange(now, was);
-  const settings = was.settings ?? (r.bundled ? { contractExports: [] } : null);
+  const settings = r.reviewGate ? expectedGateSettings(was, now) : was.settings ?? (r.bundled ? { contractExports: [] } : null);
   const expected: Expected = { local: r.local, settings, stronger: change.stronger };
   return [...weakenedKind(now, was, id, change), ...(weaker(now, was, expected) ? loosenedGuardrail(id) : [])];
 };
@@ -212,7 +223,7 @@ const replacedRule = ({ lock }: Weakening, rules: RuleSets, id: string, was: Loc
 
 export const guardrailTampering = (w: Weakening, rules: RuleSets): Tamper[] =>
   Object.entries(w.before.guardrails).flatMap(([id, was]) =>
-    replacedRule(w, rules, id, was) ? [] : guardReview({ now: w.lock.guardrails[id], was, id, local: rules.locals.has(id), bundled: rules.bundled.has(id) }));
+    replacedRule(w, rules, id, was) ? [] : guardReview({ now: w.lock.guardrails[id], was, id, local: rules.locals.has(id), bundled: rules.bundled.has(id), reviewGate: rules.reviewGates.has(id) }));
 
 const editedSource = (key: string, { before, lock }: Weakening): boolean =>
   ((/^\.warden\/packs\/[^/]+\/./.test(key) && !key.endsWith("/pack.yaml")) || key.startsWith(PROJECT_SOURCE)) && before.sources[key] !== lock.sources[key];

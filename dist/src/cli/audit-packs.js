@@ -28,8 +28,8 @@ async function auditScope(set, pack, scope, opts) {
     let gate;
     const result = await runAuditScope({ root, wardenRoot, format: "text", ...scope,
         onAuditOutcomes: (mergeBase, outcomes) => {
-            const eligible = ["review-candidate-tests", "review-regression-witness"].every(id => ["pass", "not-applicable"].includes(outcomes[id]?.status ?? ""));
-            if (head && eligible)
+            const eligible = ["review-candidate-tests", "review-regression-witness"].every(id => outcomes[id]?.status === "pass");
+            if (head && (eligible || head === mergeBase))
                 gate = { base: mergeBase, head };
         }, ...(base === undefined ? {} : { base }) });
     return capability ? Math.max(result, await auditChangeReview(set, capability, gate)) : result;
