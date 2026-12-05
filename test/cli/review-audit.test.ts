@@ -29,7 +29,7 @@ function projectFixture() {
 
 type Fixture = ReturnType<typeof projectFixture>;
 
-function enableReview({ root, git, config, run }: Fixture) {
+function initializeProject({ root, git, config, run }: Fixture) {
   mkdirSync(join(root, ".warden"), { recursive: true });
   mkdirSync(join(root, "test"));
   git("init", "-q", "-b", "main");
@@ -38,7 +38,9 @@ function enableReview({ root, git, config, run }: Fixture) {
   writeFileSync(join(root, "spec.md"), "Users need two results.\n");
   git("add", ".");
   git("commit", "-qm", "Record project requirements");
-  expect(run("audit-packs", "--base", "HEAD")).toContain("needs-input");
+}
+
+function enableReview({ root, git, config, run }: Fixture) {
   const beforeEnrollment = git("rev-parse", "HEAD");
   writeFileSync(join(root, "local-only.md"), "Requirements draft.");
   config(["local-only.md"]);
@@ -122,6 +124,8 @@ function checkFailedGate({ root, git, run, runner, calls }: Fixture, base: strin
 it("runs the independent reviewer after the test gate and records findings, errors and missing input", async () => {
   const fixture = projectFixture();
   try {
+    initializeProject(fixture);
+    expect(fixture.run("audit-packs", "--base", "main")).toContain("JUDGMENT change-review · needs-input");
     const { base, beforeEnrollment } = enableReview(fixture);
     const head = commitCandidate(fixture);
     await checkReviewerReplies(fixture, head, base);
