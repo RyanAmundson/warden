@@ -41,7 +41,7 @@ async function judge(set, capability, gate, paths) {
     const payload = JSON.stringify({ checks: gate.checks, requirements: paths.map(path => ({ path, text: requirementText(root, gate.head, path) })),
         commits: must(root, ["log", "--format=%B", gate.base + ".." + gate.head]), diff });
     if (Buffer.byteLength(payload) > 384 * 1024)
-        throw new Error("Review input exceeds 384 KiB. Select a smaller committed comparison.");
+        throw new Error("Warden could not review the full comparison because its input exceeds 384 KiB.");
     return requestAssessment({ instructions, payload, schema }, scope);
 }
 async function requestAssessment(request, scope) {

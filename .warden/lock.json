@@ -63,7 +63,7 @@
     "packs/proofs/conformance.js": "09e30ddf58161135d07d2e160cac841f71362158941467c27f0131a572971c2d",
     "packs/proofs/dist/io.js": "3a0bb3cefd240b550f1310342114c0248cf874566ae2064ce188ebba7321e171",
     "packs/proofs/pack.yaml": "5d81789740f8ce81132c7bfe592e77124421bcc778a2f721ceeb4c5bac4166ed",
-    "packs/review/README.md": "4e9ced1479e85584168c5b5e9aeba3de114db189629eb0ee82545c49458d11cb",
+    "packs/review/README.md": "262f0a3c360c5fd312361b6e1a47659ac648a9ee87136c0cdfbc82849556ebbe",
     "packs/review/case-worker.js": "e82017b696c2a20526a82fbeb6b6cc527180e0be8e3a78c2b1e8c8b7e332fb83",
     "packs/review/cases.js": "cb6cafc4283ea9742a44afb84a2d0c340126d3287f617219d781852188ef3392",
     "packs/review/dist/io.js": "9e621c6e2998da5e87c88fcbc91aeaf1e357d890025fcee5b566eda217234c91",
@@ -100,14 +100,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "0b2ea6af16eba67b9fd2461eecc23918e07045389e2edd9632bf3104974c8905",
-    ".warden/generated/fs.rules.json": "2d611f99ae7106840f2a9845f308772f2caaa554d4aa050190955b1b7d9d90a1",
-    ".warden/generated/graph.rules.json": "b2b583653c2b54040f7973ea9716aab8dfd541dae91e46c42b75826f4edb0958",
-    ".warden/generated/hooks/glossary.json": "c64953131c1ef93829c5e52ab95f26c626649c6dea9eed60aca5c87b0b5bf414",
-    ".warden/generated/hooks/pre-commit": "408b0b1584919b93f44346699cc196c6baa36a85302ee88c3e9954a60e660fbb",
-    ".warden/generated/skills/change-review/SKILL.md": "ce791ba280acf25b7610a828a91322a8dade78321b8896e154808d645bcb9c5e",
-    ".warden/generated/skills/change-video/SKILL.md": "122440b3d5c1159d74a3428f805a1ee3b7884d53723dcae077fd7295b2d79bf9",
-    ".warden/generated/tsconfig.json": "18759eaa37b7c8018255ef4fa21b3ca6c7adb163f81c1f3af5927c498719b0c5"
+    ".warden/generated/eslint.rules.json": "fa3877f54f99ed2e128b81e18f67db71a04668b68b3dbb401c175ae90ab2e795",
+    ".warden/generated/fs.rules.json": "8a55874c26605a4ae4da7bc9ba5b3a29de25a46d51ee6ab1c7420a233dc158a4",
+    ".warden/generated/graph.rules.json": "dec854f493bc7c78190a79159f45ececc062092e868898f18b8ae72049954281",
+    ".warden/generated/hooks/glossary.json": "37d2002cdd443b77de952da1b0a308af043cd17773e58353ea89b116909d58c7",
+    ".warden/generated/hooks/pre-commit": "853d6a35079003694f2a44cb6ec0e165992a9163cedb3980282daf71ffb6e18d",
+    ".warden/generated/skills/change-review/SKILL.md": "e82785378b75994489374f8e0daa42a29dadbaf6a4447361ccefaecddf4d9033",
+    ".warden/generated/skills/change-video/SKILL.md": "94ff19673261122e1832e2dc54cdcdd7c43728f4daed8d2e1f182da98456c55f",
+    ".warden/generated/tsconfig.json": "b6fa6037ebd011c07f328cadd1be8e290a5a043d99cef0495c5b6ed4c9e014c0"
   },
   "guardrails": {
     "architecture-acyclic-groups": {

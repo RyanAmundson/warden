@@ -26,25 +26,34 @@ export function gatesCheckedComparison(outcomes, head, base) {
         return rule?.status === "pass" && rule.comparison?.committed && rule.comparison.head === head && rule.comparison.base === base;
     });
 }
+function checksAtBase(byBase, base, outcomes) {
+    const checks = byBase.get(base) ?? {};
+    Object.assign(checks, outcomes);
+    byBase.set(base, checks);
+    return checks;
+}
 export async function auditPacks(root, wardenRoot, base) {
     const set = await loadRecords(root, wardenRoot);
     const capability = set.packs.flatMap(pack => pack.capabilities).find(c => c.id === "change-review" && c.review?.adapter === "superpowers-review");
     const head = capability && commitOf(root, "HEAD");
-    const clean = head !== undefined && cleanHead(root) === head;
-    const checks = {};
+    const checksByBase = new Map();
     let gate;
     let verdict = 0;
     for (const pack of set.packs) {
         for (const scope of packScopes(pack)) {
             process.stdout.write(`${pack.id} · ${scope.tier}${"rule" in scope ? " · " + scope.rule : ""}\n`);
             try {
+                const scopeHead = head && cleanHead(root);
                 const result = await runAuditScope({ root, wardenRoot, format: "text", ...scope, ...(base ? { base } : {}),
                     onAuditOutcomes: (mergeBase, outcomes, complete) => {
-                        Object.assign(checks, outcomes);
-                        if (!head || pack.id !== capability?.pack || scope.tier !== "boundary")
+                        if (!head)
+                            return;
+                        const sameHead = scopeHead === head && cleanHead(root) === head;
+                        const checks = checksAtBase(checksByBase, mergeBase, sameHead ? outcomes : {});
+                        if (pack.id !== capability?.pack || scope.tier !== "boundary")
                             return;
                         const passed = gatesCheckedComparison(outcomes, head, mergeBase);
-                        gate = { base: mergeBase, head, checks, ready: clean && complete && (passed || head === mergeBase) };
+                        gate = { base: mergeBase, head, checks, ready: sameHead && complete && (passed || head === mergeBase) };
                     } });
                 verdict = Math.max(verdict, result);
             }
