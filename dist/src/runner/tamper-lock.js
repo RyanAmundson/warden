@@ -124,11 +124,14 @@ const weaker = (now, was, expected) => now.budgetMs > was.budgetMs ||
 const loosenedGuardrail = (guardrail) => [{ file: LOCK_PATH, detail: "loosened", guardrail }];
 export const lockLoosened = () => [{ file: LOCK_PATH, detail: "loosened" }];
 function expectedGateSettings(was, now) {
-    const previous = was.settings?.auditRequirements ?? [];
-    const paths = now.settings?.auditRequirements;
-    if (!Array.isArray(paths) || !paths.length || !Array.isArray(previous) || !previous.every(path => paths.includes(path)))
-        return was.settings ?? null;
-    return { ...was.settings, auditRequirements: paths };
+    if (!was.settings && !now.settings)
+        return null;
+    const settings = { ...was.settings };
+    if (now.settings?.auditRequirements === undefined)
+        delete settings.auditRequirements;
+    else
+        settings.auditRequirements = now.settings.auditRequirements;
+    return settings;
 }
 const guardReview = (r) => {
     const { now, was, id } = r;

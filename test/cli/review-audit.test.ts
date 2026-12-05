@@ -63,7 +63,8 @@ function commitCandidate({ root, git }: Fixture) {
   writeFileSync(join(root, "result.mjs"), "export const result = 1;\n");
   writeFileSync(join(root, "test/result.test.mjs"), 'import {existsSync} from "node:fs";\nimport assert from "node:assert/strict";\nimport test from "node:test";\ntest("result exists", () => assert.ok(existsSync("result.mjs")));\n');
   git("add", ".");
-  git("commit", "-qm", "Provide one result");
+  git("commit", "-qm", "Provide one résultat");
+  git("config", "i18n.logOutputEncoding", "ISO-8859-1");
   const head = git("rev-parse", "HEAD");
   return head;
 }
@@ -82,6 +83,7 @@ async function checkReviewerReplies({ runner, calls, run }: Fixture, head: strin
   expect(gatesCheckedComparison(gates, base, base)).toBe(false);
   expect(gatesCheckedComparison({ ...gates, "review-candidate-tests": { ...checked, comparison: { head, base, committed: false } } }, head, base)).toBe(false);
   expect(prompt).toContain("Users need two results.");
+  expect(prompt).toContain("Provide one résultat");
   expect(prompt).toContain("export const result = 1;");
   expect(prompt).toContain("GIT binary patch");
   const cleanReport = { report: "Verdict: PASS\nReviewed head: " + head, requirementsAssessment: "Verified against spec.md.", responsibilityAssessment: "Reviewed result.mjs." };
@@ -107,6 +109,12 @@ function checkReceipts({ home, runner, run }: Fixture, head: string, base: strin
 
 function checkChangedCommand({ root, git, run }: Fixture, base: string) {
   const file = join(root, ".warden/config.yaml");
+  git("mv", "spec.md", "revised.md");
+  writeFileSync(file, readFileSync(file, "utf8").replace("spec.md", "revised.md"));
+  run("compile");
+  git("add", ".");
+  git("commit", "-qm", "Rename reviewer requirements");
+  expect(run("audit-packs", "--base", base)).not.toContain("loosened review-");
   writeFileSync(file, readFileSync(file, "utf8").replace("node --test", "node --version"));
   run("compile");
   git("add", ".");
