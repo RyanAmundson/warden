@@ -9,12 +9,10 @@ export const api = async (path, options) => {
 };
 
 export const q = (name) => encodeURIComponent(name);
-const runsFor = (read, project, limit) => read(`/api/runs?project=${q(project)}&limit=${limit}`);
-const runsOf = async (read, projects, limit) => Object.fromEntries(await Promise.all(projects.map(async (p) => [p.project, (await runsFor(read, p.project, limit)).runs])));
 
 const loadPolicy = async (read, project, edit, params) => {
   const query = new URLSearchParams({ project });
-  if (edit) query.set("edit", "1");
+  if (edit) query.set("view", "settings");
   if (params.has("root")) query.set("root", params.get("root"));
   return { layers: await read(`/api/layers?${query}`) };
 };
@@ -48,42 +46,72 @@ export const pageLoaders = (state) => ({
   about: async () => ({}),
   "pack-catalog": loadCatalog(state, "/api/pack-catalog", "catalog"),
   "rule-catalog": loadCatalog(state, "/api/rule-catalog", "ruleCatalog"),
-  project: async (read, ps, project, params) => {
+  project: async (read, ps, { project, params }, publish) => {
     const query = `project=${q(project)}`;
     const editing = params.get("tab") === "checks";
     const signed = editing && ps.some((entry) => entry.project === project && entry.auditOnly);
-    const [checks, alerts, signing, activation] = await Promise.all([
-      read(`/api/project-checks?${query}`).then((checks) => ({ checks })).catch((cause) => {
+    const checksRequest = read(`/api/project-checks?${query}${editing ? "&view=checks" : "&view=status"}`).then((checks) => ({ checks })).catch((cause) => {
         if (cause.status === undefined) throw cause;
         return { checksError: { status: cause.status, ...cause.body } };
-      }),
-      editing ? undefined : read(`/api/project-alerts?${query}`).catch((cause) => ({ error: cause.message })),
+      });
+    if (!editing) {
+      const alerts = read(`/api/project-alerts?${query}`).catch((cause) => ({ error: cause.message }));
+      const [checks, status] = await Promise.all([
+        checksRequest.then((value) => { publish(value); return value; }),
+        alerts.then((value) => { publish({ alerts: value }); return value; }),
+      ]);
+      return { ...checks, alerts: status };
+    }
+    const [checks, signing, activation] = await Promise.all([
+      checksRequest,
       signed ? read(`/api/enrollment-signing?${query}`).catch((cause) => ({ error: cause.message })) : undefined,
       signed ? read(`/api/pack-activation?${query}`).catch((cause) => ({ error: cause.message })) : undefined,
     ]);
-    return { ...checks, alerts, signing, activation };
+    return { ...checks, signing, activation };
   },
-  runs: async (read, ps, project) => ({ runs: await runsFor(read, project, 100) }),
-  run: async (read, ps, project, params) => ({ runs: await read(`/api/runs?project=${q(project)}&limit=100${params.has("run") ? `&run=${q(params.get("run"))}` : "&detail=1"}`) }),
-  failures: async (read, ps, project) => ({ failures: await read(`/api/failures?project=${q(project)}`) }),
-  packs: loadConfiguration,
-  "rule-strength": (read, ps, project, params) => loadPolicy(read, project, false, params),
-  violations: async (read, ps, project) => {
-    const query = `project=${q(project)}`;
-    const [violations, layers, runs] = await Promise.all([read(`/api/violations?${query}`), read(`/api/layers?${query}`), runsFor(read, project, 50)]);
-    return { violations, layers, runs };
+  runs: async (read, ps, { project }) => ({ runs: await read(`/api/runs?project=${q(project)}&limit=100&view=list`) }),
+  run: async (read, ps, { project, params }) => ({ runs: await read(`/api/runs?project=${q(project)}&limit=100&view=receipt${params.has("run") ? `&run=${q(params.get("run"))}` : "&detail=1"}`) }),
+  failures: async (read, ps, { project }) => ({ failures: await read(`/api/failures?project=${q(project)}`) }),
+  packs: (read, ps, { project, params }) => loadConfiguration(read, ps, project, params),
+  "rule-strength": (read, ps, { project, params }) => loadPolicy(read, project, false, params),
+  violations: async (read, ps, { project }) => {
+    return { violations: await read(`/api/violations?project=${q(project)}`) };
   },
-  determinism: async (read, ps) => {
-    const [determinism, runs] = await Promise.all([read("/api/determinism"), runsOf(read, ps, 100)]);
-    return { determinism, runs };
-  },
+  determinism: async (read) => ({ determinism: await read("/api/determinism") }),
   tamper: async (read) => ({ tamper: await read("/api/tamper") }),
 });
 
-export const pageProjects = async (read, page, project, directory) => {
+const pageProjects = async (read, { page, project, params }, directory) => {
   if (page === "projects") return (await read("/api/projects?view=cards")).projects;
   if (!project || !["project", "runs", "run"].includes(page)) return directory;
-  const { projects } = await read(`/api/projects?project=${q(project)}`);
+  if (page === "project" && params.get("tab") === "checks") return directory;
+  const view = page === "project" ? "status" : "run-context";
+  const { projects } = await read(`/api/projects?project=${q(project)}&view=${view}`);
   const summary = projects.find((entry) => entry.project === project);
-  return directory.map((entry) => entry.project === project ? summary ?? entry : entry);
+  return directory.map((entry) => entry.project === project ? { ...entry, ...summary } : entry);
+};
+
+export const pageContents = (read, directory, destination, { publish, loaders }) => {
+  const { page, params } = destination;
+  return Promise.all([
+    pageProjects(read, destination, directory).then((projects) => {
+      if (page === "project" && params.get("tab") !== "checks") publish({ projects });
+      return projects;
+    }),
+    (loaders[page] ?? loaders.overview)(read, directory, destination, publish),
+  ]);
+};
+
+const receiptRefreshes = (type, params, data) => {
+  if (type !== "evidence" || !params.has("run")) return true;
+  return data?.runs?.runs.length === 0;
+};
+
+export const acceptsProjectUpdate = ({ type, data: body }, { page, params, project, data }) => {
+  if (["overview", "projects", "determinism", "tamper"].includes(page)) return true;
+  const changed = body ? JSON.parse(body).project : undefined;
+  if (changed !== undefined && changed !== project) return false;
+  if (page === "project") return params.get("tab") !== "checks";
+  if (page === "run") return receiptRefreshes(type, params, data);
+  return ["runs", "failures", "rule-strength", "violations"].includes(page);
 };

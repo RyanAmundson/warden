@@ -401,7 +401,7 @@ describe("pages render from API responses", () => {
   });
 
   it("renders violations by pack with counts and the ratchet", () => {
-    const html = renderApp(state("violations", { violations, layers, runs: { project: "example-project", runs: exRuns } }));
+    const html = renderApp(state("violations", { violations: { ...violations, availablePacks: layers.packs, ratchet: [43634, 43634] } }));
     expect(html).toContain("Violations · example-project");
     expect(html).toContain("30,100");
     expect(html).toContain("43,634 → 43,634");
@@ -410,7 +410,8 @@ describe("pages render from API responses", () => {
   });
 
   it("renders determinism shares and stops", () => {
-    const html = renderApp(state("determinism", { determinism, runs: { "example-project": exRuns, warden: [] } }));
+    const projects = determinism.projects.map((p) => p.project === "example-project" ? { ...p, depth: exRuns.length, stops: { error: 2 } } : p);
+    const html = renderApp(state("determinism", { determinism: { projects } }));
     expect(html).toContain("67%");
     expect(html).toContain("No run has reached rules yet");
     expect(html).toContain("Stops before any rule ran");
@@ -462,7 +463,8 @@ describe("pages render from API responses", () => {
     const html = renderApp(state("run", { runs: { project: "example-project", runs: [refused, ...exRuns] } }, { view: { run: "r-ref", fresh: new Set() } }));
     expect(html).toContain("Refused at rules intact");
     expect(nextActions(html)).toEqual(["start the daemon: warden daemon install"]);
-    const stops = renderApp(state("determinism", { determinism, runs: { "example-project": [refused, ...exRuns], warden: [] } }));
+    const projects = determinism.projects.map((p) => p.project === "example-project" ? { ...p, depth: exRuns.length + 1, latest: refused, stops: { error: 2, refused: 1 } } : p);
+    const stops = renderApp(state("determinism", { determinism: { projects } }));
     expect(stops).toMatch(/example-project<\/td><td class="r">0<\/td><td class="r">1<\/td><td class="r">2<\/td>/);
   });
 

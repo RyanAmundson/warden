@@ -31,8 +31,7 @@ export const cut = (text, width) => {
 };
 export const padCells = (text, width) => text + " ".repeat(Math.max(0, width - columns(text)));
 export const visible = (text) => text.replace(/[\x00-\x1f\x7f-\x9f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
-export const runRecords = (evidence) => {
-    const reports = new Set();
+export const runRecords = (evidence, reports = new Set()) => {
     return evidence.filter((event) => {
         if (event.kind !== "cost" || event.guardrail !== RUN_TOTAL || event.outcome === undefined)
             return false;

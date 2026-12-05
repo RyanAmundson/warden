@@ -42,7 +42,7 @@ async function judge(set: RecordSet, capability: Capability, gate: AuditGate, pa
 
 async function assess(set: RecordSet, capability: Capability, gate: AuditGate | undefined) {
   const paths = auditRequirements(set);
-  const issue = requirementIssue(paths, set.root, gate?.head);
+  const issue = await requirementIssue(paths, set.root, gate?.head);
   if (issue) return { status: "needs-input", detail: issue };
   if (!gate?.ready || cleanHead(set.root) !== gate.head) return { status: "incomplete", detail: "Review requires a clean committed comparison with completed test gates." };
   return judge(set, capability, gate, paths);

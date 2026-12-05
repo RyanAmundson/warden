@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runCheck } from "../../src/cli/check.js";
-import { PackSettingsError, packSettings, savePackSettings } from "../../src/cli/pack-settings.js";
+import { PackSettingsError, packSettings, packSetup, savePackSettings } from "../../src/cli/pack-settings.js";
+import * as changed from "../../src/runner/changed.js";
 import { compile } from "../../src/compiler/compile.js";
 import { loadRecords } from "../../src/records/load.js";
-import { missingTools, waitingRules } from "../../src/runner/needs.js";
+import { missingTools, waitingRules, worktreeWaitingRules } from "../../src/runner/needs.js";
 import { readEvidence } from "../../src/runner/evidence.js";
 import { findTampering } from "../../src/runner/tamper.js";
 
@@ -69,6 +70,20 @@ it("a rule waits for the file it needs, and starts when the file appears", async
   expect(await waiting()).toEqual({});
 });
 
+it("checks setup paths without using the synchronous Git inventory", async () => {
+  await switchOn("idempotency");
+  const scan = vi.spyOn(changed, "worktreeFiles");
+  const setup = () => packSetup({ root, project: "needs", wardenRoot }, "idempotency");
+  try {
+    expect((await setup()).waiting).toEqual(Object.fromEntries(operationRules.map((id) => [id, operationNeed])));
+    write("src/charge.idempotency.mjs", "export default {};\n");
+    expect((await setup()).waiting).toEqual({});
+    expect(scan).not.toHaveBeenCalled();
+  } finally {
+    scan.mockRestore();
+  }
+});
+
 it("a rule whose file is deleted after the merge base still runs", async () => {
   write("src/charge.idempotency.mjs", "export default {};\n");
   commit();
@@ -83,6 +98,9 @@ it("a rule whose file is deleted after the merge base still runs", async () => {
 it("a path the project sets is a claim, so its rule runs and reports when the path is missing", async () => {
   write(".warden/config.yaml", config('  - id: plugin-compliance\n    paths: ["**/*"]\n    settings: { plugins: [tool] }\n'));
   expect(await waiting()).toEqual({});
+  const list = vi.fn<() => Promise<string[]>>();
+  expect(await worktreeWaitingRules(await loadRecords(root, wardenRoot), root, {}, list)).toEqual(new Map());
+  expect(list).not.toHaveBeenCalled();
 });
 
 it("a rule waits for a setting, a Unit, a TypeScript config, and a tool", async () => {

@@ -7,6 +7,7 @@ import { bundledTlcRule, missingTlcJar } from "./tlc.js";
 import { matchesPath } from "../records/paths.js";
 import type { Guardrail, Need, Pack, RecordSet } from "../records/types.js";
 import { isRepository, treeFiles, worktreeFiles } from "./changed.js";
+import { lazyWorktreeFiles } from "./changed-git.js";
 import { adapters, prefixOf } from "./run.js";
 
 export function accessibleFile(file: string, mode: number): boolean {
@@ -79,6 +80,7 @@ interface Scope {
   mergeBase?: string | undefined;
   lockFile?: string;
   applies?: (g: Guardrail) => boolean;
+  files?: () => string[];
 }
 
 interface PackWaits {
@@ -160,9 +162,24 @@ const notePack = (pack: Pack, state: PackWaits): void => {
   for (const g of pack.practices.flatMap((x) => x.guardrails).filter(state.applies)) noteWaits(g, w);
 };
 
-export function waitingRules(set: RecordSet, root: string, { enabling = false, mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true }: Scope = {}): Waiting {
+export function waitingRules(set: RecordSet, root: string, { enabling = false, mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true, files }: Scope = {}): Waiting {
   const untyped = readSnapshot(pathExists(lockFile)) && !locksTypes(readLockFile(lockFile));
   const state: PackWaits = { set, root, applies, enabling, untyped, waiting: new Map<string, string>(), ...lazyFiles(root, mergeBase) };
+  if (files !== undefined) state.now = files;
   for (const pack of set.packs) notePack(pack, state);
   return state.waiting;
+}
+
+type WorktreeScope = Omit<Scope, "mergeBase" | "files">;
+
+const needsWorktreeFiles = (set: RecordSet, pack: Pack, { applies, enabling = false }: WorktreeScope): boolean => {
+  const settings = set.config.packs.find(({ id }) => id === pack.id)?.settings;
+  const rules = pack.practices.flatMap(({ guardrails }) => guardrails);
+  return rules.some((rule) => applies?.(rule) !== false && needsOf(rule).some((need) =>
+    "companion" in need || ("file" in need && (fileGlobs(need.file, pack, settings, enabling)?.length ?? 0) > 0)));
+};
+
+export async function worktreeWaitingRules(set: RecordSet, root: string, scope: WorktreeScope, list = lazyWorktreeFiles(root)) {
+  const files = set.packs.some((pack) => needsWorktreeFiles(set, pack, scope)) ? await list() : [];
+  return waitingRules(set, root, { ...scope, files: () => files });
 }

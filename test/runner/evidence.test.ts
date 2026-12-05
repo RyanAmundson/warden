@@ -1,4 +1,5 @@
-import { appendFileSync, existsSync, mkdirSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { retainedEvidenceReader } from "../../src/runner/evidence-reader.js";
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +24,43 @@ const pad = (project: string): void => {
 };
 
 describe("evidence", () => {
+  it("reuses retained events across reads and appends, then reconciles rotation and replacement", () => {
+    const retain = retainedEvidenceReader();
+    const file = evidenceFile("p");
+    const add = (detail: string) => appendEvidence("p", { at: "t", kind: "fired", detail });
+    add("first");
+    const first = retain("p");
+    expect(retain("p").events).toBe(first.events);
+    const partial = JSON.stringify({ at: "t", kind: "fired", detail: "second" });
+    appendFileSync(file, partial.slice(0, -1));
+    expect(retain("p").events).toEqual(first.events);
+    appendFileSync(file, "}\n");
+    const appended = retain("p");
+    expect(appended.delta?.events.map(({ detail }) => detail)).toEqual(["second"]);
+    expect(appended.events[0]).toBe(first.events[0]);
+    renameSync(file, previousEvidenceFile("p"));
+    add("third");
+    expect(retain("p").events.map(({ detail }) => detail)).toEqual(["first", "second", "third"]);
+    const replacement = `${file}.tmp`;
+    writeFileSync(replacement, `${JSON.stringify({ at: "t", kind: "fired", detail: "replacement" })}\n`);
+    renameSync(replacement, file);
+    rmSync(previousEvidenceFile("p"));
+    const replacementSnapshot = retain("p");
+    expect(replacementSnapshot.events.map(({ detail }) => detail)).toEqual(["replacement"]);
+  });
+
+  it("reads without retaining history for a project that the dashboard stopped tracking", () => {
+    const retain = retainedEvidenceReader();
+    appendEvidence("p", { at: "t", kind: "fired", detail: "one" });
+    const original = retain("p");
+    retain.forget("p");
+    const detached = retain("p", false);
+    expect(detached.events).toEqual(original.events);
+    expect(detached.events).not.toBe(original.events);
+    expect(retain("p", false).events).not.toBe(detached.events);
+    const attached = retain("p");
+    expect(retain("p").events).toBe(attached.events);
+  });
   it("a full Evidence file moves aside before the next append, so a project keeps at most two files of history", () => {
     appendEvidence("p", { at: "t", kind: "fired", detail: "one" });
     pad("p");

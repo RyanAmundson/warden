@@ -67,6 +67,8 @@ export interface DaemonOptions {
   debounceMs?: number;
   onDetection?: (d: Detection) => void;
   onEvidence?: (project: string) => void;
+  onProjects?: (project: string) => void;
+  onAlerts?: (project: string) => void;
   onError?: (e: Error) => void;
   enrolledAudits?: boolean;
 }

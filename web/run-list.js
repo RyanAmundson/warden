@@ -62,7 +62,7 @@ ${alertCards(state)}
 };
 
 export const filterRuns = (runs, view = {}) =>
-  runs.filter((r) => (view.outcome === "pass" ? passed(r) : view.outcome === "not" ? notPassing(r) : true) && (!view.tier || r.tier === view.tier) && (!view.file || [r.file ?? "", ...(r.failures ?? []).map((f) => f.file)].some((f) => f.includes(view.file))));
+  runs.filter((r) => (view.outcome === "pass" ? passed(r) : view.outcome === "not" ? notPassing(r) : true) && (!view.tier || r.tier === view.tier) && (!view.file || [r.file ?? "", ...(r.searchFiles ?? (r.failures ?? []).map((f) => f.file))].some((f) => f?.includes(view.file))));
 
 export const runsPage = (state) => {
   const { data, view = {} } = state;

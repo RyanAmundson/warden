@@ -17,8 +17,8 @@ vi.mock("node:fs", async (original) => {
   const actual = await original<typeof import("node:fs")>();
   return {
     ...actual,
-    watch: (dir: string, listener: (event: string, name: string | null) => void) =>
-      actual.watch(dir, (event, name) => {
+    watch: (dir: string, options: { recursive: boolean }, listener: (event: string, name: string | null) => void) =>
+      actual.watch(dir, options, (event, name) => {
         listener(event, name);
         watched.push(String(name));
       }),

@@ -282,7 +282,7 @@ export async function compile(projectRoot: string, wardenRoot: string): Promise<
   await retireOutputs(projectRoot, prior, outputs);
   await writeAll(projectRoot, { [LOCK_PATH]: `${JSON.stringify(lock, null, 2)}\n` });
   const done: Compiled = { findings: [], written: [...Object.keys(outputs), LOCK_PATH], notices };
-  for (const [id, reason] of Object.entries(waitingForAuditReview(set))) done.notices.push(`NEEDS INPUT  ${id}  ${reason}`);
+  for (const [id, reason] of Object.entries(await waitingForAuditReview(set))) done.notices.push(`NEEDS INPUT  ${id}  ${reason}`);
   for (const [rule, needs] of waitingRules(set, projectRoot, { enabling: true })) done.notices.push(`NEEDS INPUT  ${rule}  ${needs}`);
   if (prior === undefined) return done;
   return baselineNew(projectRoot, set, prior, done);

@@ -45,7 +45,7 @@ async function snapshot({ checkout, e, staging, commit, parent, signal }: Snapsh
   const env = { GIT_INDEX_FILE: join(checkout, ".git", "warden-snapshot-index") };
   await checkoutGit(checkout, ["read-tree", commit], signal, env);
   const listed = (await checkoutGit(checkout, ["ls-files", "-z"], signal, env)).split("\0").filter((file) => file !== "");
-  const ignoreCase = ignoresPathCase(checkout);
+  const ignoreCase = await ignoresPathCase(checkout);
   const keyOf = (path: string): string => pathCaseKey(path, ignoreCase);
   const globs = e.data.map(keyOf);
   const stripped = listed.filter((file) => {

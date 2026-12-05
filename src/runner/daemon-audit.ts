@@ -115,14 +115,15 @@ export const setWatch = async (rt: Runtime, project: string, watching: boolean):
   if (watching) {
     await discover(rt);
     auditEnrolled(rt);
+    rt.opts.onProjects?.(project);
   } else {
     const audit = rt.audits.get(project);
     audit?.abort.abort();
     for (const checkout of watched) drop(rt, checkout);
+    rt.opts.onProjects?.(project);
     await Promise.all([...watched.map((checkout) => checkout.scanning), audit?.done]);
     if (!isPaused(rt, project)) auditEnrolled(rt);
   }
-  rt.opts.onEvidence?.(project);
 };
 
 const gitRoot = async (root: string): Promise<string | undefined> => {
@@ -144,6 +145,6 @@ export const addWatch = async (rt: Runtime, path: string): Promise<string> => {
   const entry = { project, root };
   updateSettings(rt, { added: [...rt.settings.added.filter((item) => item.root !== root), entry], paused: rt.settings.paused.filter((name) => name !== project) });
   await discover(rt);
-  rt.opts.onEvidence?.(project);
+  rt.opts.onProjects?.(project);
   return project;
 };

@@ -1,5 +1,8 @@
-import { afterDelay, clockTicks, computed, currentTime, dashboardEvents, heartbeatClock, signalFields } from "./heartbeat.js";
-import { api, pageLoaders, pageProjects } from "./dashboard-data.js";
+import { afterDelay, clockTicks, computed, currentTime, heartbeatClock, signalFields } from "./heartbeat.js";
+import { acceptsProjectUpdate, api, pageContents, pageLoaders } from "./dashboard-data.js";
+import { dashboardLive } from "./dashboard-live.js";
+import { dashboardRoute, pageOf, routeAddress } from "./dashboard-route.js";
+import { packSetupRequests } from "./pack-setup.js";
 import { bindDashboardControls } from "./dashboard-controls.js";
 import { dashboardRoot, drawDashboard, drawHeartbeat, focusPage } from "./bridges/dashboard.js";
 import { checkoutPageUnavailable } from "./dashboard-format.js";
@@ -9,35 +12,18 @@ let params;
 let page;
 let project;
 let at;
-// Keep the history position so a cancelled Back or Forward can restore the visible page.
 const position = () => history.state?.n ?? 0;
 let shownAt;
-const pageOf = (path) => path.replace(/^\/+|\/+$/g, "") || "overview";
-const legacyStrength = (url) => pageOf(url.pathname) === "layers" && url.hash === "#rule-strength";
-const routeAddress = (url) => `${url.pathname}${url.search}${legacyStrength(url) || url.hash === "#pack-config" ? url.hash : ""}`;
-const routedPage = (url) => {
-  const path = pageOf(url.pathname);
-  if (path === "configuration" && url.hash === "#pack-config" && params.has("project")) {
-    params.set("tab", "checks");
-    return "project";
-  }
-  if (path === "layers") return legacyStrength(url) ? "rule-strength" : "packs";
-  if (path === "runs" && params.has("run")) return "run";
-  return path;
-};
-const routedView = (url) => ({ tab: params.get("tab"), alertIndex: 0, root: params.get("root") ?? undefined, run: params.get("run") ?? undefined, outcome: "all", tier: "", file: "", packShortcut: page === "packs" && (url.hash === "#pack-config" || pageOf(url.pathname) === "packs"), paused: false, ruleGroup: "strength", packMessage: undefined, ruleFilters: { pack: params.get("pack") ?? "" }, ruleSort: undefined, ruleSearchComposing: false, expandedRules: new Set() });
 const route = (url) => {
-  params = new URLSearchParams(url.search);
-  page = routedPage(url);
-  project = params.get("project") ?? undefined;
-  at = routeAddress(url);
-  return routedView(url);
+  const next = dashboardRoute(url);
+  ({ params, page, project, address: at } = next);
+  return next.view;
 };
 const root = dashboardRoot();
 const view = signalFields({
   ...route(location), packDraft: new Map(), fresh: new Set(), packSaving: false, watchSaving: false,
   packTarget: undefined, watchMessage: undefined, activationError: undefined, activationWork: undefined,
-  signingNotice: undefined, signingProject: undefined,
+  signingNotice: undefined, signingProject: undefined, packSetup: new Map(),
 });
 if (typeof history.state?.n !== "number") history.replaceState({ n: 0 }, "", location.href);
 shownAt = position();
@@ -50,10 +36,10 @@ const state = signalFields({
 Object.defineProperty(state, "lost", { enumerable: true, get: heartbeat.lost });
 const pageHtml = computed(() => renderApp(state));
 const seen = new Set();
-let events;
 let pending;
 let activeLoad;
 let refreshQueued = false;
+let directoryQueued = false;
 const wantsAnchor = () => location.hash !== "" || view.packShortcut;
 let pendingAnchor = wantsAnchor();
 
@@ -62,6 +48,7 @@ const LOAD = pageLoaders(state);
 const runIds = (data) => (data.runs?.runs ?? Object.values(data.runs ?? {}).flat()).map((r) => r.run);
 
 const render = (options) => drawDashboard(root, state, false, { ...options, pageHtml });
+const setup = packSetupRequests(state, render);
 
 const goLost = () => {
   if (state.lost) return;
@@ -98,7 +85,8 @@ const pageUnavailable = (projects, needsProject) => {
   return (needsProject && project === undefined) || checkoutPageUnavailable(page, selected);
 };
 const dropStalePackDraft = (loaded) => {
-  if (view.packDraft.size && !view.packSaving && (view.packTarget.project !== project || view.packTarget.root !== loaded.layers?.packSettings?.root)) {
+  const root = loaded.checks?.root ?? loaded.layers?.packSettings?.root;
+  if (view.packDraft.size && !view.packSaving && (view.packTarget.project !== project || view.packTarget.root !== root)) {
     view.packDraft = new Map();
     view.packMessage = "The selected project policy is unavailable. Your unsaved pack changes were discarded.";
   }
@@ -114,6 +102,50 @@ const invalidateLoad = () => {
   activeLoad = undefined;
 };
 
+const publishPage = (directory, signal) => {
+  const initial = state.data === null && !state.lost;
+  return (value) => {
+    if (!initial || signal.aborted) return;
+    state.data = { projects: directory, ...state.data, ...value };
+    render();
+    if (pendingAnchor && focusPage(root, state, false)) pendingAnchor = false;
+  };
+};
+
+const completePage = (projects, loaded) => {
+  const data = { projects, ...loaded };
+  dropStalePackDraft(loaded);
+  setup.invalidate(loaded);
+  markFresh(data);
+  state.data = data;
+  state.error = null;
+  heartbeat.recovered();
+  state.streamClosed = false;
+  state.loadedAt = currentTime();
+  heartbeat.received(currentTime());
+  render();
+  if (pendingAnchor) focusPage(root, state, false);
+  pendingAnchor = false;
+};
+
+const loadSelectedPage = async (read, signal, readDirectory) => {
+  const directory = state.projects;
+  const needsProject = ["project", "runs", "run", "failures", "rule-strength", "violations"].includes(page);
+  if (unknownProject(directory, needsProject)) {
+    reportUnknownProject();
+    return render();
+  }
+  chooseProject(directory);
+  const projectChanged = state.project !== project;
+  state.project = project;
+  if (!state.data && !state.lost && (readDirectory || projectChanged)) render();
+  const destination = { page, project, params };
+  const publish = publishPage(directory, signal);
+  const [projects, loaded] = pageUnavailable(directory, needsProject) ? [directory, {}]
+    : await pageContents(read, directory, destination, { publish, loaders: LOAD });
+  if (!signal.aborted) completePage(projects, loaded);
+};
+
 const load = async (refreshDirectory = true) => {
   invalidateLoad();
   const controller = new AbortController();
@@ -126,36 +158,7 @@ const load = async (refreshDirectory = true) => {
     if (readDirectory) await loadDirectory(read, signal);
     current.readingDirectory = false;
     if (signal.aborted) return;
-    const directory = state.projects;
-    const needsProject = ["project", "runs", "run", "failures", "rule-strength", "violations"].includes(page);
-    if (unknownProject(directory, needsProject)) {
-      reportUnknownProject();
-      return render();
-    }
-    chooseProject(directory);
-    const projectChanged = state.project !== project;
-    state.project = project;
-    if (!state.data && !state.lost && (readDirectory || projectChanged)) render();
-    const unavailable = pageUnavailable(directory, needsProject);
-    const [projects, loaded] = unavailable ? [directory, {}] : await Promise.all([
-      pageProjects(read, page, project, directory),
-      (LOAD[page] ?? LOAD.overview)(read, directory, project, params),
-    ]);
-    if (signal.aborted) return;
-    const data = { projects, ...loaded };
-    dropStalePackDraft(loaded);
-    markFresh(data);
-    state.data = data;
-    state.error = null;
-    heartbeat.recovered();
-    state.streamClosed = false;
-    state.loadedAt = currentTime();
-    heartbeat.received(currentTime());
-    render();
-    if (pendingAnchor) {
-      pendingAnchor = false;
-      focusPage(root, state, false);
-    }
+    await loadSelectedPage(read, signal, readDirectory);
   } catch (cause) {
     if (signal.aborted) return;
     if (cause.network) return goLost();
@@ -165,35 +168,42 @@ const load = async (refreshDirectory = true) => {
   } finally {
     if (activeLoad === current) {
       activeLoad = undefined;
-      if (refreshQueued) schedule();
+      schedule();
     }
   }
 };
 
 // Open a page of this app without reloading, so the event stream stays open.
 // Unsaved pack changes are discarded only after the same question beforeunload asks.
-const go = (url, push = true) => {
-  const { view } = state;
+const canLeavePage = (push) => {
   if (view.packDraft.size || view.packSaving) {
     if (!confirm("Leave this page? Your unsaved pack changes will be lost.")) {
       if (!push) history.go(shownAt - position());
-      return;
+      return false;
     }
     view.packDraft = new Map();
   }
+  return true;
+};
+const rememberPage = (url, push) => {
   if (push && url.href === location.href) history.replaceState(history.state, "", url.href);
   else if (push) history.pushState({ n: position() + 1 }, "", url.href);
-  last = position();
-  shownAt = last;
+  shownAt = last = position();
+};
+const go = (url, push = true) => {
+  if (!canLeavePage(push)) return;
+  rememberPage(url, push);
   Object.assign(view, route(url));
   state.page = page;
   state.project = project;
   state.data = null;
   state.error = null;
   state.frozen = "";
+  setup.reset();
   seen.clear();
   pending?.unsubscribe();
-  if (state.directoryLoaded && activeLoad?.readingDirectory) refreshQueued = true;
+  refreshQueued = false;
+  if (state.directoryLoaded && activeLoad?.readingDirectory) directoryQueued = true;
   drawDashboard(root, state, true, { pageHtml });
   const focusedAnchor = focusPage(root, state, true);
   pendingAnchor = wantsAnchor() && !focusedAnchor;
@@ -210,40 +220,35 @@ window.addEventListener("popstate", () => {
   else shownAt = last;
 });
 
+const canRefresh = () => !activeLoad && !document.hidden && !view.paused && !view.packDraft.size && !view.packSaving && !view.watchSaving;
 const schedule = () => {
-  if (page === "project" && params.get("tab") === "checks" && state.projects.some((entry) => entry.project === project && entry.auditOnly)) {
-    refreshQueued = false;
-    return;
-  }
-  if (state.view.paused || state.view.packDraft.size || state.view.packSaving || state.view.watchSaving) return;
-  refreshQueued = true;
-  if (activeLoad) return;
+  if (!(refreshQueued || directoryQueued) || !canRefresh()) return;
   pending?.unsubscribe();
   pending = afterDelay(250).subscribe(() => {
-    if (activeLoad) return;
+    if (!canRefresh()) return;
+    const directory = directoryQueued;
     refreshQueued = false;
-    void load();
+    directoryQueued = false;
+    void load(directory);
   });
 };
 
-const connect = () => {
-  events?.unsubscribe();
-  events = dashboardEvents("/api/events").subscribe((event) => {
-    if (event.type === "open" || event.type === "heartbeat") {
-      heartbeat.received(currentTime());
-      if (event.type === "heartbeat") {
-        const beat = JSON.parse(event.data);
-        if (beat && state.health) state.health = { ...state.health, heartbeatAt: beat.at };
-      }
-      if (state.lost && !activeLoad) void load();
-    } else if (event.type === "error") {
-      state.streamClosed = event.closed;
-      if (event.open) return;
-      if (state.lost) render();
-      else goLost();
-    } else schedule();
-  });
+const refreshFor = (event) => {
+  if (event.type === "projects") directoryQueued = true;
+  else if (acceptsProjectUpdate(event, { page, params, project, data: state.data })) refreshQueued = true;
+  schedule();
 };
+
+const live = dashboardLive(state, heartbeat, {
+  recover: () => { if (!activeLoad) void load(); },
+  refresh: refreshFor,
+  disconnected: (event) => {
+    state.streamClosed = event.closed;
+    if (event.open) return;
+    if (state.lost) render();
+    else goLost();
+  },
+});
 
 window.addEventListener("beforeunload", (e) => {
   if (state.view.packDraft.size === 0) return;
@@ -257,7 +262,7 @@ const leavesToBrowser = (url) => {
 };
 
 bindDashboardControls({
-  state, view, root, render, load, go, connect, leavesToBrowser,
+  state, view, root, render, load, go, connect: live.connect, leavesToBrowser, togglePackSetup: setup.toggle,
   cancelRefresh: () => {
     pending?.unsubscribe();
     refreshQueued = false;
@@ -272,20 +277,23 @@ const monitorHeartbeat = () => clockTicks(1000).subscribe(() => {
 });
 
 let ticks = monitorHeartbeat();
+document.addEventListener?.("visibilitychange", schedule);
 window.addEventListener("pagehide", () => {
   invalidateLoad();
   refreshQueued = false;
+  directoryQueued = false;
+  setup.reset();
   pending?.unsubscribe();
-  events?.unsubscribe();
+  live.close();
   ticks.unsubscribe();
 });
 window.addEventListener("pageshow", (event) => {
   if (!event.persisted || !ticks.closed) return;
   ticks = monitorHeartbeat();
-  connect();
+  live.connect();
   load();
 });
 
-connect();
+live.connect();
 render();
 void load();

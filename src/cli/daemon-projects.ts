@@ -1,11 +1,15 @@
+import { retainedEvidenceReader } from "../runner/evidence-reader.js";
 import { fileStatus } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { dirname, join } from "node:path";
-import { type AuditOnlyProject } from "../runner/daemon-state.js";
+import { UNWIRED } from "../runner/daemon-alerts.js";
+import { type AuditOnlyProject, type Detection } from "../runner/daemon-state.js";
 import { type Daemon } from "../runner/daemon-runtime.js";
-import { type Evidence, readEvidence } from "../runner/evidence.js";
+import { type Evidence } from "../runner/evidence.js";
+import { runStatus } from "./daemon-runs.js";
 import { HttpError } from "./daemon-http.js";
 import { PackSettingsError } from "./pack-settings.js";
+import { runRecords } from "./runs.js";
 
 export interface ProjectEntry {
   project: string;
@@ -40,11 +44,60 @@ export const projectsOf = (daemon: Daemon): ProjectEntry[] => {
   return watched.sort((a, b) => a.project.localeCompare(b.project));
 };
 
-export const projectEvidence = ({ project, auditOnly }: ProjectEntry): Evidence[] => {
-  const evidence = readEvidence(project);
-  return auditOnly === undefined ? evidence : evidence.filter((run) =>
-    (run.trigger === "main audit" || run.trigger === "pack activation") && run.root === auditOnly.root && run.ref === auditOnly.ref);
-};
+interface ProjectEvidence {
+  scope: string;
+  events: Evidence[];
+  runs: Evidence[];
+  reports: Set<string>;
+}
+
+const auditEvidence = ({ root, ref }: AuditOnlyProject, events: Evidence[]) => events.filter((run) =>
+  run.root === root && run.ref === ref && (run.trigger === "main audit" || run.trigger === "pack activation"));
+
+export function dashboardEvidence() {
+  const reader = retainedEvidenceReader();
+  const active = new Set<string>();
+  const snapshot = (project: string) => reader(project, active.has(project));
+  const snapshots = new WeakMap<Evidence[], ProjectEvidence>();
+  const additions = new WeakMap<Evidence[], { previous: WeakRef<Evidence[]>; added: Evidence[] }>();
+  const appendRuns = (last: ProjectEvidence | undefined, added: Evidence[]) => {
+    if (last === undefined) return added;
+    if (added.length === 0) return last.runs;
+    const runs = [...last.runs, ...added];
+    additions.set(runs, { previous: new WeakRef(last.runs), added });
+    return runs;
+  };
+  const matching = (raw: Evidence[], scope: string) => {
+    const found = snapshots.get(raw);
+    return found?.scope === scope ? found : undefined;
+  };
+  const incomingEvents = (raw: Evidence[], scope: string, delta?: { previous: Evidence[]; events: Evidence[] }) => {
+    const last = delta ? matching(delta.previous, scope) : undefined;
+    return { last, incoming: last && delta ? delta.events : raw };
+  };
+  const forProject = ({ project, auditOnly }: ProjectEntry) => {
+    const { events: raw, delta } = snapshot(project);
+    const scope = auditOnly === undefined ? "" : `${auditOnly.root}\0${auditOnly.ref}`;
+    const known = matching(raw, scope);
+    if (known) return known;
+    const { last, incoming } = incomingEvents(raw, scope, delta);
+    const fresh = auditOnly ? auditEvidence(auditOnly, incoming) : incoming;
+    const events = auditOnly ? [...(last?.events ?? []), ...fresh] : raw;
+    const reports = last?.reports ?? new Set<string>();
+    const runs = appendRuns(last, runRecords(fresh, reports));
+    const next = { scope, events, runs, reports };
+    snapshots.set(raw, next);
+    return next;
+  };
+  const track = (project: string, watched: boolean): void => {
+    if (watched) active.add(project);
+    else {
+      active.delete(project);
+      reader.forget(project);
+    }
+  };
+  return { read: (project: string) => snapshot(project).events, forProject, additions, track };
+}
 
 const isPresent = (path: string): Promise<boolean> => firstValueFrom(fileStatus(path)).then(() => true, () => false);
 
@@ -82,3 +135,84 @@ export const signingEntry = (daemon: Daemon, url: URL): AuditOnlyProject => {
   if (entry === undefined) throw new PackSettingsError(404, "Select a project with a published audit.");
   return entry;
 };
+
+export const openAlerts = (daemon: Daemon, project?: string, repo?: string): Detection[] => [...daemon.projects.values()]
+  .filter((w) => (project === undefined || w.project === project) && (repo === undefined || w.repo === repo))
+  .flatMap((w) => [...w.open.values()]);
+
+export const dashboardProjects = (daemon: Daemon, entries: ProjectEntry[], view: string | null, evidence: ReturnType<typeof dashboardEvidence>): unknown => {
+  if (view === "cards") {
+    return { projects: entries.map((entry) => projectCard(daemon, entry, evidence.forProject(entry).runs.at(-1))) };
+  }
+  if (view === "run-context" || view === "status") {
+    return { projects: entries.map((entry) => {
+      const { mode, lastMainAudit, mainAuditRuns } = summaryOf(entry, evidence.forProject(entry).runs);
+      return view === "run-context"
+        ? { project: entry.project, mode, ...projectAlertSummary(daemon, entry) }
+        : {
+          project: entry.project,
+          lastMainAudit: lastMainAudit === null ? null : auditRow(lastMainAudit),
+          mainAuditRuns: mainAuditRuns.map(auditRow),
+        };
+    }) };
+  }
+  return { projects: entries.map((entry) => projectSummary(daemon, entry, evidence.forProject(entry).runs)) };
+};
+const runSummary = (run: Evidence | undefined): Evidence | null => {
+  if (run?.report === undefined) return run ?? null;
+  const { failures: _failures, ...summary } = run;
+  return summary;
+};
+
+const modeOf = (runs: Evidence[]): "enforce" | "audit" | null => {
+  const last = runs.filter((run) => run.trigger !== "audit" && run.trigger !== "main audit" && run.steps?.["tools-ready"] !== undefined).at(-1);
+  return last === undefined ? null : last.mode ?? "enforce";
+};
+
+const mainRunsOf = (p: ProjectEntry, runs: Evidence[]): Evidence[] => p.auditOnly === undefined
+  ? runs.filter((run) => run.trigger === "main audit" && run.root !== undefined && p.roots.includes(run.root))
+  : runs.filter((run) => run.trigger === "main audit" && run.report === undefined);
+
+const projectAlertSummary = (daemon: Daemon, p: ProjectEntry) => ({
+  openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, 0),
+  unwired: [...new Map(openAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
+});
+
+const historySummary = (p: ProjectEntry, runs: Evidence[]) => {
+  const mainRuns = mainRunsOf(p, runs);
+  const latestReports = new Map(runs.flatMap((run) => run.report === undefined ? [] : [[run.report.adapter, run]]));
+  const latest = mainRuns.at(-1);
+  const revisionRuns = mainRuns.filter((run) => run.commit === latest?.commit && run.ref === latest?.ref && run.root === latest?.root);
+  return {
+    lastRun: runSummary(runs.at(-1)),
+    lastMainAudit: latest ?? null,
+    mainReports: [...latestReports.values()].map(runSummary),
+    mainAuditRuns: ["edit", "boundary"].flatMap((tier) => revisionRuns.filter((run) => run.tier === tier).slice(-1)),
+    mode: p.auditOnly === undefined ? modeOf(runs) : "audit",
+  };
+};
+
+const cachedSummaries = new WeakMap<Evidence[], { scope: string; summary: ReturnType<typeof historySummary> }>();
+const summaryOf = (p: ProjectEntry, runs: Evidence[]) => {
+  const scope = JSON.stringify(p.auditOnly ? p.auditOnly.root : p.roots);
+  let cached = cachedSummaries.get(runs);
+  if (cached?.scope !== scope) {
+    cached = { scope, summary: historySummary(p, runs) };
+    cachedSummaries.set(runs, cached);
+  }
+  return cached.summary;
+};
+const projectSummary = (daemon: Daemon, p: ProjectEntry, runs: Evidence[]) => ({
+  ...p, ...summaryOf(p, runs), ...projectAlertSummary(daemon, p),
+});
+
+const auditRow = ({ at, run, trigger, outcome, result, alert, ref, tier }: Evidence) => ({
+  at, run, trigger, outcome, result, alert, ref, tier,
+});
+
+export const projectCard = (daemon: Daemon, entry: ProjectEntry, lastRun: Evidence | undefined) => ({
+  project: entry.project,
+  auditOnly: entry.auditOnly,
+  lastRun: lastRun === undefined ? null : runStatus(lastRun),
+  ...projectAlertSummary(daemon, entry),
+});

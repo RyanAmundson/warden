@@ -129,3 +129,24 @@ export async function gitLines(root: string, args: string[], input?: string): Pr
   if (error !== undefined) throw new Error(`git ${args[0]} failed: ${error}`);
   return lines;
 }
+
+export const WORKTREE_FILES = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+
+const worktreePresent = (root: string): Promise<boolean> => firstValueFrom(commandReply("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root, env: env() })).then(
+  () => true,
+  (cause: unknown) => {
+    if (isRecord(cause) && typeof cause.code === "number") return false;
+    throw cause;
+  },
+);
+
+export function lazyWorktreeFiles(root: string): () => Promise<string[]> {
+  let result: Promise<string[]> | undefined;
+  return () => result ??= (async () => {
+    if (!await worktreePresent(root)) return [];
+    const files: string[] = [];
+    const failure = await gitRecords({ root, args: WORKTREE_FILES, delimiter: "\0", receive: (file) => files.push(file) });
+    if (failure !== undefined) throw new Error(`git ls-files failed: ${failure}`);
+    return files;
+  })();
+}

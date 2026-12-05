@@ -63,8 +63,7 @@ const MIN_BAR = 8;
 
 const LEGEND = [" █ baselined, allowed until touched", " ▓ new in the last run, blocking"];
 
-export const packViolations = (model: ViewModel) => {
-  const runs = runRecords(model.evidence);
+export const packViolations = (model: Pick<ViewModel, "evidence" | "packs" | "rules" | "layers">, runs = runRecords(model.evidence)) => {
   const baselined = new Map(model.rules.map((r) => [r.guardrail, r.baselined]));
   return model.packs.map((pack) => {
     const ids = model.layers.filter((r) => r.pack === pack).map((r) => r.guardrail);

@@ -10,6 +10,7 @@ import { HEARTBEAT_MS, readHeartbeat } from "../runner/daemon-state.js";
 import { startWatching } from "../runner/daemon.js";
 import { wardenHome } from "../runner/evidence.js";
 import { route } from "./daemon-api.js";
+import { dashboardEvidence, projectsOf } from "./daemon-projects.js";
 import { sendError, sendJson } from "./daemon-http.js";
 import { type Settings, applyPackChange, changeProjectPacks, changeWatch, signPolicy } from "./daemon-settings.js";
 import { assetOf, sendAsset, sendFile, videoFile } from "./daemon-web.js";
@@ -36,6 +37,7 @@ interface Exchange extends Settings {
   res: ServerResponse;
   bound: number;
   clients: Set<ServerResponse>;
+  evidence: ReturnType<typeof dashboardEvidence>;
 }
 
 type Write = (x: Settings, request: IncomingMessage) => Promise<unknown>;
@@ -73,8 +75,8 @@ const sendVideo = ({ req, res, daemon, url }: Exchange): void => {
     .catch((cause: unknown) => sendError(res, cause));
 };
 
-const reply = ({ req, res, daemon, wardenRoot, url }: Exchange, write: Write | undefined): void => {
-  const result = write === undefined ? route(daemon, wardenRoot, url) : write({ daemon, wardenRoot, url }, req);
+const reply = ({ req, res, daemon, wardenRoot, url, evidence }: Exchange, write: Write | undefined): void => {
+  const result = write === undefined ? route(daemon, wardenRoot, url, evidence) : write({ daemon, wardenRoot, url }, req);
   result.then(
     (body) => sendJson(res, 200, body),
     (cause: unknown) => sendError(res, cause),
@@ -120,19 +122,32 @@ interface Start {
   port: number;
   opts: ServeOptions;
   send: (event: string, data: unknown) => void;
+  projectsChanged: (project: string) => void;
 }
 
-const startDaemon = async (server: Server, { wardenRoot, port, opts, send }: Start): Promise<{ daemon: Daemon; bound: number }> => {
+const startDaemon = async (server: Server, { wardenRoot, port, opts, send, projectsChanged }: Start): Promise<{ daemon: Daemon; bound: number }> => {
   const bound = await listen(server, port);
   recoverPackInstallations();
-  const daemon = await startWatching({ wardenRoot, port: bound, ...opts, onDetection: (d) => send("tamper", d), onEvidence: (project) => send("evidence", { project }) });
+  const daemon = await startWatching({
+    wardenRoot, port: bound, ...opts,
+    onDetection: (d) => send("tamper", d),
+    onEvidence: (project) => send("evidence", { project }),
+    onAlerts: (project) => send("alerts", { project }),
+    onProjects: projectsChanged,
+  });
   return { daemon, bound };
 };
 
 export async function serve(wardenRoot: string, port: number, opts: ServeOptions = {}): Promise<Served> {
   const clients = new Set<ServerResponse>();
+  const evidence = dashboardEvidence();
   const send = (event: string, data: unknown): void => {
     for (const res of clients) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  let running: Daemon | undefined;
+  const projectsChanged = (project: string): void => {
+    if (running) evidence.track(project, projectsOf(running).some((entry) => entry.project === project));
+    send("projects", {});
   };
   const server: Server = readSnapshot(requestServer((req, res) => {
     void ready.then(({ daemon, bound }) => {
@@ -141,14 +156,16 @@ export async function serve(wardenRoot: string, port: number, opts: ServeOptions
         res.setHeader("connection", "close");
         return sendJson(res, 503, { error: "The daemon is stopping.", next: "retry after the daemon restarts" });
       }
-      answer({ req, res, daemon, wardenRoot, url: new URL(req.url ?? "/", `http://127.0.0.1:${bound}`), bound, clients });
+      answer({ req, res, daemon, wardenRoot, url: new URL(req.url ?? "/", `http://127.0.0.1:${bound}`), bound, clients, evidence });
     }, () => sendJson(res, 503, { error: "The daemon could not start.", next: "check the daemon log and retry" }));
   }));
-  const ready = startDaemon(server, { wardenRoot, port, opts, send });
+  const ready = startDaemon(server, { wardenRoot, port, opts, send, projectsChanged });
   const { daemon, bound } = await ready.catch(async (cause: unknown) => {
     await closeServer(server);
     throw cause;
   });
+  running = daemon;
+  for (const { project } of projectsOf(daemon)) evidence.track(project, true);
   const beat = clockTicks(opts.intervalMs ?? HEARTBEAT_MS).subscribe(() => {
     void readHeartbeat().then((beat) => send("heartbeat", beat ?? null)).catch((cause: unknown) => process.stderr.write(`${String(cause)}\n`));
   });

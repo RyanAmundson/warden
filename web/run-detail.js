@@ -114,7 +114,7 @@ export const runPage = (state) => {
   const { missing, run } = findRun(data.runs.runs, state.view?.run);
   if (missing) return `${pageHeading(`Runs · ${esc(project)}`, "Run not found")}${missingRun(project, missing)}`;
   if (run === undefined) return `${pageHeading(`Runs · ${esc(project)}`, "No runs yet")}<section class="mod pad muted">No check has run in ${esc(project)} yet.</section>`;
-  const streak = streakOf(data.runs.runs, run);
+  const streak = data.runs.streak ?? streakOf(data.runs.runs, run);
   const findings = data.runs.findings ?? run.failures ?? [];
   const details = run.ruleDetails ?? data.runs.currentRuleDetails;
   const date = new Date(run.at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });

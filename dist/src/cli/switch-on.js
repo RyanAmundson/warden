@@ -4,7 +4,7 @@ import { pathExists } from "../io/sources/paths.js";
 import { basename, dirname, extname, join } from "node:path";
 import { canonicalJson } from "../compiler/lock.js";
 import { matchesPath } from "../records/paths.js";
-import { isRepository, worktreeFiles } from "../runner/changed.js";
+import { lazyWorktreeFiles } from "../runner/changed-git.js";
 import { isRecord } from "./type-guards.js";
 const NOT_SOURCE = /(?:^|\/)(?:node_modules|dist|build|coverage|fixtures|__fixtures__|tests?|__tests__)\//;
 export function withRequired(packs, ids) {
@@ -42,12 +42,12 @@ const settingOf = (pack, [key, value]) => {
     }
     return isRecord(value) ? value : {};
 };
-export function configEntry(root, pack) {
+export async function configEntry(root, pack, list = lazyWorktreeFiles(root)) {
     const properties = Object.entries(pack.settings?.properties ?? {});
     const entry = { id: pack.id, paths: ["**/*"] };
-    if (!properties.some((property) => settingOf(pack, property).detect !== undefined) || !isRepository(root))
+    if (!properties.some((property) => settingOf(pack, property).detect !== undefined))
         return entry;
-    const files = worktreeFiles(root).filter((file) => readSnapshot(pathExists(join(root, file))));
+    const files = (await list()).filter((file) => readSnapshot(pathExists(join(root, file))));
     const settings = Object.fromEntries(properties.flatMap((property) => {
         const setting = settingOf(pack, property);
         const value = setting.detect === undefined ? undefined : detected(root, files, setting, setting.detect);

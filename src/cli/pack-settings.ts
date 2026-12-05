@@ -8,8 +8,9 @@ import { type IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { loadRecords, parseConfig } from "../records/load.js";
-import { waitingRules } from "../runner/needs.js";
-import { jevReadiness, packDetails } from "./pack-details.js";
+import { worktreeWaitingRules } from "../runner/needs.js";
+import { lazyWorktreeFiles } from "../runner/changed-git.js";
+import { jevReadiness, packDefinition, packDetails } from "./pack-details.js";
 import { packCatalog } from "./packs.js";
 import { configEntry, withRequired } from "./switch-on.js";
 import { isRecord } from "./type-guards.js";
@@ -40,25 +41,53 @@ function readPolicyConfig(folder: string, project: string) {
   return { file, folder, text, config, stat, revision: revisionOf(text) };
 }
 
-export async function packSettings(root: string, project: string, wardenRoot: string, publishedPolicy?: string) {
+type PackView = "full" | "status" | "checks" | "list";
+type PackPolicy = { root: string; project: string; wardenRoot: string; publishedPolicy?: string };
+
+async function packContext({ root, project, wardenRoot, publishedPolicy }: PackPolicy) {
   const { text, revision } = publishedPolicy === undefined ? readConfig(root, project) : readPolicyConfig(publishedPolicy, project);
   const catalog = await packCatalog(root, wardenRoot, text, publishedPolicy);
-  const details = catalog.map(({ pack }) => packDetails(root, pack));
+  const packs = catalog.map(({ row: { id, on } }) => ({ id, on, required: id === "core" && on }));
+  return { catalog, text, revision, packs };
+}
+
+const waitingIn = async ({ root, wardenRoot, publishedPolicy }: PackPolicy, text: string, packId?: string) => {
   let waiting: Record<string, string> = {};
   if (readSnapshot(pathExists(root))) {
     const set = await loadRecords(root, wardenRoot, text, publishedPolicy);
-    const rules = waitingRules(set, root, { lockFile: join(publishedPolicy ?? join(root, ".warden"), "lock.json") });
-    waiting = { ...Object.fromEntries(rules), ...waitingForAuditReview(set) };
+    const selected = new Set(set.packs.find(({ id }) => id === packId)?.practices.flatMap(({ guardrails }) => guardrails) ?? []);
+    const rules = await worktreeWaitingRules(set, root, { lockFile: join(publishedPolicy ?? join(root, ".warden"), "lock.json"), applies: (rule) => packId === undefined || selected.has(rule) });
+    waiting = { ...Object.fromEntries(rules), ...(packId === undefined || packId === "review" ? await waitingForAuditReview(set) : {}) };
   }
+  return waiting;
+};
+
+export async function packSettings(root: string, project: string, wardenRoot: string, options?: { publishedPolicy?: string; view?: PackView }) {
+  const policy = { root, project, wardenRoot, publishedPolicy: options?.publishedPolicy };
+  const { catalog, text, revision, packs } = await packContext(policy);
+  const view = options?.view ?? "full";
+  if (view !== "full") {
+    const visible = view === "list" ? [] : catalog.filter(({ row }) => view !== "status" || row.on);
+    return { root, revision, packs, details: visible.map(({ pack }) => packDefinition(pack)), packList: catalog.map(({ row }) => ({ id: row.id, source: row.source, on: row.on, rules: Object.values(row.kinds).reduce((sum, count) => sum + count, 0) })) };
+  }
+  const details = catalog.map(({ pack }) => packDetails(root, pack));
+  const waiting = await waitingIn(policy, text);
   const jevPackIds = details.filter(({ checks }) => checks.some(({ model }) => model?.startsWith("jev-"))).map(({ id }) => id);
   return {
     root,
     revision,
-    packs: catalog.map(({ row: { id, on } }) => ({ id, on, required: id === "core" && on })),
+    packs,
     details,
     waiting,
     jev: { ...jevReadiness(), packIds: jevPackIds },
   };
+}
+
+export async function packSetup(policy: PackPolicy, id: string) {
+  const { catalog, text } = await packContext(policy);
+  const selected = catalog.find(({ pack }) => pack.id === id);
+  if (selected === undefined) throw new PackSettingsError(404, "This pack is unavailable in the selected project.");
+  return { ...packDetails(policy.root, selected.pack), waiting: await waitingIn(policy, text, id) };
 }
 
 type PackChange = { id: string; enabled: boolean; settings?: Record<string, unknown> };
@@ -115,11 +144,11 @@ function requireSupported(available: Catalog, { wanted, on, turnedOff }: Selecti
   }
 }
 
-function setPack(document: ReturnType<typeof parseDocument>, { root, pack, index, enabled, settings }: {
-  root: string; pack: Catalog[number]["pack"]; index: number; enabled: boolean; settings: PackChange["settings"];
+async function setPack(document: ReturnType<typeof parseDocument>, { root, list, pack, index, enabled, settings }: {
+  root: string; list: () => Promise<string[]>; pack: Catalog[number]["pack"]; index: number; enabled: boolean; settings: PackChange["settings"];
 }) {
   if (index === -1) {
-    const entry = configEntry(root, pack);
+    const entry = await configEntry(root, pack, list);
     document.addIn(["packs"], settings ? { ...entry, settings: { ...entry.settings, ...settings } } : entry);
   } else if (enabled) document.deleteIn(["packs", index, "enabled"]);
   else document.setIn(["packs", index, "enabled"], false);
@@ -128,7 +157,9 @@ function setPack(document: ReturnType<typeof parseDocument>, { root, pack, index
   }
 }
 
-function revisedConfig(root: string, current: PolicyConfig, available: Catalog, { wanted, changes }: { wanted: Map<string, boolean>; changes: PackChange[] }): string | undefined {
+async function revisedConfig(root: string, current: PolicyConfig, available: Catalog, { wanted, changes, list }: {
+  wanted: Map<string, boolean>; changes: PackChange[]; list: () => Promise<string[]>;
+}): Promise<string | undefined> {
   const packs = new Map(available.map(({ row, pack }) => [row.id, { row, pack }]));
   const document = parseDocument(current.text);
   let changed = false;
@@ -139,7 +170,7 @@ function revisedConfig(root: string, current: PolicyConfig, available: Catalog, 
     const settings = changes.find((change) => change.id === id)?.settings;
     if (found.row.on === enabled && !settings) continue;
     const index = current.config.packs.findIndex((entry) => entry.id === id);
-    setPack(document, { root, pack: found.pack, index, enabled, settings });
+    await setPack(document, { root, list, pack: found.pack, index, enabled, settings });
     changed = true;
   }
   return changed ? String(document) : undefined;
@@ -151,13 +182,14 @@ async function editPacks(root: string, wardenRoot: string, current: PolicyConfig
   const available = await packCatalog(root, wardenRoot, current.text, current.folder);
   const selection = selectPacks(available, changes);
   requireSupported(available, selection);
-  const output = revisedConfig(root, current, available, { wanted: selection.wanted, changes });
+  const list = lazyWorktreeFiles(root);
+  const output = await revisedConfig(root, current, available, { wanted: selection.wanted, changes, list });
   if (output === undefined) return undefined;
   const set = await loadRecords(root, wardenRoot, output, current.folder);
   const enabled = set.packs.filter((pack) => selection.wanted.get(pack.id));
   const rules = new Set(enabled.flatMap((pack) => pack.practices.flatMap((p) => p.guardrails)));
-  const waiting = waitingRules(set, root, { enabling: true, applies: (rule) => rules.has(rule), lockFile: join(current.folder, "lock.json") });
-  return { config: output, waiting: { ...Object.fromEntries(waiting), ...waitingForAuditReview({ ...set, packs: enabled }) } };
+  const waiting = await worktreeWaitingRules(set, root, { enabling: true, applies: (rule) => rules.has(rule), lockFile: join(current.folder, "lock.json") }, list);
+  return { config: output, waiting: { ...Object.fromEntries(waiting), ...await waitingForAuditReview({ ...set, packs: enabled }) } };
 }
 
 export async function draftPackSettings(root: string, wardenRoot: string, publishedPolicy: string, request: SettingsRequest) {

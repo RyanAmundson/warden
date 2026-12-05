@@ -176,7 +176,7 @@ it("reloads on an evidence event while lost", async () => {
   expect(html).not.toContain("stopped answering");
 });
 
-it("reuses the bundled catalog during evidence refreshes and reloads it after a daemon restart", async () => {
+it("ignores evidence on the bundled catalog and revalidates it after a daemon restart", async () => {
   bodies["/api/health"] = { ...health, startedAt: "2026-11-18T17:00:00Z" };
   bodies["/api/pack-catalog"] = {
     packs: [{ id: "core", rules: 2, adapters: ["eslint"], reviewAdapters: [] }],
@@ -198,6 +198,10 @@ it("reuses the bundled catalog during evidence refreshes and reloads it after a 
   bodies["/api/projects"] = { projects: [{ project: "new-project" }] };
   es.fire("evidence");
   es.fire("tamper");
+  await vi.advanceTimersByTimeAsync(300);
+  expect(html).not.toContain("new-project");
+  expect(focusedCatalogLink.focus).not.toHaveBeenCalled();
+  es.fire("projects");
   await vi.advanceTimersByTimeAsync(300);
   expect(html).toContain("new-project");
   expect(focusedCatalogLink.focus).toHaveBeenCalledOnce();
@@ -232,7 +236,7 @@ it("keeps an open verdict bucket and the exact focused adapter link after a redr
     getAttribute: () => "#adapter-eslint",
   } });
 
-  es.fire("evidence");
+  es.fire("projects");
   await vi.advanceTimersByTimeAsync(300);
 
   expect(openBucket.open).toBe(true);
@@ -377,7 +381,7 @@ it("opens a pack-filtered rule catalog and keeps search and sort through evidenc
   const composition = { target: { id: "rule-search", value: "未確定" } };
   on.input?.({ ...composition, isComposing: true });
   bodies["/api/projects"] = { projects: [{ project: "new-project" }] };
-  es.fire("evidence");
+  es.fire("projects");
   await vi.advanceTimersByTimeAsync(300);
   expect(html).not.toContain("new-project");
   expect(html).toContain('value="comments eslint"');
@@ -581,9 +585,11 @@ it("shows the destination immediately and accepts its data before refreshing for
   expect(html).toContain('aria-current="page">Status');
   expect(html).toContain('role="status">Loading page data…');
   expect(html).not.toContain("About Warden");
-  stream.fire("evidence");
+  stream.fire("evidence", JSON.stringify({ project: "other-project" }));
   await vi.advanceTimersByTimeAsync(400);
-  stream.fire("tamper");
+  expect(html).toContain("unchecked-commit");
+  expect(html).toContain("Loading enabled checks");
+  stream.fire("tamper", JSON.stringify({ project: "warden" }));
   expect(requests.mock.calls.filter(([path]) => path.startsWith("/api/project-checks?"))).toHaveLength(1);
   expect(requests.mock.calls.map(([path]) => path)).not.toContain("/api/projects");
   expect(requests.mock.calls.map(([path]) => path)).not.toContain("/api/projects?view=directory");
@@ -594,6 +600,12 @@ it("shows the destination immediately and accepts its data before refreshing for
   expect(checks).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(950);
   expect(checks).toHaveBeenCalledTimes(2);
+  expect(requests.mock.calls.map(([path]) => path)).not.toContain("/api/health");
+  expect(requests.mock.calls.map(([path]) => path)).not.toContain("/api/projects?view=directory");
+  const callsAfterRender = requests.mock.calls.length;
+  stream.fire("evidence", JSON.stringify({ project: "other-project" }));
+  await vi.advanceTimersByTimeAsync(300);
+  expect(requests).toHaveBeenCalledTimes(callsAfterRender);
 });
 
 it("cancels the previous page request when a second destination opens", async () => {
@@ -629,7 +641,7 @@ it("refreshes the project directory after navigation supersedes a live refresh",
     return get(path, options);
   });
   bodies["/api/projects"] = { projects: [{ project: "new-project" }] };
-  stream.fire("evidence");
+  stream.fire("projects");
   await vi.advanceTimersByTimeAsync(300);
   expect(replaced?.aborted).toBe(false);
   await click("/about");
@@ -780,6 +792,46 @@ it("switches project from the sidebar to its own Status tab and scopes Checks sa
   expect(FakeSource.all).toHaveLength(1);
 });
 
+it("requests only the setup for the pack opened in Checks", async () => {
+  bodies["/api/projects"] = warden;
+  bodies["/api/project-checks"] = {
+    bands: [],
+    details: [{ id: "core", checks: [] }, { id: "review", checks: [] }],
+    packs: [{ id: "core", on: true, required: true }, { id: "review", on: false }],
+  };
+  bodies["/api/project-pack-setup"] = { id: "core", adapters: [], setup: "Core-specific setup." };
+  const requests = vi.spyOn(globalThis, "fetch");
+  await boot("/project?project=warden&tab=checks");
+  const setupRequests = () => requests.mock.calls.map(([path]) => String(path)).filter((path) => path.startsWith("/api/project-pack-setup"));
+  expect(setupRequests()).toEqual([]);
+  expect(html).toContain('aria-expanded="false">Show setup</button>');
+  const toggle = () => on.click?.({ target: { closest: (selector: string) => selector === "button" ? { dataset: { packSetup: "core" } } : null } });
+  await toggle();
+  expect(setupRequests()).toEqual(["/api/project-pack-setup?project=warden&pack=core"]);
+  expect(html).toContain("Core-specific setup.");
+  await toggle();
+  expect(html).not.toContain("Core-specific setup.");
+  await toggle();
+  expect(setupRequests()).toHaveLength(2);
+});
+
+it("shows current missing inputs in Status only after opening that pack's setup", async () => {
+  bodies["/api/projects"] = warden;
+  bodies["/api/project-checks"] = {
+    details: [{ id: "idempotency", checks: [{ id: "determinism", name: "Operation determinism", kind: "runtime", statement: "Check operation replay.", runs: ["commit"] }] }],
+    packs: [{ id: "idempotency", on: true }],
+    results: {},
+  };
+  bodies["/api/project-pack-setup"] = { id: "idempotency", adapters: [], waiting: { determinism: "an idempotency spec" } };
+  const requests = vi.spyOn(globalThis, "fetch");
+  await boot("/project?project=warden");
+  expect(html).toContain("No run recorded");
+  expect(requests.mock.calls.some(([path]) => String(path).includes("/api/project-pack-setup"))).toBe(false);
+  await on.click?.({ target: { closest: (selector: string) => selector === "button" ? { dataset: { packSetup: "idempotency" } } : null } });
+  expect(html).toContain("Needs an idempotency spec");
+  expect(html).toContain("Waiting");
+});
+
 it("shows a staged enrollment and signs its exact revision in the owning project's Checks tab", async () => {
   const auditOnly = { ref: "refs/remotes/origin/main" };
   bodies["/api/projects"] = { projects: [...warden.projects, { project: "published", roots: [], auditOnly }] };
@@ -840,7 +892,7 @@ it("loads the requested receipt from a legacy preview link", async () => {
   bodies["/api/runs"] = { project: "warden", runs: [{ run: "old-run", tier: "commit", at: health.heartbeatAt, outcome: "ran", result: "pass" }] };
   const load = vi.spyOn(globalThis, "fetch");
   await boot("/runs?project=warden&run=old-run");
-  expect(load.mock.calls.map(([path]) => path)).toContain("/api/runs?project=warden&limit=100&run=old-run");
+  expect(load.mock.calls.map(([path]) => path)).toContain("/api/runs?project=warden&limit=100&view=receipt&run=old-run");
   expect(html).toContain("Run details");
   expect(html).toContain("old-run");
 });

@@ -1,5 +1,5 @@
-import { commandText } from "../io/sources/process-output.js";
-import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { commandReply } from "../io/sources/command-reply.js";
+import { firstValueFrom } from "rxjs";
 import { matchesGlob } from "node:path";
 export const pathGroups = (practicePaths, configPaths) => {
     if (practicePaths.length === 0)
@@ -45,12 +45,13 @@ export const folderOf = (glob) => {
     return segments.map((s) => s.replaceAll("[[]", "[")).join("/");
 };
 export const backslashFix = (glob) => glob.replace(/\\([[\]])|\\/g, (_, c) => (c === "[" ? "[[]" : (c ?? "")));
-export function ignoresPathCase(root) {
+export async function ignoresPathCase(root) {
     try {
-        return readSnapshot(commandText("git", ["config", "--bool", "--get", "core.ignorecase"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim() === "true";
+        const { stdout } = await firstValueFrom(commandReply("git", ["config", "--bool", "--get", "core.ignorecase"], { cwd: root }));
+        return stdout.trim() === "true";
     }
     catch (cause) {
-        if (cause instanceof Error && "status" in cause && cause.status === 1)
+        if (cause instanceof Error && "code" in cause && cause.code === 1)
             return false;
         throw cause;
     }

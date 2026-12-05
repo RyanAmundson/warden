@@ -76,7 +76,7 @@ const projectSetup = new Map([
     ["proofs", "Add a Lean 4 Lake project at the project setting, default proofs. Add a <logic>.conformance.js, .mjs, or .ts spec that names the proved model's command and the implementation it checks."],
     ["unit-layout", "Set unitKinds and units in .warden/config.yaml. Add each Unit's declared Markdown document and headings."],
 ]);
-export function packDetails(root, pack) {
+export function packDefinition(pack) {
     const names = describeRules([pack], new Set(pack.practices.flatMap(({ guardrails }) => guardrails.map(({ id }) => id))));
     const checks = pack.practices.flatMap(({ statement, guardrails }) => guardrails.map((g) => {
         const adapter = g.kind === "instruction" ? null : prefixOf(g);
@@ -84,12 +84,15 @@ export function packDetails(root, pack) {
         const model = adapter === "system-one" && isRecord(options) ? options.model : undefined;
         return { id: g.id, name: names[g.id]?.name ?? g.id, kind: g.kind, statement, adapter, runs: g.runs, ...(typeof model === "string" && /^(?:jev|laya)-\d+\.\d+\.\d+$/.test(model) ? { model } : {}) };
     }));
-    const required = new Set(checks.flatMap(({ adapter }) => adapter === null ? [] : [adapter]));
+    return { id: pack.id, checks };
+}
+export function packDetails(root, pack) {
+    const definition = packDefinition(pack);
+    const required = new Set(definition.checks.flatMap(({ adapter }) => adapter === null ? [] : [adapter]));
     const settings = pack.settings?.properties;
     const keys = settings !== null && typeof settings === "object" ? Object.keys(settings) : [];
     return {
-        id: pack.id,
-        checks,
+        ...definition,
         adapters: [...required].map((id) => ({ id, ...adapterReadiness(root, pack, id) })),
         setup: projectSetup.get(pack.id) ?? (keys.length === 0 ? null : `Review these project settings if the defaults do not fit: ${keys.join(", ")}.`),
     };

@@ -68,6 +68,7 @@ const togglePause = (app) => {
 const clickButton = (app, el) => {
   const { view } = app;
   if (el.dataset.alert) return showAlert(app, el);
+  if (el.dataset.packSetup) return app.togglePackSetup(el.dataset.packSetup);
   if (el.dataset.watch) return saveWatchChange(app, { project: el.dataset.watch, watching: el.dataset.watching === "true" });
   if (el.dataset.copy !== undefined) return clickCopy(el);
   if (el.dataset.ruleExpand) return expandRule(el, view);

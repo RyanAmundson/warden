@@ -10,6 +10,7 @@ import { RecordError, loadRecords } from "../records/load.js";
 import { initialPackUnits } from "./pack-document.js";
 import { packCatalog } from "./packs.js";
 import { configEntry, withRequired } from "./switch-on.js";
+import { lazyWorktreeFiles } from "../runner/changed-git.js";
 import { measureBaseline, writeBaseline } from "../runner/baseline.js";
 import { verifyBase } from "../runner/changed.js";
 import { appendEvidence } from "../runner/evidence.js";
@@ -59,7 +60,7 @@ export async function runInit(root, wardenRoot, requested = ["core"], base = "ma
         throw new Error(`.warden already holds ${extra.join(", ")}, and init must not delete files it did not create. Next action: move or delete ${extra.join(", ")}, then run warden init again.`);
     try {
         const local = catalog.filter(({ row }) => row.source === "local").map(({ row }) => row.id);
-        const config = configText(basename(root), entriesFor(root, catalog, requested), base) + await initialPackUnits(root, local);
+        const config = configText(basename(root), await entriesFor(root, catalog, requested), base) + await initialPackUnits(root, local);
         await initialize(root, wardenRoot, config);
     }
     catch (cause) {
@@ -79,16 +80,17 @@ function removeCreated(warden, wardenExisted) {
     if (!wardenExisted)
         rmSync(warden, { recursive: true, force: true });
 }
-const entriesFor = (root, catalog, requested) => {
+const entriesFor = async (root, catalog, requested) => {
     const packs = new Map(catalog.map(({ pack }) => [pack.id, pack]));
-    return withRequired(packs, requested).map((id) => {
+    const list = lazyWorktreeFiles(root);
+    return Promise.all(withRequired(packs, requested).map((id) => {
         const pack = packs.get(id);
         if (pack === undefined) {
             const available = [...packs.keys()].join(", ");
             throw new Error(`pack ${id} is not in the pack catalog; available packs are ${available}. Next action: add pack ${id} to .warden/packs, or remove it from the requires list of the pack that needs it, then run warden init again.`);
         }
-        return configEntry(root, pack);
-    });
+        return configEntry(root, pack, list);
+    }));
 };
 async function initialize(root, wardenRoot, config) {
     mkdirSync(join(root, ".warden"), { recursive: true });

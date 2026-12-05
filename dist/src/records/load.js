@@ -299,7 +299,7 @@ export async function loadRecords(projectRoot, wardenRoot, source, location = jo
         packs.push(pack);
     }
     config.packs = config.packs.filter((entry) => entry.enabled !== false);
-    const unitIgnoreCase = config.units !== undefined && ignoresPathCase(projectRoot);
+    const unitIgnoreCase = config.units !== undefined && await ignoresPathCase(projectRoot);
     validateUnits(configFile, config, packs, unitIgnoreCase);
     return { config, explicitSettings, packs: packs.sort((a, b) => a.layer - b.layer), root: projectRoot, ...(unitIgnoreCase ? { unitIgnoreCase } : {}) };
 }

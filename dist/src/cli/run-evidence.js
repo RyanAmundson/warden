@@ -43,8 +43,7 @@ function findingsOf(run, fired) {
     }
     return [...recorded, ...additional];
 }
-export function runEvidence(evidence, id, limit) {
-    const runs = runRecords(evidence);
+export function runEvidence(evidence, id, limit, runs = runRecords(evidence)) {
     const index = runs.findIndex((run) => run.run === id);
     const run = runs[index];
     if (run === undefined)
@@ -118,9 +117,9 @@ const noteAttempt = (state, event) => {
     for (const [slot, group] of groups)
         state.open.set(slot, group);
 };
-export function projectFailures(evidence, roots) {
+export function projectFailures(evidence, roots, records = runRecords(evidence)) {
     const fired = firedByRun(evidence);
-    const runs = runRecords(evidence).filter((run) => {
+    const runs = records.filter((run) => {
         const root = sourceRoot(run);
         return run.trigger !== "pack activation" && (root === undefined || roots.includes(root));
     });

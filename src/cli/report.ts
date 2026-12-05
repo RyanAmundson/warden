@@ -152,6 +152,9 @@ const reportSource = (set: RecordSet, evidence: Evidence[], baseline: Baseline):
 const sharedFor = ({ shared, latest }: ReportSource, id: string): SharedRow | undefined =>
   shared.find((s) => s.members.includes(id) && keyOf(s.members) === latest.get(id));
 
+const baselineRemaining = (baseline: Baseline, id: string): number =>
+  Object.values(baseline[id] ?? {}).reduce((sum, count) => sum + count, 0);
+
 const guardrailRow = (source: ReportSource, { g, x }: { g: Guardrail; x: Practice }): GuardrailRow => {
   const { evidence, baseline } = source;
   const costShared = sharedFor(source, g.id)?.shared;
@@ -166,7 +169,7 @@ const guardrailRow = (source: ReportSource, { g, x }: { g: Guardrail; x: Practic
     practice: x.id,
     kind: g.kind,
     strength: g.kind === "instruction" ? "prose" : "proven",
-    baselineRemaining: Object.values(baseline[g.id] ?? {}).reduce((a, b) => a + b, 0),
+    baselineRemaining: baselineRemaining(baseline, g.id),
     fired: evidence.filter((e) => e.kind === "fired" && e.guardrail === g.id).length,
     ...own,
   };
@@ -258,12 +261,36 @@ const scalingRows = ({ set, evidence }: ReportSource): ScalingRow[] => {
   ];
 };
 
+const policyRows = (set: RecordSet, source: ReportSource) => ({
+  practices: practiceRows(set),
+  guardrails: source.pairs.map((pair) => guardrailRow(source, pair)),
+});
+
+const cachedPolicyHistory = new WeakMap<Evidence[], { scope: string; guardrails: GuardrailRow[] }>();
+const policyHistory = (set: RecordSet, evidence: Evidence[]): GuardrailRow[] => {
+  const scope = JSON.stringify(set.packs.flatMap((pack) =>
+    pack.practices.flatMap((practice) => practice.guardrails.map(({ id, kind }) => [id, kind, practice.id]))));
+  const cached = cachedPolicyHistory.get(evidence);
+  if (cached?.scope === scope) return cached.guardrails;
+  const source = reportSource(set, evidence, {});
+  const guardrails = source.pairs.map((pair) => guardrailRow(source, pair));
+  cachedPolicyHistory.set(evidence, { scope, guardrails });
+  return guardrails;
+};
+
+export const policyReport = (set: RecordSet, evidence: Evidence[]) => {
+  const baseline = readBaseline(set.root);
+  return {
+    practices: practiceRows(set),
+    guardrails: policyHistory(set, evidence).map((row) => ({ ...row, baselineRemaining: baselineRemaining(baseline, row.guardrail) })),
+  };
+};
+
 export async function buildReport(root: string, wardenRoot: string): Promise<Report> {
   const set = await loadRecords(root, wardenRoot);
   const source = reportSource(set, readEvidence(set.config.project), readBaseline(root));
   return {
-    practices: practiceRows(set),
-    guardrails: source.pairs.map((pair) => guardrailRow(source, pair)),
+    ...policyRows(set, source),
     shared: source.shared,
     tiers: TIERS.map((tier) => tierRow(source, tier)),
     scaling: scalingRows(source),

@@ -5,7 +5,7 @@ import { basename, dirname, extname, join } from "node:path";
 import { canonicalJson } from "../compiler/lock.js";
 import { matchesPath } from "../records/paths.js";
 import type { Pack } from "../records/types.js";
-import { isRepository, worktreeFiles } from "../runner/changed.js";
+import { lazyWorktreeFiles } from "../runner/changed-git.js";
 import { isRecord } from "./type-guards.js";
 
 interface Detect {
@@ -64,11 +64,11 @@ const settingOf = (pack: Pack, [key, value]: Property): Setting => {
   return isRecord(value) ? value : {};
 };
 
-export function configEntry(root: string, pack: Pack): { id: string; paths: string[]; settings?: Record<string, unknown> } {
+export async function configEntry(root: string, pack: Pack, list = lazyWorktreeFiles(root)): Promise<{ id: string; paths: string[]; settings?: Record<string, unknown> }> {
   const properties: Property[] = Object.entries(pack.settings?.properties ?? {});
   const entry = { id: pack.id, paths: ["**/*"] };
-  if (!properties.some((property) => settingOf(pack, property).detect !== undefined) || !isRepository(root)) return entry;
-  const files = worktreeFiles(root).filter((file) => readSnapshot(pathExists(join(root, file))));
+  if (!properties.some((property) => settingOf(pack, property).detect !== undefined)) return entry;
+  const files = (await list()).filter((file) => readSnapshot(pathExists(join(root, file))));
   const settings = Object.fromEntries(properties.flatMap((property) => {
     const setting = settingOf(pack, property);
     const value = setting.detect === undefined ? undefined : detected(root, files, setting, setting.detect);

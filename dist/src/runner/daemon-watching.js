@@ -58,7 +58,10 @@ const announce = (rt, w, found) => {
 const settleFindings = (rt, w, found) => {
     if (!active(rt, w))
         return;
+    const previous = w.open;
     w.open = announce(rt, w, found);
+    if ([...previous.keys()].some((key) => !w.open.has(key)))
+        rt.opts.onAlerts?.(w.project);
     (rt.state.roots[w.root] ??= { open: [] }).open = [...w.open.values()];
     saveState(rt);
 };
@@ -108,6 +111,7 @@ export const drop = (rt, w) => {
     for (const watcher of w.watchers.values())
         watcher.unsubscribe();
     rt.projects.delete(w.root);
+    rt.opts.onProjects?.(w.project);
     delete rt.state.roots[w.root];
     saveState(rt);
     const next = [...rt.projects.values()].find((x) => x.repo === w.repo);
@@ -136,9 +140,13 @@ const watchRoot = async (rt, root) => {
         return;
     const saved = rt.state.roots[root]?.open ?? [];
     const w = { root, project, repo, specs, open: new Map(saved.map((d) => [key(d), d])), watchers: new Map(), changes: new Set(), filesChanged: true, recordFound: [] };
-    rt.projects.set(root, w);
+    registerRoot(rt, w);
     void scan(rt, w);
     await prepareGlossary(rt, root);
+};
+const registerRoot = (rt, watched) => {
+    rt.projects.set(watched.root, watched);
+    rt.opts.onProjects?.(watched.project);
 };
 const worktreeRoots = async (rt, repo) => {
     try {

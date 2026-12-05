@@ -3,14 +3,14 @@ import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { commandBytes } from "../io/sources/process-output.js";
 import { join, resolve } from "node:path";
 import { RecordError } from "../records/load.js";
-import { type BaseCommit, type BaseRef, comparisonCommit, env, fileList, git, gitLines, gitRecords, hasCommit, mergeBase, must, names, resolveBaseCommit } from "./changed-git.js";
+import { type BaseCommit, type BaseRef, comparisonCommit, env, fileList, git, gitLines, gitRecords, hasCommit, mergeBase, must, names, resolveBaseCommit, WORKTREE_FILES } from "./changed-git.js";
 
 export { blobHeader, type Changes, changesSinceMergeBase, treeBlobsAt } from "./changed-diff.js";
 export { type BaseRef, commitOf, hasCommit, mergeBase, resolveBaseCommit } from "./changed-git.js";
 
 export const treeFiles = (root: string, at: string): string[] => fileList(root, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", at]);
 
-export const worktreeFiles = (root: string): string[] => fileList(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+export const worktreeFiles = (root: string): string[] => fileList(root, WORKTREE_FILES);
 
 export const isRepository = (root: string): boolean => git(root, ["rev-parse", "--is-inside-work-tree"]).ok;
 

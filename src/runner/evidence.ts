@@ -179,7 +179,7 @@ export function withInputEvidence(project: string, run: Evidence, home = wardenH
 
 const rotate = (project: string): void => {
   const previous = previousEvidenceFile(project);
-  const expired = parse(tailOf(previous, Number.POSITIVE_INFINITY).toString("utf8"), (line) => line.includes('"hasInputEvidence":true'));
+  const expired = parseEvidence(tailOf(previous, Number.POSITIVE_INFINITY).toString("utf8"), (line) => line.includes('"hasInputEvidence":true'));
   try {
     renameSync(evidenceFile(project), previous);
   } catch (cause) {
@@ -241,7 +241,7 @@ const isEvent = (value: unknown): value is Evidence =>
   typeof value === "object" && value !== null && "at" in value && typeof value.at === "string" &&
   "kind" in value && eventKinds.some((kind) => kind === value.kind);
 
-const parse = (text: string, include?: (line: string) => boolean): Evidence[] =>
+export const parseEvidence = (text: string, include?: (line: string) => boolean): Evidence[] =>
   text.split("\n").flatMap((l) => {
     try {
       if (l === "" || include?.(l) === false) return [];
@@ -255,7 +255,7 @@ const parse = (text: string, include?: (line: string) => boolean): Evidence[] =>
 export function readEvidenceTail(project: string, bytes: number, include?: (line: string) => boolean): Evidence[] {
   const current = tailOf(evidenceFile(project), bytes + 1);
   const tail = Buffer.concat([tailOf(previousEvidenceFile(project), bytes + 1 - current.length), current]);
-  return parse((tail.length <= bytes ? tail : tail.subarray(tail.indexOf("\n") + 1)).toString("utf8"), include);
+  return parseEvidence((tail.length <= bytes ? tail : tail.subarray(tail.indexOf("\n") + 1)).toString("utf8"), include);
 }
 
 export function readEvidence(project: string, include?: (line: string) => boolean): Evidence[] {
@@ -270,7 +270,7 @@ export function readEvidenceFrom(project: string, offset: number): { events: Evi
     const buffer = Buffer.alloc(size - offset);
     readSnapshot(descriptorBytes(fd, buffer, buffer.length, offset));
     const end = buffer.lastIndexOf("\n") + 1;
-    return { events: parse(buffer.subarray(0, end).toString("utf8")), offset: offset + end };
+    return { events: parseEvidence(buffer.subarray(0, end).toString("utf8")), offset: offset + end };
   } finally {
     readSnapshot(releaseDescriptor(fd));
   }

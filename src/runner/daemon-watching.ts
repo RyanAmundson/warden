@@ -56,7 +56,9 @@ const announce = (rt: Runtime, w: Watched, found: Detection[]): Map<string, Dete
 
 const settleFindings = (rt: Runtime, w: Watched, found: Detection[]): void => {
   if (!active(rt, w)) return;
+  const previous = w.open;
   w.open = announce(rt, w, found);
+  if ([...previous.keys()].some((key) => !w.open.has(key))) rt.opts.onAlerts?.(w.project);
   (rt.state.roots[w.root] ??= { open: [] }).open = [...w.open.values()];
   saveState(rt);
 };
@@ -104,6 +106,7 @@ export const drop = (rt: Runtime, w: Watched): void => {
   w.timer = undefined;
   for (const watcher of w.watchers.values()) watcher.unsubscribe();
   rt.projects.delete(w.root);
+  rt.opts.onProjects?.(w.project);
   delete rt.state.roots[w.root];
   saveState(rt);
   const next = [...rt.projects.values()].find((x) => x.repo === w.repo);
@@ -128,9 +131,14 @@ const watchRoot = async (rt: Runtime, root: string): Promise<void> => {
   if (rt.stopped || isPaused(rt, project) || rt.projects.has(root)) return;
   const saved = rt.state.roots[root]?.open ?? [];
   const w: Watched = { root, project, repo, specs, open: new Map(saved.map((d) => [key(d), d])), watchers: new Map(), changes: new Set(), filesChanged: true, recordFound: [] };
-  rt.projects.set(root, w);
+  registerRoot(rt, w);
   void scan(rt, w);
   await prepareGlossary(rt, root);
+};
+
+const registerRoot = (rt: Runtime, watched: Watched): void => {
+  rt.projects.set(watched.root, watched);
+  rt.opts.onProjects?.(watched.project);
 };
 
 const worktreeRoots = async (rt: Runtime, repo: string): Promise<string[]> => {

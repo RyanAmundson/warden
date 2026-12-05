@@ -10,6 +10,7 @@ import { RecordError, loadRecords } from "../records/load.js";
 import { initialPackUnits } from "./pack-document.js";
 import { packCatalog } from "./packs.js";
 import { configEntry, withRequired } from "./switch-on.js";
+import { lazyWorktreeFiles } from "../runner/changed-git.js";
 import { measureBaseline, writeBaseline } from "../runner/baseline.js";
 import { verifyBase } from "../runner/changed.js";
 import { appendEvidence } from "../runner/evidence.js";
@@ -19,7 +20,7 @@ const CONFIG_PATH = ".warden/config.yaml";
 
 const CORE_PATHS = ["**/*.{ts,tsx,js,mjs}"];
 
-const configText = (project: string, entries: ReturnType<typeof configEntry>[], base: string): string =>
+const configText = (project: string, entries: Awaited<ReturnType<typeof configEntry>>[], base: string): string =>
   [
     `project: ${JSON.stringify(project)}`,
     `base: ${JSON.stringify(base)}`,
@@ -61,7 +62,7 @@ export async function runInit(root: string, wardenRoot: string, requested: strin
   if (extra.length > 0) throw new Error(`.warden already holds ${extra.join(", ")}, and init must not delete files it did not create. Next action: move or delete ${extra.join(", ")}, then run warden init again.`);
   try {
     const local = catalog.filter(({ row }) => row.source === "local").map(({ row }) => row.id);
-    const config = configText(basename(root), entriesFor(root, catalog, requested), base) + await initialPackUnits(root, local);
+    const config = configText(basename(root), await entriesFor(root, catalog, requested), base) + await initialPackUnits(root, local);
     await initialize(root, wardenRoot, config);
   } catch (cause) {
     removeCreated(warden, wardenExisted);
@@ -77,16 +78,17 @@ function removeCreated(warden: string, wardenExisted: boolean): void {
   if (!wardenExisted) rmSync(warden, { recursive: true, force: true });
 }
 
-const entriesFor = (root: string, catalog: Catalog, requested: string[]): ReturnType<typeof configEntry>[] => {
+const entriesFor = async (root: string, catalog: Catalog, requested: string[]) => {
   const packs = new Map(catalog.map(({ pack }) => [pack.id, pack]));
-  return withRequired(packs, requested).map((id) => {
+  const list = lazyWorktreeFiles(root);
+  return Promise.all(withRequired(packs, requested).map((id) => {
     const pack = packs.get(id);
     if (pack === undefined) {
       const available = [...packs.keys()].join(", ");
       throw new Error(`pack ${id} is not in the pack catalog; available packs are ${available}. Next action: add pack ${id} to .warden/packs, or remove it from the requires list of the pack that needs it, then run warden init again.`);
     }
-    return configEntry(root, pack);
-  });
+    return configEntry(root, pack, list);
+  }));
 };
 
 async function initialize(root: string, wardenRoot: string, config: string): Promise<void> {

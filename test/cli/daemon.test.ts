@@ -1420,6 +1420,11 @@ it("serves every API route from the existing readers", async () => {
   const projects = (await get("/api/projects")).body as { projects: { project: string; roots: string[]; lastRun: Evidence; openAlerts: number }[] };
   expect(projects.projects).toHaveLength(1);
   expect(projects.projects[0]).toMatchObject({ project: PROJECT, roots: [root], lastRun: { outcome: "ran", result: "pass", root } });
+  const checks = await get("/api/project-checks?project=proj&view=checks");
+  expect(checks.body).not.toHaveProperty("waiting");
+  expect(checks.body).toMatchObject({ details: expect.arrayContaining([expect.objectContaining({ id: "core" })]) });
+  const setup = await get("/api/project-pack-setup?project=proj&pack=core");
+  expect(setup.body).toMatchObject({ id: "core", adapters: expect.any(Array) });
   const runs = (await get("/api/runs?project=proj&limit=5")).body as { runs: Evidence[] };
   expect(runs.runs.map((r) => r.trigger)).toEqual(["manual"]);
   const detail = await get(`/api/runs?project=proj&run=${runs.runs[0]?.run}`);
@@ -1480,6 +1485,28 @@ it("serves a lightweight project directory and caps Overview at 50 compact runs 
   expect(runs[PROJECT]?.[0]?.failures).toEqual([{ practice: "example", guardrail: "example", file: "src/a.ts", line: 1 }]);
   expect(runs[PROJECT]?.[0]).not.toHaveProperty("failedRules");
   expect(tamper).toEqual({ open: expect.any(Array) });
+});
+
+it("reports missing pack inputs when setup opens and serves the dashboard modules", async () => {
+  const config = join(root, ".warden/config.yaml");
+  const text = readFileSync(config, "utf8");
+  await writeFile(config, text.replace(/^packs:\n/m, "packs:\n  - id: idempotency\n    paths: [src/a.ts]\n"));
+  await start();
+  const status = await get("/api/project-checks?project=proj&view=status");
+  expect(status.body).not.toHaveProperty("waiting");
+  expect(status.body).toMatchObject({
+    details: expect.arrayContaining([expect.objectContaining({
+      id: "idempotency",
+      checks: expect.arrayContaining([expect.objectContaining({ id: "warden-operation-determinism" })]),
+    })]),
+  });
+  const setup = await get("/api/project-pack-setup?project=proj&pack=idempotency");
+  expect(setup.body).toMatchObject({ waiting: { "warden-operation-determinism": expect.stringContaining("idempotency") } });
+  for (const module of ["/dashboard-live.js", "/dashboard-route.js", "/pack-setup.js"]) {
+    const response = await fetch(`http://127.0.0.1:${served?.port}${module}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^text\/javascript/);
+  }
 });
 
 it("streams tamper and evidence events over server-sent events", async () => {
@@ -1613,9 +1640,13 @@ exit 0
   expect(stale.err).toContain(`this checkout's latest run checked ${git(root, "rev-parse", "HEAD~1").trim()}, not HEAD`);
 
   await start();
-  const runs = (await get("/api/runs?project=proj&limit=5")).body as { runs: (Evidence & { video?: unknown })[] };
-  expect(runs.runs.find((r) => r.run === run)?.video).toEqual({ file: "change.webm", keyframes: ["01-after.jpg"] });
-  expect(runs.runs.filter((r) => r.run !== run).every((r) => r.video === undefined)).toBe(true);
+  const existing = (await get("/api/runs?project=proj&limit=5")).body as { runs: (Evidence & { video?: unknown })[] };
+  expect(existing.runs.find((r) => r.run === run)?.video).toEqual({ file: "change.webm", keyframes: ["01-after.jpg"] });
+  expect(existing.runs.filter((r) => r.run !== run).every((r) => r.video === undefined)).toBe(true);
+  const runs = (await get("/api/runs?project=proj&limit=5&view=list")).body as typeof existing;
+  expect(runs.runs.every((r) => r.video === undefined)).toBe(true);
+  const details = await get(`/api/runs?project=proj&view=receipt&run=${run}`);
+  expect(details.body).toMatchObject({ streak: expect.any(Array), runs: [{ run, video: { file: "change.webm", keyframes: ["01-after.jpg"] } }] });
   const raw = (path: string, headers: Record<string, string> = {}): Promise<{ status: number; headers: Record<string, unknown>; body: string }> =>
     new Promise((done, fail) => {
       request({ host: "127.0.0.1", port: served?.port, path, headers }, (res) => {

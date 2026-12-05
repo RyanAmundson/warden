@@ -15,6 +15,9 @@ const packChecks = (checks) => {
   return `<ul class="pack-detail-list">${[...byStatement].map(([statement, group]) => `<li><strong>${esc(statement)}</strong>${group.map((check) => `<div class="pack-check-meta muted"><code>${esc(check.id)}</code><span>${check.adapter === null ? "Instruction" : esc([check.adapter, check.model, ...check.runs].filter(Boolean).join(" · "))}</span></div>`).join("")}</li>`).join("")}</ul>`;
 };
 
+const setupDescription = (detail) => `${detail.setup ? `<p>${esc(detail.setup)}</p>` : ""}
+${detail.adapters.length ? `<ul class="pack-detail-list">${detail.adapters.map((adapter) => `<li><div class="pack-adapter"><code>${esc(adapter.id)}</code> ${readinessTag(adapter.status)}</div><p>${esc(adapter.setup)}</p></li>`).join("")}</ul>` : '<p class="muted">No execution adapters required.</p>'}`;
+
 const packDetailsPanel = (detail) => `<div class="pack-detail-body">
 <div>
 <h4>Checks</h4>
@@ -22,10 +25,23 @@ ${detail.checks.length ? packChecks(detail.checks) : '<p class="muted">This pack
 </div>
 <div>
 <h4>Setup</h4>
-${detail.setup ? `<p>${esc(detail.setup)}</p>` : ""}
-${detail.adapters.length ? `<ul class="pack-detail-list">${detail.adapters.map((adapter) => `<li><div class="pack-adapter"><code>${esc(adapter.id)}</code> ${readinessTag(adapter.status)}</div><p>${esc(adapter.setup)}</p></li>`).join("")}</ul>` : '<p class="muted">No execution adapters required.</p>'}
+${setupDescription(detail)}
 </div>
 </div>`;
+
+const setupContent = ({ detail, error }, includeChecks) => {
+  if (detail) return includeChecks ? packDetailsPanel(detail) : setupDescription(detail);
+  if (error) return `<p class="muted" role="alert">${esc(error)}</p>`;
+  return '<p class="muted" role="status">Loading setup…</p>';
+};
+
+export const packSetupDisclosure = (view, pack, includeChecks = false) => {
+  const setup = view.packSetup?.get(pack) ?? {};
+  const open = setup.open === true;
+  const action = open ? "Hide" : "Show";
+  const id = `setup-${esc(encodeURIComponent(pack))}`;
+  return `<div class="pad project-setup"><button type="button" class="btn" id="${id}-toggle" data-pack-setup="${esc(pack)}" aria-label="${action} setup for ${esc(pack)}" aria-controls="${id}" aria-expanded="${open}">${action} setup</button><div id="${id}"${open ? "" : " hidden"}>${open ? setupContent(setup, includeChecks) : ""}</div></div>`;
+};
 
 export const checkoutPicker = (state, { project, selected, id, disabled = false }) => {
   const roots = state.projects.find((entry) => entry.project === project)?.roots ?? [];
@@ -55,11 +71,11 @@ const packOption = (pack, { settings, packDraft, busy }) => {
 
 const packOptions = (groups, { settings, packDraft, packSaving, watchSaving }) => groups.map((group) => `<section aria-labelledby="${group.id}"><h3 id="${group.id}">${group.title} <span class="muted">${group.packs.length}</span></h3>${group.packs.length ? `<ul>${group.packs.map((pack) => packOption(pack, { settings, packDraft, busy: packSaving || watchSaving })).join("")}</ul>` : '<p class="muted">None</p>'}</section>`).join("");
 
-const packArticle = (detailById, pack) => {
+const packArticle = (detailById, pack, view, settings) => {
   const detail = detailById.get(pack.id);
   return `<article class="pack-entry" id="pack-info-${esc(pack.id)}" aria-labelledby="pack-title-${esc(pack.id)}" tabindex="-1">
 <header class="pack-entry-head"><div><h3 id="pack-title-${esc(pack.id)}">${esc(pack.id)}</h3><p class="muted">${esc(pack.source)} · ${plural(pack.rules, "rule")}</p></div></header>
-${detail ? packDetailsPanel(detail) : '<p class="pack-no-details muted">Check and setup details are unavailable.</p>'}
+${detail ? packDetailsPanel(detail) : settings?.packList ? packSetupDisclosure(view, pack.id, true) : '<p class="pack-no-details muted">Check and setup details are unavailable.</p>'}
 </article>`;
 };
 
@@ -69,7 +85,7 @@ const packActions = ({ packCount, packSaving, packMessage }) => `<div class="pac
 
 const evaluatorSection = (jev) => `<section class="pack-evaluator" aria-labelledby="jev-evaluator"><div class="pack-adapter"><h3 id="jev-evaluator">Jev live calls (TypeSafe)</h3>${readinessTag(jev.status)}</div><p>${jev.packIds.length ? `Declared in ${esc(jev.packIds.join(", "))}.` : "Optional evaluator. No pack in this checkout declares a Jev check."}</p><p>${esc(jev.setup)}</p></section>`;
 
-const packDetailsSection = ({ detailById, groups, settings }) => `<section class="mod pack-catalog" aria-labelledby="pack-details"><div class="modh"><div><h2 class="h2" id="pack-details">Checks and setup</h2><span class="muted">Readiness is measured in this checkout and dashboard process.</span></div></div>${groups.flatMap((group) => group.packs.map((pack) => packArticle(detailById, pack))).join("")}
+const packDetailsSection = ({ detailById, groups, settings, view }) => `<section class="mod pack-catalog" aria-labelledby="pack-details"><div class="modh"><div><h2 class="h2" id="pack-details">Checks and setup</h2><span class="muted">Readiness is measured in this checkout and dashboard process.</span></div></div>${groups.flatMap((group) => group.packs.map((pack) => packArticle(detailById, pack, view, settings))).join("")}
 ${settings?.jev ? evaluatorSection(settings.jev) : ""}
 </section>`;
 
@@ -86,7 +102,7 @@ ${settings ? packToolbar(state, { project: l.project, root: settings.root, savin
 ${l.packs.length ? `<div class="pack-options">${options}</div>` : '<p class="pad muted">No packs available for this checkout.</p>'}
 ${settings ? packActions({ packCount, packSaving, packMessage }) : ""}
 </form></section>
-${l.packs.length ? packDetailsSection({ detailById, groups, settings }) : ""}`;
+${l.packs.length ? packDetailsSection({ detailById, groups, settings, view: state.view }) : ""}`;
 };
 
 const watchPanel = (state) => {

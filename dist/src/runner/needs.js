@@ -6,6 +6,7 @@ import { LOCK_PATH, canonicalJson, locksTypes, readLockFile } from "../compiler/
 import { bundledTlcRule, missingTlcJar } from "./tlc.js";
 import { matchesPath } from "../records/paths.js";
 import { isRepository, treeFiles, worktreeFiles } from "./changed.js";
+import { lazyWorktreeFiles } from "./changed-git.js";
 import { adapters, prefixOf } from "./run.js";
 export function accessibleFile(file, mode) {
     try {
@@ -126,10 +127,21 @@ const notePack = (pack, state) => {
     for (const g of pack.practices.flatMap((x) => x.guardrails).filter(state.applies))
         noteWaits(g, w);
 };
-export function waitingRules(set, root, { enabling = false, mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true } = {}) {
+export function waitingRules(set, root, { enabling = false, mergeBase, lockFile = join(root, LOCK_PATH), applies = () => true, files } = {}) {
     const untyped = readSnapshot(pathExists(lockFile)) && !locksTypes(readLockFile(lockFile));
     const state = { set, root, applies, enabling, untyped, waiting: new Map(), ...lazyFiles(root, mergeBase) };
+    if (files !== undefined)
+        state.now = files;
     for (const pack of set.packs)
         notePack(pack, state);
     return state.waiting;
+}
+const needsWorktreeFiles = (set, pack, { applies, enabling = false }) => {
+    const settings = set.config.packs.find(({ id }) => id === pack.id)?.settings;
+    const rules = pack.practices.flatMap(({ guardrails }) => guardrails);
+    return rules.some((rule) => applies?.(rule) !== false && needsOf(rule).some((need) => "companion" in need || ("file" in need && (fileGlobs(need.file, pack, settings, enabling)?.length ?? 0) > 0)));
+};
+export async function worktreeWaitingRules(set, root, scope, list = lazyWorktreeFiles(root)) {
+    const files = set.packs.some((pack) => needsWorktreeFiles(set, pack, scope)) ? await list() : [];
+    return waitingRules(set, root, { ...scope, files: () => files });
 }

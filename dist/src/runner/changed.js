@@ -3,11 +3,11 @@ import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { commandBytes } from "../io/sources/process-output.js";
 import { join, resolve } from "node:path";
 import { RecordError } from "../records/load.js";
-import { comparisonCommit, env, fileList, git, gitLines, gitRecords, hasCommit, mergeBase, must, names, resolveBaseCommit } from "./changed-git.js";
+import { comparisonCommit, env, fileList, git, gitLines, gitRecords, hasCommit, mergeBase, must, names, resolveBaseCommit, WORKTREE_FILES } from "./changed-git.js";
 export { blobHeader, changesSinceMergeBase, treeBlobsAt } from "./changed-diff.js";
 export { commitOf, hasCommit, mergeBase, resolveBaseCommit } from "./changed-git.js";
 export const treeFiles = (root, at) => fileList(root, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", at]);
-export const worktreeFiles = (root) => fileList(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+export const worktreeFiles = (root) => fileList(root, WORKTREE_FILES);
 export const isRepository = (root) => git(root, ["rev-parse", "--is-inside-work-tree"]).ok;
 export const checkBaseAction = ({ base, tracking, remote }) => {
     if (tracking !== undefined)

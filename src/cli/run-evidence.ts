@@ -59,8 +59,7 @@ function findingsOf(run: Evidence, fired: Evidence[]): Finding[] {
   return [...recorded, ...additional];
 }
 
-export function runEvidence(evidence: Evidence[], id: string, limit: number) {
-  const runs = runRecords(evidence);
+export function runEvidence(evidence: Evidence[], id: string, limit: number, runs = runRecords(evidence)) {
   const index = runs.findIndex((run) => run.run === id);
   const run = runs[index];
   if (run === undefined) return undefined;
@@ -132,9 +131,9 @@ const noteAttempt = (state: Failures, event: Evidence): void => {
   for (const [slot, group] of groups) state.open.set(slot, group);
 };
 
-export function projectFailures(evidence: Evidence[], roots: string[]) {
+export function projectFailures(evidence: Evidence[], roots: string[], records = runRecords(evidence)) {
   const fired = firedByRun(evidence);
-  const runs = runRecords(evidence).filter((run) => {
+  const runs = records.filter((run) => {
     const root = sourceRoot(run);
     return run.trigger !== "pack activation" && (root === undefined || roots.includes(root));
   });

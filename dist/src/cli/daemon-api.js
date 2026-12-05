@@ -1,20 +1,17 @@
 import { wardenVersion } from "../compiler/compile.js";
 import { HEARTBEAT_MS, STALE_MS, heartbeatFile, readHeartbeat } from "../runner/daemon-state.js";
-import { UNWIRED } from "../runner/daemon-alerts.js";
 import { enrollmentPolicyDir } from "../runner/enrollment-record.js";
-import { withInputEvidence, readEvidence } from "../runner/evidence.js";
 import { HttpError } from "./daemon-http.js";
-import { projectCheckout, projectEvidence, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
+import { dashboardProjects, openAlerts, projectCard, projectCheckout, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
 import { enrollmentReview } from "./enrollment-signing.js";
 import { ACTIVATABLE_PACK, packActivation } from "./pack-activation.js";
-import { packSettings } from "./pack-settings.js";
+import { packSettings, packSetup } from "./pack-settings.js";
 import { bundledPackCatalog, bundledRuleCatalog } from "./packs.js";
-import { currentRuleDetails, projectFailures, runEvidence } from "./run-evidence.js";
-import { runRecords } from "./runs.js";
-import { recordingOf } from "./video.js";
+import { projectFailures } from "./run-evidence.js";
+import { historyRow, projectRuns, recentRun } from "./daemon-runs.js";
 import { BANDS, packViolations } from "./view-packs.js";
 import { bandCounts } from "./view-determinism.js";
-import { loadView } from "./view.js";
+import { loadPolicyView } from "./view.js";
 const pick = ({ url, projects }) => {
     const name = url.searchParams.get("project");
     if (name === null)
@@ -24,76 +21,22 @@ const pick = ({ url, projects }) => {
         throw new HttpError(404, `the daemon watches no project named ${name}`, "pick a project name from GET /api/projects");
     return found;
 };
-const openAlerts = (daemon, project, repo) => [...daemon.projects.values()]
-    .filter((w) => (project === undefined || w.project === project) && (repo === undefined || w.repo === repo))
-    .flatMap((w) => [...w.open.values()]);
 const health = async ({ daemon, wardenRoot, projects }) => {
     const beat = await readHeartbeat();
     return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: openAlerts(daemon).length };
 };
 const projectsRoute = (api) => {
-    const { daemon, projects, url } = api;
-    if (url.searchParams.get("view") === "directory")
+    const { daemon, projects, url, evidence } = api;
+    const view = url.searchParams.get("view");
+    if (view === "directory")
         return { projects };
-    const entries = url.searchParams.has("project") ? [pick(api)] : projects;
-    if (url.searchParams.get("view") === "cards") {
-        return { projects: entries.map((entry) => projectCard(daemon, entry, runRecords(projectEvidence(entry)).at(-1))) };
-    }
-    return { projects: entries.map((entry) => projectSummary(daemon, entry)) };
+    return dashboardProjects(daemon, url.searchParams.has("project") ? [pick(api)] : projects, view, evidence);
 };
-const runSummary = (run) => {
-    if (run?.report === undefined)
-        return run ?? null;
-    const { failures: _failures, ...summary } = run;
-    return summary;
-};
-const modeOf = (runs) => {
-    const last = runs.filter((run) => run.trigger !== "audit" && run.trigger !== "main audit" && run.steps?.["tools-ready"] !== undefined).at(-1);
-    return last === undefined ? null : last.mode ?? "enforce";
-};
-const mainRunsOf = (p, runs) => p.auditOnly === undefined
-    ? runs.filter((run) => run.trigger === "main audit" && run.root !== undefined && p.roots.includes(run.root))
-    : runs.filter((run) => run.trigger === "main audit" && run.report === undefined);
-const projectAlertSummary = (daemon, p) => ({
-    openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, 0),
-    unwired: [...new Map(openAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
-});
-const projectSummary = (daemon, p) => {
-    const runs = runRecords(projectEvidence(p));
-    const mainRuns = mainRunsOf(p, runs);
-    const latestReports = new Map(runs.flatMap((run) => run.report === undefined ? [] : [[run.report.adapter, run]]));
-    const latest = mainRuns.at(-1);
-    const revisionRuns = mainRuns.filter((run) => run.commit === latest?.commit && run.ref === latest?.ref && run.root === latest?.root);
-    return {
-        ...p,
-        lastRun: runSummary(runs.at(-1)),
-        lastMainAudit: latest ?? null,
-        mainReports: [...latestReports.values()].map(runSummary),
-        mainAuditRuns: ["edit", "boundary"].flatMap((tier) => revisionRuns.filter((run) => run.tier === tier).slice(-1)),
-        mode: p.auditOnly === undefined ? modeOf(runs) : "audit",
-        ...projectAlertSummary(daemon, p),
-    };
-};
-const runStatus = ({ at, run, trigger, outcome, result, alert, mode, exit, steps }) => ({
-    at, run, trigger, outcome, result, alert, mode, exit, steps,
-});
-const projectCard = (daemon, entry, lastRun) => ({
-    project: entry.project,
-    auditOnly: entry.auditOnly,
-    lastRun: lastRun === undefined ? null : runStatus(lastRun),
-    ...projectAlertSummary(daemon, entry),
-});
-const recentRun = (record) => ({
-    ...runStatus(record),
-    tier: record.tier, root: record.root, attemptedRoot: record.attemptedRoot, ref: record.ref,
-    file: record.file, files: record.files, ms: record.ms, ratchet: record.ratchet,
-    failures: record.failures?.slice(0, 1),
-});
 const OVERVIEW_RUN_LIMIT = 50;
-const overview = ({ daemon, projects }) => {
+const overview = ({ daemon, projects, evidence }) => {
     const candidates = [];
     const summaries = projects.map((entry) => {
-        const runs = runRecords(projectEvidence(entry));
+        const runs = evidence.forProject(entry).runs;
         for (const run of runs.slice(-OVERVIEW_RUN_LIMIT).reverse())
             candidates.push({ project: entry.project, run });
         return projectCard(daemon, entry, runs.at(-1));
@@ -135,74 +78,89 @@ const checkResults = (runs) => {
     }
     return results;
 };
-const projectChecks = async (api) => {
+const cachedResults = new WeakMap();
+const resultsOf = (evidence, runs) => {
+    const cached = cachedResults.get(runs);
+    if (cached !== undefined)
+        return cached;
+    const changes = evidence.additions.get(runs);
+    const previous = changes?.previous.deref();
+    const base = previous === undefined ? undefined : cachedResults.get(previous);
+    const result = base === undefined || changes === undefined
+        ? Object.fromEntries(checkResults(runs))
+        : { ...base, ...Object.fromEntries(checkResults(changes.added)) };
+    cachedResults.set(runs, result);
+    return result;
+};
+const scopedPolicy = async (api) => {
     const entry = pick(api);
-    const { daemon, wardenRoot } = api;
+    const { daemon, url } = api;
     const enrollment = entry.auditOnly;
-    const root = enrollment?.root ?? await projectPolicyRoot(daemon, entry);
-    const settings = await packSettings(root, entry.project, wardenRoot, enrollment && enrollmentPolicyDir(enrollment.dir));
+    const root = enrollment?.root ?? (url.searchParams.has("root") ? await projectCheckout(daemon, entry, url) : await projectPolicyRoot(daemon, entry));
+    return { entry, root, policy: enrollment && enrollmentPolicyDir(enrollment.dir) };
+};
+const projectChecks = async (api) => {
+    const { entry, root, policy } = await scopedPolicy(api);
+    const { wardenRoot, evidence, url } = api;
+    const view = url.searchParams.get("view");
+    const settings = await packSettings(root, entry.project, wardenRoot, { publishedPolicy: policy, view: view === "status" || view === "checks" ? view : "full" });
     const { root: _root, ...packs } = settings;
     return {
         ...packs,
-        results: Object.fromEntries(checkResults(runRecords(projectEvidence(entry)))),
+        ...(view === "checks" ? {} : { results: resultsOf(evidence, evidence.forProject(entry).runs) }),
         bands: BANDS,
-        needsSignature: enrollment !== undefined,
-        ...(enrollment === undefined ? {} : { activatablePack: ACTIVATABLE_PACK }),
+        needsSignature: entry.auditOnly !== undefined,
+        ...(entry.auditOnly === undefined ? {} : { activatablePack: ACTIVATABLE_PACK }),
     };
 };
-const limitOf = (url) => {
-    const asked = url.searchParams.get("limit");
-    const limit = Number(asked ?? "20");
-    if (!Number.isInteger(limit) || limit < 1)
-        throw new HttpError(400, `limit must be a positive integer, not ${asked}`, "pass ?limit= with a positive integer");
-    return limit;
+const projectPackSetup = async (api) => {
+    const { entry, root, policy } = await scopedPolicy(api);
+    return packSetup({ root, project: entry.project, wardenRoot: api.wardenRoot, publishedPolicy: policy }, api.url.searchParams.get("pack") ?? "");
 };
-const askedRun = (url, records) => url.searchParams.get("run") ?? (url.searchParams.has("detail") ? records.at(-1)?.run ?? null : null);
-const withVideo = (project) => (run) => {
-    const video = run.run === undefined ? undefined : recordingOf(project, run.run);
-    return video === undefined ? run : { ...run, video };
-};
-const ruleDetailsOf = async ({ wardenRoot }, entry, detail, run) => {
-    const { project } = entry;
-    const enrollment = entry.auditOnly;
-    const root = run?.root;
-    if (detail === undefined || run === undefined || run.report !== undefined || root === undefined || (enrollment === undefined && !entry.roots.includes(root)))
-        return undefined;
-    return currentRuleDetails(run, detail.findings, { project, root, wardenRoot, ...(enrollment === undefined ? {} : { policyDir: enrollmentPolicyDir(enrollment.dir) }) });
-};
-const runsRoute = async (api) => {
-    const entry = pick(api);
-    const { project } = entry;
-    const { url } = api;
-    const limit = limitOf(url);
-    const evidence = projectEvidence(entry);
-    const records = runRecords(evidence);
-    const id = askedRun(url, records);
-    const detail = id === null ? undefined : runEvidence(evidence, id, limit);
-    const runs = id === null ? records.slice(-limit).reverse() : (detail?.runs ?? []);
-    const ruleDetails = await ruleDetailsOf(api, entry, detail, detail?.runs[0]);
-    return { project, ...detail, ...(ruleDetails === undefined ? {} : { currentRuleDetails: ruleDetails }), runs: runs.map((run) => withVideo(project)(run.run === id ? withInputEvidence(project, run) : run)) };
+const latestMatching = (runs, predicate) => {
+    for (let i = runs.length - 1; i >= 0; i--) {
+        const run = runs[i];
+        if (run && predicate(run))
+            return run;
+    }
+    return undefined;
 };
 const projectAlerts = (api) => {
     const { daemon } = api;
     const { project } = pick(api);
     return { alerts: openAlerts(daemon, project) };
 };
+const cachedFailures = new WeakMap();
+const failuresOf = (events, roots, runs) => {
+    const scope = JSON.stringify(roots);
+    const cached = cachedFailures.get(events);
+    if (cached?.scope === scope)
+        return cached.findings;
+    const findings = projectFailures(events, roots, runs);
+    cachedFailures.set(events, { scope, findings });
+    return findings;
+};
 const failuresRoute = (api) => {
     const entry = pick(api);
     const { daemon } = api;
     const { project, roots, auditOnly } = entry;
-    return { project, ...projectFailures(projectEvidence(entry), auditOnly === undefined ? roots : [auditOnly.root]), alerts: openAlerts(daemon, project) };
+    const { events, runs } = api.evidence.forProject(entry);
+    return { project, ...failuresOf(events, auditOnly === undefined ? roots : [auditOnly.root], runs), alerts: openAlerts(daemon, project) };
 };
 const checkout = async (api) => {
     const entry = pick(api);
-    const { daemon, wardenRoot, url } = api;
+    const { daemon, url } = api;
     const root = await projectCheckout(daemon, entry, url);
-    return { project: entry.project, root, model: await loadView(root, wardenRoot) };
+    return { entry, project: entry.project, root };
 };
 const layers = async (api) => {
-    const { project, root, model } = await checkout(api);
-    const { wardenRoot, url } = api;
+    const { project, root } = await checkout(api);
+    const { wardenRoot, url, evidence } = api;
+    if (url.searchParams.get("view") === "settings") {
+        const packSettingsView = await packSettings(root, project, wardenRoot, { view: "list" });
+        return { project, root, packs: "packList" in packSettingsView ? packSettingsView.packList : [], packSettings: packSettingsView };
+    }
+    const model = await loadPolicyView(root, wardenRoot, evidence.read);
     const promoted = new Set(model.practices.filter((p) => p.promote).map((p) => p.practice));
     return {
         project,
@@ -214,28 +172,44 @@ const layers = async (api) => {
     };
 };
 const violations = async (api) => {
-    const { project, model } = await checkout(api);
+    const { entry, project, root } = await checkout(api);
+    const model = await loadPolicyView(root, api.wardenRoot, api.evidence.read);
+    const { runs } = api.evidence.forProject(entry);
     return {
         project,
-        packs: packViolations(model).map((p) => ({ pack: p.label, baselined: p.old, new: p.fresh ?? null, lastRun: p.run === undefined ? null : { at: p.run.at, trigger: p.run.trigger ?? null, run: p.run.run ?? null }, guardrails: p.rows.map((r) => ({ guardrail: r.label.trim(), baselined: r.old, new: r.fresh ?? null })) })),
+        availablePacks: model.packList,
+        ratchet: latestMatching(runs.slice(-50), (run) => run.ratchet !== undefined)?.ratchet ?? null,
+        packs: packViolations(model, runs).map((p) => ({ pack: p.label, baselined: p.old, new: p.fresh ?? null, lastRun: p.run === undefined ? null : { at: p.run.at, trigger: p.run.trigger ?? null, run: p.run.run ?? null }, guardrails: p.rows.map((r) => ({ guardrail: r.label.trim(), baselined: r.old, new: r.fresh ?? null })) })),
     };
 };
-const lastRan = (evidence) => runRecords(evidence).filter((e) => e.outcome === "ran").at(-1);
-const bandsOf = (run) => Object.fromEntries([...BANDS.map((b) => b.name.toLowerCase()), "unknown"].map((name, i) => [name, bandCounts(run)[i] ?? 0]));
-const lastRunOf = (entry) => {
-    const { project } = entry;
-    const run = lastRan(projectEvidence(entry));
-    return { project, run: run?.run ?? null, at: run?.at ?? null, counts: run === undefined ? null : bandsOf(run) };
+const bandsOf = (run) => {
+    const counts = bandCounts(run);
+    return Object.fromEntries([...BANDS.map((b) => b.name.toLowerCase()), "unknown"].map((name, i) => [name, counts[i] ?? 0]));
 };
-const determinism = ({ projects }) => ({ projects: projects.map(lastRunOf) });
-const recentTamper = (entries, repo) => entries.flatMap((entry) => {
+const determinismProject = (project, runs) => {
+    const run = latestMatching(runs, (entry) => entry.outcome === "ran");
+    const recent = runs.slice(-100);
+    const stops = new Map([["tampered", 0], ["refused", 0], ["error", 0], ["unstaged", 0]]);
+    let latest;
+    for (const entry of recent) {
+        const key = entry.outcome ?? "";
+        const count = stops.get(key);
+        if (count === undefined)
+            continue;
+        stops.set(key, count + 1);
+        latest = historyRow(entry);
+    }
+    return { project, run: run?.run ?? null, at: run?.at ?? null, counts: run === undefined ? null : bandsOf(run), stops: Object.fromEntries(stops), latest, depth: recent.length };
+};
+const determinism = ({ projects, evidence }) => ({ projects: projects.map((entry) => determinismProject(entry.project, evidence.forProject(entry).runs)) });
+const recentTamper = (entries, read, repo) => entries.flatMap((entry) => {
     const roots = new Set(entry.repositories.find((r) => r.repo === repo)?.roots);
-    return readEvidence(entry.project).filter((e) => e.kind === "tampered" &&
+    return read(entry.project).filter((e) => e.kind === "tampered" &&
         (repo === undefined || (e.repo === undefined ? e.root !== undefined && roots.has(e.root) : e.repo === repo)))
         .map((e) => ({ project: entry.project, ...e }));
 });
 const tamper = (api) => {
-    const { daemon, url, projects } = api;
+    const { daemon, url, projects, evidence } = api;
     const project = url.searchParams.get("project") ?? undefined;
     const repo = url.searchParams.get("repo") ?? undefined;
     const entries = project === undefined ? projects : [pick(api)];
@@ -243,7 +217,7 @@ const tamper = (api) => {
         throw new HttpError(404, "the selected repository is not watched", "pick a repository from GET /api/projects");
     }
     const open = openAlerts(daemon, project, repo);
-    const recent = recentTamper(entries, repo);
+    const recent = recentTamper(entries, evidence.read, repo);
     return { open, recent: recent.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50) };
 };
 const routes = {
@@ -256,7 +230,8 @@ const routes = {
     "/api/projects": projectsRoute,
     "/api/overview": overview,
     "/api/project-checks": projectChecks,
-    "/api/runs": runsRoute,
+    "/api/project-pack-setup": projectPackSetup,
+    "/api/runs": (api) => projectRuns(pick(api), api.url, api.wardenRoot, api.evidence),
     "/api/project-alerts": projectAlerts,
     "/api/failures": failuresRoute,
     "/api/layers": layers,
@@ -264,9 +239,9 @@ const routes = {
     "/api/determinism": determinism,
     "/api/tamper": tamper,
 };
-export const route = async (daemon, wardenRoot, url) => {
+export const route = async (daemon, wardenRoot, url, evidence) => {
     const handler = routes[url.pathname];
     if (handler === undefined)
         throw new HttpError(404, `no route ${url.pathname}`, "GET /api/health, /api/projects, /api/runs, /api/video, /api/failures, /api/layers, /api/violations, /api/determinism, /api/tamper, /api/watch, or /api/events");
-    return handler({ daemon, wardenRoot, url, projects: projectsOf(daemon) });
+    return handler({ daemon, wardenRoot, url, projects: projectsOf(daemon), evidence });
 };

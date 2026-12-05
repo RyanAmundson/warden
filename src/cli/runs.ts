@@ -45,8 +45,7 @@ export const padCells = (text: string, width: number): string => text + " ".repe
 
 export const visible = (text: string): string => text.replace(/[\x00-\x1f\x7f-\x9f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
-export const runRecords = (evidence: Evidence[]): Evidence[] => {
-  const reports = new Set<string>();
+export const runRecords = (evidence: Evidence[], reports = new Set<string>()): Evidence[] => {
   return evidence.filter((event) => {
     if (event.kind !== "cost" || event.guardrail !== RUN_TOTAL || event.outcome === undefined) return false;
     if (event.report !== undefined && event.run !== undefined) {

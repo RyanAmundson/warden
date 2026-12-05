@@ -74,13 +74,13 @@ export const violationsPage = (state) => {
   if (data.projects.length === 0) return emptyState(state.page);
   const v = data.violations;
   const last = violationsLastRun(v);
-  const ratchetRun = data.runs.runs.find((r) => r.ratchet !== undefined);
+  const ratchetRun = v.ratchet ? { ratchet: v.ratchet } : undefined;
   const counted = v.packs.filter((p) => p.new !== null);
   const fresh = counted.reduce((n, p) => n + p.new, 0);
   const baselined = v.packs.reduce((n, p) => n + p.baselined, 0);
   const max = Math.max(1, ...v.packs.map((p) => p.baselined + (p.new ?? 0)));
   const rows = v.packs.map((p) => violationPackRows(max, p)).join("");
-  const off = violationOffRows(data.layers);
+  const off = violationOffRows({ packs: v.availablePacks });
   return `${pageHeading(`Violations · ${esc(v.project)}`, violationsSubtitle(last))}
 ${violationSummary({ ratchetRun, counted, fresh, baselined })}
 <section class="mod" aria-labelledby="vi-packs"><div class="modh"><h2 class="h2" id="vi-packs">Violations by pack</h2><div class="legend"><span><i class="sw old" aria-hidden="true"></i>baselined, allowed until touched</span><span><i class="sw new" aria-hidden="true"></i>new in the last run, blocking</span></div></div>
@@ -107,15 +107,14 @@ export const determinismPage = (state) => {
     })
     .join("");
   const unknown = data.determinism.projects.some((p) => (p.counts?.unknown ?? 0) > 0);
-  const stops = data.projects
+  const stops = data.determinism.projects
     .map((p) => {
-      const runs = data.runs[p.project] ?? [];
-      const count = (o) => runs.filter((r) => r.outcome === o).length;
-      const recent = runs.find((r) => ["tampered", "error", "unstaged", "refused"].includes(r.outcome));
-      return `<tr><td style="font-weight:700">${esc(p.project)}</td><td class="r">${num(count("tampered"))}</td><td class="r">${num(count("refused"))}</td><td class="r">${num(count("error"))}</td><td class="r">${num(count("unstaged"))}</td><td class="wrap" style="min-width:260px">${recent ? `<a href="${href("run", { project: p.project, run: recent.run })}">${esc(displayTime(recent.at))}</a> · ${esc(outcome(recent).text)}${recent.next ? ` · <span class="mono">${esc(recent.next)}</span>` : ""}` : '<span class="muted">none</span>'}</td></tr>`;
+      const recent = p.latest;
+      const counts = ["tampered", "refused", "error", "unstaged"].map((key) => `<td class="r">${num(p.stops?.[key] ?? 0)}</td>`).join("");
+      return `<tr><td style="font-weight:700">${esc(p.project)}</td>${counts}<td class="wrap" style="min-width:260px">${recent ? `<a href="${href("run", { project: p.project, run: recent.run })}">${esc(displayTime(recent.at))}</a> · ${esc(outcome(recent).text)}${recent.next ? ` · <span class="mono">${esc(recent.next)}</span>` : ""}` : '<span class="muted">none</span>'}</td></tr>`;
     })
     .join("");
-  const depth = Math.max(0, ...data.projects.map((p) => (data.runs[p.project] ?? []).length));
+  const depth = Math.max(0, ...data.determinism.projects.map((p) => p.depth ?? 0));
   return `${pageHeading("Determinism", "Which strength of rule caught each failure, at each project's last run that reached rules. A deterministic catch is proof; a prose catch is a promise.")}
 <section class="mod" aria-labelledby="dt-proj"><div class="modh"><h2 class="h2" id="dt-proj">Rule failures by strength</h2><div class="legend"><span><i class="sw det" aria-hidden="true"></i>deterministic: type, lint, runtime</span><span><i class="sw jud" aria-hidden="true"></i>judgment: model, review</span><span><i class="sw pro" aria-hidden="true"></i>prose: instruction, legacy</span>${unknown ? '<span><i class="sw unk" aria-hidden="true"></i>unknown: recorded before kinds were kept</span>' : ""}</div></div>
 <div class="scroll fit-table"><table class="strength-table"><thead><tr><th scope="col" class="strength-project">Project</th><th scope="col">Failures</th><th scope="col" class="r">Deterministic</th><th scope="col" class="r">Judgment</th><th scope="col" class="r">Prose</th><th scope="col" class="r">Deterministic share</th></tr></thead><tbody>${rows}</tbody></table></div></section>

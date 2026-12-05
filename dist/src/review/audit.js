@@ -39,7 +39,7 @@ async function judge(set, capability, gate, paths) {
 }
 async function assess(set, capability, gate) {
     const paths = auditRequirements(set);
-    const issue = requirementIssue(paths, set.root, gate?.head);
+    const issue = await requirementIssue(paths, set.root, gate?.head);
     if (issue)
         return { status: "needs-input", detail: issue };
     if (!gate?.ready || cleanHead(set.root) !== gate.head)
