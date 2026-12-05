@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 
 const cli = resolve(import.meta.dirname, "../../bin/warden.js");
 
-it("runs the independent reviewer after the test gate and records findings, errors and missing input", () => {
+it("runs the independent reviewer after the test gate and records findings, errors and missing input", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "warden-audit-review-"));
   const root = join(scratch, "project");
   const runner = join(scratch, "reviewer");
@@ -57,7 +57,13 @@ it("runs the independent reviewer after the test gate and records findings, erro
       `const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(calls)}, fs.readFileSync(0)); console.log(${JSON.stringify(JSON.stringify({ report, requirementsAssessment: "result.mjs supplies one value.", responsibilityAssessment: "result.mjs only exports the result." }))});`, { mode: 0o700 });
     expect(run("audit-packs", "--base", base)).toContain("JUDGMENT change-review · fail");
     const prompt = readFileSync(calls, "utf8");
-    expect(prompt).toContain('"review-regression-witness":{"status":"pass"}');
+    expect(prompt).toContain(JSON.stringify({ head, base, committed: true }));
+    const { gatesCheckedComparison } = await import("../../src/cli/audit-packs.js");
+    const checked = { status: "pass" as const, comparison: { head, base, committed: true } };
+    const gates = { "review-regression-witness": checked, "review-candidate-tests": checked };
+    expect(gatesCheckedComparison(gates, head, base)).toBe(true);
+    expect(gatesCheckedComparison(gates, base, base)).toBe(false);
+    expect(gatesCheckedComparison({ ...gates, "review-candidate-tests": { ...checked, comparison: { head, base, committed: false } } }, head, base)).toBe(false);
     expect(prompt).toContain("Users need two results.");
     expect(prompt).toContain("export const result = 1;");
     const cleanReport = { report: "Verdict: PASS\nReviewed head: " + head, requirementsAssessment: "Verified against spec.md.", responsibilityAssessment: "Reviewed result.mjs." };
@@ -72,6 +78,10 @@ it("runs the independent reviewer after the test gate and records findings, erro
     expect(evidence.map(r => r.status)).toEqual(["needs-input", "incomplete", "fail", "pass", "error", "error"]);
     expect(evidence[1]).toMatchObject({ commit: base, base: beforeEnrollment, status: "incomplete" });
     expect(evidence[2]).toMatchObject({ commit: head, base, detail: expect.stringContaining("Missing second result") });
+    expect(JSON.parse(evidence[5].detail)).toMatchObject({ input: expect.stringMatching(/^[a-f0-9]{64}$/), attempts: [{ reviewer: runner, reason: expect.any(String) }] });
+    expect(run("audit-packs", "--base", "missing-revision")).toContain("incomplete");
+    const latest = readFileSync(join(home, "evidence/test.jsonl"), "utf8").trim().split("\n").at(-1)!;
+    expect(JSON.parse(latest)).toMatchObject({ kind: "audit-review", commit: head, status: "incomplete" });
     const file = join(root, ".warden/config.yaml");
     writeFileSync(file, readFileSync(file, "utf8").replace("node --test", "node --version"));
     run("compile");

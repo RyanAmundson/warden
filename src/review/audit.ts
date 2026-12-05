@@ -50,21 +50,22 @@ async function requestAssessment(request: { instructions: string; payload: strin
   const { instructions, payload } = request;
   const input = sha256(instructions + "\n" + payload);
   const deadline = snapshot(monotonicTime()) + 90000;
-  const issues: string[] = [];
+  const attempts: { reviewer: string; reason: string }[] = [];
   for (const route of await availableRoutes()) {
     const remaining = Math.floor(deadline - snapshot(monotonicTime()));
     if (remaining <= 0) break;
+    const reviewer = route.account ?? route.command ?? route.provider;
     try {
       const response = readAssessment(await structuredReview(route, request, remaining));
       const result = superpowersReview.normalize(response.report, scope);
       const incomplete = result.findings.find(f => f.severity === "environment");
       const status = incomplete ? "error" : result.verdict === "pass" && !result.findings.length ? "pass" : "fail";
-      return { status, detail: JSON.stringify({ reviewer: route.account ?? route.command ?? route.provider, input, ...response, findings: result.findings }) };
+      return { status, detail: JSON.stringify({ reviewer, input, attempts, ...response, findings: result.findings }) };
     } catch (error) {
-      issues.push(String(error));
+      attempts.push({ reviewer, reason: String(error) });
     }
   }
-  throw new Error("No reviewer completed this comparison. " + issues.join(" "));
+  return { status: "error", detail: JSON.stringify({ input, attempts, error: "No reviewer completed this comparison." }) };
 }
 
 async function assess(set: RecordSet, capability: Capability, gate: AuditGate | undefined) {
@@ -75,7 +76,7 @@ async function assess(set: RecordSet, capability: Capability, gate: AuditGate | 
   return judge(set, capability, gate, paths);
 }
 
-export async function auditChangeReview(set: RecordSet, capability: Capability, gate: AuditGate | undefined) {
+export async function auditChangeReview(set: RecordSet, capability: Capability, { gate, head }: { gate: AuditGate | undefined; head: string | undefined }) {
   const started = snapshot(monotonicTime());
   let result;
   try {
@@ -85,6 +86,6 @@ export async function auditChangeReview(set: RecordSet, capability: Capability, 
   }
   const ms = Math.round(snapshot(monotonicTime()) - started);
   appendEvidence(set.config.project, { kind: "audit-review", at: new Date(snapshot(wallTime())).toISOString(), run: randomUUID(), root: set.root,
-    trigger: "audit", pack: capability.pack, guardrail: capability.id, base: gate?.base ?? "", commit: gate?.head ?? "", ms, ...result });
+    trigger: "audit", pack: capability.pack, guardrail: capability.id, ...(gate && { base: gate.base }), ...(head && { commit: head }), ms, ...result });
   process.stdout.write(`JUDGMENT ${capability.id} · ${result.status} · ${ms} ms\n${result.detail}\n`);
 }

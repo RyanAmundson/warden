@@ -10,6 +10,7 @@ import type { RunResult } from "../adapters/types.js";
 const eventKinds = ["disputed", "fired", "resolved", "cost", "tampered", "stalled", "scaling", "step", "registered", "plugin", "commit", "change", "gate-off", "mutation", "hollow", "coverage", "audit-review"] as const;
 
 export interface RuleOutcome {
+  comparison?: { head: string; base: string; committed: boolean };
   status: RunResult["status"] | "needs-input";
   reason?: string;
 }

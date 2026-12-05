@@ -31,6 +31,7 @@ export interface ReviewVerification {
   files: string[];
   added: string[];
   reused?: boolean;
+  working?: boolean;
   timedOut?: boolean;
   scopes: { phase: string; file?: string; outcome: string; ms: number }[];
 }

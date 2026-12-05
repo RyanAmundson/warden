@@ -82,14 +82,19 @@ const storeBaseline = (s, run, applied) => {
     if (live.trigger === "manual" && opts.format !== "json")
         process.stdout.write(`Staged ${BASELINE_PATH}, which now holds ${baselineTotal(next)} baselined violations; it held ${baselineTotal(previous)}.\n`);
 };
+function ruleOutcome(result) {
+    if (!result)
+        return { status: "not-applicable", reason: "No files matched the rule in this check." };
+    const reason = result.problem ?? result.recovery;
+    const review = result.review;
+    const comparison = review && { head: review.head, base: review.base, committed: !review.working };
+    return { status: result.status, ...(comparison && { comparison }), ...(reason && { reason }) };
+}
 function ruleOutcomes(plan, judged) {
     const results = new Map([...judged.perFile, ...judged.wholeProject].map((r) => [r.guardrail, r]));
     const outcomes = {};
     for (const g of plan.chosen) {
-        const r = results.get(g.id);
-        const reason = r?.problem ?? r?.recovery;
-        outcomes[g.id] = r ? { status: r.status, ...(reason ? { reason } : {}) }
-            : { status: "not-applicable", reason: "No files matched the rule in this check." };
+        outcomes[g.id] = ruleOutcome(results.get(g.id));
     }
     for (const { guardrail, needs } of plan.waiting)
         outcomes[guardrail] = { status: "needs-input", reason: needs };

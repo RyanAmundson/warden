@@ -20,6 +20,12 @@ function packScopes(pack) {
         scopes.push({ tier: "boundary", snapshotPack: pack.id });
     return scopes.concat(pack.practices.flatMap(commitScopes));
 }
+export function gatesCheckedComparison(outcomes, head, base) {
+    return ["review-candidate-tests", "review-regression-witness"].every(id => {
+        const rule = outcomes[id];
+        return rule?.status === "pass" && rule.comparison?.committed && rule.comparison.head === head && rule.comparison.base === base;
+    });
+}
 export async function auditPacks(root, wardenRoot, base) {
     const set = await loadRecords(root, wardenRoot);
     const capability = set.packs.flatMap(pack => pack.capabilities).find(c => c.id === "change-review" && c.review?.adapter === "superpowers-review");
@@ -37,7 +43,7 @@ export async function auditPacks(root, wardenRoot, base) {
                         Object.assign(checks, outcomes);
                         if (!head || pack.id !== capability?.pack || scope.tier !== "boundary")
                             return;
-                        const passed = ["review-candidate-tests", "review-regression-witness"].every(id => outcomes[id]?.status === "pass");
+                        const passed = gatesCheckedComparison(outcomes, head, mergeBase);
                         gate = { base: mergeBase, head, checks, ready: clean && complete && (passed || head === mergeBase) };
                     } });
                 verdict = Math.max(verdict, result);
@@ -48,6 +54,6 @@ export async function auditPacks(root, wardenRoot, base) {
         }
     }
     if (capability)
-        await auditChangeReview(set, capability, gate);
+        await auditChangeReview(set, capability, { gate, head });
     return verdict;
 }

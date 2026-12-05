@@ -126,14 +126,19 @@ interface Noted {
   root: string;
 }
 
+function ruleOutcome(result: RunResult | undefined): RuleOutcome {
+  if (!result) return { status: "not-applicable", reason: "No files matched the rule in this check." };
+  const reason = result.problem ?? result.recovery;
+  const review = result.review;
+  const comparison = review && { head: review.head, base: review.base, committed: !review.working };
+  return { status: result.status, ...(comparison && { comparison }), ...(reason && { reason }) };
+}
+
 function ruleOutcomes(plan: Plan, judged: JudgedRun): Record<string, RuleOutcome> {
   const results = new Map([...judged.perFile, ...judged.wholeProject].map((r) => [r.guardrail, r]));
   const outcomes: Record<string, RuleOutcome> = {};
   for (const g of plan.chosen) {
-    const r = results.get(g.id);
-    const reason = r?.problem ?? r?.recovery;
-    outcomes[g.id] = r ? { status: r.status, ...(reason ? { reason } : {}) }
-      : { status: "not-applicable", reason: "No files matched the rule in this check." };
+    outcomes[g.id] = ruleOutcome(results.get(g.id));
   }
   for (const { guardrail, needs } of plan.waiting) outcomes[guardrail] = { status: "needs-input", reason: needs };
   return outcomes;

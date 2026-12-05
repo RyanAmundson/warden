@@ -151,7 +151,7 @@ function finishReport(report, context, sides, finding) {
 
 export async function verify({ project, base, head, settings, budgetMs, spawnBudgeted, signal, paths, working = false, sides = ["candidate", "base"], commandResults = false }) {
   const started = readSnapshot(monotonicTime());
-  const report = { base, head, budgetMs, outcome: "incomplete", files: [], added: [], scopes: [], checks: {} };
+  const report = { base, head, ...(working ? { working: true } : {}), budgetMs, outcome: "incomplete", files: [], added: [], scopes: [], checks: {} };
   try {
     if (!working) requireCandidate(project, head);
     const vitestResults = settings.vitestResults ?? stockVitestReports(settings.test, project);
