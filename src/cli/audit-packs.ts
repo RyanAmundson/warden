@@ -1,5 +1,5 @@
 import { releaseAuditSandboxes } from "../adapters/sandbox.js";
-import { cleanHead } from "../runner/changed.js";
+import { commitOf, cleanHead } from "../runner/changed.js";
 import { auditChangeReview, type AuditGate } from "../review/audit.js";
 import { loadRecords } from "../records/load.js";
 import type { Pack, Practice } from "../records/types.js";
@@ -26,7 +26,8 @@ function packScopes(pack: Pack): Scope[] {
 export async function auditPacks(root: string, wardenRoot: string, base?: string): Promise<number> {
   const set = await loadRecords(root, wardenRoot);
   const capability = set.packs.flatMap(pack => pack.capabilities).find(c => c.id === "change-review" && c.review?.adapter === "superpowers-review");
-  const head = capability && cleanHead(root);
+  const head = capability && commitOf(root, "HEAD");
+  const clean = head !== undefined && cleanHead(root) === head;
   const checks: AuditGate["checks"] = {};
   let gate: AuditGate | undefined;
   let verdict = 0;
@@ -37,9 +38,9 @@ export async function auditPacks(root: string, wardenRoot: string, base?: string
         const result = await runAuditScope({ root, wardenRoot, format: "text", ...scope, ...(base ? { base } : {}),
           onAuditOutcomes: (mergeBase, outcomes, complete) => {
             Object.assign(checks, outcomes);
-            if (!head || !complete || pack.id !== capability?.pack || scope.tier !== "boundary") return;
+            if (!head || pack.id !== capability?.pack || scope.tier !== "boundary") return;
             const passed = ["review-candidate-tests", "review-regression-witness"].every(id => outcomes[id]?.status === "pass");
-            if (passed || head === mergeBase) gate = { base: mergeBase, head, checks };
+            gate = { base: mergeBase, head, checks, ready: clean && complete && (passed || head === mergeBase) };
           } });
         verdict = Math.max(verdict, result);
       } finally {

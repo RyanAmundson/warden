@@ -177,7 +177,7 @@ export const conclude = async (s, plan, run) => {
     const judgedRun = { set: s.set, failures: applied.failures, notes, extra: { ...extraOf(costs, weighed, decided), ruleOutcomes: outcomes } };
     const code = finish(s, { project: s.project, outcome: decided.outcome, files: run.scope.scanned, judged: judgedRun, blobs: { paths: run.blobPaths, bytes: run.blobBytes } }, decided.code);
     if (s.audit)
-        s.opts.onAuditOutcomes?.(s.mergeBase, outcomes, code === 0 && !decided.failed && !decided.alert);
+        s.live.auditResult = { outcomes, complete: code === 0 && !decided.failed && !decided.alert };
     noteCoverage(s, weighed, decided);
     if (decided.alert === undefined && !decided.failed)
         recordResolutions(s.project, fired.prior, judged.perFile, { at: s.live.at, root: s.root, tier: s.live.tier, run: s.live.run, policy: fired.policy });

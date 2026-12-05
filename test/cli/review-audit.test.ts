@@ -70,6 +70,7 @@ it("runs the independent reviewer after the test gate and records findings, erro
     expect(run("audit-packs", "--base", base)).toContain("JUDGMENT change-review · error");
     const evidence = readFileSync(join(home, "evidence/test.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l)).filter(r => r.kind === "audit-review");
     expect(evidence.map(r => r.status)).toEqual(["needs-input", "incomplete", "fail", "pass", "error", "error"]);
+    expect(evidence[1]).toMatchObject({ commit: base, base: beforeEnrollment, status: "incomplete" });
     expect(evidence[2]).toMatchObject({ commit: head, base, detail: expect.stringContaining("Missing second result") });
     const file = join(root, ".warden/config.yaml");
     writeFileSync(file, readFileSync(file, "utf8").replace("node --test", "node --version"));

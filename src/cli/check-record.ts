@@ -25,6 +25,7 @@ export interface Live {
   project?: string;
   base?: { base: string; mergeBase: string };
   baseVerificationMs?: number;
+  auditResult?: { outcomes: NonNullable<Evidence["ruleOutcomes"]>; complete: boolean };
   open: { step: Step; at: number } | undefined;
   steps: Partial<Record<Step, number>>;
   advisory?: boolean;

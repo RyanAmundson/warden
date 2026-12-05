@@ -54,6 +54,12 @@ const failedRun = (attempt, cause) => {
         process.stderr.write(`${problem.stack ?? String(cause)}\n`);
     return 2;
 };
+function reportAuditScope(opts, live) {
+    if (live.base && opts.onAuditOutcomes) {
+        const result = live.auditResult ?? { outcomes: {}, complete: false };
+        opts.onAuditOutcomes(live.base.mergeBase, result.outcomes, result.complete);
+    }
+}
 async function runCheckMode(opts, audit) {
     const live = {
         run: randomUUID(),
@@ -69,5 +75,9 @@ async function runCheckMode(opts, audit) {
     }
     catch (cause) {
         return failedRun({ opts, live, audit, advisory: live.advisory === true, root: resolve(opts.root) }, cause);
+    }
+    finally {
+        if (audit)
+            reportAuditScope(opts, live);
     }
 }

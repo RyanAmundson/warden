@@ -73,6 +73,13 @@ const failedRun = (attempt: Attempt, cause: unknown): number => {
   return 2;
 };
 
+function reportAuditScope(opts: CheckOptions, live: Live) {
+  if (live.base && opts.onAuditOutcomes) {
+    const result = live.auditResult ?? { outcomes: {}, complete: false };
+    opts.onAuditOutcomes(live.base.mergeBase, result.outcomes, result.complete);
+  }
+}
+
 async function runCheckMode(opts: CheckOptions, audit: boolean): Promise<number> {
   const live: Live = {
     run: randomUUID(),
@@ -87,5 +94,7 @@ async function runCheckMode(opts: CheckOptions, audit: boolean): Promise<number>
     return await check(opts, live, audit);
   } catch (cause) {
     return failedRun({ opts, live, audit, advisory: live.advisory === true, root: resolve(opts.root) }, cause);
+  } finally {
+    if (audit) reportAuditScope(opts, live);
   }
 }
