@@ -2,7 +2,7 @@
   "format": 3,
   "warden": "0.1.28",
   "sources": {
-    ".warden/config.yaml": "21b86eb8d80e82d194952860af4644d3a8056658d917dc1ef0d59d17bcdac230",
+    ".warden/config.yaml": "37991753c8814715135d64f5ff4e48edd55b077e1c2995345c8ec6213efc3374",
     ".warden/packs/warden-maintenance/pack.yaml": "e3dc49efa9ad6b6cb8d7feef82629e6ece66bf39525c081ca3aaaaa2070dfab7",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
     "packs/architecture/README.md": "fee994cc92a536310c18dbc5beb6cdad5dfb885e1edcca4a23a14558c26270db",
@@ -38,6 +38,8 @@
     "packs/generators/check.js": "1af848341eddeeece6f8e663acff9eb18ba5fe6acca57be91f432dd5f2b7332e",
     "packs/generators/dist/io.js": "f567eadd3b58bc9a676528f91c64a002901b52f1673259d09513a67d37c748ae",
     "packs/generators/pack.yaml": "f9b517d9986af88cfdcb8defec71d53ccc506a874dc573b36d0e19a4bdba6e64",
+    "packs/glossary/README.md": "b4a6dc88be57e1c0e3c4dd954d95bed6bce1b888209c5d16bf60fcf4a49919fe",
+    "packs/glossary/pack.yaml": "d3caddfa72de92ff20b1d250bf23d7e3ebb905b6af1da7b4ae3a3d919fab1bd6",
     "packs/idempotency/README.md": "b77e437123a667ece148e6ebdd74334da019cfd5b9a63403a0a713fa776cd13e",
     "packs/idempotency/cases.js": "658faaf9ba456205426dbf27815a310dafa937c256e2b157be6c027e4bfe85e4",
     "packs/idempotency/check.js": "5efd9f64e4251eadd153ed9774259b93780bec4f1ac899e20e8871b89002ea26",
@@ -61,13 +63,13 @@
     "packs/proofs/conformance.js": "09e30ddf58161135d07d2e160cac841f71362158941467c27f0131a572971c2d",
     "packs/proofs/dist/io.js": "3a0bb3cefd240b550f1310342114c0248cf874566ae2064ce188ebba7321e171",
     "packs/proofs/pack.yaml": "5d81789740f8ce81132c7bfe592e77124421bcc778a2f721ceeb4c5bac4166ed",
-    "packs/review/README.md": "dbbf30fbb659442090657f85ac1cec656dc1e37bdf5b11085a9b0d172f5b2014",
+    "packs/review/README.md": "4e9ced1479e85584168c5b5e9aeba3de114db189629eb0ee82545c49458d11cb",
     "packs/review/case-worker.js": "e82017b696c2a20526a82fbeb6b6cc527180e0be8e3a78c2b1e8c8b7e332fb83",
     "packs/review/cases.js": "cb6cafc4283ea9742a44afb84a2d0c340126d3287f617219d781852188ef3392",
     "packs/review/dist/io.js": "9e621c6e2998da5e87c88fcbc91aeaf1e357d890025fcee5b566eda217234c91",
     "packs/review/gate-runtime.js": "a6a1d8e761c26dfcc59845202456baee3eca0941dace2ffffc1b14b72c6bacec",
     "packs/review/gate.js": "eed88c099fc57f2f63d63beca5b5666cc772b0cc41fd8825dad6a348f10d069d",
-    "packs/review/pack.yaml": "2dabb98a6a488de1d265b372dd150d198051218ac0709d1ab1807bbfd7f39f0d",
+    "packs/review/pack.yaml": "9a2cf7e180e82a22eaf3dc9a7cbea7090d0d90e2043cdc6b1977cb8ae9b18103",
     "packs/review/receipt.js": "07c2936b9016ec04ba40a59700bbd949e3c4009e5402a903390f80a271c4bced",
     "packs/review/verify.js": "62b9a24fc67eb48736c224332504fed3e2f7602ddb51808d5d9117b0b99b731b",
     "packs/review/vitest-result.js": "d7373872a6d08048c01e77b95dc711ae7ad826728a015a51a7c319c380bce421",
@@ -98,13 +100,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "4d730bb11a895788ad83b4416bb3c355d6d8e6a6da3a40f66eb28b9388dd9e01",
-    ".warden/generated/fs.rules.json": "d5496490c736b9054e5d9d2adfa34bf27cac797f592d1aaac45bb7b000d63a32",
-    ".warden/generated/graph.rules.json": "13332656063ca903024afe8379f53714f471d16a5d92308e18817247362ca7c8",
-    ".warden/generated/hooks/pre-commit": "32e9bd74474a48b101d9fa102bbaed3715b60289db6e8e390e1b99b2275e419e",
-    ".warden/generated/skills/change-review/SKILL.md": "9147239c33171c0c2dbf7bf2cacf6f8f03ff53121bc190d8c77ee674858c12b9",
-    ".warden/generated/skills/change-video/SKILL.md": "6ef3a954f2c975fe9a7cfbc7112f35e2ec5884a61837cef8a0890914a5c158f7",
-    ".warden/generated/tsconfig.json": "023a38499b2594562f7957b32685bdb3f786b06a95ea3bc996278b67adcff663"
+    ".warden/generated/eslint.rules.json": "42454eb952222c9dd2be03700668e07cf304742a64769dc2eae78e3ee147db95",
+    ".warden/generated/fs.rules.json": "f12b9b37f4c41d9e2518bd404af775aeab36963845e0be37006b2ff6e96f969f",
+    ".warden/generated/graph.rules.json": "49b577a66511a01c26142a6c17276c4a1148b11dcf7690ac102820f011086223",
+    ".warden/generated/hooks/glossary.json": "148fbb6a5ff7524b26323f53001f46c2ae17dac9f0e5250ef58142f95bb670eb",
+    ".warden/generated/hooks/pre-commit": "59a7951ece1814694397e7401476536e5d66151fb36bf474c849b88f82e45ac9",
+    ".warden/generated/skills/change-review/SKILL.md": "2db25eaf50e4de8d9a070945d0d549171e9754b6dfb2431d9f46c5d6fdf4c952",
+    ".warden/generated/skills/change-video/SKILL.md": "d148a096e3490bee52459787c15542397fe885fc71e5b7e9bdb7f9941e49e0e6",
+    ".warden/generated/tsconfig.json": "a0eff21c6b0cfd0d3df8f26cb21ed62772251c9886e304e7fe19a0fc7fdea442"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -1517,6 +1520,10 @@
         "**/*"
       ],
       "settings": {
+        "auditRequirements": [
+          "packs/review/README.md",
+          "packs/principles/README.md"
+        ],
         "build": {
           "command": "npm run -s build:dist",
           "output": "dist/src"
@@ -1540,6 +1547,10 @@
         "**/*"
       ],
       "settings": {
+        "auditRequirements": [
+          "packs/review/README.md",
+          "packs/principles/README.md"
+        ],
         "build": {
           "command": "npm run -s build:dist",
           "output": "dist/src"

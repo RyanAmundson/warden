@@ -1,10 +1,5 @@
-import { rm, writeFile } from "../io/sinks/files.js";
-import { createTempDir, readFileText } from "../io/sources/async-files.js";
-import { firstValueFrom } from "rxjs";
-import { commandReply } from "../io/sources/command-reply.js";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { isFields } from "../records/load.js";
+import { structuredReview } from "../review/structured.js";
 const findingSchema = {
     type: "object", additionalProperties: false, required: ["kind", "phrase", "term", "reason"],
     properties: {
@@ -37,42 +32,7 @@ export function validatedFindings(output, input) {
         return { kind: item.kind, phrase: item.phrase, term: item.term, reason: item.reason };
     });
 }
-function invoke(command, args, cwd, prompt) {
-    return firstValueFrom(commandReply(command, args, {
-        cwd, timeout: 90000, killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024,
-        env: { ...process.env, WARDEN_GLOSSARY_REVIEWER: "1" },
-    }, prompt)).then(({ stdout }) => stdout, (error) => {
-        throw new Error(`${command} reviewer failed (${error.signal ?? error.code}). Check the CLI login, model access, and quota.`);
-    });
-}
 export async function review(input, route) {
-    const cwd = await firstValueFrom(createTempDir(join(tmpdir(), "warden-review-glossary-")));
-    try {
-        const payload = JSON.stringify({ terms: input.terms, precedingPrompt: input.prompt, prose: input.prose });
-        const prompt = instructions + "\n" + payload;
-        if (route.command)
-            return validatedFindings(await invoke(route.command, [], cwd, prompt), input);
-        const output = join(cwd, "findings.json");
-        const format = join(cwd, "schema.json");
-        await writeFile(format, schema);
-        const claudeArgs = ["-p", "--setting-sources", "", "--settings", '{"disableAllHooks":true}', "--strict-mcp-config",
-            "--mcp-config", '{"mcpServers":{}}', "--tools", "", "--disable-slash-commands", "--no-session-persistence",
-            "--system-prompt", instructions, "--output-format", "json", "--json-schema", schema];
-        const codexArgs = ["--no-daemon", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
-            "-s", "read-only", "--disable", "hooks", "--disable", "shell_tool", "--disable", "unified_exec",
-            "--config", 'web_search="disabled"', "--output-schema", format, "-o", output, "-"];
-        const args = route.provider === "codex" ? codexArgs : claudeArgs;
-        const stdout = route.account
-            ? await invoke("agent-pool", ["run", "--provider", route.provider, "--account", route.account, "--", ...args], cwd, prompt)
-            : await invoke(route.provider, args, cwd, prompt);
-        if (route.provider === "codex")
-            return validatedFindings(await firstValueFrom(readFileText(output, "utf8")), input);
-        const result = JSON.parse(stdout);
-        if (!isFields(result) || result.is_error || !isFields(result.structured_output))
-            throw new Error("The selected reviewer returned no structured review. Check agent availability.");
-        return validatedFindings(JSON.stringify(result.structured_output), input);
-    }
-    finally {
-        await rm(cwd, { recursive: true, force: true });
-    }
+    const payload = JSON.stringify({ terms: input.terms, precedingPrompt: input.prompt, prose: input.prose });
+    return validatedFindings(JSON.stringify(await structuredReview(route, { instructions, payload, schema })), input);
 }

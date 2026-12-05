@@ -20,6 +20,8 @@ packs:
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: folder-json
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: glossary
+    paths: []
   - id: generators
     settings:
       generators:
@@ -43,6 +45,7 @@ packs:
   - id: review
     paths: ["**/*"]
     settings:
+      auditRequirements: [packs/review/README.md, packs/principles/README.md]
       build:
         command: npm run -s build:dist
         output: dist/src

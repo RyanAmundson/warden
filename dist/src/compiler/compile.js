@@ -1,3 +1,4 @@
+import { waitingForAuditReview } from "../review/audit-requirements.js";
 import { mkdir, rename, rm, writeFile } from "../io/sinks/files.js";
 import { entryStatus, listEntries, readFileText } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
@@ -272,6 +273,8 @@ export async function compile(projectRoot, wardenRoot) {
     await retireOutputs(projectRoot, prior, outputs);
     await writeAll(projectRoot, { [LOCK_PATH]: `${JSON.stringify(lock, null, 2)}\n` });
     const done = { findings: [], written: [...Object.keys(outputs), LOCK_PATH], notices };
+    for (const [id, reason] of Object.entries(waitingForAuditReview(set)))
+        done.notices.push(`NEEDS INPUT  ${id}  ${reason}`);
     for (const [rule, needs] of waitingRules(set, projectRoot, { enabling: true }))
         done.notices.push(`NEEDS INPUT  ${rule}  ${needs}`);
     if (prior === undefined)

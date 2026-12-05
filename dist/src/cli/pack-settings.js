@@ -1,3 +1,4 @@
+import { waitingForAuditReview } from "../review/audit-requirements.js";
 import { renameSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
 import { canonicalPath, linkStatus, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
@@ -41,14 +42,15 @@ export async function packSettings(root, project, wardenRoot, publishedPolicy) {
     const { text, revision } = publishedPolicy === undefined ? readConfig(root, project) : readPolicyConfig(publishedPolicy, project);
     const catalog = await packCatalog(root, wardenRoot, text, publishedPolicy);
     const details = catalog.map(({ pack }) => packDetails(root, pack));
-    const waiting = readSnapshot(pathExists(root)) ? waitingRules(await loadRecords(root, wardenRoot, text, publishedPolicy), root, { lockFile: join(publishedPolicy ?? join(root, ".warden"), "lock.json") }) : new Map();
+    const set = await loadRecords(root, wardenRoot, text, publishedPolicy);
+    const waiting = readSnapshot(pathExists(root)) ? waitingRules(set, root, { lockFile: join(publishedPolicy ?? join(root, ".warden"), "lock.json") }) : new Map();
     const jevPackIds = details.filter(({ checks }) => checks.some(({ model }) => model?.startsWith("jev-"))).map(({ id }) => id);
     return {
         root,
         revision,
         packs: catalog.map(({ row: { id, on } }) => ({ id, on, required: id === "core" && on })),
         details,
-        waiting: Object.fromEntries(waiting),
+        waiting: { ...Object.fromEntries(waiting), ...waitingForAuditReview(set) },
         jev: { ...jevReadiness(), packIds: jevPackIds },
     };
 }
@@ -133,7 +135,7 @@ async function editPacks(root, wardenRoot, current, change) {
     const enabled = set.packs.filter((pack) => selection.wanted.get(pack.id));
     const rules = new Set(enabled.flatMap((pack) => pack.practices.flatMap((p) => p.guardrails)));
     const waiting = waitingRules(set, root, { enabling: true, applies: (rule) => rules.has(rule), lockFile: join(current.folder, "lock.json") });
-    return { config: output, waiting: Object.fromEntries(waiting) };
+    return { config: output, waiting: { ...Object.fromEntries(waiting), ...waitingForAuditReview({ ...set, packs: enabled }) } };
 }
 export async function draftPackSettings(root, wardenRoot, publishedPolicy, request) {
     const current = readPolicyConfig(publishedPolicy, request.project);

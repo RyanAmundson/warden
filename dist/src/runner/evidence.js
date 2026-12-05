@@ -4,7 +4,7 @@ import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { descriptorBytes, descriptorStatus, fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-const eventKinds = ["disputed", "fired", "resolved", "cost", "tampered", "stalled", "scaling", "step", "registered", "plugin", "commit", "change", "gate-off", "mutation", "hollow", "coverage"];
+const eventKinds = ["disputed", "fired", "resolved", "cost", "tampered", "stalled", "scaling", "step", "registered", "plugin", "commit", "change", "gate-off", "mutation", "hollow", "coverage", "audit-review"];
 export const RUN_TOTAL = "run";
 export const ESLINT_PASS = "eslint-pass";
 export const wardenHome = () => process.env.WARDEN_HOME ?? join(homedir(), ".warden");
