@@ -2,26 +2,27 @@ import { rm, writeFile } from "../io/sinks/files.js";
 import { createTempDir, readFileText } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { commandReply } from "../io/sources/command-reply.js";
-import { tmpdir } from "node:os";
+import { hostEnvironment } from "../io/sources/host.js";
 import { join } from "node:path";
 import { isFields } from "../records/load.js";
 import type { Route } from "../glossary/routes.js";
 
-interface Request { cwd: string; prompt: string; timeout: number }
+interface Request { cwd: string; prompt: string; timeout: number; env: NodeJS.ProcessEnv }
 
-function invoke(command: string, args: string[], { cwd, prompt, timeout }: Request): Promise<string> {
+function invoke(command: string, args: string[], { cwd, prompt, timeout, env }: Request): Promise<string> {
   return firstValueFrom(commandReply(command, args, {
     cwd, timeout, killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024,
-    env: { ...process.env, WARDEN_GLOSSARY_REVIEWER: "1" },
+    env,
   }, prompt)).then(({ stdout }) => stdout, (error: NodeJS.ErrnoException & { signal?: string }) => {
     throw new Error(`${command} reviewer failed (${error.signal ?? error.code}). Check the CLI login, model access, and quota.`);
   });
 }
 
 export async function structuredReview(route: Route, { instructions, payload, schema }: { instructions: string; payload: string; schema: string }, timeout = 90000): Promise<unknown> {
-  const cwd = await firstValueFrom(createTempDir(join(tmpdir(), "warden-review-")));
+  const host = await firstValueFrom(hostEnvironment());
+  const cwd = await firstValueFrom(createTempDir(join(host.temp, "warden-review-")));
   try {
-    const request = { cwd, prompt: instructions + "\n" + payload, timeout };
+    const request = { cwd, env: { ...host.env, WARDEN_GLOSSARY_REVIEWER: "1" }, prompt: instructions + "\n" + payload, timeout };
     if (route.command) return JSON.parse(await invoke(route.command, [], request));
     const output = join(cwd, "findings.json");
     const format = join(cwd, "schema.json");
