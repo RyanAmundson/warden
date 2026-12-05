@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, symlinkSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -24,7 +24,7 @@ function projectFixture() {
       tests: ["test/**/*.test.mjs"], test: "node --test", ...(requirements.length ? { auditRequirements: requirements } : {}),
     } }], tierBudgetMs: { edit: 2000, commit: 10000, boundary: 120000 }, loopBreakerRepeats: 3,
   }));
-  return { scratch, root, runner, home, calls, git, run, config };
+  return { scratch, root, runner, home, calls, env, git, run, config };
 }
 
 type Fixture = ReturnType<typeof projectFixture>;
@@ -113,6 +113,20 @@ function checkChangedCommand({ root, git, run }: Fixture, base: string) {
   expect(run("audit-packs", "--base", base)).toContain("loosened review-candidate-tests");
 }
 
+function checkLocalInstall({ root, runner, env }: Fixture, head: string, base: string) {
+  const source = resolve(import.meta.dirname, "../..");
+  const installed = join(root, "node_modules/warden");
+  writeFileSync(join(root, ".git/info/exclude"), "/node_modules/\n");
+  mkdirSync(join(installed, "dist"), { recursive: true });
+  for (const path of ["bin", "package.json", "dist/src"]) cpSync(join(source, path), join(installed, path), { recursive: true });
+  for (const path of ["node_modules", "packs", "dist/schema", "dist/eslint-plugin", "allowed_signers"]) symlinkSync(join(source, path), join(installed, path));
+  const answer = { report: "Verdict: PASS\nReviewed head: " + head, requirementsAssessment: "Read spec.md.", responsibilityAssessment: "Read result.mjs." };
+  writeFileSync(runner, "#!/usr/bin/env node\nconsole.log(" + JSON.stringify(JSON.stringify(answer)) + ");\n");
+  const result = spawnSync(process.execPath, [join(installed, "bin/warden.js"), "audit-packs", "--base", base], { cwd: root, env, encoding: "utf8" });
+  expect(result.status).toBe(0);
+  expect(result.stdout + result.stderr).toContain("JUDGMENT change-review · pass");
+}
+
 function checkFailedGate({ root, git, run, runner, calls }: Fixture, base: string) {
   writeFileSync(runner, "#!/usr/bin/env node\nrequire('node:fs').writeFileSync(" + JSON.stringify(calls) + ", 'called');\n");
   writeFileSync(join(root, "test/result.test.mjs"), "import assert from 'node:assert/strict'; assert.fail('candidate regression');\n");
@@ -151,6 +165,7 @@ it("runs the independent reviewer after the test gate and records findings, erro
     const head = commitCandidate(fixture);
     await checkReviewerReplies(fixture, head, base);
     checkReceipts(fixture, head, base, beforeEnrollment);
+    checkLocalInstall(fixture, head, base);
     await checkLateFailure(fixture, base);
     checkFailedGate(fixture, base);
     checkChangedCommand(fixture, base);

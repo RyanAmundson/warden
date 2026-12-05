@@ -44,7 +44,8 @@ export async function auditPacks(root: string, wardenRoot: string, base?: string
   const revision = head && cleanHead(root) === head ? head : undefined;
   const read = async (file: string) => {
     const path = relative(root, file);
-    if (!revision || path.startsWith(".." + sep) || isAbsolute(path)) return readText(file);
+    const installedPack = wardenRoot !== root && file.startsWith(join(wardenRoot, "packs") + sep);
+    if (!revision || installedPack || path.startsWith(".." + sep) || isAbsolute(path)) return readText(file);
     return showAtCommit(root, revision, path);
   };
   const set = await loadRecords(root, wardenRoot, undefined, { path: join(root, ".warden"), read });
