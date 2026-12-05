@@ -88,7 +88,7 @@ folders are settings too.
 
 ### The 17 rows
 
-Eight rows are decided from the plugin's source files. They run as `fs:`
+Seven rows are decided from the plugin's source files. They run as `fs:`
 Guardrails and parse each file with the TypeScript parser that the adapter
 supplies, so comments and strings never count. Each finding names a file and a
 line, which lets Warden's baseline hold it.
@@ -102,15 +102,15 @@ line, which lets Warden's baseline hold it.
 | PQ-world.2 | `warden-pq-world-2` | `fs:plugin-compliance/polling` | `setInterval`, `createPoller`, rxjs `interval`, periodic rxjs `timer` |
 | PQ-effects.1 | `warden-pq-effects-1` | `fs:plugin-compliance/git-writes` | git write strings and `('git', [verb, ...])` calls |
 | PQ-logs.1 | `warden-pq-logs-1` | `fs:plugin-compliance/console` | `console.*` outside `consoleFolders` |
-| PQ-docs.1 | `warden-pq-docs-1` | `fs:plugin-compliance/documents` | `README.md`, `CONTRACT.md`, and a `CHANGELOG.md` heading for `package.json`'s version |
 
-Nine rows are decided from the manifest. An SDK manifest is composed from
+Ten rows are decided from the manifest. An SDK manifest is composed from
 features when `plugin.ts` runs, so no parser can read it. These rows run as
 `module:` Guardrails: the check calls `load("<plugin>/plugin.ts")` and gets
 the exports as data.
 
 | Row | Guardrail | Implementation | Also reads |
 |---|---|---|---|
+| PQ-docs.1 | `warden-pq-docs-1` | `module:plugin-compliance/documents` | `README.md`, `CONTRACT.md`, and a `CHANGELOG.md` heading for the loaded manifest's version |
 | PQ-interop.1 | `warden-pq-interop-1` | `module:plugin-compliance/namespaced` | — |
 | PQ-interop.2 | `warden-pq-interop-2` | `module:plugin-compliance/presented` | — |
 | PQ-interop.3 | `warden-pq-interop-3` | `module:plugin-compliance/peers-listed` | production `registry.request` targets; `CONTRACT.md` |
@@ -121,7 +121,7 @@ the exports as data.
 | PQ-interop.11 | `warden-pq-interop-11` | `module:plugin-compliance/recorded` | the plugin's `contractLock` file |
 | PQ-interop.12 | `warden-pq-interop-12` | `module:plugin-compliance/contributions` | — |
 
-A plugin with no `plugin.ts` passes the nine manifest rows; PQ-sdk.1 reports
+A plugin with no `plugin.ts` skips manifest inspection but still gets checked for missing documents; PQ-sdk.1 reports
 the missing declaration. A `plugin.ts` that does not load fails each manifest
 row with the load error.
 

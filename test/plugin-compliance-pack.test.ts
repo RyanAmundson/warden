@@ -53,7 +53,6 @@ const definition = (manifest: object): string => [
 ].join("\n");
 
 const docs = async (folder: string): Promise<void> => {
-  await write(`${folder}/package.json`, "{ \"version\": \"2.0.0\" }\n");
   await write(`${folder}/README.md`, "# Notes\n");
   await write(`${folder}/CONTRACT.md`, "# Notes\n\nPublishes notes.list@1 and requests tags.search@1.\n");
   await write(`${folder}/CHANGELOG.md`, "## 2.0.0\n");
@@ -104,7 +103,8 @@ describe("plugin-compliance pack", () => {
 
   it("reports each source gap at its file and line, per plugin folder, so the baseline counts it per file", async () => {
     await docs("plugins/notes");
-    await write("plugins/notes/plugin.ts", "import { definePlugin } from \"@sdk/core\";\nexport const notes = definePlugin({});\n");
+    await write("plugins/notes/sdk.js", "export const definePlugin = value => value;");
+    await write("plugins/notes/plugin.ts", definition({ id: "notes", version: "2.0.0" }));
     await write("plugins/notes/main/main.ts", [
       "import { readFile } from \"node:fs/promises\";",
       "import type { Stats } from \"node:fs\";",
@@ -143,9 +143,19 @@ describe("plugin-compliance pack", () => {
       "plugins/tags/plugin.json:1 plugins/tags: README.md is missing.",
       "plugins/tags/plugin.json:1 plugins/tags: CONTRACT.md is missing.",
       "plugins/tags/plugin.json:1 plugins/tags: CHANGELOG.md is missing.",
-      "plugins/tags/plugin.json:1 plugins/tags: package.json is missing, so the plugin has no version.",
     ]);
   }, 120_000);
+
+  it("matches the changelog to the loaded manifest even when package.json disagrees", async () => {
+    await docs("plugins/notes");
+    await write("plugins/notes/package.json", '{"version":"2.0.0"}');
+    await write("plugins/notes/version.ts", 'export const version = "3.0.0";');
+    await write("plugins/notes/plugin.ts", 'import { version } from "./version.ts"; export const notes = { manifest: { id: "notes", version }, main: () => 1 };');
+    const { set, guardrails } = await load();
+    expect(await findings(set, guardrails, "warden-pq-docs-1")).toEqual([
+      "plugins/notes/CHANGELOG.md:1 plugins/notes: CHANGELOG.md has no heading for version 3.0.0.",
+    ]);
+  });
 
   it("decides the manifest rows from what plugin.ts exports when it runs", async () => {
     await docs("plugins/notes");
@@ -169,6 +179,7 @@ describe("plugin-compliance pack", () => {
     const rows: Record<string, string[] | undefined> = {};
     for (const g of guardrails.filter((x) => x.implementation.startsWith("module:"))) rows[g.id] = await findings(set, guardrails, g.id);
     expect(rows).toEqual({
+      "warden-pq-docs-1": [],
       "warden-pq-interop-1": ["plugins/notes/plugin.ts:1 plugins/notes: service other.svc is in neither the notes namespace nor a role it fills."],
       "warden-pq-interop-2": ["plugins/notes/plugin.ts:1 plugins/notes: entity kind note has 0 presentations; it needs exactly one."],
       "warden-pq-interop-3": ["plugins/notes/main/main.ts:2 plugins/notes: requests dispatch.runs@1; CONTRACT.md does not name it."],
@@ -207,7 +218,7 @@ describe("plugin-compliance pack", () => {
   }, 120_000);
 
   it("checks the project root as the plugin by default", async () => {
-    await write("plugin.ts", "import { definePlugin } from \"@sdk/core\";\nexport const p = definePlugin({});\n");
+    await write("plugin.ts", "export const plugin = { manifest: { id: \"p\" }, main: () => 1 };");
     await write("main.ts", "console.warn(\"x\");\n");
     const { set, guardrails } = await load("{}");
     expect(await findings(set, guardrails, "warden-pq-logs-1")).toEqual(["main.ts:1 main.ts: console.warn"]);
@@ -215,7 +226,7 @@ describe("plugin-compliance pack", () => {
       "plugin.ts:1 .: README.md is missing.",
       "plugin.ts:1 .: CONTRACT.md is missing.",
       "plugin.ts:1 .: CHANGELOG.md is missing.",
-      "plugin.ts:1 .: package.json is missing, so the plugin has no version.",
+      "plugin.ts:1 .: the plugin manifest declares no version.",
     ]);
   }, 120_000);
 });

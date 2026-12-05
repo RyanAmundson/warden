@@ -1,4 +1,4 @@
-// The nine rows the manifest decides. An SDK manifest is composed from
+// The manifest checks. An SDK manifest is composed from
 // features when plugin.ts runs, so these rows run through Warden's module
 // adapter, whose `load` hands the check plugin.ts's exports as data.
 import { createHash } from "node:crypto";
@@ -116,6 +116,27 @@ const byManifest = (row) => (input) => plugins(input).flatMap((p) => {
   return row({ ...input, plugin: p, manifest, features, namespaces, contract, at });
 });
 
+// Keep missing document findings even when the plugin entry cannot load.
+const documentVersion = byManifest(({ manifest, plugin, read, at }) => {
+  const { version } = manifest;
+  if (typeof version !== "string" || !version.trim()) {
+    return [at("the plugin manifest declares no version.", "Declare a version in the plugin manifest.")];
+  }
+  const changelog = plugin.path("CHANGELOG.md");
+  const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (plugin.has.has("CHANGELOG.md") && !new RegExp(`^## \\[?${escaped}\\]?(?:\\s|$)`, "m").test(read(changelog))) {
+    return [at(`CHANGELOG.md has no heading for version ${version}.`, `Add a "## ${version}" heading to ${changelog}.`, changelog)];
+  }
+  return [];
+});
+
+const documents = (input) => [
+  ...plugins(input).flatMap((p) => ["README.md", "CONTRACT.md", "CHANGELOG.md"]
+    .filter((name) => !p.has.has(name))
+    .map((name) => ({ file: p.anchor, message: `${p.folder}: ${name} is missing.`, doThis: `Add ${p.path(name)}.` }))),
+  ...documentVersion(input),
+];
+
 const services = (features) => features.flatMap((f) => f.services ?? []);
 const slots = (features) => features.flatMap((f) => f.ownedSlots ?? []);
 const collections = (features) => features.flatMap((f) => f.collections ?? []);
@@ -225,6 +246,7 @@ const contributions = ({ manifest, features, at }) => {
 };
 
 export default {
+  documents,
   namespaced: byManifest(namespaced),
   presented: byManifest(presented),
   "peers-listed": byManifest(peersListed),

@@ -219,7 +219,7 @@ practices:
         mustPass:
           "plugin/cli/run.ts": "console.log(\"started\");\n"
   - id: pq-docs-1
-    statement: "The plugin ships README.md, CONTRACT.md, and a CHANGELOG.md heading for the version in its package.json."
+    statement: "The plugin ships README.md, CONTRACT.md, and a CHANGELOG.md heading for the version in its plugin manifest."
     terms: [plugin-compliance/plugin]
     paths: ["**/*"]
     conflictsWith: []
@@ -228,16 +228,20 @@ practices:
         kind: lint
         runs: [boundary]
         budgetMs: 30000
-        version: 1
-        implementation: "fs:plugin-compliance/documents"
+        version: 2
+        implementation: "module:plugin-compliance/documents"
         needs:
           - file: "{plugins}/plugin.ts"
         mustFail:
-          "plugin/package.json": "{ \"version\": \"1.0.0\" }\n"
+          "plugin/plugin.ts": |
+            const definePlugin = <T,>(definition: T): T => definition;
+            export const plugin = definePlugin({ manifest: { id: "p", version: "1.0.0" }, main: () => import("./main.js") });
           "plugin/README.md": "# P\n"
           "plugin/CHANGELOG.md": "## 1.0.0\n"
         mustPass:
-          "plugin/package.json": "{ \"version\": \"1.0.0\" }\n"
+          "plugin/plugin.ts": |
+            const definePlugin = <T,>(definition: T): T => definition;
+            export const plugin = definePlugin({ manifest: { id: "p", version: "1.0.0" }, main: () => import("./main.js") });
           "plugin/README.md": "# P\n"
           "plugin/CONTRACT.md": "# P\n"
           "plugin/CHANGELOG.md": "## 1.0.0\n"

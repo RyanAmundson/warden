@@ -1,4 +1,4 @@
-// The eight rows a plugin's own source files decide.
+// The seven rows a plugin's own source files decide.
 import { each, lineOf, namesModule, plugins, readsGlobal, relativeTarget, specifiers, under } from "./rules.js";
 
 const WORLD_MODULES = ["fs", "child_process", "net", "http", "https", "http2", "dgram", "dns", "tls", "os", "worker_threads", "cluster"];
@@ -233,25 +233,6 @@ const consoleOutput = (input) => {
   }, "Publish through the host's log, notice, or error feed."));
 };
 
-const documents = (input) => plugins(input).flatMap((p) => {
-  const found = ["README.md", "CONTRACT.md", "CHANGELOG.md"]
-    .filter((name) => !p.has.has(name))
-    .map((name) => ({ file: p.anchor, message: `${p.folder}: ${name} is missing.`, doThis: `Add ${p.path(name)}.` }));
-  if (!p.has.has("package.json")) return [...found, { file: p.anchor, message: `${p.folder}: package.json is missing, so the plugin has no version.`, doThis: `Add ${p.path("package.json")} with a version.` }];
-  let version;
-  try {
-    version = JSON.parse(input.read(p.path("package.json"))).version;
-  } catch (cause) {
-    return [...found, { file: p.path("package.json"), line: 1, message: `${p.folder}: package.json does not parse: ${cause.message}`, doThis: `Fix the JSON in ${p.path("package.json")}.` }];
-  }
-  if (typeof version !== "string") return [...found, { file: p.path("package.json"), line: 1, message: `${p.folder}: package.json declares no version.`, doThis: `Add a version to ${p.path("package.json")}.` }];
-  const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (p.has.has("CHANGELOG.md") && !new RegExp(`^## \\[?${escaped}\\]?(?:\\s|$)`, "m").test(input.read(p.path("CHANGELOG.md")))) {
-    found.push({ file: p.path("CHANGELOG.md"), line: 1, message: `${p.folder}: CHANGELOG.md has no heading for version ${version}.`, doThis: `Add a "## ${version}" heading to ${p.path("CHANGELOG.md")}.` });
-  }
-  return found;
-});
-
 export default {
   declaration,
   isolation,
@@ -260,5 +241,4 @@ export default {
   polling,
   "git-writes": gitWrites,
   console: consoleOutput,
-  documents,
 };
