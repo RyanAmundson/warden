@@ -183,7 +183,7 @@ describe("pages render from API responses", () => {
   it("shows which ref is automatically audited even after a later manual run", () => {
     const audit = run({ run: "r-main", trigger: "main audit", ref: "refs/remotes/origin/main" });
     const watched = [{ ...projects[0], lastRun: exRuns[0], lastMainAudit: audit }, { ...projects[1], repositories: [{ repo: "/p/w/.git", roots: ["/p/w", "/p/w2"], openAlerts: 0 }, { repo: "/p/copy/.git", roots: ["/p/copy"], openAlerts: 1 }] }];
-    const html = renderApp(state("project", { failures: { alerts: [] } }, { projects: watched }));
+    const html = renderApp(state("project", { projects: watched, failures: { alerts: [] } }));
     expect(html).toContain('title="refs/remotes/origin/main">origin/main');
     expect(html).toContain('href="/run?project=example-project&amp;run=r-main">Edit audit');
   });
@@ -194,7 +194,7 @@ describe("pages render from API responses", () => {
     const boundary = run({ ...shared, tier: "boundary", run: "main-boundary" });
     const manual = run({ run: "manual", trigger: "manual", at: at(50) });
     const watched = [{ ...projects[0], lastRun: manual, lastMainAudit: boundary, mainAuditRuns: [edit, boundary] }];
-    const html = renderApp(state("project", { failures: { alerts: [] } }, { projects: watched }));
+    const html = renderApp(state("project", { projects: watched, failures: { alerts: [] } }, { projects: watched }));
     const sidebar = html.match(/<ul class="nav project-nav" aria-label="Projects">([\s\S]*?)<\/ul>/)?.[1] ?? "";
     expect(sidebar).toContain('class="project-name">example-project</span>');
     expect(sidebar).not.toMatch(/Automatic audit|edit ·|boundary ·/);

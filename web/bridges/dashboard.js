@@ -105,9 +105,10 @@ export const focusPage = (root, state, navigating) => {
   if (target) {
     target.focus({ preventScroll: true });
     target.scrollIntoView();
-    return;
+    return true;
   }
   if (navigating) arriveHeading(root);
+  return false;
 };
 
 export const focusSigning = () => (document.querySelector("#pack-signing button:not(:disabled)") ?? document.querySelector("#pack-collection-folders"))?.focus();

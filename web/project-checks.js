@@ -114,15 +114,19 @@ ${checks.needsSignature ? "" : packSaveBar(view)}
 ${bands}${withoutChecks ? `<section class="check-band"><h2>Packs without checks</h2>${withoutChecks}</section>` : ""}${bands || withoutChecks ? "" : '<p class="muted">No packs are available.</p>'}</${element}>`;
 };
 
+export const projectHeader = (project, tab, entry) => {
+  const tabs = ["status", "checks"].map((name) => `<a href="${href("project", { project, tab: name })}"${name === tab ? ' aria-current="page"' : ""}>${titleCase(name)}</a>`).join("");
+  const description = entry?.auditOnly ? `Published audit · ${auditRefLabel(entry.auditOnly)}` : entry ? "Watched project" : "";
+  return `${pageHeading(esc(project), description, `<a href="${href("runs", { project })}">Run history</a>`)}
+<nav class="project-tabs" aria-label="Project tabs">${tabs}</nav>`;
+};
+
 export const projectPage = (state) => {
   const { data, project, view = {} } = state;
   const p = selectedProject(state);
   if (!p) return state.projects.length ? `${pageHeading("Project unavailable", "Choose a project in the sidebar.")}` : emptyState("project");
   const tab = view.tab === "checks" ? "checks" : "status";
-  const tabs = ["status", "checks"].map((name) => `<a href="${href("project", { project, tab: name })}"${name === tab ? ' aria-current="page"' : ""}>${titleCase(name)}</a>`).join("");
-  const description = p.auditOnly ? `Published audit · ${auditRefLabel(p.auditOnly)}` : "Watched project";
-  return `${pageHeading(esc(project), description, `<a href="${href("runs", { project })}">Run history</a>`)}
-<nav class="project-tabs" aria-label="Project tabs">${tabs}</nav>
+  return `${projectHeader(project, tab, p)}
 ${data.checksError ? apiError(data.checksError) : ""}
 ${tab === "checks" ? projectChecksPanel(state, p) : projectStatusPanel(state, p)}
 ${tab === "checks" && p.auditOnly ? signingPanel(state, p) : ""}`;

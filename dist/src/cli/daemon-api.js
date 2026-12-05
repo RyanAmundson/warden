@@ -31,6 +31,16 @@ const health = async ({ daemon, wardenRoot, projects }) => {
     const beat = await readHeartbeat();
     return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: openAlerts(daemon).length };
 };
+const projectsRoute = (api) => {
+    const { daemon, projects, url } = api;
+    if (url.searchParams.get("view") === "directory")
+        return { projects };
+    const entries = url.searchParams.has("project") ? [pick(api)] : projects;
+    if (url.searchParams.get("view") === "cards") {
+        return { projects: entries.map((entry) => projectCard(daemon, entry, runRecords(projectEvidence(entry)).at(-1))) };
+    }
+    return { projects: entries.map((entry) => projectSummary(daemon, entry)) };
+};
 const runSummary = (run) => {
     if (run?.report === undefined)
         return run ?? null;
@@ -44,6 +54,10 @@ const modeOf = (runs) => {
 const mainRunsOf = (p, runs) => p.auditOnly === undefined
     ? runs.filter((run) => run.trigger === "main audit" && run.root !== undefined && p.roots.includes(run.root))
     : runs.filter((run) => run.trigger === "main audit" && run.report === undefined);
+const projectAlertSummary = (daemon, p) => ({
+    openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, 0),
+    unwired: [...new Map(openAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
+});
 const projectSummary = (daemon, p) => {
     const runs = runRecords(projectEvidence(p));
     const mainRuns = mainRunsOf(p, runs);
@@ -56,10 +70,42 @@ const projectSummary = (daemon, p) => {
         lastMainAudit: latest ?? null,
         mainReports: [...latestReports.values()].map(runSummary),
         mainAuditRuns: ["edit", "boundary"].flatMap((tier) => revisionRuns.filter((run) => run.tier === tier).slice(-1)),
-        openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, 0),
         mode: p.auditOnly === undefined ? modeOf(runs) : "audit",
-        unwired: [...new Map(openAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
+        ...projectAlertSummary(daemon, p),
     };
+};
+const runStatus = ({ at, run, trigger, outcome, result, alert, mode, exit, steps }) => ({
+    at, run, trigger, outcome, result, alert, mode, exit, steps,
+});
+const projectCard = (daemon, entry, lastRun) => ({
+    project: entry.project,
+    auditOnly: entry.auditOnly,
+    lastRun: lastRun === undefined ? null : runStatus(lastRun),
+    ...projectAlertSummary(daemon, entry),
+});
+const recentRun = (record) => ({
+    ...runStatus(record),
+    tier: record.tier, root: record.root, attemptedRoot: record.attemptedRoot, ref: record.ref,
+    file: record.file, files: record.files, ms: record.ms, ratchet: record.ratchet,
+    failures: record.failures?.slice(0, 1),
+});
+const OVERVIEW_RUN_LIMIT = 50;
+const overview = ({ daemon, projects }) => {
+    const candidates = [];
+    const summaries = projects.map((entry) => {
+        const runs = runRecords(projectEvidence(entry));
+        for (const run of runs.slice(-OVERVIEW_RUN_LIMIT).reverse())
+            candidates.push({ project: entry.project, run });
+        return projectCard(daemon, entry, runs.at(-1));
+    });
+    const recent = new Map();
+    candidates.sort((a, b) => b.run.at.localeCompare(a.run.at));
+    for (const { project, run } of candidates.slice(0, OVERVIEW_RUN_LIMIT)) {
+        const group = recent.get(project) ?? [];
+        group.push(recentRun(run));
+        recent.set(project, group);
+    }
+    return { projects: summaries, runs: Object.fromEntries(recent), tamper: { open: openAlerts(daemon) } };
 };
 const statusesOf = (run) => ({
     failures: new Set([...(run.failedRules ?? []), ...(run.failures ?? []).map(({ guardrail }) => guardrail)]),
@@ -196,8 +242,9 @@ const tamper = (api) => {
     if (repo !== undefined && !entries.some((entry) => entry.repositories.some((r) => r.repo === repo))) {
         throw new HttpError(404, "the selected repository is not watched", "pick a repository from GET /api/projects");
     }
+    const open = openAlerts(daemon, project, repo);
     const recent = recentTamper(entries, repo);
-    return { open: openAlerts(daemon, project, repo), recent: recent.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50) };
+    return { open, recent: recent.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50) };
 };
 const routes = {
     "/api/health": health,
@@ -206,7 +253,8 @@ const routes = {
     "/api/pack-catalog": ({ wardenRoot }) => bundledPackCatalog(wardenRoot),
     "/api/rule-catalog": ({ wardenRoot }) => bundledRuleCatalog(wardenRoot, ACTIVATABLE_PACK),
     "/api/watch": ({ daemon }) => daemon.watchSettings,
-    "/api/projects": ({ daemon, projects }) => ({ projects: projects.map((p) => projectSummary(daemon, p)) }),
+    "/api/projects": projectsRoute,
+    "/api/overview": overview,
     "/api/project-checks": projectChecks,
     "/api/runs": runsRoute,
     "/api/project-alerts": projectAlerts,

@@ -44,7 +44,7 @@ export const sidebar = (state) => {
 <div class="daemon${lost ? " lost" : ""}"><b><i aria-hidden="true"></i>${lost ? "Daemon not answering" : "Daemon live"}</b><span id="beat">${esc(beatText(health, now))}</span></div>
 <div class="navs">
 <ul class="nav" aria-label="Dashboard">${nav}</ul>
-<div><div class="lbl">Projects</div><ul class="nav project-nav" aria-label="Projects">${watched || '<li class="empty-item">None yet</li>'}</ul></div></div>
+<div><div class="lbl">Projects</div><ul class="nav project-nav" aria-label="Projects">${watched || `<li class="empty-item">${state.directoryLoaded === false ? 'Loading…' : 'None yet'}</li>`}</ul></div></div>
 <div class="foot">Warden ${esc(health?.version ?? "")} · evidence in ${esc(homeOf(health?.heartbeatFile))}</div>
 </nav>`;
 };
@@ -83,7 +83,8 @@ export const unwiredBanner = (p) => {
   return `<section class="banner red unwired" role="alert" aria-labelledby="${id}"><div class="top">${tag({ cls: "tamper", text: "Warden unwired", icon: true })}<h2 id="${id}">Warden is unwired in ${esc(p.project)}</h2></div><p>${esc(DETAIL_TEXT[first.detail] ?? first.detail)} ${esc(effect.trim())} This is a setup problem, not a rule failure.${p.openAlerts > p.unwired.length ? " Fix it first, then review the remaining open alerts on the Tamper page." : ""}</p>${nextBox(first.next)}</section>`;
 };
 
-export const selectedProject = (state) => state.projects?.find((p) => p.project === state.project);
+export const selectedProject = ({ data, projects, project }) =>
+  data?.projects?.find((entry) => entry.project === project) ?? projects?.find((entry) => entry.project === project);
 
 export const slot = (html) => `<span class="slot">${html}</span>`;
 

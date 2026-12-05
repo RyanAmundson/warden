@@ -57,9 +57,12 @@ const discardPacks = (app) => {
   return load();
 };
 const togglePause = (app) => {
-  const { view, render, load } = app;
+  const { view, render, load, cancelRefresh } = app;
   view.paused = !view.paused;
-  if (view.paused) return render();
+  if (view.paused) {
+    cancelRefresh();
+    return render();
+  }
   return load();
 };
 const clickButton = (app, el) => {
@@ -104,8 +107,7 @@ const onClick = async (app, e) => {
 };
 
 const startPackDraft = (app, checkout, revision) => {
-  const { cancelNavigation, cancelRefresh, view, state, invalidateLoad } = app;
-  cancelNavigation();
+  const { cancelRefresh, view, state, invalidateLoad } = app;
   cancelRefresh();
   view.packTarget = { project: state.project, root: checkout, revision };
   invalidateLoad();

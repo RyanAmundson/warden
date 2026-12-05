@@ -1442,6 +1442,46 @@ it("serves every API route from the existing readers", async () => {
   expect((await get("/api/nope")).status).toBe(404);
 });
 
+it("serves a lightweight project directory and caps Overview at 50 compact runs total", async () => {
+  const second = join(scratch, "another-project");
+  git(scratch, "init", "-qb", "main", second);
+  git(second, "-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-qm", "seed");
+  expect(warden(second, {}, "init").code).toBe(0);
+  for (const [project, checkout, offset] of [[PROJECT, root, 0], ["another-project", second, 1]] as const) {
+    for (let index = 0; index < 40; index++) {
+      appendEvidence(project, { at: new Date(Date.UTC(2026, 0, 1, 0, index, offset)).toISOString(), kind: "cost",
+        guardrail: "run", run: `${project}-${index}`, outcome: "ran", result: "fail", root: checkout,
+        failedRules: ["example"], failures: [
+          { practice: "example", guardrail: "example", file: "src/a.ts", line: 1 },
+          { practice: "example", guardrail: "example", file: "src/b.ts", line: 2 },
+        ] });
+    }
+  }
+  await start();
+
+  const directory = await get("/api/projects?view=directory");
+  expect(directory).toMatchObject({ status: 200, body: { projects: [{ project: "another-project" }, { project: PROJECT }] } });
+  for (const entry of (directory.body as { projects: object[] }).projects) expect(entry).not.toHaveProperty("lastRun");
+  expect(await get(`/api/projects?project=${PROJECT}`)).toMatchObject({
+    status: 200, body: { projects: [{ project: PROJECT, lastRun: { run: `${PROJECT}-39` } }] },
+  });
+  const cards = await get("/api/projects?view=cards");
+  expect(cards).toMatchObject({ status: 200, body: { projects: [
+    { project: "another-project", lastRun: { run: "another-project-39" } },
+    { project: PROJECT, lastRun: { run: `${PROJECT}-39` } },
+  ] } });
+  for (const entry of (cards.body as { projects: { lastRun: object }[] }).projects) expect(entry.lastRun).not.toHaveProperty("failedRules");
+
+  const summary = await get("/api/overview");
+  const { runs, tamper } = summary.body as { runs: Record<string, Evidence[]>; tamper: { open: unknown[] } };
+  expect(summary.status).toBe(200);
+  expect(Object.values(runs).map((group) => group.length)).toEqual([25, 25]);
+  expect(runs[PROJECT]?.at(-1)?.run).toBe(`${PROJECT}-15`);
+  expect(runs[PROJECT]?.[0]?.failures).toEqual([{ practice: "example", guardrail: "example", file: "src/a.ts", line: 1 }]);
+  expect(runs[PROJECT]?.[0]).not.toHaveProperty("failedRules");
+  expect(tamper).toEqual({ open: expect.any(Array) });
+});
+
 it("streams tamper and evidence events over server-sent events", async () => {
   await start();
   const chunks: string[] = [];

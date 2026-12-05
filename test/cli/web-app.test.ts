@@ -126,7 +126,7 @@ beforeEach(() => {
     },
     querySelectorAll(sel: string) { return sel === ".catalog-bucket[open]" ? openCatalogBuckets : []; },
   };
-  vi.stubGlobal("document", { getElementById: (id: string) => id === "app" ? root : id === "pack-info-core" ? packAnchor : id === "check-timing" ? checkTiming : null, activeElement: null, title: "" });
+  vi.stubGlobal("document", { getElementById: (id: string) => id === "app" ? root : id === "pack-info-core" || id === "pack-config" && html.includes('id="pack-config"') ? packAnchor : id === "check-timing" ? checkTiming : null, activeElement: null, title: "" });
   heading.tabIndex = 0;
   vi.stubGlobal("window", { addEventListener(name: string, f: (e: unknown) => unknown) { on[name] = f; }, scrollTo: vi.fn() });
   vi.stubGlobal("CSS", { escape: (s: string) => s });
@@ -135,6 +135,13 @@ beforeEach(() => {
     fetches += 1;
     if (!up) throw new TypeError("Failed to fetch");
     const key = path.split("?")[0] as string;
+    if (key === "/api/overview") {
+      const { projects } = bodies["/api/projects"] as { projects: { project: string }[] };
+      const entries = (bodies["/api/runs"] as { runs?: unknown[] } | undefined)?.runs ?? [];
+      return { ok: true, status: 200, json: async () => ({
+        projects, tamper: bodies["/api/tamper"], runs: Object.fromEntries(projects.map(({ project }) => [project, entries])),
+      }) };
+    }
     if (!(key in bodies)) return { ok: false, status: 404, json: async () => ({ error: `no route ${key}`, next: "GET /api/health" }) };
     return { ok: true, status: 200, json: async () => bodies[key] };
   });
@@ -297,6 +304,13 @@ it("names an unknown project instead of showing another one", async () => {
   expect(html).not.toContain("among the last");
 });
 
+it("shows a missing project's heading without links to unavailable pages", async () => {
+  await boot("/project?project=gone");
+  expect(html).toContain('<h1 class="h1">gone</h1>');
+  expect(html).toContain("The daemon has no project named gone");
+  expect(html).not.toMatch(/Run history|Project tabs/);
+});
+
 it("enters the lost state from a page that could not be drawn", async () => {
   bodies["/api/projects"] = { projects: [{ project: "warden", roots: ["/p/w"], lastRun: null, openAlerts: 0 }] };
   bodies["/api/runs"] = { project: "warden" };
@@ -423,7 +437,7 @@ it("shows published audit coverage and keeps checkout-only pages usable for watc
   for (const page of ["rule-strength", "violations"]) {
     const before = fetches;
     await click(`/${page}?project=example-project`);
-    expect(fetches - before).toBe(2);
+    expect(fetches - before).toBe(0);
     expect(html).toContain("Watched checkout required");
     expect(html).toContain('href="/failures?project=example-project">Current failures');
     expect(html).toContain('href="/runs?project=example-project">Run history');
@@ -496,6 +510,18 @@ it("opens legacy Layers bookmarks and treats Rule strength as a separate page in
   expect(packAnchor.scrollIntoView).toHaveBeenCalledTimes(2);
 });
 
+it("scrolls to the legacy Packs shortcut when its content arrives without a fragment", async () => {
+  bodies["/api/projects"] = warden;
+  bodies["/api/layers"] = layers;
+  await boot("/packs?project=warden");
+  expect(packAnchor.scrollIntoView).toHaveBeenCalledTimes(1);
+  await click("/about");
+  press("/packs?project=warden");
+  expect(packAnchor.scrollIntoView).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(packAnchor.scrollIntoView).toHaveBeenCalledTimes(2);
+});
+
 it("keeps the selected checkout when switching between policy pages", async () => {
   bodies["/api/projects"] = warden;
   bodies["/api/layers"] = layers;
@@ -536,34 +562,82 @@ it("asks before a switch discards unsaved pack changes, and stays when told to",
   expect(place.assign).not.toHaveBeenCalled();
 });
 
-it("abandons a pending switch when a pack is toggled before it draws", async () => {
+it("shows the destination immediately and accepts its data before refreshing for live events", async () => {
   bodies["/api/projects"] = warden;
-  bodies["/api/layers"] = layers;
-  await boot("/packs?project=warden");
-  const link = { href: `${origin}/tamper`, target: "", hasAttribute: () => false };
-  on.click?.({ button: 0, preventDefault() {}, target: { closest: (sel: string) => (sel === "a[href]" ? link : null) } });
-  on.change?.({ target: { dataset: { pack: "custom" }, checked: true } });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(place.pathname).toBe("/packs");
-  expect(document.title).toBe("Configuration · Warden");
-  expect(history.go).toHaveBeenCalledWith(-1);
-  expect(history.replaceState).not.toHaveBeenCalled();
+  bodies["/api/project-checks"] = { packs: [], details: [], bands: [], results: {} };
+  bodies["/api/project-alerts"] = { alerts: [{ detail: "unchecked-commit" }] };
+  const stream = await boot("/about");
+  const fetchGet = globalThis.fetch;
+  const checks = vi.fn(fetchGet);
+  const requests = vi.fn((path: string) => path.startsWith("/api/project-checks?")
+    ? new Promise<Response>((resolve, reject) => {
+        setTimeout(() => void checks(path).then(resolve, reject), 700);
+      })
+    : fetchGet(path));
+  vi.stubGlobal("fetch", requests);
+
+  press("/project?project=warden");
+  expect(document.title).toBe("warden · Warden");
+  expect(html).toContain('aria-current="page">Status');
+  expect(html).toContain('role="status">Loading page data…');
+  expect(html).not.toContain("About Warden");
+  stream.fire("evidence");
+  await vi.advanceTimersByTimeAsync(400);
+  stream.fire("tamper");
+  expect(requests.mock.calls.filter(([path]) => path.startsWith("/api/project-checks?"))).toHaveLength(1);
+  expect(requests.mock.calls.map(([path]) => path)).not.toContain("/api/projects");
+  expect(requests.mock.calls.map(([path]) => path)).not.toContain("/api/projects?view=directory");
+
+  await vi.advanceTimersByTimeAsync(300);
+  expect(html).toContain("unchecked-commit");
+  expect(html).not.toContain("Loading page data");
+  expect(checks).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(950);
+  expect(checks).toHaveBeenCalledTimes(2);
 });
 
-it("returns to the page on screen in one step after two quick switches and a pack toggle", async () => {
-  bodies["/api/projects"] = warden;
-  bodies["/api/layers"] = layers;
-  await boot("/packs?project=warden");
+it("cancels the previous page request when a second destination opens", async () => {
+  const get = globalThis.fetch;
+  const requests = vi.fn((request: RequestInfo | URL, options?: RequestInit) =>
+    request === "/api/tamper" ? new Promise<Response>((resolve, reject) => {
+      setTimeout(() => void get(request, options).then(resolve, reject), 700);
+    }) : get(request, options));
+  vi.stubGlobal("fetch", requests);
+  await boot("/about");
   press("/tamper");
-  press("/determinism");
-  on.change?.({ target: { dataset: { pack: "custom" }, checked: true } });
-  await vi.advanceTimersByTimeAsync(0);
-  on.popstate?.({});
-  await vi.advanceTimersByTimeAsync(0);
-  expect(history.go).toHaveBeenCalledWith(-2);
-  expect(confirm).not.toHaveBeenCalled();
-  expect(place.pathname).toBe("/packs");
+  const first = requests.mock.calls.find(([path]) => path === "/api/tamper");
+  expect(first?.[1]?.signal?.aborted).toBe(false);
+  press("/configuration");
   expect(document.title).toBe("Configuration · Warden");
+  expect(first?.[1]?.signal?.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(html).toContain("Watched projects");
+  expect(html).not.toContain("Tamper detected");
+});
+
+it("refreshes the project directory after navigation supersedes a live refresh", async () => {
+  const stream = await boot("/");
+  const get = globalThis.fetch;
+  let replaced: AbortSignal | null | undefined;
+  vi.stubGlobal("fetch", (path: string, options?: RequestInit) => {
+    if (path === "/api/projects?view=directory" && !replaced) {
+      replaced = options?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        replaced?.addEventListener("abort", () => reject(replaced?.reason), { once: true });
+      });
+    }
+    return get(path, options);
+  });
+  bodies["/api/projects"] = { projects: [{ project: "new-project" }] };
+  stream.fire("evidence");
+  await vi.advanceTimersByTimeAsync(300);
+  expect(replaced?.aborted).toBe(false);
+  await click("/about");
+  expect(replaced?.aborted).toBe(true);
+  expect(html).toContain("About Warden");
+  expect(html).not.toContain("new-project");
+  await vi.advanceTimersByTimeAsync(300);
+  expect(html).toContain("new-project");
 });
 
 const press = (href: string): void => {
@@ -581,20 +655,6 @@ it("opens the Back address when Back is pressed while a switch is still loading"
   await vi.advanceTimersByTimeAsync(0);
   expect(place.pathname).toBe("/tamper");
   expect(document.title).toBe("Tamper · Warden");
-});
-
-it("keeps the Packs address when a pack is toggled before a Back switch draws", async () => {
-  bodies["/api/projects"] = warden;
-  bodies["/api/layers"] = layers;
-  await boot("/tamper");
-  await click("/packs?project=warden");
-  expect(document.title).toBe("Configuration · Warden");
-  history.back();
-  on.popstate?.({});
-  on.change?.({ target: { dataset: { pack: "custom" }, checked: true } });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(`${place.pathname}${place.search}`).toBe("/packs?project=warden");
-  expect(document.title).toBe("Configuration · Warden");
 });
 
 it("returns from a cancelled two-step Back across a hash entry without reloading", async () => {
