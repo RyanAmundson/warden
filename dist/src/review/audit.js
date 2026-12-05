@@ -46,11 +46,11 @@ async function assess(set, capability, gate) {
         return { status: "incomplete", detail: "Review requires a clean committed comparison with completed test gates." };
     return judge(set, capability, gate, paths);
 }
-export async function auditChangeReview(set, capability, { gate, head }) {
+export async function auditChangeReview(set, capability, { gate, head, untrackedPolicy }) {
     const started = snapshot(monotonicTime());
     let result;
     try {
-        result = await assess(set, capability, gate);
+        result = untrackedPolicy.length ? { status: "needs-input", detail: "Independent review needs these policy files committed: " + untrackedPolicy.join(", ") } : await assess(set, capability, gate);
     }
     catch (error) {
         result = { status: "error", detail: String(error) };

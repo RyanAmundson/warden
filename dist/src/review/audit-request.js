@@ -36,10 +36,10 @@ export async function requestAssessment(request, scope) {
             const result = superpowersReview.normalize(response.report, scope);
             const incomplete = result.findings.find(f => f.severity === "environment");
             const status = incomplete ? "error" : result.verdict === "pass" && !result.findings.length ? "pass" : "fail";
-            return { status, detail: JSON.stringify({ reviewer, input, attempts, ...response, findings: result.findings }) };
+            return { status, detail: JSON.stringify({ reviewer, provider: route.provider, input, attempts, ...response, findings: result.findings }) };
         }
         catch (error) {
-            attempts.push({ reviewer, reason: String(error) });
+            attempts.push({ reviewer, provider: route.provider, reason: String(error) });
         }
     }
     return { status: "error", detail: JSON.stringify({ input, attempts, error: "No reviewer completed this comparison." }) };

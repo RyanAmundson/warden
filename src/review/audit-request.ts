@@ -25,7 +25,7 @@ export async function requestAssessment(request: { instructions: string; payload
   const bytes = Buffer.byteLength(prompt);
   if (bytes > 384 * 1024) return { status: "error", detail: JSON.stringify({ input, bytes, attempts: [], error: "Warden could not review the full comparison because its input exceeds 384 KiB." }) };
   const deadline = snapshot(monotonicTime()) + 90000;
-  const attempts: { reviewer: string; reason: string }[] = [];
+  const attempts: { reviewer: string; provider: string; reason: string }[] = [];
   for (const route of await availableRoutes()) {
     const remaining = Math.floor(deadline - snapshot(monotonicTime()));
     if (remaining <= 0) break;
@@ -35,9 +35,9 @@ export async function requestAssessment(request: { instructions: string; payload
       const result = superpowersReview.normalize(response.report, scope);
       const incomplete = result.findings.find(f => f.severity === "environment");
       const status = incomplete ? "error" : result.verdict === "pass" && !result.findings.length ? "pass" : "fail";
-      return { status, detail: JSON.stringify({ reviewer, input, attempts, ...response, findings: result.findings }) };
+      return { status, detail: JSON.stringify({ reviewer, provider: route.provider, input, attempts, ...response, findings: result.findings }) };
     } catch (error) {
-      attempts.push({ reviewer, reason: String(error) });
+      attempts.push({ reviewer, provider: route.provider, reason: String(error) });
     }
   }
   return { status: "error", detail: JSON.stringify({ input, attempts, error: "No reviewer completed this comparison." }) };

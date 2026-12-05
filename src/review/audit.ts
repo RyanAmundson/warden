@@ -48,11 +48,11 @@ async function assess(set: RecordSet, capability: Capability, gate: AuditGate | 
   return judge(set, capability, gate, paths);
 }
 
-export async function auditChangeReview(set: RecordSet, capability: Capability, { gate, head }: { gate: AuditGate | undefined; head: string | undefined }) {
+export async function auditChangeReview(set: RecordSet, capability: Capability, { gate, head, untrackedPolicy }: { gate: AuditGate | undefined; head: string | undefined; untrackedPolicy: string[] }) {
   const started = snapshot(monotonicTime());
   let result;
   try {
-    result = await assess(set, capability, gate);
+    result = untrackedPolicy.length ? { status: "needs-input", detail: "Independent review needs these policy files committed: " + untrackedPolicy.join(", ") } : await assess(set, capability, gate);
   } catch (error) {
     result = { status: "error", detail: String(error) };
   }

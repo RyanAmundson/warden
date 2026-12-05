@@ -101,7 +101,7 @@ function checkReceipts({ home, runner, run }: Fixture, head: string, base: strin
   expect(evidence.map(r => r.status)).toEqual(["needs-input", "incomplete", "fail", "pass", "error", "error"]);
   expect(evidence[1]).toMatchObject({ commit: base, base: beforeEnrollment, status: "incomplete" });
   expect(evidence[2]).toMatchObject({ commit: head, base, detail: expect.stringContaining("Missing second result") });
-  expect(JSON.parse(evidence[5].detail)).toMatchObject({ input: expect.stringMatching(/^[a-f0-9]{64}$/), attempts: [{ reviewer: runner, reason: expect.any(String) }] });
+  expect(JSON.parse(evidence[5].detail)).toMatchObject({ input: expect.stringMatching(/^[a-f0-9]{64}$/), attempts: [{ reviewer: runner, provider: "custom", reason: expect.any(String) }] });
   expect(run("audit-packs", "--base", "missing-revision")).toContain("incomplete");
   const latest = readFileSync(join(home, "evidence/test.jsonl"), "utf8").trim().split("\n").at(-1)!;
   expect(JSON.parse(latest)).toMatchObject({ kind: "audit-review", commit: head, status: "incomplete" });
@@ -212,6 +212,12 @@ it("runs the independent reviewer after the test gate and records findings, erro
     checkInvalidPatch(fixture, base);
     checkFailedGate(fixture, base);
     checkChangedCommand(fixture, base);
+    fixture.git("rm", "--cached", ".warden/config.yaml");
+    writeFileSync(join(fixture.root, ".git/info/exclude"), "/node_modules/\n/.warden/config.yaml\n");
+    fixture.git("commit", "-qm", "Keep policy local");
+    const local = fixture.run("audit-packs", "--base", "main");
+    expect(local).toContain("review · boundary");
+    expect(local).toContain("Independent review needs these policy files committed: .warden/config.yaml");
   } finally {
     rmSync(fixture.scratch, { recursive: true, force: true });
   }

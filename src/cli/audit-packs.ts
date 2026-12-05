@@ -42,11 +42,16 @@ function checksAtBase(byBase: Map<string, AuditGate["checks"]>, base: string, ou
 export async function auditPacks(root: string, wardenRoot: string, base?: string): Promise<number> {
   const head = commitOf(root, "HEAD");
   const revision = head && cleanHead(root) === head ? head : undefined;
+  const untrackedPolicy: string[] = [];
   const read = async (file: string) => {
     const path = relative(root, file);
     const installedPack = wardenRoot !== root && file.startsWith(join(wardenRoot, "packs") + sep);
     if (!revision || installedPack || path.startsWith(".." + sep) || isAbsolute(path)) return readText(file);
-    return showAtCommit(root, revision, path);
+    const committed = showAtCommit(root, revision, path);
+    if (committed !== undefined) return committed;
+    const local = await readText(file);
+    if (local !== undefined) untrackedPolicy.push(path);
+    return local;
   };
   const set = await loadRecords(root, wardenRoot, undefined, { path: join(root, ".warden"), read });
   const capability = set.packs.flatMap(pack => pack.capabilities).find(c => c.id === "change-review" && c.review?.adapter === "superpowers-review");
@@ -73,6 +78,6 @@ export async function auditPacks(root: string, wardenRoot: string, base?: string
       }
     }
   }
-  if (capability) await auditChangeReview(set, capability, { gate, head });
+  if (capability) await auditChangeReview(set, capability, { gate, head, untrackedPolicy });
   return verdict;
 }
