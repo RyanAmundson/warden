@@ -124,10 +124,12 @@ export function checkCapability(file, value) {
     if (!validate(value))
         throw invalid(file, validate);
 }
-export async function readPack(policyDir, wardenRoot, id, configFile) {
+const policyDirectory = (location) => typeof location === "string" ? { path: location, read: readText } : location;
+export async function readPack(location, wardenRoot, id, configFile) {
+    const { path: policyDir, read } = policyDirectory(location);
     const bundled = join(wardenRoot, "packs", id, "pack.yaml");
     const local = join(policyDir, "packs", id, "pack.yaml");
-    const [inBundled, inLocal] = await Promise.all([readText(bundled), readText(local)]);
+    const [inBundled, inLocal] = await Promise.all([read(bundled), read(local)]);
     if (inBundled !== undefined && inLocal !== undefined) {
         throw new RecordError(configFile, "/packs", `pack ${id} exists in both ${bundled} and ${local}`);
     }
@@ -271,9 +273,10 @@ export function exampleSet(set) {
     };
 }
 const settingsKeys = (settings) => isFields(settings) ? Object.keys(settings) : [];
-export async function loadRecords(projectRoot, wardenRoot, source, policyDir = join(projectRoot, ".warden")) {
+export async function loadRecords(projectRoot, wardenRoot, source, location = join(projectRoot, ".warden")) {
+    const { path: policyDir, read } = policyDirectory(location);
     const configFile = join(policyDir, "config.yaml");
-    const configText = source ?? await readText(configFile);
+    const configText = source ?? await read(configFile);
     if (configText === undefined)
         throw new RecordError(configFile, "", "not found. Next action: run warden init.");
     const config = parseConfig(configFile, configText);
@@ -288,7 +291,7 @@ export async function loadRecords(projectRoot, wardenRoot, source, policyDir = j
         seen.add(entry.id);
         if (entry.enabled === false)
             continue;
-        const { pack } = await readPack(policyDir, wardenRoot, entry.id, configFile);
+        const { pack } = await readPack(location, wardenRoot, entry.id, configFile);
         const settings = resolveSettings(compiler, pack, entry.settings, { file: configFile, pointer: `/packs/${index}/settings` });
         explicitSettings[entry.id] = settingsKeys(entry.settings);
         if (settings !== undefined)

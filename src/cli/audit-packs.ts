@@ -1,7 +1,8 @@
 import { releaseAuditSandboxes } from "../adapters/sandbox.js";
-import { commitOf, cleanHead } from "../runner/changed.js";
+import { join, relative, isAbsolute, sep } from "node:path";
+import { commitOf, cleanHead, showAtCommit } from "../runner/changed.js";
 import { auditChangeReview, type AuditGate } from "../review/audit.js";
-import { loadRecords } from "../records/load.js";
+import { loadRecords, readText } from "../records/load.js";
 import type { RuleOutcome } from "../runner/evidence.js";
 import type { Pack, Practice } from "../records/types.js";
 import { runAuditScope } from "./check.js";
@@ -39,9 +40,15 @@ function checksAtBase(byBase: Map<string, AuditGate["checks"]>, base: string, ou
 }
 
 export async function auditPacks(root: string, wardenRoot: string, base?: string): Promise<number> {
-  const set = await loadRecords(root, wardenRoot);
+  const head = commitOf(root, "HEAD");
+  const revision = head && cleanHead(root) === head ? head : undefined;
+  const read = async (file: string) => {
+    const path = relative(root, file);
+    if (!revision || path.startsWith(".." + sep) || isAbsolute(path)) return readText(file);
+    return showAtCommit(root, revision, path);
+  };
+  const set = await loadRecords(root, wardenRoot, undefined, { path: join(root, ".warden"), read });
   const capability = set.packs.flatMap(pack => pack.capabilities).find(c => c.id === "change-review" && c.review?.adapter === "superpowers-review");
-  const head = capability && commitOf(root, "HEAD");
   const checksByBase = new Map<string, AuditGate["checks"]>();
   let gate: AuditGate | undefined;
   let verdict = 0;
@@ -49,7 +56,7 @@ export async function auditPacks(root: string, wardenRoot: string, base?: string
     for (const scope of packScopes(pack)) {
       process.stdout.write(`${pack.id} · ${scope.tier}${"rule" in scope ? " · " + scope.rule : ""}\n`);
       try {
-        const scopeHead = head && cleanHead(root);
+        const scopeHead = capability && revision && cleanHead(root);
         const result = await runAuditScope({ root, wardenRoot, format: "text", ...scope, ...(base ? { base } : {}),
           onAuditOutcomes: (mergeBase, outcomes, complete) => {
             if (!head) return;

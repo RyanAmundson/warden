@@ -34,7 +34,7 @@ function readAssessment(response: unknown) {
 
 async function judge(set: RecordSet, capability: Capability, gate: AuditGate, paths: string[]) {
   const { root } = set;
-  const diff = must(root, ["diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", gate.base, gate.head, "--"]);
+  const diff = must(root, ["diff", "--ignore-submodules=none", "--submodule=short", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", gate.base, gate.head, "--"]);
   if (!diff) return { status: "not-applicable", detail: "No committed change in this comparison." };
   const scope = { base: gate.base, head: gate.head, requirements: paths, upholds: set.packs.flatMap(p => p.practices.map(({ id, statement }) => ({ id, statement }))) };
   if (!capability.review) throw new Error("The capability has no reviewer.");

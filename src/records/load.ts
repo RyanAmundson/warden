@@ -137,10 +137,15 @@ export function checkCapability(file: string, value: Omit<Capability, "pack">): 
   if (!validate(value)) throw invalid(file, validate);
 }
 
-export async function readPack(policyDir: string, wardenRoot: string, id: string, configFile: string): Promise<{ pack: Pack; source: "bundled" | "local" }> {
+type PolicyDirectory = string | { path: string; read: typeof readText };
+
+const policyDirectory = (location: PolicyDirectory) => typeof location === "string" ? { path: location, read: readText } : location;
+
+export async function readPack(location: PolicyDirectory, wardenRoot: string, id: string, configFile: string): Promise<{ pack: Pack; source: "bundled" | "local" }> {
+  const { path: policyDir, read } = policyDirectory(location);
   const bundled = join(wardenRoot, "packs", id, "pack.yaml");
   const local = join(policyDir, "packs", id, "pack.yaml");
-  const [inBundled, inLocal] = await Promise.all([readText(bundled), readText(local)]);
+  const [inBundled, inLocal] = await Promise.all([read(bundled), read(local)]);
   if (inBundled !== undefined && inLocal !== undefined) {
     throw new RecordError(configFile, "/packs", `pack ${id} exists in both ${bundled} and ${local}`);
   }
@@ -291,9 +296,10 @@ export function exampleSet(set: RecordSet): RecordSet {
 
 const settingsKeys = (settings: unknown): string[] => isFields(settings) ? Object.keys(settings) : [];
 
-export async function loadRecords(projectRoot: string, wardenRoot: string, source?: string, policyDir = join(projectRoot, ".warden")): Promise<RecordSet> {
+export async function loadRecords(projectRoot: string, wardenRoot: string, source?: string, location: PolicyDirectory = join(projectRoot, ".warden")): Promise<RecordSet> {
+  const { path: policyDir, read } = policyDirectory(location);
   const configFile = join(policyDir, "config.yaml");
-  const configText = source ?? await readText(configFile);
+  const configText = source ?? await read(configFile);
   if (configText === undefined) throw new RecordError(configFile, "", "not found. Next action: run warden init.");
   const config = parseConfig(configFile, configText);
   const packs: Pack[] = [];
@@ -306,7 +312,7 @@ export async function loadRecords(projectRoot: string, wardenRoot: string, sourc
     }
     seen.add(entry.id);
     if (entry.enabled === false) continue;
-    const { pack } = await readPack(policyDir, wardenRoot, entry.id, configFile);
+    const { pack } = await readPack(location, wardenRoot, entry.id, configFile);
     const settings = resolveSettings(compiler, pack, entry.settings, { file: configFile, pointer: `/packs/${index}/settings` });
     explicitSettings[entry.id] = settingsKeys(entry.settings);
     if (settings !== undefined) entry.settings = settings;
