@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, symlinkSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -136,11 +137,32 @@ function checkFailedGate({ root, git, run, runner, calls }: Fixture, base: strin
   expect(existsSync(calls)).toBe(false);
 }
 
+async function checkInputLimit({ runner, calls }: Fixture, head: string, base: string) {
+  const { requestAssessment } = await import("../../src/review/audit.js");
+  const scope = { head, base, requirements: ["spec.md"], upholds: [] };
+  const response = { report: "Verdict: PASS\nReviewed head: " + head, requirementsAssessment: "Read the input.", responsibilityAssessment: "Read the change." };
+  writeFileSync(runner, "#!/usr/bin/env node\nconst fs = require('node:fs'); fs.writeFileSync(" + JSON.stringify(calls) + ", fs.readFileSync(0)); console.log(" + JSON.stringify(JSON.stringify(response)) + ");\n");
+  vi.stubEnv("WARDEN_REVIEW_RUNNER", runner);
+  try {
+    const payload = "x".repeat(384 * 1024 - 2);
+    const request = { instructions: "i", payload, schema: "{}" };
+    expect((await requestAssessment(request, scope)).status).toBe("pass");
+    expect(readFileSync(calls, "utf8")).toBe("i\n" + payload);
+    rmSync(calls);
+    const over = await requestAssessment({ ...request, payload: payload + "x" }, scope);
+    expect(over.status).toBe("error");
+    expect(JSON.parse(over.detail)).toMatchObject({ input: createHash("sha256").update("i\n" + payload + "x").digest("hex"), bytes: 384 * 1024 + 1, attempts: [] });
+    expect(existsSync(calls)).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}
+
 async function checkLateFailure({ root, home, runner, calls }: Fixture, base: string) {
   const { auditPacks } = await import("../../src/cli/audit-packs.js");
   const resolutions = await import("../../src/runner/resolutions.js");
   const failed = vi.spyOn(resolutions, "recordResolutions").mockImplementation(() => { throw new Error("Could not record resolutions"); });
-  rmSync(calls);
+  rmSync(calls, { force: true });
   writeFileSync(runner, "#!/usr/bin/env node\nrequire('node:fs').writeFileSync(" + JSON.stringify(calls) + ", 'called');\n");
   vi.stubEnv("WARDEN_REVIEW_RUNNER", runner);
   vi.stubEnv("WARDEN_HOME", home);
@@ -166,6 +188,7 @@ it("runs the independent reviewer after the test gate and records findings, erro
     await checkReviewerReplies(fixture, head, base);
     checkReceipts(fixture, head, base, beforeEnrollment);
     checkLocalInstall(fixture, head, base);
+    await checkInputLimit(fixture, head, base);
     await checkLateFailure(fixture, base);
     checkFailedGate(fixture, base);
     checkChangedCommand(fixture, base);
