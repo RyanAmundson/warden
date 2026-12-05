@@ -138,14 +138,14 @@ function checkFailedGate({ root, git, run, runner, calls }: Fixture, base: strin
 }
 
 async function checkInputLimit({ runner, calls }: Fixture, head: string, base: string) {
-  const { requestAssessment } = await import("../../src/review/audit.js");
+  const { requestAssessment } = await import("../../src/review/audit-request.js");
   const scope = { head, base, requirements: ["spec.md"], upholds: [] };
   const response = { report: "Verdict: PASS\nReviewed head: " + head, requirementsAssessment: "Read the input.", responsibilityAssessment: "Read the change." };
   writeFileSync(runner, "#!/usr/bin/env node\nconst fs = require('node:fs'); fs.writeFileSync(" + JSON.stringify(calls) + ", fs.readFileSync(0)); console.log(" + JSON.stringify(JSON.stringify(response)) + ");\n");
   vi.stubEnv("WARDEN_REVIEW_RUNNER", runner);
   try {
     const payload = "x".repeat(384 * 1024 - 2);
-    const request = { instructions: "i", payload, schema: "{}" };
+    const request = { instructions: "i", payload };
     expect((await requestAssessment(request, scope)).status).toBe("pass");
     expect(readFileSync(calls, "utf8")).toBe("i\n" + payload);
     rmSync(calls);
