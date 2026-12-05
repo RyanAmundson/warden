@@ -20,33 +20,34 @@ function packScopes(pack) {
         scopes.push({ tier: "boundary", snapshotPack: pack.id });
     return scopes.concat(pack.practices.flatMap(commitScopes));
 }
-async function auditScope(set, pack, scope, opts) {
-    const { wardenRoot, base } = opts;
-    const capability = scope.tier === "boundary" ? pack.capabilities.find(c => c.id === "change-review" && c.review?.adapter === "superpowers-review") : undefined;
-    const { root } = set;
-    const head = capability && cleanHead(root);
-    let gate;
-    const result = await runAuditScope({ root, wardenRoot, format: "text", ...scope,
-        onAuditOutcomes: (mergeBase, outcomes) => {
-            const eligible = ["review-candidate-tests", "review-regression-witness"].every(id => outcomes[id]?.status === "pass");
-            if (head && (eligible || head === mergeBase))
-                gate = { base: mergeBase, head };
-        }, ...(base === undefined ? {} : { base }) });
-    return capability ? Math.max(result, await auditChangeReview(set, capability, gate)) : result;
-}
 export async function auditPacks(root, wardenRoot, base) {
     const set = await loadRecords(root, wardenRoot);
+    const capability = set.packs.flatMap(pack => pack.capabilities).find(c => c.id === "change-review" && c.review?.adapter === "superpowers-review");
+    const head = capability && cleanHead(root);
+    const checks = {};
+    let gate;
     let verdict = 0;
     for (const pack of set.packs) {
         for (const scope of packScopes(pack)) {
             process.stdout.write(`${pack.id} · ${scope.tier}${"rule" in scope ? " · " + scope.rule : ""}\n`);
             try {
-                verdict = Math.max(verdict, await auditScope(set, pack, scope, { wardenRoot, ...(base ? { base } : {}) }));
+                const result = await runAuditScope({ root, wardenRoot, format: "text", ...scope, ...(base ? { base } : {}),
+                    onAuditOutcomes: (mergeBase, outcomes, complete) => {
+                        Object.assign(checks, outcomes);
+                        if (!head || !complete || pack.id !== capability?.pack || scope.tier !== "boundary")
+                            return;
+                        const passed = ["review-candidate-tests", "review-regression-witness"].every(id => outcomes[id]?.status === "pass");
+                        if (passed || head === mergeBase)
+                            gate = { base: mergeBase, head, checks };
+                    } });
+                verdict = Math.max(verdict, result);
             }
             finally {
                 releaseAuditSandboxes();
             }
         }
     }
+    if (capability)
+        await auditChangeReview(set, capability, gate);
     return verdict;
 }

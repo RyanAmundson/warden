@@ -179,6 +179,23 @@ export function computeLock(
 
 export const locksTypes = (lock: Lock): boolean => Object.keys(lock.sources).some((key) => key.startsWith(TSC_CONFIG_SOURCE));
 
+export interface PriorLock {
+  guardrails: unknown;
+  generated: Record<string, unknown> | undefined;
+}
+
+export const previousLock = (text: string | undefined): PriorLock | undefined => {
+  if (text === undefined) return undefined;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (!isFields(value)) return undefined;
+    const { guardrails, generated } = value;
+    return { guardrails, generated: isFields(generated) ? generated : undefined };
+  } catch {
+    return undefined;
+  }
+};
+
 export const readLock = (root: string): Lock => readLockFile(join(root, LOCK_PATH));
 
 const isLock = (value: unknown): value is Lock => {

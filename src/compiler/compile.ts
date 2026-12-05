@@ -8,7 +8,7 @@ import { dirname, join, sep } from "node:path";
 import { PROJECT_TSCONFIG, TscConfigError, tscConfigSources } from "../adapters/tsc-config.js";
 import { targetOf } from "../adapters/pack-code.js";
 import { bundledScript } from "../adapters/cmd.js";
-import { isFields, RecordError, loadRecords, readPack, readText } from "../records/load.js";
+import { RecordError, loadRecords, readPack, readText } from "../records/load.js";
 import type { Guardrail, Pack, RecordSet } from "../records/types.js";
 import { BASELINE_PATH, measureBaseline, readBaseline, writeBaseline } from "../runner/baseline.js";
 import { hasCommit, isRepository } from "../runner/changed.js";
@@ -21,7 +21,7 @@ import { CHAT_GLOSSARY, COMMAND_REPLACEMENTS, COMMIT_HOOK, commitHook, stamp } f
 import { runExamples } from "./examples.js";
 import { type SourceOwner } from "./command-files.js";
 import { commandSources } from "./command-sources.js";
-import { LOCK_PATH, type Lock, type PackageScripts, computeLock, packFiles, packageVersion, scriptsOf, sha256 } from "./lock.js";
+import { LOCK_PATH, type Lock, type PriorLock, previousLock, type PackageScripts, computeLock, packFiles, packageVersion, scriptsOf, sha256 } from "./lock.js";
 import { checkCommands, commandReplacements, emitSkills, SKILLS_DIR } from "./skills.js";
 
 interface PackSources {
@@ -182,23 +182,6 @@ function buildOutputs(set: RecordSet, version: string, sources: Record<string, s
   const files = Object.fromEntries(Object.entries(emitted).map(([key, content]) => [key, stamp(key, content, version, sourceHash)]));
   return { lock: computeLock(set, files, sources, version), files };
 }
-
-interface PriorLock {
-  guardrails: unknown;
-  generated: Record<string, unknown> | undefined;
-}
-
-const previousLock = (text: string | undefined): PriorLock | undefined => {
-  if (text === undefined) return undefined;
-  try {
-    const value: unknown = JSON.parse(text);
-    if (!isFields(value)) return undefined;
-    const { guardrails, generated } = value;
-    return { guardrails, generated: isFields(generated) ? generated : undefined };
-  } catch {
-    return undefined;
-  }
-};
 
 const isSkillPath = (file: string): boolean => {
   const [id, name, extra] = file.slice(SKILLS_DIR.length + 1).split("/");

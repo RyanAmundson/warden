@@ -18,7 +18,7 @@ export interface CheckOptions {
   paths?: string[];
   rule?: string;
   snapshotPack?: string;
-  onAuditOutcomes?: (base: string, outcomes: Record<string, import("../runner/evidence.js").RuleOutcome>) => void;
+  onAuditOutcomes?: (base: string, outcomes: Record<string, import("../runner/evidence.js").RuleOutcome>, complete: boolean) => void;
   tier?: Tier;
   base?: string;
   format: Format;

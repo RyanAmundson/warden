@@ -17,7 +17,7 @@ it("runs the independent reviewer after the test gate and records findings, erro
   const run = (...args: string[]) => {
     const r = spawnSync(process.execPath, [cli, ...args], { cwd: root, env, encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0);
-    return r.stdout;
+    return r.stdout + r.stderr;
   };
   const config = (requirements: string[]) => writeFileSync(join(root, ".warden/config.yaml"), JSON.stringify({
     project: "test", base: "main", packs: [{ id: "review", paths: ["**/*"], settings: {
@@ -35,6 +35,10 @@ it("runs the independent reviewer after the test gate and records findings, erro
     git("commit", "-qm", "Record project requirements");
     expect(run("audit-packs", "--base", "HEAD")).toContain("needs-input");
     const beforeEnrollment = git("rev-parse", "HEAD");
+    writeFileSync(join(root, "local-only.md"), "Requirements draft.");
+    config(["local-only.md"]);
+    expect(run("compile")).toContain("needs the committed requirement file local-only.md");
+    rmSync(join(root, "local-only.md"));
     config(["spec.md"]);
     run("compile");
     git("add", ".");
@@ -53,6 +57,7 @@ it("runs the independent reviewer after the test gate and records findings, erro
       `const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(calls)}, fs.readFileSync(0)); console.log(${JSON.stringify(JSON.stringify({ report, requirementsAssessment: "result.mjs supplies one value.", responsibilityAssessment: "result.mjs only exports the result." }))});`, { mode: 0o700 });
     expect(run("audit-packs", "--base", base)).toContain("JUDGMENT change-review · fail");
     const prompt = readFileSync(calls, "utf8");
+    expect(prompt).toContain('"review-regression-witness":{"status":"pass"}');
     expect(prompt).toContain("Users need two results.");
     expect(prompt).toContain("export const result = 1;");
     const cleanReport = { report: "Verdict: PASS\nReviewed head: " + head, requirementsAssessment: "Verified against spec.md.", responsibilityAssessment: "Reviewed result.mjs." };

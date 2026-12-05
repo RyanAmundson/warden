@@ -125,6 +125,20 @@ export function computeLock(set, generated, sources, warden) {
     };
 }
 export const locksTypes = (lock) => Object.keys(lock.sources).some((key) => key.startsWith(TSC_CONFIG_SOURCE));
+export const previousLock = (text) => {
+    if (text === undefined)
+        return undefined;
+    try {
+        const value = JSON.parse(text);
+        if (!isFields(value))
+            return undefined;
+        const { guardrails, generated } = value;
+        return { guardrails, generated: isFields(generated) ? generated : undefined };
+    }
+    catch {
+        return undefined;
+    }
+};
 export const readLock = (root) => readLockFile(join(root, LOCK_PATH));
 const isLock = (value) => {
     if (!isFields(value))
