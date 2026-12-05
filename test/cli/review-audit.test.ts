@@ -58,6 +58,7 @@ function enableReview({ root, git, config, run }: Fixture) {
 }
 
 function commitCandidate({ root, git }: Fixture) {
+  writeFileSync(join(root, "fixture.bin"), Buffer.from([0, 1, 2]));
   writeFileSync(join(root, "result.mjs"), "export const result = 1;\n");
   writeFileSync(join(root, "test/result.test.mjs"), 'import {existsSync} from "node:fs";\nimport assert from "node:assert/strict";\nimport test from "node:test";\ntest("result exists", () => assert.ok(existsSync("result.mjs")));\n');
   git("add", ".");
@@ -81,6 +82,7 @@ async function checkReviewerReplies({ runner, calls, run }: Fixture, head: strin
   expect(gatesCheckedComparison({ ...gates, "review-candidate-tests": { ...checked, comparison: { head, base, committed: false } } }, head, base)).toBe(false);
   expect(prompt).toContain("Users need two results.");
   expect(prompt).toContain("export const result = 1;");
+  expect(prompt).toContain("GIT binary patch");
   const cleanReport = { report: "Verdict: PASS\nReviewed head: " + head, requirementsAssessment: "Verified against spec.md.", responsibilityAssessment: "Reviewed result.mjs." };
   const answer = (value: object) => writeFileSync(runner, "#!/usr/bin/env node\nconsole.log(" + JSON.stringify(JSON.stringify(value)) + ");\n");
   answer(cleanReport);
