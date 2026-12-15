@@ -153,6 +153,7 @@ export interface Committed {
 export interface Worktree {
   path: string;
   head?: string;
+  branch?: string;
   detached?: boolean;
 }
 
@@ -164,7 +165,8 @@ export async function worktrees(root: string): Promise<Worktree[]> {
     .flatMap((block) => {
       const path = /^worktree (.+)$/m.exec(block)?.[1];
       const head = /^HEAD ([0-9a-f]+)$/m.exec(block)?.[1];
-      return path === undefined ? [] : [{ path, ...(head === undefined || UNBORN.test(head) ? {} : { head }), ...(/^detached$/m.test(block) ? { detached: true } : {}) }];
+      const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
+      return path === undefined ? [] : [{ path, ...(head === undefined || UNBORN.test(head) ? {} : { head }), ...(branch === undefined ? {} : { branch }), ...(/^detached$/m.test(block) ? { detached: true } : {}) }];
     });
 }
 

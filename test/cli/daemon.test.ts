@@ -1487,6 +1487,25 @@ it("serves a lightweight project directory and caps Overview at 50 compact runs 
   expect(tamper).toEqual({ open: expect.any(Array) });
 });
 
+it("scopes Status results to one watched checkout and compares a worktree with the main checkout", async () => {
+  const wt = join(scratch, "wt");
+  git(root, "worktree", "add", "-q", wt, "-b", "side");
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
+  appendEvidence(PROJECT, { at: at(1), kind: "cost", guardrail: "run", run: "on-main", outcome: "ran", root, ruleOutcomes: { a: { status: "pass" }, b: { status: "fail" } } });
+  appendEvidence(PROJECT, { at: at(2), kind: "cost", guardrail: "run", run: "on-side", outcome: "ran", root: wt, ruleOutcomes: { a: { status: "fail" }, b: { status: "fail" } } });
+  const s = await start();
+  await until("the worktree is watched", () => s.daemon.projects.has(wt));
+  const main = (await get(`/api/project-checks?project=${PROJECT}&view=status`)).body;
+  expect(main).toMatchObject({
+    checkout: root,
+    results: { a: { status: "Passed", run: "on-main" }, b: { status: "Findings" } },
+    checkouts: [{ root, main: true, label: "main", checked: 2, failing: ["b"] }, { root: wt, main: false, label: "side", checked: 2, failing: ["a", "b"] }],
+  });
+  expect(main).not.toHaveProperty("mainResults");
+  const side = (await get(`/api/project-checks?project=${PROJECT}&view=status&root=${encodeURIComponent(wt)}`)).body;
+  expect(side).toMatchObject({ checkout: wt, results: { a: { status: "Findings", run: "on-side" } }, mainResults: { a: { status: "Passed" } } });
+});
+
 it("reports missing pack inputs when setup opens and serves the dashboard modules", async () => {
   const config = join(root, ".warden/config.yaml");
   const text = readFileSync(config, "utf8");

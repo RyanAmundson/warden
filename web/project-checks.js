@@ -10,18 +10,35 @@ const checkStatusText = ({ automated, result, needs, rule }) => automated ? need
 
 const checkStatusClass = ({ automated, result, needs }) => automated && needs ? "err" : !automated || !result ? "idle" : result.status === "Passed" ? "pass" : "err";
 
-const projectCheckRow = (rule, result, project, needs) => {
-  const automated = rule.kind !== "instruction" && rule.runs.length > 0;
+const FAILING = new Set(["Findings", "Could not run", "Timed out"]);
+const failing = (result) => FAILING.has(result?.status);
+
+export const versusMain = (here, main) => failing(here) ? failing(main) ? "Also failing on main" : "Only in this worktree" : failing(main) && here ? "Fixed here, not on main yet" : undefined;
+
+const comparisonTag = (here, main) => {
+  const text = versusMain(here, main);
+  return text ? tag({ cls: text === "Only in this worktree" ? "block" : "idle", text }) : "";
+};
+
+const isAutomated = (rule) => rule.kind !== "instruction" && rule.runs.length > 0;
+
+const comparedWithMain = (rule, result, mainResults) => mainResults && isAutomated(rule) ? comparisonTag(result, mainResults[rule.id]) : "";
+
+const projectCheckRow = (rule, { result, project, needs, compared }) => {
+  const automated = isAutomated(rule);
   const text = checkStatusText({ automated, result, needs, rule });
   const status = checkStatusClass({ automated, result, needs });
-  return `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p>${automated ? waitingNote(needs) : ""}${!needs && result?.reason ? `<p class="muted">${esc(result.reason)}</p>` : ""}</div><div class="project-check-result">${tag({ cls: status, text })}${automated ? `<span class="muted">Runs on ${esc(rule.runs.join(", "))}</span>` : ""}${automated && result?.run ? `<a href="${href("run", { project, run: result.run })}" title="${esc(result.at)}">Last result</a>` : ""}</div></li>`;
+  return `<li><div><strong title="${esc(rule.id)}">${esc(rule.name)}</strong><p class="muted">${esc(rule.statement)}</p>${automated ? waitingNote(needs) : ""}${!needs && result?.reason ? `<p class="muted">${esc(result.reason)}</p>` : ""}</div><div class="project-check-result">${tag({ cls: status, text })}${compared}${automated ? `<span class="muted">Runs on ${esc(rule.runs.join(", "))}</span>` : ""}${automated && result?.run ? `<a href="${href("run", { project, run: result.run })}" title="${esc(result.at)}">Last result</a>` : ""}</div></li>`;
 };
 
 const enabledPackSections = (checks, project, view) => checks.packs.filter((pack) => pack.on).map(({ id }) => {
   const details = checks.details.find((entry) => entry.id === id);
   const setup = view.packSetup?.get(id);
   const waiting = setup?.detail?.waiting ?? checks.waiting;
-  const rows = details.checks.map((rule) => projectCheckRow(rule, Object.hasOwn(checks.results, rule.id) ? checks.results[rule.id] : undefined, project, waiting?.[rule.id])).join("");
+  const rows = details.checks.map((rule) => {
+    const result = Object.hasOwn(checks.results, rule.id) ? checks.results[rule.id] : undefined;
+    return projectCheckRow(rule, { result, project, needs: waiting?.[rule.id], compared: comparedWithMain(rule, result, checks.mainResults) });
+  }).join("");
   return `<section class="mod" aria-label="${esc(id)}"><div class="modh"><h2 class="h2">${esc(id)}</h2>${tag({ cls: "pass", text: "Enabled" })}</div>${rows ? `<ul class="project-check-list">${rows}</ul>` : '<p class="pad muted">This pack has no checks.</p>'}${packSetupDisclosure(view, id)}</section>`;
 }).join("");
 
@@ -31,12 +48,39 @@ const projectAlertBody = (data, alerts) => data.alerts?.error ? `<p class="pad" 
 
 const projectAlertsSection = (data, { alerts, project }) => `<section class="mod" id="project-alerts" tabindex="-1" aria-labelledby="project-alert-heading"><div class="modh"><h2 class="h2" id="project-alert-heading">Project alerts</h2><a href="${href("failures", { project })}">Current failures</a></div>${projectAlertBody(data, alerts)}</section>`;
 
+const enabledCheckIds = (checks) => new Set(checks.packs.filter((pack) => pack.on).flatMap(({ id }) => checks.details.find((entry) => entry.id === id)?.checks.map((rule) => rule.id) ?? []));
+
+const checkoutState = (checkout, count) => count ? { cls: "err", text: plural(count, "failing check") } : checkout.checked ? { cls: "pass", text: "Passing" } : { cls: "idle", text: "No runs yet" };
+
+const checkoutLink = (checkout, { project, selected, enabled }) => {
+  const count = checkout.failing.filter((id) => enabled.has(id)).length;
+  return `<li><a href="${href("project", { project, root: checkout.main ? undefined : checkout.root })}" title="${esc(checkout.root)}"${checkout.root === selected ? ' aria-current="true"' : ""}><strong>${esc(checkout.label)}</strong>${checkout.main ? tag({ cls: "idle", text: "Main checkout" }) : ""}${tag(checkoutState(checkout, count))}</a></li>`;
+};
+
+const comparisonSummary = (checks, enabled) => {
+  if (!checks.mainResults) return "";
+  const counts = new Map();
+  for (const id of enabled) {
+    const text = versusMain(checks.results[id], checks.mainResults[id]);
+    if (text) counts.set(text, (counts.get(text) ?? 0) + 1);
+  }
+  const parts = ["Only in this worktree", "Also failing on main", "Fixed here, not on main yet"].map((text) => `${counts.get(text) ?? 0} ${text.charAt(0).toLowerCase()}${text.slice(1)}`);
+  return `<p class="pad muted checkout-compare">Compared with the main checkout: ${esc(parts.join(" · "))}.</p>`;
+};
+
+const checkoutSwitcher = (checks, project) => {
+  if (!checks.checkouts?.length) return "";
+  const enabled = enabledCheckIds(checks);
+  const links = checks.checkouts.map((checkout) => checkoutLink(checkout, { project, selected: checks.checkout, enabled })).join("");
+  return `<section class="mod" aria-labelledby="checkout-heading"><div class="modh"><h2 class="h2" id="checkout-heading">Watched checkouts</h2><span class="muted">${plural(checks.checkouts.length, "checkout")}</span></div><nav aria-label="Watched checkouts"><ul class="checkout-list">${links}</ul></nav>${comparisonSummary(checks, enabled)}</section>`;
+};
+
 const projectStatusPanel = ({ data, project, view = {} }, entry) => {
   const { checks } = data;
   const packs = checks ? enabledPackSections(checks, project, view) || '<p class="muted">No packs are enabled.</p>' : data.checksError ? "" : '<p class="muted" role="status">Loading enabled checks…</p>';
   const alerts = data.alerts?.alerts ?? [];
   const audits = mainAuditRuns(entry);
-  return `${projectAlertsSection(data, { alerts, project })}${latestAuditSection(audits, project)}${packs}`;
+  return `${checks ? checkoutSwitcher(checks, project) : ""}${projectAlertsSection(data, { alerts, project })}${latestAuditSection(audits, project)}${packs}`;
 };
 
 const receiptResult = (receipt, id) => {

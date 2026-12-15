@@ -815,6 +815,33 @@ it("requests only the setup for the pack opened in Checks", async () => {
   expect(setupRequests()).toHaveLength(2);
 });
 
+it("switches Status between watched checkouts and marks worktree-only failures", async () => {
+  bodies["/api/projects"] = { projects: [{ project: "warden", roots: ["/p/w", "/p/w/.claude/worktrees/side"], repositories: [{ repo: "/p/w/.git", roots: ["/p/w", "/p/w/.claude/worktrees/side"] }], lastRun: null, openAlerts: 0 }] };
+  const rule = (id: string) => ({ id, name: `Rule ${id}`, kind: "deterministic", statement: "", runs: ["edit"] });
+  bodies["/api/project-checks"] = {
+    details: [{ id: "core", checks: [rule("a"), rule("b"), rule("c")] }],
+    packs: [{ id: "core", on: true }],
+    checkout: "/p/w/.claude/worktrees/side",
+    checkouts: [
+      { root: "/p/w", main: true, label: "main", failing: ["b", "c"] },
+      { root: "/p/w/.claude/worktrees/side", main: false, label: "side", failing: ["a", "b"] },
+    ],
+    results: { a: { status: "Findings" }, b: { status: "Findings" }, c: { status: "Passed" } },
+    mainResults: { a: { status: "Passed" }, b: { status: "Findings" }, c: { status: "Findings" } },
+  };
+  const requests = vi.spyOn(globalThis, "fetch");
+  await boot("/project?project=warden&root=%2Fp%2Fw%2F.claude%2Fworktrees%2Fside");
+  expect(requests.mock.calls.map(([path]) => String(path))).toContain("/api/project-checks?project=warden&root=%2Fp%2Fw%2F.claude%2Fworktrees%2Fside&view=status");
+  expect(html).toContain("Watched checkouts");
+  expect(html).toMatch(/aria-current="true"><strong>side<\/strong>/);
+  expect(html).toContain("Only in this worktree");
+  expect(html).toContain("Also failing on main");
+  expect(html).toContain("Fixed here, not on main yet");
+  expect(html).toContain("1 only in this worktree · 1 also failing on main · 1 fixed here, not on main yet");
+  expect(html).toContain('aria-label="warden checkouts"');
+  expect(html).toContain(">main checkout</a>");
+});
+
 it("shows current missing inputs in Status only after opening that pack's setup", async () => {
   bodies["/api/projects"] = warden;
   bodies["/api/project-checks"] = {

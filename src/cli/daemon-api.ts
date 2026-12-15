@@ -3,6 +3,8 @@ import { type Daemon } from "../runner/daemon-runtime.js";
 import { HEARTBEAT_MS, STALE_MS, heartbeatFile, readHeartbeat } from "../runner/daemon-state.js";
 import { enrollmentPolicyDir } from "../runner/enrollment-record.js";
 import type { Evidence } from "../runner/evidence.js";
+import { basename, join } from "node:path";
+import { worktrees } from "../runner/changed.js";
 import { HttpError } from "./daemon-http.js";
 import { dashboardProjects, openAlerts, projectCard, type dashboardEvidence, type ProjectEntry, projectCheckout, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
 import { enrollmentReview } from "./enrollment-signing.js";
@@ -97,18 +99,60 @@ const checkResults = (runs: Evidence[]): Map<string, CheckResult> => {
   return results;
 };
 
-const cachedResults = new WeakMap<Evidence[], Record<string, CheckResult>>();
-const resultsOf = (evidence: Api["evidence"], runs: Evidence[]) => {
-  const cached = cachedResults.get(runs);
+const cachedResults = new WeakMap<Evidence[], Map<string, Record<string, CheckResult>>>();
+const inCheckout = (runs: Evidence[], root: string | undefined) => root === undefined ? runs : runs.filter((run) => run.root === root);
+const resultsOf = (evidence: Api["evidence"], runs: Evidence[], root?: string) => {
+  const key = root ?? "";
+  const byRoot = cachedResults.get(runs) ?? new Map<string, Record<string, CheckResult>>();
+  cachedResults.set(runs, byRoot);
+  const cached = byRoot.get(key);
   if (cached !== undefined) return cached;
   const changes = evidence.additions.get(runs);
   const previous = changes?.previous.deref();
-  const base = previous === undefined ? undefined : cachedResults.get(previous);
+  const base = previous === undefined ? undefined : cachedResults.get(previous)?.get(key);
   const result = base === undefined || changes === undefined
-    ? Object.fromEntries(checkResults(runs))
-    : { ...base, ...Object.fromEntries(checkResults(changes.added)) };
-  cachedResults.set(runs, result);
+    ? Object.fromEntries(checkResults(inCheckout(runs, root)))
+    : { ...base, ...Object.fromEntries(checkResults(inCheckout(changes.added, root))) };
+  byRoot.set(key, result);
   return result;
+};
+
+const FAILING = new Set(["Findings", "Could not run", "Timed out"]);
+const checkoutCounts = (results: Record<string, CheckResult>) => ({
+  checked: Object.keys(results).length,
+  failing: Object.entries(results).filter(([, r]) => FAILING.has(r.status)).map(([id]) => id),
+});
+
+const branchesOf = async (entry: ProjectEntry) => {
+  const branches = new Map<string, string>();
+  for (const { roots: [first] } of entry.repositories) {
+    const trees = first === undefined ? [] : await worktrees(first);
+    for (const tree of trees) if (tree.branch !== undefined) branches.set(tree.path, tree.branch);
+  }
+  return branches;
+};
+
+const checkoutsOf = async (api: Api, entry: ProjectEntry, runs: Evidence[]) => {
+  const branches = await branchesOf(entry);
+  return entry.roots.map((root) => ({
+    root,
+    main: api.daemon.projects.get(root)?.repo === join(root, ".git"),
+    label: branches.get(root) ?? basename(root),
+    ...checkoutCounts(resultsOf(api.evidence, runs, root)),
+  })).sort((a, b) => Number(b.main) - Number(a.main) || a.label.localeCompare(b.label));
+};
+
+const checkoutResults = async (api: Api, entry: ProjectEntry) => {
+  const { runs } = api.evidence.forProject(entry);
+  if (entry.auditOnly !== undefined) return { results: resultsOf(api.evidence, runs) };
+  const checkouts = await checkoutsOf(api, entry, runs);
+  const main = checkouts.find((c) => c.main)?.root;
+  const checkout = api.url.searchParams.has("root") ? await projectCheckout(api.daemon, entry, api.url) : main;
+  return {
+    checkout, checkouts,
+    results: resultsOf(api.evidence, runs, checkout),
+    ...(main === undefined || checkout === main ? {} : { mainResults: resultsOf(api.evidence, runs, main) }),
+  };
 };
 
 const scopedPolicy = async (api: Api) => {
@@ -121,13 +165,13 @@ const scopedPolicy = async (api: Api) => {
 
 const projectChecks = async (api: Api): Promise<unknown> => {
   const { entry, root, policy } = await scopedPolicy(api);
-  const { wardenRoot, evidence, url } = api;
+  const { wardenRoot, url } = api;
   const view = url.searchParams.get("view");
   const settings = await packSettings(root, entry.project, wardenRoot, { publishedPolicy: policy, view: view === "status" || view === "checks" ? view : "full" });
   const { root: _root, ...packs } = settings;
   return {
     ...packs,
-    ...(view === "checks" ? {} : { results: resultsOf(evidence, evidence.forProject(entry).runs) }),
+    ...(view === "checks" ? {} : await checkoutResults(api, entry)),
     bands: BANDS,
     needsSignature: entry.auditOnly !== undefined,
     ...(entry.auditOnly === undefined ? {} : { activatablePack: ACTIVATABLE_PACK }),

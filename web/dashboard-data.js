@@ -47,7 +47,7 @@ export const pageLoaders = (state) => ({
   "pack-catalog": loadCatalog(state, "/api/pack-catalog", "catalog"),
   "rule-catalog": loadCatalog(state, "/api/rule-catalog", "ruleCatalog"),
   project: async (read, ps, { project, params }, publish) => {
-    const query = `project=${q(project)}`;
+    const query = `project=${q(project)}${params.has("root") ? `&root=${q(params.get("root"))}` : ""}`;
     const editing = params.get("tab") === "checks";
     const signed = editing && ps.some((entry) => entry.project === project && entry.auditOnly);
     const checksRequest = read(`/api/project-checks?${query}${editing ? "&view=checks" : "&view=status"}`).then((checks) => ({ checks })).catch((cause) => {

@@ -33,12 +33,26 @@ export const beatText = (health, now) => `Heartbeat ${ago(health?.heartbeatAt, n
 
 const homeOf = (file) => (file ? file.replace(/\/daemon\/heartbeat\.json$/, "") : "WARDEN_HOME");
 
+const isMainCheckout = (entry, root) => entry.repositories?.some(({ repo }) => repo === `${root}/.git`);
+const checkoutNav = (entry, selected) => {
+  const roots = [...entry.roots].sort((a, b) => Number(isMainCheckout(entry, b)) - Number(isMainCheckout(entry, a)) || a.localeCompare(b));
+  return `<ul class="checkout-nav" aria-label="${esc(entry.project)} checkouts">${roots.map((root) => {
+    const main = isMainCheckout(entry, root);
+    const current = main ? !selected : root === selected;
+    return `<li><a href="${href("project", { project: entry.project, root: main ? undefined : root })}" title="${esc(root)}"${current ? ' aria-current="page"' : ""}>${esc(main ? "main checkout" : root.split("/").at(-1))}</a></li>`;
+  }).join("")}</ul>`;
+};
+
+const projectNavItem = (p, current, root) => {
+  const count = p.roots?.length ?? 0;
+  return `<li><a href="${href("project", { project: p.project })}"${current && !root ? ' aria-current="page"' : ""}><span class="project-name">${esc(p.project)}</span>${count > 1 ? `<small class="none">${plural(count, "checkout")}</small>` : ""}</a>${current && count > 1 ? checkoutNav(p, root) : ""}</li>`;
+};
+
 export const sidebar = (state) => {
   const { health, projects = [], page, project, lost, now } = state;
   const nav = ["overview", "configuration", "pack-catalog", "rule-catalog", "about"].map((id) =>
     `<li><a href="${href(id)}"${id === page || id === "overview" && page === "projects" ? ' aria-current="page"' : ""}>${PAGES[id]}</a></li>`).join("");
-  const watched = projects.map((p) =>
-    `<li><a href="${href("project", { project: p.project })}"${PROJECT_PAGES.has(page) && p.project === project ? ' aria-current="page"' : ""}><span class="project-name">${esc(p.project)}</span></a></li>`).join("");
+  const watched = projects.map((p) => projectNavItem(p, PROJECT_PAGES.has(page) && p.project === project, state.view?.root)).join("");
   return `<nav class="side" aria-label="Warden">
 <div class="brand">${BRAND}<span>WARDEN</span></div>
 <div class="daemon${lost ? " lost" : ""}"><b><i aria-hidden="true"></i>${lost ? "Daemon not answering" : "Daemon live"}</b><span id="beat">${esc(beatText(health, now))}</span></div>

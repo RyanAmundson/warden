@@ -1,6 +1,8 @@
 import { wardenVersion } from "../compiler/compile.js";
 import { HEARTBEAT_MS, STALE_MS, heartbeatFile, readHeartbeat } from "../runner/daemon-state.js";
 import { enrollmentPolicyDir } from "../runner/enrollment-record.js";
+import { basename, join } from "node:path";
+import { worktrees } from "../runner/changed.js";
 import { HttpError } from "./daemon-http.js";
 import { dashboardProjects, openAlerts, projectCard, projectCheckout, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
 import { enrollmentReview } from "./enrollment-signing.js";
@@ -79,18 +81,59 @@ const checkResults = (runs) => {
     return results;
 };
 const cachedResults = new WeakMap();
-const resultsOf = (evidence, runs) => {
-    const cached = cachedResults.get(runs);
+const inCheckout = (runs, root) => root === undefined ? runs : runs.filter((run) => run.root === root);
+const resultsOf = (evidence, runs, root) => {
+    const key = root ?? "";
+    const byRoot = cachedResults.get(runs) ?? new Map();
+    cachedResults.set(runs, byRoot);
+    const cached = byRoot.get(key);
     if (cached !== undefined)
         return cached;
     const changes = evidence.additions.get(runs);
     const previous = changes?.previous.deref();
-    const base = previous === undefined ? undefined : cachedResults.get(previous);
+    const base = previous === undefined ? undefined : cachedResults.get(previous)?.get(key);
     const result = base === undefined || changes === undefined
-        ? Object.fromEntries(checkResults(runs))
-        : { ...base, ...Object.fromEntries(checkResults(changes.added)) };
-    cachedResults.set(runs, result);
+        ? Object.fromEntries(checkResults(inCheckout(runs, root)))
+        : { ...base, ...Object.fromEntries(checkResults(inCheckout(changes.added, root))) };
+    byRoot.set(key, result);
     return result;
+};
+const FAILING = new Set(["Findings", "Could not run", "Timed out"]);
+const checkoutCounts = (results) => ({
+    checked: Object.keys(results).length,
+    failing: Object.entries(results).filter(([, r]) => FAILING.has(r.status)).map(([id]) => id),
+});
+const branchesOf = async (entry) => {
+    const branches = new Map();
+    for (const { roots: [first] } of entry.repositories) {
+        const trees = first === undefined ? [] : await worktrees(first);
+        for (const tree of trees)
+            if (tree.branch !== undefined)
+                branches.set(tree.path, tree.branch);
+    }
+    return branches;
+};
+const checkoutsOf = async (api, entry, runs) => {
+    const branches = await branchesOf(entry);
+    return entry.roots.map((root) => ({
+        root,
+        main: api.daemon.projects.get(root)?.repo === join(root, ".git"),
+        label: branches.get(root) ?? basename(root),
+        ...checkoutCounts(resultsOf(api.evidence, runs, root)),
+    })).sort((a, b) => Number(b.main) - Number(a.main) || a.label.localeCompare(b.label));
+};
+const checkoutResults = async (api, entry) => {
+    const { runs } = api.evidence.forProject(entry);
+    if (entry.auditOnly !== undefined)
+        return { results: resultsOf(api.evidence, runs) };
+    const checkouts = await checkoutsOf(api, entry, runs);
+    const main = checkouts.find((c) => c.main)?.root;
+    const checkout = api.url.searchParams.has("root") ? await projectCheckout(api.daemon, entry, api.url) : main;
+    return {
+        checkout, checkouts,
+        results: resultsOf(api.evidence, runs, checkout),
+        ...(main === undefined || checkout === main ? {} : { mainResults: resultsOf(api.evidence, runs, main) }),
+    };
 };
 const scopedPolicy = async (api) => {
     const entry = pick(api);
@@ -101,13 +144,13 @@ const scopedPolicy = async (api) => {
 };
 const projectChecks = async (api) => {
     const { entry, root, policy } = await scopedPolicy(api);
-    const { wardenRoot, evidence, url } = api;
+    const { wardenRoot, url } = api;
     const view = url.searchParams.get("view");
     const settings = await packSettings(root, entry.project, wardenRoot, { publishedPolicy: policy, view: view === "status" || view === "checks" ? view : "full" });
     const { root: _root, ...packs } = settings;
     return {
         ...packs,
-        ...(view === "checks" ? {} : { results: resultsOf(evidence, evidence.forProject(entry).runs) }),
+        ...(view === "checks" ? {} : await checkoutResults(api, entry)),
         bands: BANDS,
         needsSignature: entry.auditOnly !== undefined,
         ...(entry.auditOnly === undefined ? {} : { activatablePack: ACTIVATABLE_PACK }),
