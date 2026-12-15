@@ -221,7 +221,7 @@ const PacksBody = ({ project, root }) => {
   const watch = useWatch();
   const draft = usePackDraft({ project, source: layersPath(project, root), blocked: watch.saving });
   return h("div", { className: "page" },
-    h(PageHead, { title: "Configuration", sub: "Manage watched projects and packs." }),
+    h(PageHead, { title: "Packs", sub: "Turn packs on or off and see what each one needs." }),
     h(WatchPanel, { watch, blocked: draft.changes.size > 0 || draft.saving }),
     h(PackContent, { project, root, draft, watch }));
 };

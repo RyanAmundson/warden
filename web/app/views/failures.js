@@ -1,6 +1,6 @@
 import { h } from "../h.js";
 import { useResource } from "../bridges/use-resource.js";
-import { Held, Link, RunTag, Section } from "./common.js";
+import { Held, Link, NextAction, RunTag, Section } from "./common.js";
 import { FindingsList } from "./findings.js";
 import { ProjectFrame } from "./project.js";
 import { alertLabel, checkout, num, pathTail, tierTitle, trigger } from "../../dashboard-format.js";
@@ -11,12 +11,12 @@ const Problem = ({ run, project }) => h("li", { className: "needs-item" },
   h("div", { className: "needs-title" }, h(RunTag, { run }), h("strong", null, tierTitle(run)),
     run.run ? h(Link, { page: "run", params: { project, run: run.run } }, "Open run") : null),
   h("p", null, trigger(run), checkout(run) ? h("span", { className: "mono", title: checkout(run) }, ` · ${pathTail(checkout(run))}`) : null),
-  run.next ? h("p", { className: "mono" }, run.next) : null);
+  h(NextAction, { text: run.next }));
 
 const Detection = ({ alert }) => h("li", { className: "needs-item" },
   h("strong", null, alertLabel(alert.detail)),
-  h("p", { className: "mono" }, `${alert.file} · ${alert.root}`),
-  alert.next ? h("p", null, alert.next) : null);
+  h("p", { className: "mono wrap" }, `${alert.file} · ${alert.root}`),
+  h(NextAction, { text: alert.next }));
 
 const Failures = ({ data }) => {
   const { project, checked, findings, problems, alerts } = data;

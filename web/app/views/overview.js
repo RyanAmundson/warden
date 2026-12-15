@@ -2,7 +2,7 @@ import { h } from "../h.js";
 import { useResource } from "../bridges/use-resource.js";
 import { Empty, Held, Link, NextAction, PageHead, RunTag, Section } from "./common.js";
 import { capColor, projectNames } from "./ring.js";
-import { DETAIL_TEXT, alertLabel, displayTime, ms, plural, trigger } from "../../dashboard-format.js";
+import { DETAIL_TEXT, alertLabel, displayTime, plural, trigger } from "../../dashboard-format.js";
 import { notPassing } from "../../run-outcome.js";
 
 const streamOf = (data) => Object.entries(data.runs ?? {})
@@ -13,9 +13,7 @@ const ActivityRow = ({ run, color }) => h("tr", { className: notPassing(run) ? "
   h("td", null, h(Link, { page: "run", params: { project: run.project, run: run.run } }, displayTime(run.at))),
   h("td", null, h("i", { className: "cap", style: { background: color }, "aria-hidden": true }), run.project),
   h("td", null, trigger(run)),
-  h("td", null, run.tier ?? "–"),
   h("td", null, h(RunTag, { run })),
-  h("td", { className: "num" }, ms(run.ms)),
   h("td", { className: "clip mono", title: run.next }, run.next ?? ""));
 
 const Activity = ({ data }) => {
@@ -24,7 +22,7 @@ const Activity = ({ data }) => {
   return h(Section, { id: "activity", title: "Live activity", aside: `${plural(stream.length, "recent run")}, newest first` },
     stream.length === 0 ? h(Empty, null, "No check has run yet. Runs appear here as agents edit and commit.") : h("div", { className: "table-wrap" },
       h("table", null,
-        h("thead", null, h("tr", null, ["Time", "Project", "Trigger", "Tier", "Outcome", "ms", "Next action"].map((label) => h("th", { key: label, scope: "col", className: label === "ms" ? "num" : undefined }, label)))),
+        h("thead", null, h("tr", null, ["Time", "Project", "Trigger", "Outcome", "Next action"].map((label) => h("th", { key: label, scope: "col" }, label)))),
         h("tbody", null, stream.map((run) => h(ActivityRow, { key: `${run.project}-${run.run}`, run, color: capColor(run.project, names) }))))));
 };
 
@@ -58,7 +56,7 @@ const NeedsYou = ({ data }) => {
         failing.map((entry) => h(FailingItem, { key: entry.project, entry }))));
 };
 
-const summary = (data) => {
+export const summary = (data) => {
   const audits = data.projects.filter((p) => p.auditOnly).length;
   return `${plural(data.projects.length - audits, "watched project")}${audits ? ` and ${plural(audits, "published audit")}` : ""}`;
 };

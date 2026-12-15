@@ -1,4 +1,5 @@
 import { h } from "../h.js";
+import { summary } from "./overview.js";
 import { useResource } from "../bridges/use-resource.js";
 import { Empty, Held, Link, NextAction, PageHead, Tag } from "./common.js";
 import { Key, TEETH, capColor } from "./key.js";
@@ -39,6 +40,6 @@ const NoProjects = () => h("section", { className: "panel" },
 export const ProjectsPage = () => {
   const state = useDirectory();
   return h(Held, { state, what: "projects" }, (data) => h("div", { className: "page ref" },
-    h(PageHead, { title: "Projects", sub: plural(data.projects.length, "watched project") }),
+    h(PageHead, { title: "Projects", sub: summary(data) }),
     data.projects.length ? h(Gallery, { projects: data.projects }) : h(NoProjects)));
 };

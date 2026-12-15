@@ -26,7 +26,7 @@ const failedSet = (run) => new Set([...(run.failedRules ?? (run.failures ?? []).
 
 const failedNote = (run, id) => {
   if (run.erroredRules?.includes(id)) return "Could not run";
-  if (run.killedRules?.includes(id)) return "Stopped at its time budget";
+  if (run.killedRules?.includes(id)) return "Ended at its time budget";
   const shown = (run.failures ?? []).filter((f) => f.guardrail === id).length;
   return shown === 0 ? "Failed" : `Failed · ${plural(shown, "finding")} shown below`;
 };

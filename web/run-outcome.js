@@ -11,13 +11,13 @@ export const stoppedAt = (run) => {
 
 const alertOutcome = (run) => {
   if (isAudit(run)) return { cls: "err", text: "Refused", icon: true };
-  if (isAuditModeRun(run)) return { cls: "err", text: `${unwired(run) ? "Warden unwired" : "Tamper alert"} · not blocked`, icon: true };
-  return unwired(run) ? { cls: "tamper", text: "Warden unwired", icon: true } : { cls: "block", text: "Blocked by alert", icon: true };
+  if (isAuditModeRun(run)) return { cls: "err", text: unwired(run) ? "Warden unwired" : "Tamper alert", icon: true };
+  return unwired(run) ? { cls: "tamper", text: "Warden unwired", icon: true } : { cls: "block", text: "Alert open", icon: true };
 };
 
 const failedOutcome = (run) => {
-  if (isAuditModeRun(run)) return { cls: "err", text: "Failed · not blocked", icon: true };
-  if (!isAudit(run)) return { cls: "block", text: "Blocked", icon: true };
+  if (isAuditModeRun(run)) return { cls: "err", text: "Failed", icon: true };
+  if (!isAudit(run)) return { cls: "block", text: "Failed", icon: true };
   if (run.exit === 0) return { cls: "err", text: "Advisory findings" };
   return { cls: "err", text: "Incomplete audit", icon: true };
 };

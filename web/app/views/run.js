@@ -26,7 +26,7 @@ const ranMessage = (run, audit) => {
 const stoppedMessage = (run) => {
   const step = stoppedAt(run);
   const name = OUTCOME_TITLE[run.outcome] ?? run.outcome;
-  return step ? [`${name} at ${step.label}`, `Warden stopped at step ${STEPS.indexOf(step) + 1} of ${STEPS.length}.`] : [`${name} before the first step`, "Warden recorded no completed steps."];
+  return step ? [`${name} at ${step.label}`, `The run ended at step ${STEPS.indexOf(step) + 1} of ${STEPS.length}.`] : [`${name} before the first step`, "Warden recorded no completed steps."];
 };
 
 export const runMessage = (run) => {

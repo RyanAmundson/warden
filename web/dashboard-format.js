@@ -47,7 +47,27 @@ export const DETAIL_TEXT = {
   removed: ".warden/config.yaml was removed.",
 };
 
-export const alertLabel = (detail) => detail === "hook-unwired" ? "Git pre-commit hook is not wired to Warden" : detail;
+const ALERT_LABELS = {
+  "hook-unwired": "Git pre-commit hook is not wired to Warden",
+  "unchecked-commit": "Unchecked commit",
+  "untrusted-trust": "Unsigned trust entry",
+  "source-drift": "Source changed without compile",
+  "generated-drift": "Generated config drifted",
+  "lock-drift": "Lock drifted",
+  loosened: "Guardrail loosened",
+  "weakened-kind": "Guardrail weakened",
+  "base-moved": "Base branch moved",
+  "missing-lock": "Lock missing",
+  "leftover-temp": "Leftover compile file",
+  "hooks-disabled": "Hooks disabled",
+  "plugin-missing": "Claude plugin missing",
+  "plugin-disabled": "Claude plugin turned off",
+  "gate-off": "Alert gate skipped",
+  "record-error": "Record does not load",
+  removed: "Warden config removed",
+};
+
+export const alertLabel = (detail) => ALERT_LABELS[detail] ?? detail;
 
 export const OUTCOME_TITLE = { error: "Error", tampered: "Tampered", unstaged: "Unstaged changes", refused: "Refused" };
 
@@ -62,10 +82,6 @@ export const UNWIRED_EFFECT = {
   removed: "Warden has no config here, so it checks nothing.",
 };
 
-export const MODE = {
-  audit: ["Audit mode", "Warden records failures and never blocks edits or commits."],
-  enforce: ["Enforcing", "Failures block agent edits and commits."],
-};
 
 export const LOCK_KINDS = new Set(["source-drift", "generated-drift", "lock-drift", "loosened", "weakened-kind", "base-moved", "missing-lock", "leftover-temp"]);
 
@@ -93,7 +109,6 @@ export const unwired = (run) => UNWIRED.has(run.alert);
 
 export const isAuditModeRun = (run) => run.mode === "audit";
 
-export const runMode = (run) => isAudit(run) ? "Advisory audit run. It never blocks." : isAuditModeRun(run) ? "Audit mode. Warden recorded this run and did not block." : "Enforcing. Failures block.";
 
 export const checkout = (run) => run.root ?? run.attemptedRoot;
 

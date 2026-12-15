@@ -6,8 +6,6 @@ export const TEETH = 16;
 
 const CAPS = ["#D9452B", "#2F6FD6", "#F0B323", "#6A3FB5", "#1A8F86"];
 
-const DEPTH = { pass: 1, idle: 1, err: 2, block: 2, tamper: 3 };
-
 const PITCH = 11;
 const BLADE_X = 46;
 const BLADE_TOP = 10;
@@ -15,13 +13,18 @@ const BLADE_BOTTOM = 32;
 
 export const capColor = (project, names) => CAPS[Math.max(0, [...names].sort().indexOf(project)) % CAPS.length];
 
-export const toothDepth = (run) => DEPTH[outcome(run).cls] ?? 1;
+export const toothDepth = (run) => {
+  if (run.outcome === "tampered" || run.alert !== undefined) return 4;
+  if (run.outcome !== "ran") return 3;
+  if (run.result === "fail") return 2;
+  return run.result === "pass" ? 1 : 0;
+};
 
 const toothLabel = (run) => `${outcome(run).text} · ${trigger(run)} · ${displayTime(run.at)}`;
 
 const Tooth = ({ run, slot }) => {
   const depth = toothDepth(run);
-  const lift = depth * 5;
+  const lift = depth === 0 ? 2 : depth * 5;
   const points = `0,${BLADE_BOTTOM + 0.5} ${PITCH / 2},${BLADE_BOTTOM - lift} ${PITCH},${BLADE_BOTTOM + 0.5}`;
   return h("g", { className: `tooth depth-${depth}`, style: { transform: `translateX(${BLADE_X + 4 + slot * PITCH}px)` } },
     h("title", null, toothLabel(run)),

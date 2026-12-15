@@ -37,7 +37,7 @@ const HistoryRow = ({ e, open, reposByRoot }) => h("tr", null,
   h("td", null, displayTime(e.at)),
   h("td", null, e.project, h(Location, e)),
   h("td", null, TRIGGERS[e.trigger] ?? "a check"),
-  h("td", { className: "mono" }, e.file ?? "–"),
+  h("td", { className: "mono clip", title: e.file }, e.file ?? "–"),
   h("td", { className: "mono" }, e.detail ?? "–"),
   h("td", { className: "mono clip", title: e.next }, e.next ?? "–"),
   h("td", null, h(Tag, detectionState(open, e, reposByRoot))));

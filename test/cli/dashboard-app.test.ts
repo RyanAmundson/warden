@@ -80,11 +80,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("cuts one tooth per run, newest first, at most 16, deeper for worse outcomes", async () => {
+it("cuts one tooth per run, at most 16: shallow for a pass, deeper for findings, errors, then alerts", async () => {
   const { Key, toothDepth } = await load<{ Key: Component; toothDepth: (run: Run) => number }>("views/key.js");
   expect(toothDepth(run())).toBe(1);
-  expect(toothDepth(run({ outcome: "error", result: undefined, exit: 2 }))).toBe(2);
-  expect(toothDepth(run({ outcome: "tampered" }))).toBe(3);
+  expect(toothDepth(run({ result: "fail", exit: 1 }))).toBe(2);
+  expect(toothDepth(run({ outcome: "error", result: undefined, exit: 2 }))).toBe(3);
+  expect(toothDepth(run({ outcome: "tampered" }))).toBe(4);
+  expect(toothDepth(run({ alert: "unchecked-commit" }))).toBe(4);
+  expect(toothDepth(run({ result: undefined }))).toBe(0);
   const runs = Array.from({ length: 20 }, (_, i) => run({ run: `r${i}` }));
   const markup = renderToStaticMarkup(createElement(Key, { color: "#D9452B", runs, label: "warden key" }));
   expect(markup.match(/<polygon/g)).toHaveLength(16);
