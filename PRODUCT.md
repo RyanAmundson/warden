@@ -8,10 +8,10 @@ web
 
 ## Stack
 
-The dashboard is a React app. Views read RxJS observables through bridge hooks,
-following Warden's own `declarative-ui` and RxJS packs. One client store holds
-the daemon's data, and the daemon's event stream updates it. Rolldown builds it,
-as it already builds the rest of `web-dist/`. The daemon serves it on
+The dashboard is a React app. One client store holds the daemon's data in
+Angular signals, and RxJS observables feed it from the daemon's event stream.
+Views read the store through bridge hooks, following Warden's own
+`declarative-ui` and `signals` packs. Rolldown builds it into `web-dist/app.js`. The daemon serves it on
 `http://localhost:7419`.
 
 ## Users
