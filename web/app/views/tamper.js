@@ -30,7 +30,7 @@ const reposOf = (projects) => new Map(projects.flatMap((p) => (p.repositories ??
 const Location = ({ root, repo }) => {
   const path = root ?? repo;
   if (!path) return h("div", { className: "muted" }, "Checkout unavailable");
-  return h("div", { className: "muted mono", title: path }, root ? `…/${pathTail(root)}` : `Repo …/${repoTail(repo)}`);
+  return h("div", { className: "muted mono loc", title: path }, root ? `…/${pathTail(root)}` : `Repo …/${repoTail(repo)}`);
 };
 
 const HistoryRow = ({ e, open, reposByRoot }) => h("tr", null,

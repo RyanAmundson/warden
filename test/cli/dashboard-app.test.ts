@@ -88,6 +88,7 @@ it("cuts one tooth per run, at most 16: shallow for a pass, deeper for findings,
   expect(toothDepth(run({ outcome: "tampered" }))).toBe(4);
   expect(toothDepth(run({ alert: "unchecked-commit" }))).toBe(4);
   expect(toothDepth(run({ result: undefined }))).toBe(0);
+  expect(toothDepth(run({ outcome: "empty", result: undefined }))).toBe(1);
   const runs = Array.from({ length: 20 }, (_, i) => run({ run: `r${i}` }));
   const markup = renderToStaticMarkup(createElement(Key, { color: "#D9452B", runs, label: "warden key" }));
   expect(markup.match(/<polygon/g)).toHaveLength(16);
@@ -235,4 +236,11 @@ it("compares a worktree's check with the main checkout", async () => {
   expect(versusMain(pass, fail)).toBe("Fixed here, not on main yet");
   expect(versusMain(undefined, fail)).toBeUndefined();
   expect(versusMain(pass, pass)).toBeUndefined();
+});
+
+it("gives each project a stable cap color and an unknown project a neutral one", async () => {
+  const { capColor } = await load<{ capColor: (project: string, names: string[]) => string }>("views/key.js");
+  expect(capColor("warden", ["warden", "agent-coupler"])).toBe(capColor("warden", ["agent-coupler", "warden"]));
+  expect(capColor("agent-coupler", ["warden", "agent-coupler"])).not.toBe(capColor("warden", ["warden", "agent-coupler"]));
+  expect(capColor("warden", [])).toBe("#A9AFAE");
 });

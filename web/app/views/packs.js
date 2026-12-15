@@ -133,7 +133,7 @@ export const PackActions = ({ draft, blocked = false, place = "bottom" }) => {
 };
 
 export const PackCheckbox = ({ pack, checked, disabled, unsaved, onChange }) => h("label", { className: "pack-toggle" },
-  h("input", { type: "checkbox", checked, disabled, "aria-label": `${pack} pack`, onChange: (event) => onChange(event.target.checked) }),
+  h("input", { type: "checkbox", role: "switch", checked, disabled, "aria-label": `${pack} pack`, onChange: (event) => onChange(event.target.checked) }),
   checked ? "On" : "Off",
   unsaved ? h("span", { className: "unsaved" }, "Unsaved") : null);
 

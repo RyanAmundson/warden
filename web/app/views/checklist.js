@@ -57,7 +57,7 @@ const ruleItem = ({ run, failed, timed, details }, id) => {
 
 const noRulesNote = (run) => {
   if (run.steps?.rules !== undefined) return run.guardrails === 0 ? "No rules were selected" : "No per-rule results were recorded";
-  return run.outcome === "ran" || run.outcome === "empty" ? "No per-rule results were recorded" : "Did not run, because Warden stopped first";
+  return run.outcome === "ran" || run.outcome === "empty" ? "No per-rule results were recorded" : "Did not run, because the run ended first";
 };
 
 const ruleItems = (run, details) => {

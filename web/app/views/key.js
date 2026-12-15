@@ -11,10 +11,16 @@ const BLADE_X = 46;
 const BLADE_TOP = 10;
 const BLADE_BOTTOM = 32;
 
-export const capColor = (project, names) => CAPS[Math.max(0, [...names].sort().indexOf(project)) % CAPS.length];
+const UNKNOWN_CAP = "#A9AFAE";
+
+export const capColor = (project, names) => {
+  const index = [...names].sort().indexOf(project);
+  return index < 0 ? UNKNOWN_CAP : CAPS[index % CAPS.length];
+};
 
 export const toothDepth = (run) => {
   if (run.outcome === "tampered" || run.alert !== undefined) return 4;
+  if (run.outcome === "empty") return 1;
   if (run.outcome !== "ran") return 3;
   if (run.result === "fail") return 2;
   return run.result === "pass" ? 1 : 0;
