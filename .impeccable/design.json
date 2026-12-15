@@ -1,0 +1,744 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T23:57:28+00:00",
+  "title": "Design System: Warden dashboard",
+  "extensions": {
+    "colorMeta": {
+      "enamel": {
+        "role": "primary",
+        "displayName": "Key-Machine Enamel",
+        "canonical": "#0F3B2E",
+        "tonalRamp": [
+          "oklch(15% 0.029 170)",
+          "oklch(26% 0.035 170)",
+          "oklch(38% 0.042 170)",
+          "oklch(49% 0.048 170)",
+          "oklch(61% 0.053 170)",
+          "oklch(72% 0.047 170)",
+          "oklch(84% 0.041 170)",
+          "oklch(95% 0.035 170)"
+        ]
+      },
+      "enamel-hover": {
+        "role": "primary",
+        "displayName": "Enamel Hover",
+        "canonical": "#164A3A",
+        "tonalRamp": [
+          "oklch(15% 0.034 169)",
+          "oklch(26% 0.041 169)",
+          "oklch(38% 0.048 169)",
+          "oklch(49% 0.055 169)",
+          "oklch(61% 0.061 169)",
+          "oklch(72% 0.054 169)",
+          "oklch(84% 0.047 169)",
+          "oklch(95% 0.040 169)"
+        ]
+      },
+      "enamel-current": {
+        "role": "primary",
+        "displayName": "Enamel Current",
+        "canonical": "#1E5A47",
+        "tonalRamp": [
+          "oklch(15% 0.038 169)",
+          "oklch(26% 0.046 169)",
+          "oklch(38% 0.054 169)",
+          "oklch(49% 0.062 169)",
+          "oklch(61% 0.069 169)",
+          "oklch(72% 0.061 169)",
+          "oklch(84% 0.053 169)",
+          "oklch(95% 0.045 169)"
+        ]
+      },
+      "enamel-ink": {
+        "role": "neutral",
+        "displayName": "Enamel Ink",
+        "canonical": "#DCE9E2",
+        "tonalRamp": [
+          "oklch(15% 0.009 163)",
+          "oklch(26% 0.011 163)",
+          "oklch(38% 0.013 163)",
+          "oklch(49% 0.015 163)",
+          "oklch(61% 0.017 163)",
+          "oklch(72% 0.015 163)",
+          "oklch(84% 0.013 163)",
+          "oklch(95% 0.011 163)"
+        ]
+      },
+      "enamel-muted": {
+        "role": "neutral",
+        "displayName": "Enamel Muted",
+        "canonical": "#9DB8AB",
+        "tonalRamp": [
+          "oklch(15% 0.019 165)",
+          "oklch(26% 0.023 165)",
+          "oklch(38% 0.027 165)",
+          "oklch(49% 0.031 165)",
+          "oklch(61% 0.035 165)",
+          "oklch(72% 0.031 165)",
+          "oklch(84% 0.027 165)",
+          "oklch(95% 0.023 165)"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Nickel Ground",
+        "canonical": "#E6E8E3",
+        "tonalRamp": [
+          "oklch(15% 0.004 124)",
+          "oklch(26% 0.005 124)",
+          "oklch(38% 0.005 124)",
+          "oklch(49% 0.006 124)",
+          "oklch(61% 0.007 124)",
+          "oklch(72% 0.006 124)",
+          "oklch(84% 0.005 124)",
+          "oklch(95% 0.005 124)"
+        ]
+      },
+      "band": {
+        "role": "neutral",
+        "displayName": "Ring Band",
+        "canonical": "#D8DCD5",
+        "tonalRamp": [
+          "oklch(15% 0.006 131)",
+          "oklch(26% 0.007 131)",
+          "oklch(38% 0.008 131)",
+          "oklch(49% 0.009 131)",
+          "oklch(61% 0.010 131)",
+          "oklch(72% 0.009 131)",
+          "oklch(84% 0.008 131)",
+          "oklch(95% 0.007 131)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Bench Surface",
+        "canonical": "#F5F6F3",
+        "tonalRamp": [
+          "oklch(15% 0.002 122)",
+          "oklch(26% 0.003 122)",
+          "oklch(38% 0.003 122)",
+          "oklch(49% 0.004 122)",
+          "oklch(61% 0.004 122)",
+          "oklch(72% 0.004 122)",
+          "oklch(84% 0.003 122)",
+          "oklch(95% 0.003 122)"
+        ]
+      },
+      "row-hover": {
+        "role": "neutral",
+        "displayName": "Row Hover",
+        "canonical": "#ECEEE9",
+        "tonalRamp": [
+          "oklch(15% 0.004 124)",
+          "oklch(26% 0.005 124)",
+          "oklch(38% 0.005 124)",
+          "oklch(49% 0.006 124)",
+          "oklch(61% 0.007 124)",
+          "oklch(72% 0.006 124)",
+          "oklch(84% 0.005 124)",
+          "oklch(95% 0.005 124)"
+        ]
+      },
+      "next-wash": {
+        "role": "neutral",
+        "displayName": "Next Wash",
+        "canonical": "#EEF1EC",
+        "tonalRamp": [
+          "oklch(15% 0.004 132)",
+          "oklch(26% 0.005 132)",
+          "oklch(38% 0.006 132)",
+          "oklch(49% 0.007 132)",
+          "oklch(61% 0.007 132)",
+          "oklch(72% 0.006 132)",
+          "oklch(84% 0.006 132)",
+          "oklch(95% 0.005 132)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#16201C",
+        "tonalRamp": [
+          "oklch(15% 0.009 168)",
+          "oklch(26% 0.011 168)",
+          "oklch(38% 0.013 168)",
+          "oklch(49% 0.015 168)",
+          "oklch(61% 0.016 168)",
+          "oklch(72% 0.014 168)",
+          "oklch(84% 0.012 168)",
+          "oklch(95% 0.011 168)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#4C5A54",
+        "tonalRamp": [
+          "oklch(15% 0.011 168)",
+          "oklch(26% 0.013 168)",
+          "oklch(38% 0.016 168)",
+          "oklch(49% 0.018 168)",
+          "oklch(61% 0.020 168)",
+          "oklch(72% 0.018 168)",
+          "oklch(84% 0.015 168)",
+          "oklch(95% 0.013 168)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#C3CAC4",
+        "tonalRamp": [
+          "oklch(15% 0.006 150)",
+          "oklch(26% 0.007 150)",
+          "oklch(38% 0.009 150)",
+          "oklch(49% 0.010 150)",
+          "oklch(61% 0.011 150)",
+          "oklch(72% 0.010 150)",
+          "oklch(84% 0.009 150)",
+          "oklch(95% 0.007 150)"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#DCE0DA",
+        "tonalRamp": [
+          "oklch(15% 0.005 135)",
+          "oklch(26% 0.006 135)",
+          "oklch(38% 0.007 135)",
+          "oklch(49% 0.008 135)",
+          "oklch(61% 0.009 135)",
+          "oklch(72% 0.008 135)",
+          "oklch(84% 0.007 135)",
+          "oklch(95% 0.006 135)"
+        ]
+      },
+      "link": {
+        "role": "neutral",
+        "displayName": "Link Green",
+        "canonical": "#135C45",
+        "tonalRamp": [
+          "oklch(15% 0.044 167)",
+          "oklch(26% 0.053 167)",
+          "oklch(38% 0.062 167)",
+          "oklch(49% 0.071 167)",
+          "oklch(61% 0.079 167)",
+          "oklch(72% 0.070 167)",
+          "oklch(84% 0.061 167)",
+          "oklch(95% 0.052 167)"
+        ]
+      },
+      "brass": {
+        "role": "secondary",
+        "displayName": "Key Brass",
+        "canonical": "#C29A3F",
+        "tonalRamp": [
+          "oklch(15% 0.065 85)",
+          "oklch(26% 0.078 85)",
+          "oklch(38% 0.092 85)",
+          "oklch(49% 0.105 85)",
+          "oklch(61% 0.117 85)",
+          "oklch(72% 0.103 85)",
+          "oklch(84% 0.090 85)",
+          "oklch(95% 0.077 85)"
+        ]
+      },
+      "brass-edge": {
+        "role": "secondary",
+        "displayName": "Brass Edge",
+        "canonical": "#8A6820",
+        "tonalRamp": [
+          "oklch(15% 0.053 82)",
+          "oklch(26% 0.064 82)",
+          "oklch(38% 0.075 82)",
+          "oklch(49% 0.087 82)",
+          "oklch(61% 0.096 82)",
+          "oklch(72% 0.085 82)",
+          "oklch(84% 0.074 82)",
+          "oklch(95% 0.063 82)"
+        ]
+      },
+      "brass-lit": {
+        "role": "secondary",
+        "displayName": "Brass Lit",
+        "canonical": "#D3AE58",
+        "tonalRamp": [
+          "oklch(15% 0.062 86)",
+          "oklch(26% 0.075 86)",
+          "oklch(38% 0.088 86)",
+          "oklch(49% 0.101 86)",
+          "oklch(61% 0.113 86)",
+          "oklch(72% 0.100 86)",
+          "oklch(84% 0.087 86)",
+          "oklch(95% 0.074 86)"
+        ]
+      },
+      "brass-wash": {
+        "role": "secondary",
+        "displayName": "Brass Wash",
+        "canonical": "#EFE3C2",
+        "tonalRamp": [
+          "oklch(15% 0.025 90)",
+          "oklch(26% 0.030 90)",
+          "oklch(38% 0.035 90)",
+          "oklch(49% 0.040 90)",
+          "oklch(61% 0.045 90)",
+          "oklch(72% 0.040 90)",
+          "oklch(84% 0.035 90)",
+          "oklch(95% 0.029 90)"
+        ]
+      },
+      "nickel": {
+        "role": "secondary",
+        "displayName": "Nickel",
+        "canonical": "#A9AFAE",
+        "tonalRamp": [
+          "oklch(15% 0.004 185)",
+          "oklch(26% 0.005 185)",
+          "oklch(38% 0.005 185)",
+          "oklch(49% 0.006 185)",
+          "oklch(61% 0.007 185)",
+          "oklch(72% 0.006 185)",
+          "oklch(84% 0.005 185)",
+          "oklch(95% 0.004 185)"
+        ]
+      },
+      "signal": {
+        "role": "tertiary",
+        "displayName": "Signal Orange",
+        "canonical": "#E2412A",
+        "tonalRamp": [
+          "oklch(15% 0.088 31)",
+          "oklch(26% 0.106 31)",
+          "oklch(38% 0.125 31)",
+          "oklch(49% 0.143 31)",
+          "oklch(61% 0.159 31)",
+          "oklch(72% 0.141 31)",
+          "oklch(84% 0.122 31)",
+          "oklch(95% 0.104 31)"
+        ]
+      },
+      "signal-ink": {
+        "role": "neutral",
+        "displayName": "Signal Ink",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(26% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(49% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "notch-alarm": {
+        "role": "tertiary",
+        "displayName": "Notch Alarm",
+        "canonical": "#F0C9C0",
+        "tonalRamp": [
+          "oklch(15% 0.025 33)",
+          "oklch(26% 0.031 33)",
+          "oklch(38% 0.036 33)",
+          "oklch(49% 0.041 33)",
+          "oklch(61% 0.046 33)",
+          "oklch(72% 0.041 33)",
+          "oklch(84% 0.035 33)",
+          "oklch(95% 0.030 33)"
+        ]
+      },
+      "pass-bg": {
+        "role": "neutral",
+        "displayName": "Pass Wash",
+        "canonical": "#D8EADF",
+        "tonalRamp": [
+          "oklch(15% 0.013 159)",
+          "oklch(26% 0.016 159)",
+          "oklch(38% 0.019 159)",
+          "oklch(49% 0.022 159)",
+          "oklch(61% 0.024 159)",
+          "oklch(72% 0.021 159)",
+          "oklch(84% 0.018 159)",
+          "oklch(95% 0.016 159)"
+        ]
+      },
+      "pass-ink": {
+        "role": "neutral",
+        "displayName": "Pass Ink",
+        "canonical": "#1D5A37",
+        "tonalRamp": [
+          "oklch(15% 0.047 155)",
+          "oklch(26% 0.057 155)",
+          "oklch(38% 0.067 155)",
+          "oklch(49% 0.077 155)",
+          "oklch(61% 0.085 155)",
+          "oklch(72% 0.075 155)",
+          "oklch(84% 0.066 155)",
+          "oklch(95% 0.056 155)"
+        ]
+      },
+      "err-bg": {
+        "role": "neutral",
+        "displayName": "Error Wash",
+        "canonical": "#F8E1D3",
+        "tonalRamp": [
+          "oklch(15% 0.017 53)",
+          "oklch(26% 0.021 53)",
+          "oklch(38% 0.025 53)",
+          "oklch(49% 0.028 53)",
+          "oklch(61% 0.031 53)",
+          "oklch(72% 0.028 53)",
+          "oklch(84% 0.024 53)",
+          "oklch(95% 0.021 53)"
+        ]
+      },
+      "err-ink": {
+        "role": "neutral",
+        "displayName": "Error Ink",
+        "canonical": "#85300F",
+        "tonalRamp": [
+          "oklch(15% 0.068 39)",
+          "oklch(26% 0.083 39)",
+          "oklch(38% 0.097 39)",
+          "oklch(49% 0.111 39)",
+          "oklch(61% 0.124 39)",
+          "oklch(72% 0.109 39)",
+          "oklch(84% 0.095 39)",
+          "oklch(95% 0.081 39)"
+        ]
+      },
+      "idle-bg": {
+        "role": "neutral",
+        "displayName": "Idle Wash",
+        "canonical": "#E2E5E0",
+        "tonalRamp": [
+          "oklch(15% 0.004 132)",
+          "oklch(26% 0.005 132)",
+          "oklch(38% 0.006 132)",
+          "oklch(49% 0.007 132)",
+          "oklch(61% 0.007 132)",
+          "oklch(72% 0.007 132)",
+          "oklch(84% 0.006 132)",
+          "oklch(95% 0.005 132)"
+        ]
+      },
+      "idle-ink": {
+        "role": "neutral",
+        "displayName": "Idle Ink",
+        "canonical": "#4C5A54",
+        "tonalRamp": [
+          "oklch(15% 0.011 168)",
+          "oklch(26% 0.013 168)",
+          "oklch(38% 0.016 168)",
+          "oklch(49% 0.018 168)",
+          "oklch(61% 0.020 168)",
+          "oklch(72% 0.018 168)",
+          "oklch(84% 0.015 168)",
+          "oklch(95% 0.013 168)"
+        ]
+      },
+      "cap-magenta": {
+        "role": "identity",
+        "displayName": "Magenta Cap",
+        "canonical": "#C2378B",
+        "tonalRamp": [
+          "oklch(15% 0.088 348)",
+          "oklch(26% 0.106 348)",
+          "oklch(38% 0.125 348)",
+          "oklch(49% 0.143 348)",
+          "oklch(61% 0.159 348)",
+          "oklch(72% 0.141 348)",
+          "oklch(84% 0.122 348)",
+          "oklch(95% 0.104 348)"
+        ]
+      },
+      "cap-blue": {
+        "role": "identity",
+        "displayName": "Blue Cap",
+        "canonical": "#2F6FD6",
+        "tonalRamp": [
+          "oklch(15% 0.088 260)",
+          "oklch(26% 0.106 260)",
+          "oklch(38% 0.125 260)",
+          "oklch(49% 0.143 260)",
+          "oklch(61% 0.159 260)",
+          "oklch(72% 0.141 260)",
+          "oklch(84% 0.122 260)",
+          "oklch(95% 0.104 260)"
+        ]
+      },
+      "cap-yellow": {
+        "role": "identity",
+        "displayName": "Yellow Cap",
+        "canonical": "#F0B323",
+        "tonalRamp": [
+          "oklch(15% 0.087 82)",
+          "oklch(26% 0.105 82)",
+          "oklch(38% 0.123 82)",
+          "oklch(49% 0.141 82)",
+          "oklch(61% 0.157 82)",
+          "oklch(72% 0.139 82)",
+          "oklch(84% 0.120 82)",
+          "oklch(95% 0.102 82)"
+        ]
+      },
+      "cap-violet": {
+        "role": "identity",
+        "displayName": "Violet Cap",
+        "canonical": "#6A3FB5",
+        "tonalRamp": [
+          "oklch(15% 0.088 296)",
+          "oklch(26% 0.106 296)",
+          "oklch(38% 0.125 296)",
+          "oklch(49% 0.143 296)",
+          "oklch(61% 0.159 296)",
+          "oklch(72% 0.141 296)",
+          "oklch(84% 0.122 296)",
+          "oklch(95% 0.104 296)"
+        ]
+      },
+      "cap-teal": {
+        "role": "identity",
+        "displayName": "Teal Cap",
+        "canonical": "#1A8F86",
+        "tonalRamp": [
+          "oklch(15% 0.053 187)",
+          "oklch(26% 0.065 187)",
+          "oklch(38% 0.076 187)",
+          "oklch(49% 0.087 187)",
+          "oklch(61% 0.097 187)",
+          "oklch(72% 0.085 187)",
+          "oklch(84% 0.074 187)",
+          "oklch(95% 0.063 187)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title, one per page; a 20 px variant inside alert banners."
+      },
+      "title-lg": {
+        "displayName": "Title Large",
+        "purpose": "Band headings on the checks page and About sections."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel headings and entry names."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All reading text and table cells, tabular numerals."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Tags, secondary meta, repeat lines, legends."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase column headers, field labels, and definition terms; names the field beside it."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Hashes, durations, commands, paths, rule ids, the key-tag count."
+      }
+    },
+    "shadows": [
+      {
+        "name": "tag-hang",
+        "value": "drop-shadow(0 1px 1px #0000002E)",
+        "purpose": "Filter on the key tag so it hangs in front of the key."
+      },
+      {
+        "name": "pending-bar-lift",
+        "value": "0 -4px 12px #16201C14",
+        "purpose": "Sticky unsaved-changes pack bar over scrolled content."
+      },
+      {
+        "name": "toggle-knob",
+        "value": "0 1px 2px #16201C33",
+        "purpose": "Switch knob."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "The one easing curve for every transition and animation."
+      },
+      {
+        "name": "tooth-cut",
+        "value": "700ms",
+        "purpose": "A tooth for a run that arrived after mount scales in from 0 at its base."
+      },
+      {
+        "name": "tooth-step",
+        "value": "600ms",
+        "purpose": "Existing teeth slide toward the tip when a new tooth cuts in."
+      },
+      {
+        "name": "tag-swing",
+        "value": "1200ms",
+        "purpose": "The key tag swings 14, -9, 4, 0 degrees when a run arrives after mount."
+      },
+      {
+        "name": "state",
+        "value": "150ms to 200ms",
+        "purpose": "Blade fill on hover, row hover, toggles, disclosure chevrons."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "Under prefers-reduced-motion: reduce, every animation and transition stops."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "overview-stack",
+        "value": "1360px"
+      },
+      {
+        "name": "split-stack",
+        "value": "1080px"
+      },
+      {
+        "name": "rail-to-top-bar",
+        "value": "820px"
+      },
+      {
+        "name": "narrow",
+        "value": "640px"
+      },
+      {
+        "name": "phone",
+        "value": "480px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default action button on the bench surface.",
+      "html": "<button class=\"ds-btn\">Refresh</button>",
+      "css": ".ds-btn { font: 550 13px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; padding: 6px 12px; border-radius: 6px; border: 1px solid #C3CAC4; background: #F5F6F3; color: #16201C; cursor: pointer; } .ds-btn:hover { border-color: #4C5A54; } .ds-btn:focus-visible { outline: 2px solid #C29A3F; outline-offset: 2px; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one committing action on a page, in enamel.",
+      "html": "<button class=\"ds-btn-primary\">Save policy</button>",
+      "css": ".ds-btn-primary { font: 550 13px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; padding: 6px 12px; border-radius: 6px; border: 1px solid #0F3B2E; background: #0F3B2E; color: #FFFFFF; cursor: pointer; } .ds-btn-primary:hover { background: #164A3A; } .ds-btn-primary:focus-visible { outline: 2px solid #C29A3F; outline-offset: 2px; } .ds-btn-primary:disabled { background: #E2E5E0; border-color: #C3CAC4; color: #4C5A54; cursor: default; }"
+    },
+    {
+      "name": "Outcome Tags",
+      "kind": "chip",
+      "refersTo": "tag-pass",
+      "description": "Run outcome tags; the only red-green in the system.",
+      "html": "<span class=\"ds-tag ds-tag-pass\">Pass</span> <span class=\"ds-tag ds-tag-err\">Error · rules intact</span> <span class=\"ds-tag ds-tag-idle\">No result recorded</span> <span class=\"ds-tag ds-tag-tamper\">Tamper</span>",
+      "css": ".ds-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px; font: 600 12px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; white-space: nowrap; } .ds-tag-pass { background: #D8EADF; color: #1D5A37; } .ds-tag-err { background: #F8E1D3; color: #85300F; } .ds-tag-idle { background: #E2E5E0; color: #4C5A54; } .ds-tag-tamper { background: #E2412A; color: #FFFFFF; }"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Flat bordered bench panel with a titled head and muted aside.",
+      "html": "<section class=\"ds-panel\"><div class=\"ds-panel-head\"><h2>Live activity</h2><span>50 recent runs, newest first</span></div><p>Runs appear here as they land.</p></section>",
+      "css": ".ds-panel { background: #F5F6F3; border: 1px solid #C3CAC4; border-radius: 10px; overflow: hidden; font: 13px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #16201C; } .ds-panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 16px 10px; border-bottom: 1px solid #DCE0DA; } .ds-panel-head h2 { margin: 0; font-size: 14px; font-weight: 650; } .ds-panel-head span { color: #4C5A54; } .ds-panel p { margin: 0; padding: 12px 16px; }"
+    },
+    {
+      "name": "Labeled Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Filter field under an uppercase field label.",
+      "html": "<label class=\"ds-field\">Project<input placeholder=\"All projects\"></label>",
+      "css": ".ds-field { display: grid; gap: 3px; font: 600 11px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #4C5A54; } .ds-field input { font: 13px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #16201C; padding: 6px 8px; border: 1px solid #C3CAC4; border-radius: 6px; background: #F5F6F3; text-transform: none; letter-spacing: 0; } .ds-field input:focus-visible { outline: 2px solid #C29A3F; outline-offset: 2px; }"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "rail",
+      "description": "Enamel rail with cap-coloured project entries and an alert pill.",
+      "html": "<nav class=\"ds-rail\"><a aria-current=\"page\">Ring</a><a>Projects</a><a><i class=\"ds-cap\" style=\"background:#6A3FB5\"></i><span>warden</span><small>37</small></a><a><i class=\"ds-cap\" style=\"background:#C2378B\"></i><span>agent-coupler</span></a></nav>",
+      "css": ".ds-rail { display: grid; gap: 1px; width: 232px; padding: 16px 12px; background: #0F3B2E; font: 500 13px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; } .ds-rail a { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 6px; color: #DCE9E2; cursor: pointer; } .ds-rail a span { flex: 1; } .ds-rail a:hover { background: #164A3A; color: #FFFFFF; } .ds-rail a[aria-current] { background: #1E5A47; color: #FFFFFF; box-shadow: inset 2px 0 0 #C29A3F; border-radius: 0 6px 6px 0; } .ds-cap { width: 10px; height: 10px; border-radius: 3px; } .ds-rail small { min-width: 20px; padding: 1px 6px; border-radius: 9px; background: #E2412A; color: #FFFFFF; font-size: 11px; font-weight: 700; text-align: center; }"
+    },
+    {
+      "name": "Next Action",
+      "kind": "custom",
+      "refersTo": "next-action",
+      "description": "Every finding's next action, with stamped values in mono and a Copy button.",
+      "html": "<div class=\"ds-next\"><span>Next action</span><button>Copy</button><p>Run <code>warden check --base HEAD^</code> in this checkout.</p></div>",
+      "css": ".ds-next { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 10px; align-items: center; padding: 8px 10px; border-radius: 6px; background: #EEF1EC; border: 1px solid #DCE0DA; font: 13px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #16201C; } .ds-next span { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #4C5A54; } .ds-next button { font: 550 12px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; padding: 3px 8px; border-radius: 6px; border: 1px solid #C3CAC4; background: #F5F6F3; cursor: pointer; } .ds-next button:hover { border-color: #4C5A54; } .ds-next p { grid-column: 1 / -1; margin: 0; line-height: 1.55; } .ds-next code { font: 12px ui-monospace, 'SF Mono', Menlo, monospace; padding: 0 3px; border-radius: 3px; background: #E2E6DF; }"
+    },
+    {
+      "name": "Project Key with Tag",
+      "kind": "custom",
+      "refersTo": "key-tag",
+      "description": "Signature key: cap-coloured bow, brass blade, notches by outcome depth, and the signal tag when the project needs you.",
+      "html": "<a class=\"ds-key\"><svg viewBox=\"0 0 120 42\" width=\"120\" height=\"42\"><path class=\"ds-blade\" d=\"M46 10 H98 L108 21 L98 32 H46 Z\"/><polygon class=\"ds-notch\" points=\"50,32.5 55.5,27 61,32.5\"/><polygon class=\"ds-notch\" points=\"61,32.5 66.5,22 72,32.5\"/><polygon class=\"ds-notch ds-deep\" points=\"72,32.5 77.5,12 83,32.5\"/><polygon class=\"ds-notch\" points=\"83,32.5 88.5,27 94,32.5\"/><rect x=\"1\" y=\"3\" width=\"44\" height=\"36\" rx=\"11\" fill=\"#6A3FB5\"/><circle class=\"ds-hole\" cx=\"14\" cy=\"21\" r=\"5\"/></svg><span class=\"ds-tag-hang\"><span>37</span></span><span class=\"ds-key-name\">warden</span></a>",
+      "css": ".ds-key { position: relative; display: inline-grid; padding: 10px 12px 8px; background: #D8DCD5; border-radius: 8px; font: 600 13px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #16201C; cursor: pointer; } .ds-blade { fill: #C29A3F; stroke: #8A6820; stroke-width: 1; transition: fill .2s cubic-bezier(.16,1,.3,1); } .ds-key:hover .ds-blade { fill: #D3AE58; } .ds-key:hover .ds-key-name { color: #0F3B2E; text-decoration: underline; } .ds-notch { fill: #D8DCD5; } .ds-deep { fill: #F0C9C0; } .ds-hole { fill: #D8DCD5; } .ds-tag-hang { position: absolute; left: 33px; top: 2px; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 0; filter: drop-shadow(0 1px 1px #0000002E); animation: ds-swing 1.2s cubic-bezier(.16,1,.3,1) both; } .ds-tag-hang::before { content: ''; width: 1.5px; height: 9px; background: #8A6820; } .ds-tag-hang span { min-width: 24px; padding: 7px 5px 3px; background: #E2412A; color: #FFFFFF; font: 700 11px/1 ui-monospace, 'SF Mono', Menlo, monospace; text-align: center; clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%, 0 5px); } @keyframes ds-swing { 0% { rotate: 14deg; } 35% { rotate: -9deg; } 65% { rotate: 4deg; } 100% { rotate: 0deg; } } @media (prefers-reduced-motion: reduce) { .ds-tag-hang { animation: none; } .ds-blade { transition: none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Locksmith's Ring",
+    "overview": "**Creative North Star: \"The Locksmith's Ring\"**\n\nWarden holds the keys. Every watched project hangs as one key on a single nickel ring line, and its blade is cut from its own last 16 check runs: a healthy project is a smooth, even brass key, and a troubled one is visibly jagged. State that needs the operator hangs on the key as a signal-orange tag carrying the open-alert count; a key with no tag is quiet. Everything else on the page is the bench around the ring: dense, aligned tables and panels on a cool nickel ground, under a deep key-machine enamel rail.\n\nThe product owner pinned the form on December 15, 2026: a key ring with one key per project, each with its own tooth structure. That decision replaced the rolled direction, so no concept roll record exists for this world; the direction contract (`.impeccable/surfaces/web-index-html.md`, seed key `c83acc5a`) is the only record of it. This file records how that world landed in the shipped build, which wins where it diverges from the contract. Two divergences are deliberate and recorded here: the brass drew lighter in the build (`{colors.brass}`) than the contract's #B98A2E, and tooth depth has five steps rather than the contract's three.\n\nThe surface is for operating, not browsing. It is read in glances of a few seconds between agent sessions, so density is high (13 px body, 7 px to 12 px row padding), numbers are tabular, and colour is spent almost entirely on state and identity rather than decoration.",
+    "keyCharacteristics": [
+      "One ring, one key per project, sorted needs-you first, then not-passing, then by name.",
+      "Tooth depth encodes outcome; the cap colour encodes identity only; the tag encodes need.",
+      "Flat, tonal surfaces; depth comes from the ring band, panel borders, and fills, not shadows.",
+      "One system type stack for UI and one mono stack for stamped values.",
+      "Motion only for news: a tooth cuts and a tag swings when a run arrives after the key is on screen."
+    ],
+    "rules": [
+      {
+        "name": "The Identity-Only Cap Rule",
+        "body": "A cap colour says which project, never how it is doing. Don't tint a cap, a chip, or a row by health; health lives in the teeth and the tag.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Signal Rule",
+        "body": "Signal orange means \"this needs you\". Use it for open alerts, tamper, lost daemon, and new violations only; never for emphasis, links, or decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Brass Is Metal Rule",
+        "body": "Brass is the material of keys and the brand mark, plus the focus ring and current markers that point at them. It never becomes a text colour or a large fill.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stamped Value Rule",
+        "body": "Anything a machine stamped (a hash, a duration, a command, a path) is set in mono; anything a person reads as a sentence is set in the UI face. Inline code inside prose gets a 3 px-radius wash so it can be copied by eye.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Body text runs `tabular-nums` everywhere, and duration and count columns align right, so numbers stack in columns.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Bench Rule",
+        "body": "Panels, cards, and rows never cast shadows. A shadow is allowed only on something that physically hangs or floats over scrolling content.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** put every project on the one ring as a key, with depth by outcome as above, before adding any other per-project summary.",
+      "**Do** assign cap colours through the shared sorted-list assignment so a project keeps its colour on the ring, the rail, and every table chip.",
+      "**Do** end every finding, alert, and problem with a next action and a Copy button.",
+      "**Do** keep tables dense and aligned: 11 px uppercase headers, 7 px by 12 px cells, right-aligned mono durations.",
+      "**Do** animate only arrivals after mount, and honour reduced motion.",
+      "**Do** use the 2 px brass outline for every focus state."
+    ],
+    "donts": [
+      "**Don't** build a grid of identical health cards with green and red badges; that is the category default this world replaced.",
+      "**Don't** use a cap colour to signal health, and don't use signal orange for anything but need.",
+      "**Don't** add shadows to panels, cards, or rows.",
+      "**Don't** animate on page load or on re-render; a key that is already cut stays still.",
+      "**Don't** set prose in mono or machine-stamped values in the UI face."
+    ]
+  }
+}
