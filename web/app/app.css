@@ -456,3 +456,11 @@ th[aria-sort="ascending"] .rule-sort-mark { border-top-color: transparent; borde
   .watch-list li { grid-template-columns: minmax(0, 1fr) max-content; }
   .watch-list li button { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+.checkout-nav { list-style: none; margin: 2px 0 6px 18px; padding: 0 0 0 10px; border-left: 1px solid rgba(255, 255, 255, 0.16); }
+.checkout-nav a { display: block; padding: 4px 8px; font-size: 12px; overflow-wrap: anywhere; }
+.checkout-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.checkout-list a { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.checkout-list a:hover { background: var(--band); }
+.checkout-list a[aria-current] { border-color: var(--brass); box-shadow: inset 0 -3px 0 var(--brass); }
+.checkout-compare { margin: 12px 0 0; }

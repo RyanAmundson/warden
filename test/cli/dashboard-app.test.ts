@@ -222,3 +222,14 @@ it("renders every page while it loads and after the API answers with an error", 
   await settle();
   for (const [page, Page, where] of pages) expect(renderToStaticMarkup(createElement(Page, { at: where })), page).toMatch(/\S/);
 });
+
+it("compares a worktree's check with the main checkout", async () => {
+  const { versusMain } = await load<{ versusMain: (here?: { status: string }, main?: { status: string }) => string | undefined }>("views/checkouts.js");
+  const fail = { status: "Findings" };
+  const pass = { status: "Passed" };
+  expect(versusMain(fail, pass)).toBe("Only in this worktree");
+  expect(versusMain(fail, { status: "Timed out" })).toBe("Also failing on main");
+  expect(versusMain(pass, fail)).toBe("Fixed here, not on main yet");
+  expect(versusMain(undefined, fail)).toBeUndefined();
+  expect(versusMain(pass, pass)).toBeUndefined();
+});

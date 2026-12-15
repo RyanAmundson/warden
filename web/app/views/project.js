@@ -3,6 +3,7 @@ import { useResource } from "../bridges/use-resource.js";
 import { Empty, Held, Link, NextAction, PageHead, RunTag, Section, Tag } from "./common.js";
 import { Key, TEETH, capColor } from "./key.js";
 import { needsYou, projectNames, useDirectory } from "./ring.js";
+import { CheckoutSwitcher, ComparedTag } from "./checkouts.js";
 import { DETAIL_TEXT, UNWIRED_EFFECT, alertLabel, displayTime, mainAuditRuns, plural, shortRef } from "../../dashboard-format.js";
 
 const q = encodeURIComponent;
@@ -81,35 +82,42 @@ const AuditRuns = ({ project }) => {
 };
 
 const checkStatus = (rule, result, needs) => {
-  const automated = rule.kind !== "instruction" && rule.runs.length > 0;
-  if (!automated) return { cls: "idle", text: rule.kind === "instruction" ? "Written guidance" : "No automated check" };
+  if (!isAutomated(rule)) return { cls: "idle", text: rule.kind === "instruction" ? "Written guidance" : "No automated check" };
   if (needs) return { cls: "err", text: "Waiting" };
   if (!result) return { cls: "idle", text: "No run recorded" };
   return { cls: result.status === "Passed" ? "pass" : "err", text: result.status };
 };
 
-const CheckRow = ({ rule, result, needs, project }) => h("li", { className: "check-row" },
+const isAutomated = (rule) => rule.kind !== "instruction" && rule.runs.length > 0;
+
+const CheckRow = ({ rule, result, needs, project, mainResults }) => h("li", { className: "check-row" },
   h("div", null, h("strong", { title: rule.id }, rule.name), h("p", null, rule.statement), needs ? h("p", { className: "needs-note" }, `Needs ${needs}`) : null),
   h("div", { className: "check-result" }, h(Tag, checkStatus(rule, result, needs)),
+    mainResults && isAutomated(rule) ? h(ComparedTag, { here: result, main: mainResults[rule.id] }) : null,
     result?.run ? h(Link, { page: "run", params: { project, run: result.run } }, "Last result") : null));
 
 const PackChecks = ({ checks, id, project }) => {
   const details = checks.details.find((entry) => entry.id === id);
   return h(Section, { id: `pack-${id}`, title: id, aside: `${plural(details.checks.length, "check")}` },
     details.checks.length === 0 ? h(Empty, null, "This pack has no checks.") : h("ul", { className: "check-list" }, details.checks.map((rule) => h(CheckRow, {
-      key: rule.id, rule, project, result: Object.hasOwn(checks.results, rule.id) ? checks.results[rule.id] : undefined, needs: checks.waiting?.[rule.id],
+      key: rule.id, rule, project, result: Object.hasOwn(checks.results, rule.id) ? checks.results[rule.id] : undefined, needs: checks.waiting?.[rule.id], mainResults: checks.mainResults,
     }))));
 };
 
-const EnabledPacks = ({ project }) => {
-  const state = useResource(`/api/project-checks?project=${q(project)}&view=status`);
-  return h(Held, { state, what: "enabled checks" }, (checks) => {
-    const on = checks.packs.filter((pack) => pack.on);
-    return on.length === 0 ? h(Empty, null, "No packs are enabled.") : h("div", { className: "stack" }, on.map((pack) => h(PackChecks, { key: pack.id, checks, id: pack.id, project })));
-  });
+const EnabledPacks = ({ checks, project }) => {
+  const on = checks.packs.filter((pack) => pack.on);
+  return on.length === 0 ? h(Empty, null, "No packs are enabled.") : h("div", { className: "stack" }, on.map((pack) => h(PackChecks, { key: pack.id, checks, id: pack.id, project })));
 };
 
-export const StatusPage = ({ project }) => h(ProjectFrame, { project, tab: "project" }, () => h("div", { className: "stack" },
-  h(Alerts, { project }),
-  h(AuditRuns, { project }),
-  h(EnabledPacks, { project })));
+const statusChecks = (project, root) => `/api/project-checks?project=${q(project)}&view=status${root ? `&root=${q(root)}` : ""}`;
+
+const StatusBody = ({ project, root }) => {
+  const state = useResource(statusChecks(project, root));
+  return h("div", { className: "stack" },
+    state.data ? h(CheckoutSwitcher, { checks: state.data, project }) : null,
+    h(Alerts, { project }),
+    h(AuditRuns, { project }),
+    h(Held, { state, what: "enabled checks" }, (checks) => h(EnabledPacks, { checks, project })));
+};
+
+export const StatusPage = ({ project, at }) => h(ProjectFrame, { project, tab: "project" }, () => h(StatusBody, { project, root: at?.params.get("root") ?? undefined }));

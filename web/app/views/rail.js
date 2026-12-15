@@ -4,6 +4,7 @@ import { health, lastBeat, lost, now } from "../store/live.js";
 import { route } from "../store/route.js";
 import { Link } from "./common.js";
 import { capColor, projectNames, useDirectory } from "./ring.js";
+import { CheckoutNav } from "./checkouts.js";
 
 const MAIN = [["overview", "Ring"], ["projects", "Projects"], ["tamper", "Tamper"], ["determinism", "Determinism"]];
 
@@ -16,11 +17,12 @@ const current = (on) => (on ? { "aria-current": "page" } : {});
 const NavList = ({ items, page, label }) => h("ul", { className: "rail-nav", "aria-label": label },
   items.map(([id, text]) => h("li", { key: id }, h(Link, { page: id, ...current(page === id) }, text))));
 
-const ProjectItem = ({ entry, color, selected }) => h("li", null,
-  h(Link, { page: "project", params: { project: entry.project }, ...current(selected) },
+const ProjectItem = ({ entry, color, selected, root }) => h("li", null,
+  h(Link, { page: "project", params: { project: entry.project }, ...current(selected && !root) },
     h("i", { className: "cap", style: { background: color }, "aria-hidden": true }),
     h("span", { className: "rail-project" }, entry.project),
-    entry.openAlerts > 0 ? h("small", { className: "rail-count" }, entry.openAlerts) : null));
+    entry.openAlerts > 0 ? h("small", { className: "rail-count" }, entry.openAlerts) : null),
+  selected ? h(CheckoutNav, { project: entry.project, selected: root }) : null);
 
 const Projects = ({ at }) => {
   const directory = useDirectory();
@@ -29,7 +31,7 @@ const Projects = ({ at }) => {
   return h("div", { className: "rail-group" },
     h("h2", { className: "rail-label" }, "Projects"),
     h("ul", { className: "rail-nav", "aria-label": "Projects" }, projects.map((entry) => h(ProjectItem, {
-      key: entry.project, entry, color: capColor(entry.project, names), selected: PROJECT_PAGES.has(at.page) && at.project === entry.project,
+      key: entry.project, entry, color: capColor(entry.project, names), selected: PROJECT_PAGES.has(at.page) && at.project === entry.project, root: at.params.get("root") ?? undefined,
     }))));
 };
 
