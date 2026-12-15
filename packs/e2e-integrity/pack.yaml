@@ -1,0 +1,93 @@
+id: e2e-integrity
+layer: 22
+terms: []
+practices:
+  - id: e2e-journeys
+    statement: Run complete journeys against the application, check the outcome, surface failures, and share repeated steps.
+    terms: []
+    paths:
+      - "**/{e2e,playwright}/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+      - "**/*.{cy,e2e,e2e.spec,e2e.test}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+    conflictsWith: []
+    guardrails:
+      - id: e2e-execution
+        kind: lint
+        runs: [commit, boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: fs:e2e-integrity/execution
+        mustPass:
+          e2e/cart.spec.ts: |
+            test("cart", async ({ page }) => { await expect(page).toHaveTitle("Cart"); });
+        mustFail:
+          e2e/cart.spec.ts: |
+            test.only("cart", async ({ page }) => { await expect(page).toHaveTitle("Cart"); });
+      - id: e2e-outcome
+        kind: lint
+        runs: [commit, boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: fs:e2e-integrity/outcome
+        mustPass:
+          e2e/cart.spec.ts: |
+            test("cart", async ({ page }) => { await page.goto("/cart"); await expect(page).toHaveTitle("Cart"); });
+        mustFail:
+          e2e/cart.spec.ts: |
+            test("cart", async ({ page }) => { await page.goto("/cart"); expect(true).toBe(true); });
+      - id: e2e-hidden-failure
+        kind: lint
+        runs: [commit, boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: fs:e2e-integrity/hidden-failure
+        mustPass:
+          e2e/cart.spec.ts: |
+            test("cart", async ({ page }) => { await expect(page).toHaveTitle("Cart"); });
+        mustFail:
+          e2e/cart.spec.ts: |
+            test("cart", async ({ page }) => { await expect(page).toHaveTitle("Cart").catch(() => {}); });
+      - id: e2e-mock
+        kind: lint
+        runs: [commit, boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: fs:e2e-integrity/mock
+        mustPass:
+          e2e/cart.spec.ts: |
+            test("cart", async ({ page }) => {
+              await page.route("**/cart", route => route.continue());
+              await expect(page).toHaveTitle("Cart");
+            });
+        mustFail:
+          e2e/cart.spec.ts: |
+            test("cart", async ({ page }) => {
+              await page.route("**/cart", route => route.fulfill({ json: [] }));
+              await expect(page).toHaveTitle("Cart");
+            });
+      - id: e2e-shared-steps
+        kind: lint
+        runs: [boundary]
+        budgetMs: 5000
+        version: 1
+        implementation: fs:e2e-integrity/shared-steps
+        mustPass:
+          e2e/cart.spec.ts: |
+            async function openCart(page) {
+              await page.goto("/cart");
+              await page.click("#open");
+            }
+            test("add", async ({ page }) => { await openCart(page); await expect(page).toHaveTitle("Add"); });
+            test("remove", async ({ page }) => { await openCart(page); await expect(page).toHaveTitle("Remove"); });
+        mustFail:
+          e2e/add.spec.ts: |
+            test("add", async ({ page }) => {
+              await page.goto("/cart");
+              await page.click("#open");
+              await expect(page).toHaveTitle("Add");
+            });
+          e2e/remove.spec.ts: |
+            test("remove", async ({ page }) => {
+              await page.goto("/cart");
+              await page.click("#open");
+              await expect(page).toHaveTitle("Remove");
+            });

@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { eslintAdapter } from "../src/adapters/eslint.js";
 import { readLock } from "../src/compiler/lock.js";
 import { loadRecords, readBundledPacks } from "../src/records/load.js";
+import { projectFiles } from "../src/runner/baseline.js";
 import { runGuardrails } from "../src/runner/run.js";
 
 const repo = resolve(import.meta.dirname, "..");
@@ -64,7 +65,13 @@ it("enables and compiles every bundled pack with applicable repository rules", a
   const records = await loadRecords(repo, repo);
   const enabled = new Set(records.packs.map((pack) => pack.id));
   const withRules = bundled.filter((pack) => pack.practices.some((practice) => practice.guardrails.length > 0));
-  expect(withRules.filter((pack) => !enabled.has(pack.id)).map((pack) => pack.id)).toEqual(["plugin-compliance"]);
+  const disabled = withRules.filter((pack) => !enabled.has(pack.id));
+  const journeys = disabled.find((pack) => pack.id === "e2e-integrity");
+  if (journeys) {
+    const paths = journeys.practices.flatMap((practice) => practice.paths);
+    expect(projectFiles(repo, paths, false), "Enable e2e-integrity for Warden's journeys").toEqual([]);
+  }
+  expect(disabled.filter((pack) => pack !== journeys).map((pack) => pack.id)).toEqual(["plugin-compliance"]);
   const lock = readLock(repo);
   expect(lock.generated).not.toHaveProperty(".warden/generated/module.rules.json");
   expect(await readdir(join(repo, ".warden/generated"))).not.toContain("module.rules.json");

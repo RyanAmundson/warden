@@ -161,6 +161,7 @@ units:
   - { id: collection-folders-pack, kind: pack, folder: packs/collection-folders }
   - { id: core-pack, kind: pack, folder: packs/core }
   - { id: declarative-ui-pack, kind: pack, folder: packs/declarative-ui }
+  - { id: e2e-integrity-pack, kind: pack, folder: packs/e2e-integrity }
   - { id: folder-contents-pack, kind: pack, folder: packs/folder-contents }
   - { id: folder-json-pack, kind: pack, folder: packs/folder-json }
   - { id: performance-pack, kind: pack, folder: packs/performance }
