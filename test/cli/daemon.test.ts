@@ -1506,7 +1506,7 @@ it("scopes Status results to one watched checkout and compares a worktree with t
   expect(side).toMatchObject({ checkout: wt, results: { a: { status: "Findings", run: "on-side" } }, mainResults: { a: { status: "Passed" } } });
 });
 
-it("reports missing pack inputs when setup opens and serves the dashboard modules", async () => {
+it("reports missing pack inputs when setup opens and serves the dashboard bundle", async () => {
   const config = join(root, ".warden/config.yaml");
   const text = readFileSync(config, "utf8");
   await writeFile(config, text.replace(/^packs:\n/m, "packs:\n  - id: idempotency\n    paths: [src/a.ts]\n"));
@@ -1521,11 +1521,9 @@ it("reports missing pack inputs when setup opens and serves the dashboard module
   });
   const setup = await get("/api/project-pack-setup?project=proj&pack=idempotency");
   expect(setup.body).toMatchObject({ waiting: { "warden-operation-determinism": expect.stringContaining("idempotency") } });
-  for (const module of ["/dashboard-live.js", "/dashboard-route.js", "/pack-setup.js"]) {
-    const response = await fetch(`http://127.0.0.1:${served?.port}${module}`);
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toMatch(/^text\/javascript/);
-  }
+  const bundle = await fetch(`http://127.0.0.1:${served?.port}/app.js`);
+  expect(bundle.status).toBe(200);
+  expect(bundle.headers.get("content-type")).toMatch(/^text\/javascript/);
 });
 
 it("streams tamper and evidence events over server-sent events", async () => {
