@@ -150,6 +150,7 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .next .label { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .next-text { grid-column: 1 / -1; grid-row: 2; margin: 0; overflow-wrap: anywhere; min-width: 0; line-height: 1.55; }
 .next-text code { font-size: 12px; padding: 0 3px; border-radius: 3px; background: #E2E6DF; }
+.next-text code.command { overflow-wrap: anywhere; }
 
 .btn { font: inherit; font-weight: 550; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
 .btn:hover { border-color: var(--muted); }
@@ -497,4 +498,4 @@ th[aria-sort="ascending"] .rule-sort-mark { border-top-color: transparent; borde
 
 .repeat { color: var(--muted); font-size: 12px; }
 .when .repeat, .repeat.tier { display: block; white-space: nowrap; }
-@media (max-width: 640px) { .narrow-hide { display: none; } }
+@media (max-width: 640px) { .narrow-hide { display: none; } th, td { padding-inline: 8px; } }

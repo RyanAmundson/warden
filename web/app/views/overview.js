@@ -31,7 +31,7 @@ const ActivityRow = ({ group, color }) => {
   const [run] = group.runs;
   return h("tr", null,
     h("td", null, h(When, { runs: group.runs })),
-    h("td", null, h("i", { className: "cap", style: { background: color }, "aria-hidden": true }), run.project),
+    h("td", { title: run.project }, h("i", { className: "cap", style: { background: color }, "aria-hidden": true }), h("span", { className: "narrow-hide" }, run.project)),
     h("td", { className: "narrow-hide wrap" }, trigger(run), run.tier ? h("small", { className: "repeat tier" }, run.tier) : null),
     h("td", null, h(RunTag, { run })),
     h("td", { className: "num mono narrow-hide" }, elapsed(run.ms)));

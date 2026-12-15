@@ -25,9 +25,23 @@ export const Copy = ({ text, label = "Copy" }) => {
   return h("button", { type: "button", className: "btn btn-quiet", onClick: copy }, done ? "Copied" : label);
 };
 
-const CODE_WORD = /[/=`]|^--?[a-z]|^[0-9a-f]{7,}[,.;]?$|^\S+\.(?:json|ya?ml|ts|js|md)[,.;]?$|^warden$/;
+const CODE_WORD = /[/=`]|^--?[a-z]|^[0-9a-f]{7,}$|^\S+\.(?:json|ya?ml|ts|js|md)$/;
 
-const words = (text) => text.split(/(\s+)/).map((word, index) => (CODE_WORD.test(word) ? h("code", { key: index }, word) : word));
+const COMMAND = /(?<![\w./-])(?:npx|warden|git|npm) [^,;]*?(?=[,;]|\s+in\s|\.\s|\.?$)/;
+
+const codeWord = (word, key) => {
+  const [, body, mark] = word.match(/^(.*?)([,.;:]?)$/);
+  return CODE_WORD.test(body) ? [h("code", { key }, body), mark] : word;
+};
+
+const prose = (text, at) => text.split(/(\s+)/).flatMap((word, index) => codeWord(word, `${at}-${index}`));
+
+export const words = (text) => {
+  const found = text.match(COMMAND);
+  if (!found) return prose(text, "p");
+  const end = found.index + found[0].length;
+  return [...prose(text.slice(0, found.index), "a"), h("code", { key: "command", className: "command" }, found[0]), ...prose(text.slice(end), "b")];
+};
 
 export const NextAction = ({ text }) => text
   ? h("div", { className: "next" }, h("span", { className: "label" }, "Next action"), h("p", { className: "next-text" }, words(text)), h(Copy, { text }))

@@ -251,3 +251,11 @@ it("collapses consecutive runs of the same kind into one activity row", async ()
   const stream = [run({ ...error, run: "a" }), run({ ...error, run: "b" }), run({ project: "w", run: "c" }), run({ ...error, run: "d" })];
   expect(groupRuns(stream).map((group) => group.runs.map((r) => r.run))).toEqual([["a", "b"], ["c"], ["d"]]);
 });
+
+it("sets a next action's command as one mono span and keeps sentence punctuation outside paths", async () => {
+  const { words } = await load<{ words: (text: string) => string[] }>("views/common.js");
+  const markup = renderToStaticMarkup(createElement("p", null, ...words("ask the owner to run warden trust abc1234 --key <their key> --reason \"<why>\" in /Users/me/warden, in a terminal")));
+  expect(markup).toContain('<code class="command">warden trust abc1234 --key &lt;their key&gt; --reason &quot;&lt;why&gt;&quot;</code>');
+  expect(markup).toContain("<code>/Users/me/warden</code>,");
+  expect(renderToStaticMarkup(createElement("p", null, ...words("revert .warden/lock.json now")))).toContain("<code>.warden/lock.json</code>");
+});
