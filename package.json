@@ -7,7 +7,7 @@
     "node": ">=25"
   },
   "scripts": {
-    "build:dist": "tsc && rolldown web/heartbeat.js --platform browser --format esm --minify --transform.define ngDevMode:false --file web-dist/heartbeat.js && rolldown -c rolldown.config.mjs",
+    "build:dist": "tsc && rolldown -c rolldown.web.config.mjs && rolldown -c rolldown.config.mjs",
     "test": "tsc && vitest run --maxWorkers=2",
     "typecheck": "tsc --noEmit",
     "release": "sh scripts/release.sh"
@@ -28,6 +28,8 @@
   "devDependencies": {
     "@angular/core": "21.2.27",
     "@types/node": "25.9.9",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "rolldown": "1.2.19",
     "vitest": "4.1.12"
   },

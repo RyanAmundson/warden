@@ -30,9 +30,9 @@ if [ -f "$root/tsconfig.json" ]; then
     echo "self-check: the source does not compile. Next action: run npm run typecheck and fix the errors it names, then commit." >&2
     exit 1
   fi
-  if [ -f "$work/staged/web/heartbeat.js" ] || [ -d "$work/staged/web-dist" ]; then
-    if ! (cd "$work/staged" && node_modules/.bin/rolldown web/heartbeat.js --platform browser --format esm --minify --transform.define ngDevMode:false --file "$work/browser/heartbeat.js"); then
-      echo "self-check: the dashboard heartbeat module did not build. Next action: run npm run build:dist and fix the reported error." >&2
+  if [ -f "$work/staged/web/app/main.js" ] || [ -d "$work/staged/web-dist" ]; then
+    if ! (cd "$work/staged" && WARDEN_WEB_DIST="$work/browser" node_modules/.bin/rolldown -c rolldown.web.config.mjs); then
+      echo "self-check: the dashboard bundle did not build. Next action: run npm run build:dist and fix the reported error." >&2
       exit 1
     fi
     if ! diff -r "$work/staged/web-dist" "$work/browser" >/dev/null 2>&1; then

@@ -17,42 +17,14 @@ interface Asset {
 
 const PAGES = new Set(["/", "/runs", "/run", "/failures", "/configuration", "/projects", "/project", "/about", "/pack-catalog", "/rule-catalog", "/packs", "/rule-strength", "/layers", "/violations", "/determinism", "/tamper"]);
 
-const ASSETS: Record<string, string> = {
-  "/app.css": "text/css; charset=utf-8",
-  "/about.js": "text/javascript; charset=utf-8",
-  "/app.js": "text/javascript; charset=utf-8",
-  "/bridges/dashboard.js": "text/javascript; charset=utf-8",
-  "/dashboard-controls.js": "text/javascript; charset=utf-8",
-  "/dashboard-data.js": "text/javascript; charset=utf-8",
-  "/dashboard-live.js": "text/javascript; charset=utf-8",
-  "/dashboard-route.js": "text/javascript; charset=utf-8",
-  "/dashboard-format.js": "text/javascript; charset=utf-8",
-  "/dashboard-pages.js": "text/javascript; charset=utf-8",
-  "/dashboard-shell.js": "text/javascript; charset=utf-8",
-  "/pack-catalog.js": "text/javascript; charset=utf-8",
-  "/pack-settings.js": "text/javascript; charset=utf-8",
-  "/pack-setup.js": "text/javascript; charset=utf-8",
-  "/policy-results.js": "text/javascript; charset=utf-8",
-  "/project-checks.js": "text/javascript; charset=utf-8",
-  "/render-mode.js": "text/javascript; charset=utf-8",
-  "/render.js": "text/javascript; charset=utf-8",
-  "/rule-catalog.js": "text/javascript; charset=utf-8",
-  "/run-checks.js": "text/javascript; charset=utf-8",
-  "/run-detail.js": "text/javascript; charset=utf-8",
-  "/run-findings.js": "text/javascript; charset=utf-8",
-  "/run-inputs.js": "text/javascript; charset=utf-8",
-  "/run-list.js": "text/javascript; charset=utf-8",
-  "/run-outcome.js": "text/javascript; charset=utf-8",
-  "/settings-actions.js": "text/javascript; charset=utf-8",
-  "/fonts/Archivo.woff2": "font/woff2",
-  "/fonts/JetBrainsMono.woff2": "font/woff2",
+const ASSETS: Record<string, Asset> = {
+  "/app.js": { file: "web-dist/app.js", type: "text/javascript; charset=utf-8" },
+  "/app.css": { file: "web/app/app.css", type: "text/css; charset=utf-8" },
 };
 
 export const assetOf = (pathname: string): Asset | undefined => {
-  if (pathname === "/heartbeat.js") return { file: "web-dist/heartbeat.js", type: "text/javascript; charset=utf-8" };
   if (PAGES.has(pathname)) return { file: "web/index.html", type: "text/html; charset=utf-8" };
-  const type = Object.hasOwn(ASSETS, pathname) ? ASSETS[pathname] : undefined;
-  return type === undefined ? undefined : { file: `web${pathname}`, type };
+  return Object.hasOwn(ASSETS, pathname) ? ASSETS[pathname] : undefined;
 };
 
 export const sendAsset = (res: ServerResponse, wardenRoot: string, asset: Asset): void => {

@@ -1,0 +1,49 @@
+import { h } from "../h.js";
+import { outcome } from "../../run-outcome.js";
+import { displayTime, trigger } from "../../dashboard-format.js";
+
+export const TEETH = 16;
+
+const CAPS = ["#D9452B", "#2F6FD6", "#F0B323", "#6A3FB5", "#1A8F86"];
+
+const DEPTH = { pass: 1, idle: 1, err: 2, block: 2, tamper: 3 };
+
+const PITCH = 11;
+const BLADE_X = 46;
+const BLADE_TOP = 10;
+const BLADE_BOTTOM = 32;
+
+export const capColor = (project, names) => CAPS[Math.max(0, [...names].sort().indexOf(project)) % CAPS.length];
+
+export const toothDepth = (run) => DEPTH[outcome(run).cls] ?? 1;
+
+const toothLabel = (run) => `${outcome(run).text} · ${trigger(run)} · ${displayTime(run.at)}`;
+
+const Tooth = ({ run, slot }) => {
+  const depth = toothDepth(run);
+  const lift = depth * 5;
+  const points = `0,${BLADE_BOTTOM + 0.5} ${PITCH / 2},${BLADE_BOTTOM - lift} ${PITCH},${BLADE_BOTTOM + 0.5}`;
+  return h("g", { className: `tooth depth-${depth}`, style: { transform: `translateX(${BLADE_X + 4 + slot * PITCH}px)` } },
+    h("title", null, toothLabel(run)),
+    h("polygon", { points }));
+};
+
+const bladeEnd = (count) => BLADE_X + 8 + Math.max(count, 3) * PITCH;
+
+const Blade = ({ count }) => {
+  const end = bladeEnd(count);
+  return h("path", { className: "blade", d: `M${BLADE_X} ${BLADE_TOP} H${end} L${end + 10} ${(BLADE_TOP + BLADE_BOTTOM) / 2} L${end} ${BLADE_BOTTOM} H${BLADE_X} Z` });
+};
+
+const Bow = ({ color }) => h("g", { className: "bow" },
+  h("rect", { x: 1, y: 3, width: 44, height: 36, rx: 11, fill: color }),
+  h("circle", { cx: 14, cy: 21, r: 5, className: "bow-hole" }));
+
+export const Key = ({ color, runs, label }) => {
+  const teeth = runs.slice(0, TEETH);
+  const width = bladeEnd(teeth.length) + 12;
+  return h("svg", { className: "key", viewBox: `0 0 ${width} 42`, width, height: 42, role: "img", "aria-label": label },
+    h(Blade, { count: teeth.length }),
+    teeth.map((run, slot) => h(Tooth, { key: run.run ?? `${run.at}-${slot}`, run, slot })),
+    h(Bow, { color }));
+};
