@@ -1,5 +1,6 @@
 import { h } from "../h.js";
 import { useSignal } from "../bridges/use-signal.js";
+import { useHashTarget } from "../bridges/use-hash-target.js";
 import { lost, reconnect, streamClosed } from "../store/live.js";
 import { route } from "../store/route.js";
 import { NextAction, PageHead } from "./common.js";
@@ -23,6 +24,7 @@ const Unknown = ({ page }) => h(PageHead, { title: "Page not found", sub: `The d
 
 export const App = () => {
   const at = useSignal(route);
+  useHashTarget(at);
   const Page = PAGES[at.page];
   return h("div", { className: "shell" },
     h(Rail),

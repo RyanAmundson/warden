@@ -45,7 +45,12 @@ export const refreshWhere = (matches) => {
 
 const projectOf = (path) => new URLSearchParams(path.split("?")[1] ?? "").get("project");
 
+const CATALOGS = ["/api/pack-catalog", "/api/rule-catalog"];
+
+const isCatalog = (path) => CATALOGS.some((catalog) => path.startsWith(catalog));
+
 export const refreshProject = (project) => refreshWhere((path) => {
+  if (isCatalog(path)) return false;
   const owner = projectOf(path);
   return owner === null || owner === project;
 });

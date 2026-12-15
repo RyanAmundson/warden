@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { expect, it, vi } from "vitest";
 import { packSettings } from "../../src/cli/pack-settings.js";
 
@@ -72,23 +71,6 @@ practices:
     expect(configured.details.find(({ id }) => id === "typescript")?.adapters).toContainEqual(expect.objectContaining({ id: "tsc", status: "Verify in runner" }));
     expect(JSON.stringify(configured)).not.toContain("fixture-key-never-serialized");
 
-    const { packsPage } = await import(pathToFileURL(join(wardenRoot, "web/pack-settings.js")).href);
-    const html = packsPage({
-      data: {
-        projects: [{ project: "example" }],
-        layers: { project: "example", bands: [], practices: [], packs: [{ id: "custom", source: "local", on: false, rules: 1 }], packSettings: configured },
-      },
-      projects: [],
-      view: { packDraft: new Map() },
-    });
-    expect(html).toContain("Checks and setup");
-    expect(html).toContain('id="pack-info-custom" aria-labelledby="pack-title-custom"');
-    expect(html).toContain("check-with-jev");
-    expect(html).toContain("jev-1.14.0");
-    expect(html).toContain("Declared in custom.");
-    expect(html).toContain("Jev live calls (TypeSafe)");
-    expect(html).toContain("Readiness is measured in this checkout and dashboard process.");
-    expect(html).toContain("id=\"pack-custom\"");
   } finally {
     vi.unstubAllEnvs();
     await rm(root, { recursive: true, force: true });

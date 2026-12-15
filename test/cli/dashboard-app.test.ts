@@ -1,0 +1,224 @@
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+
+type Reply = { status?: number; body: unknown };
+type Run = Record<string, unknown>;
+type Held = { data?: unknown; error?: unknown };
+type Component = (props: Record<string, unknown>) => ReturnType<typeof createElement>;
+
+const webApp = resolve(import.meta.dirname, "../../web/app");
+const load = <T>(path: string): Promise<T> => import(pathToFileURL(join(webApp, path)).href) as Promise<T>;
+
+const origin = "http://127.0.0.1:7419";
+let replies: Record<string, Reply | (() => Reply)> = {};
+let requested: string[] = [];
+
+class FakeSource {
+  static OPEN = 1;
+  static CLOSED = 2;
+  static all: FakeSource[] = [];
+  readyState = 1;
+  listeners: Record<string, ((event: { data?: string }) => void)[]> = {};
+  constructor() {
+    FakeSource.all.push(this);
+  }
+  addEventListener(name: string, listener: (event: { data?: string }) => void): void {
+    (this.listeners[name] ??= []).push(listener);
+  }
+  fire(name: string, data?: unknown): void {
+    for (const listener of this.listeners[name] ?? []) listener(data === undefined ? {} : { data: JSON.stringify(data) });
+  }
+  close(): void {
+    this.readyState = 2;
+  }
+}
+
+const answer = (path: string): Reply => {
+  const reply = replies[path] ?? { status: 404, body: { error: `no reply for ${path}`, next: "add one" } };
+  return typeof reply === "function" ? reply() : reply;
+};
+
+const fakeFetch = async (path: string) => {
+  requested.push(path);
+  const { status = 200, body } = answer(path);
+  return { ok: status < 400, status, json: async () => body };
+};
+
+const place = { pathname: "/", search: "", hash: "", href: `${origin}/` };
+
+const moveTo = (href: string): void => {
+  const url = new URL(href, origin);
+  Object.assign(place, { pathname: url.pathname, search: url.search, hash: url.hash, href: url.href });
+};
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(0);
+};
+
+const run = (over: Record<string, unknown> = {}) => ({ at: "2026-12-15T17:00:00.000Z", run: "r1", tier: "edit", trigger: "agent-edit", outcome: "ran", result: "pass", exit: 0, ms: 900, steps: { "rules-intact": 10 }, ...over });
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-15T17:00:10.000Z") });
+  vi.resetModules();
+  replies = { "/api/health": { body: { status: "ok", version: "0.1.29", staleAfterMs: 30000 } } };
+  requested = [];
+  FakeSource.all = [];
+  moveTo("/");
+  vi.stubGlobal("fetch", fakeFetch);
+  vi.stubGlobal("EventSource", FakeSource);
+  vi.stubGlobal("location", place);
+  vi.stubGlobal("history", { pushState: (_: unknown, __: string, href: string) => moveTo(href), replaceState: (_: unknown, __: string, href: string) => moveTo(href) });
+  vi.stubGlobal("addEventListener", vi.fn());
+  vi.stubGlobal("removeEventListener", vi.fn());
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("cuts one tooth per run, newest first, at most 16, deeper for worse outcomes", async () => {
+  const { Key, toothDepth } = await load<{ Key: Component; toothDepth: (run: Run) => number }>("views/key.js");
+  expect(toothDepth(run())).toBe(1);
+  expect(toothDepth(run({ outcome: "error", result: undefined, exit: 2 }))).toBe(2);
+  expect(toothDepth(run({ outcome: "tampered" }))).toBe(3);
+  const runs = Array.from({ length: 20 }, (_, i) => run({ run: `r${i}` }));
+  const markup = renderToStaticMarkup(createElement(Key, { color: "#D9452B", runs, label: "warden key" }));
+  expect(markup.match(/<polygon/g)).toHaveLength(16);
+  expect(markup).toContain('aria-label="warden key"');
+});
+
+it("hangs the projects that need you first on the ring", async () => {
+  const { ringOrder } = await load<{ ringOrder: (projects: Run[]) => { project: string }[] }>("views/ring.js");
+  const projects = [
+    { project: "a", openAlerts: 0, unwired: [], lastRun: run() },
+    { project: "b", openAlerts: 0, unwired: [], lastRun: run({ outcome: "error", result: undefined }) },
+    { project: "c", openAlerts: 3, unwired: [], lastRun: run() },
+  ];
+  expect(ringOrder(projects).map((entry) => entry.project)).toEqual(["c", "b", "a"]);
+});
+
+it("shares one request per resource and keeps held data when a refresh fails", async () => {
+  const { refresh, resource } = await load<{ refresh: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
+  replies["/api/overview"] = { body: { projects: [] } };
+  const first = resource("/api/overview");
+  expect(resource("/api/overview")).toBe(first);
+  await settle();
+  expect(requested.filter((path) => path === "/api/overview")).toHaveLength(1);
+  expect(first().data).toEqual({ projects: [] });
+  replies["/api/overview"] = { status: 503, body: { error: "busy", next: "wait" } };
+  await refresh("/api/overview");
+  expect(first().data).toEqual({ projects: [] });
+  expect(first().error).toEqual({ status: 503, error: "busy", next: "wait" });
+});
+
+it("refreshes only the evidence event's project and machine-wide resources", async () => {
+  const { resource } = await load<{ refresh: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
+  const { startLive } = await load<{ lost: () => boolean; startLive: () => () => void }>("store/live.js");
+  for (const path of ["/api/overview", "/api/runs?project=a", "/api/runs?project=b"]) {
+    replies[path] = { body: {} };
+    resource(path);
+  }
+  const stop = startLive();
+  await settle();
+  requested = [];
+  FakeSource.all[0]?.fire("evidence", { project: "a" });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(requested.sort()).toEqual(["/api/health", "/api/overview", "/api/runs?project=a"]);
+  stop();
+});
+
+it("goes lost after the stale threshold and recovers on the next heartbeat", async () => {
+  const { lost, startLive } = await load<{ lost: () => boolean; startLive: () => () => void }>("store/live.js");
+  const stop = startLive();
+  await settle();
+  expect(lost()).toBe(false);
+  await vi.advanceTimersByTimeAsync(31000);
+  expect(lost()).toBe(true);
+  FakeSource.all[0]?.fire("heartbeat", { at: "now" });
+  expect(lost()).toBe(false);
+  stop();
+});
+
+it("switches pages in place and opens legacy Layers bookmarks as Packs", async () => {
+  moveTo("/layers?project=warden");
+  const { navigate, pathFor, route } = await load<{ navigate: (to: string) => void; pathFor: (page: string, params?: Record<string, string>) => string; route: () => { page: string; project?: string; params: URLSearchParams } }>("store/route.js");
+  expect(route().page).toBe("packs");
+  expect(route().project).toBe("warden");
+  navigate(pathFor("run", { project: "warden", run: "r1" }));
+  expect(place.pathname).toBe("/run");
+  expect(route().page).toBe("run");
+  expect(route().params.get("run")).toBe("r1");
+  expect(pathFor("overview")).toBe("/");
+});
+
+it("filters runs by outcome, tier, and changed file", async () => {
+  const { filterRuns } = await load<{ filterRuns: (runs: Run[], filters: Record<string, string>) => Run[] }>("views/runs.js");
+  const runs = [run({ run: "p", file: "src/a.ts" }), run({ run: "f", tier: "commit", result: "fail", exit: 1, failures: [{ file: "src/b.ts", guardrail: "g" }] })];
+  expect(filterRuns(runs, { outcome: "not", tier: "", file: "" }).map((r) => r.run)).toEqual(["f"]);
+  expect(filterRuns(runs, { outcome: "all", tier: "edit", file: "" }).map((r) => r.run)).toEqual(["p"]);
+  expect(filterRuns(runs, { outcome: "all", tier: "", file: "b.ts" }).map((r) => r.run)).toEqual(["f"]);
+});
+
+it("explains a failed run without saying Warden blocked it", async () => {
+  const { runMessage, streakOf } = await load<{ runMessage: (run: Run) => string[]; streakOf: (runs: Run[], run: Run) => Run[] }>("views/run.js");
+  const failed = run({ result: "fail", exit: 1 });
+  expect(runMessage(failed)[0]).toBe("Rules failed");
+  expect(runMessage(run({ alert: "hook-unwired", result: "pass" })).join(" ")).toContain("does not invoke Warden");
+  expect(runMessage(run({ outcome: "error", result: undefined, steps: { "rules-intact": 1 } }))[0]).toBe("Error at rules intact");
+  for (const message of [failed, run({ alert: "unchecked-commit" })].map(runMessage)) expect(message.join(" ")).not.toMatch(/block/i);
+  const first = run({ run: "a" });
+  const same = [first, run({ run: "b" }), run({ run: "c", result: "fail" })];
+  expect(streakOf(same, first).map((r) => r.run)).toEqual(["a", "b"]);
+});
+
+it("renders the overview from held data: activity, and alerts grouped with their next action", async () => {
+  replies["/api/overview"] = { body: {
+    projects: [{ project: "warden", openAlerts: 2, unwired: [], lastRun: run() }],
+    runs: { warden: [run({ run: "r9", outcome: "error", result: undefined, exit: 2, next: "run warden compile" })] },
+    tamper: { open: [
+      { project: "warden", detail: "unchecked-commit", file: "abc", next: "check commit abc" },
+      { project: "warden", detail: "unchecked-commit", file: "def", next: "check commit def" },
+    ] },
+  } };
+  const { refresh } = await load<{ refresh: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
+  await refresh("/api/overview");
+  const { OverviewPage } = await load<{ OverviewPage: Component }>("views/overview.js");
+  const markup = renderToStaticMarkup(createElement(OverviewPage, {}));
+  expect(markup).toContain("Live activity");
+  expect(markup).toContain("run warden compile");
+  expect(markup).toContain("2 open");
+  expect(markup).toContain("check commit abc");
+  expect(markup).not.toContain("check commit def");
+});
+
+it("shows held data with the error instead of blanking when the daemon stops answering", async () => {
+  replies["/api/overview"] = { body: { projects: [], runs: {}, tamper: { open: [] } } };
+  const { refresh } = await load<{ refresh: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
+  await refresh("/api/overview");
+  replies["/api/overview"] = () => {
+    throw new Error("connection refused");
+  };
+  await refresh("/api/overview");
+  const { OverviewPage } = await load<{ OverviewPage: Component }>("views/overview.js");
+  const markup = renderToStaticMarkup(createElement(OverviewPage, {}));
+  expect(markup).toContain("Live activity");
+  expect(markup).toContain("connection refused");
+});
+
+it("renders every page while it loads and after the API answers with an error", async () => {
+  const { PAGES } = await load<{ PAGES: Record<string, Component> }>("views/pages.js");
+  const { refreshWhere } = await load<{ refreshWhere: (matches: () => boolean) => void }>("store/resources.js");
+  expect(Object.keys(PAGES).sort()).toEqual(["about", "configuration", "determinism", "failures", "overview", "pack-catalog", "packs", "project", "projects", "rule-catalog", "rule-strength", "run", "runs", "tamper", "violations"]);
+  replies["/api/projects?view=cards"] = { body: { projects: [{ project: "warden", openAlerts: 0, unwired: [] }] } };
+  const at = (page: string, query = "project=warden") => ({ page, project: "warden", params: new URLSearchParams(query), hash: "" });
+  const pages = [...Object.entries(PAGES).map(([page, Page]) => [page, Page, at(page)] as const), ["checks", PAGES.project as Component, at("project", "project=warden&tab=checks")] as const];
+  for (const [page, Page, where] of pages) expect(renderToStaticMarkup(createElement(Page, { at: where })), page).toMatch(/\S/);
+  await settle();
+  refreshWhere(() => true);
+  await settle();
+  for (const [page, Page, where] of pages) expect(renderToStaticMarkup(createElement(Page, { at: where })), page).toMatch(/\S/);
+});

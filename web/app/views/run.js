@@ -90,21 +90,36 @@ const Streak = ({ project, run, streak }) => (streak.length < 2 ? null : h(Secti
 
 const pickRun = (runs, wanted) => (wanted && !runs.some((r) => r.run === wanted) ? { missing: wanted } : { run: runs.find((r) => r.run === wanted) ?? runs[0] });
 
+const receiptLine = (run) => {
+  const date = new Date(run.at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  return `${date} · ${[trigger(run), elapsed(run.ms), run.exit == null ? null : `exit ${run.exit}`].filter(Boolean).join(" · ")}`;
+};
+
+const ReceiptHead = ({ run }) => h("header", { className: "receipt-head" },
+  h("div", null, h("h2", null, tierTitle(run)), h("p", { className: "sub" }, receiptLine(run))),
+  h(Copy, { text: run.run, label: "Copy run ID" }));
+
+const Recorded = ({ run, findings, details }) => (findings.length === 0 ? null : h(Section, { id: "findings", title: isAudit(run) ? "Recorded findings" : "Recorded failures", aside: num(findings.length) },
+  h(FindingsList, { findings, details })));
+
+const RunBody = ({ data, project, run }) => {
+  const findings = data.findings ?? run.failures ?? [];
+  return h("div", { className: "stack" },
+    h(ReceiptHead, { run }),
+    h(Verdict, { run }),
+    h(Video, { project, run }),
+    h(Section, { id: "checks", title: "Checks" }, h(Checklist, { run: { ...run, failures: findings }, events: data.steps, currentDetails: data.currentRuleDetails }), notPassing(run) ? null : h(NextAction, { text: run.next })),
+    h(Recorded, { run, findings, details: run.ruleDetails ?? data.currentRuleDetails ?? {} }),
+    h(RunInputs, { inputs: run.inputs, recorded: run.hasInputEvidence }),
+    h(Facts, { run }),
+    h(Streak, { project, run, streak: data.streak ?? streakOf(data.runs, run) }));
+};
+
 const Receipt = ({ data, project, wanted }) => {
   const { missing, run } = pickRun(data.runs, wanted);
   if (missing) return h(Empty, null, `Warden has no retained record for run ${missing} in ${project}.`);
   if (run === undefined) return h(Empty, null, `No check has run in ${project} yet.`);
-  const findings = data.findings ?? run.failures ?? [];
-  const date = new Date(run.at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
-  return h("div", { className: "stack" },
-    h("header", { className: "receipt-head" }, h("div", null, h("h2", null, tierTitle(run)), h("p", { className: "sub" }, `${date} · ${[trigger(run), elapsed(run.ms), run.exit == null ? null : `exit ${run.exit}`].filter(Boolean).join(" · ")}`)), h(Copy, { text: run.run, label: "Copy run ID" })),
-    h(Verdict, { run }),
-    h(Video, { project, run }),
-    h(Section, { id: "checks", title: "Checks" }, h(Checklist, { run: { ...run, failures: findings }, events: data.steps, currentDetails: data.currentRuleDetails }), notPassing(run) ? null : h(NextAction, { text: run.next })),
-    findings.length ? h(Section, { id: "findings", title: isAudit(run) ? "Recorded findings" : "Recorded failures", aside: num(findings.length) }, h(FindingsList, { findings, details: run.ruleDetails ?? data.currentRuleDetails ?? {} })) : null,
-    h(RunInputs, { inputs: run.inputs, recorded: run.hasInputEvidence }),
-    h(Facts, { run }),
-    h(Streak, { project, run, streak: data.streak ?? streakOf(data.runs, run) }));
+  return h(RunBody, { data, project, run });
 };
 
 export const RunPage = ({ project, at }) => {

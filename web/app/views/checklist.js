@@ -36,14 +36,22 @@ const skippedItem = (recorded, id, extra) => {
   return item("skip", id, `${recorded.status === "needs-input" ? "Needs input" : "Not applicable"} · ${recorded.reason}`, extra);
 };
 
+const ruleTime = (run, id, ms) => {
+  if (run.erroredRules?.includes(id)) return "";
+  return ms === undefined ? "cached" : elapsed(ms);
+};
+
+const rulePassed = (recorded, failed, id) => (recorded ? recorded.status === "pass" : !failed.has(id));
+
 const ruleItem = ({ run, failed, timed, details }, id) => {
   const detail = Object.hasOwn(details, id) ? details[id] : undefined;
-  const time = run.erroredRules?.includes(id) ? "" : timed[id] === undefined ? "cached" : elapsed(timed[id]);
+  const ms = timed[id];
   const recorded = run.ruleOutcomes?.[id];
-  const skipped = skippedItem(recorded, id, { detail, time: timed[id] === undefined ? "" : elapsed(timed[id]) });
+  const skipped = skippedItem(recorded, id, { detail, time: ms === undefined ? "" : elapsed(ms) });
   if (skipped) return skipped;
   if (run.waitingRules?.includes(id)) return item("skip", id, "Waiting for what it needs", { detail });
-  if (recorded ? recorded.status === "pass" : !failed.has(id)) return item("pass", id, timed[id] === undefined ? "Passed, cached result" : "Passed", { time, detail });
+  const time = ruleTime(run, id, ms);
+  if (rulePassed(recorded, failed, id)) return item("pass", id, ms === undefined ? "Passed, cached result" : "Passed", { time, detail });
   return item("fail", id, failedNote(run, id), { time, detail });
 };
 
