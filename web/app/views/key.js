@@ -1,10 +1,11 @@
+import { useState } from "react";
 import { h } from "../h.js";
 import { outcome } from "../../run-outcome.js";
 import { displayTime, trigger } from "../../dashboard-format.js";
 
 export const TEETH = 16;
 
-const CAPS = ["#D9452B", "#2F6FD6", "#F0B323", "#6A3FB5", "#1A8F86"];
+const CAPS = ["#C2378B", "#2F6FD6", "#F0B323", "#6A3FB5", "#1A8F86"];
 
 const PITCH = 11;
 const BLADE_X = 46;
@@ -28,11 +29,11 @@ export const toothDepth = (run) => {
 
 const toothLabel = (run) => `${outcome(run).text} · ${trigger(run)} · ${displayTime(run.at)}`;
 
-const Tooth = ({ run, slot }) => {
+const Tooth = ({ run, slot, fresh }) => {
   const depth = toothDepth(run);
   const lift = depth === 0 ? 2 : depth * 5;
   const points = `0,${BLADE_BOTTOM + 0.5} ${PITCH / 2},${BLADE_BOTTOM - lift} ${PITCH},${BLADE_BOTTOM + 0.5}`;
-  return h("g", { className: `tooth depth-${depth}`, style: { transform: `translateX(${BLADE_X + 4 + slot * PITCH}px)` } },
+  return h("g", { className: `tooth depth-${depth}${fresh ? " fresh" : ""}`, style: { transform: `translateX(${BLADE_X + 4 + slot * PITCH}px)` } },
     h("title", null, toothLabel(run)),
     h("polygon", { points }));
 };
@@ -48,11 +49,16 @@ const Bow = ({ color }) => h("g", { className: "bow" },
   h("rect", { x: 1, y: 3, width: 44, height: 36, rx: 11, fill: color }),
   h("circle", { cx: 14, cy: 21, r: 5, className: "bow-hole" }));
 
+export const useMountedAt = () => useState(() => Date.now())[0];
+
+const arrivedSince = (run, mountedAt) => Date.parse(run.at) > mountedAt;
+
 export const Key = ({ color, runs, label }) => {
+  const mountedAt = useMountedAt();
   const teeth = runs.slice(0, TEETH);
   const width = bladeEnd(teeth.length) + 12;
   return h("svg", { className: "key", viewBox: `0 0 ${width} 42`, width, height: 42, role: "img", "aria-label": label },
     h(Blade, { count: teeth.length }),
-    teeth.map((run, slot) => h(Tooth, { key: run.run ?? `${run.at}-${slot}`, run, slot })),
+    teeth.map((run, slot) => h(Tooth, { key: run.run ?? `${run.at}-${slot}`, run, slot, fresh: arrivedSince(run, mountedAt) })),
     h(Bow, { color }));
 };

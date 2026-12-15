@@ -179,7 +179,7 @@ it("explains a failed run without saying Warden blocked it", async () => {
   expect(streakOf(same, first).map((r) => r.run)).toEqual(["a", "b"]);
 });
 
-it("renders the overview from held data: activity, and alerts grouped with their next action", async () => {
+it("renders the overview from held data: activity outcomes, and alerts grouped with their next action", async () => {
   replies["/api/overview"] = { body: {
     projects: [{ project: "warden", openAlerts: 2, unwired: [], lastRun: run() }],
     runs: { warden: [run({ run: "r9", outcome: "error", result: undefined, exit: 2, next: "run warden compile" })] },
@@ -193,7 +193,7 @@ it("renders the overview from held data: activity, and alerts grouped with their
   const { OverviewPage } = await load<{ OverviewPage: Component }>("views/overview.js");
   const markup = renderToStaticMarkup(createElement(OverviewPage, {}));
   expect(markup).toContain("Live activity");
-  expect(markup).toContain("run warden compile");
+  expect(markup).toContain("Error · rules intact");
   expect(markup).toContain("2 open");
   expect(markup).toContain("check commit abc");
   expect(markup).not.toContain("check commit def");
@@ -243,4 +243,11 @@ it("gives each project a stable cap color and an unknown project a neutral one",
   expect(capColor("warden", ["warden", "agent-coupler"])).toBe(capColor("warden", ["agent-coupler", "warden"]));
   expect(capColor("agent-coupler", ["warden", "agent-coupler"])).not.toBe(capColor("warden", ["warden", "agent-coupler"]));
   expect(capColor("warden", [])).toBe("#A9AFAE");
+});
+
+it("collapses consecutive runs of the same kind into one activity row", async () => {
+  const { groupRuns } = await load<{ groupRuns: (stream: Run[]) => { runs: Run[] }[] }>("views/overview.js");
+  const error = { project: "cm", trigger: "main audit", outcome: "error", result: undefined };
+  const stream = [run({ ...error, run: "a" }), run({ ...error, run: "b" }), run({ project: "w", run: "c" }), run({ ...error, run: "d" })];
+  expect(groupRuns(stream).map((group) => group.runs.map((r) => r.run))).toEqual([["a", "b"], ["c"], ["d"]]);
 });

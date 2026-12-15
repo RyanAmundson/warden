@@ -1,5 +1,5 @@
 import { h } from "../h.js";
-import { DETAIL_TEXT, elapsed, isAudit, isAuditModeRun, num, plural, unwired } from "../../dashboard-format.js";
+import { DETAIL_TEXT, alertLabel, elapsed, isAudit, isAuditModeRun, num, plural, unwired } from "../../dashboard-format.js";
 import { notPassing, outcome, stoppedAt } from "../../run-outcome.js";
 
 const item = (state, label, note, extra = {}) => ({ state, label, note, time: extra.time ?? "", detail: extra.detail });
@@ -7,9 +7,9 @@ const item = (state, label, note, extra = {}) => ({ state, label, note, time: ex
 const alertsChecked = (run) => run.outcome === "empty" || (run.outcome === "ran" && (run.result === "pass" || isAudit(run) || isAuditModeRun(run)));
 
 const alertItem = (run) => {
-  if (run.alert !== undefined) return item("fail", "No open alerts", unwired(run) ? `Warden is unwired. ${DETAIL_TEXT[run.alert] ?? run.alert}` : `Open tamper alert: ${run.alert}`);
-  if (alertsChecked(run)) return item("pass", "No open alerts", "None open");
-  return item("skip", "No open alerts", run.outcome === "ran" ? "Not checked, because a rule failed first" : "Not reached");
+  if (run.alert !== undefined) return item("fail", "Open alerts", unwired(run) ? `Warden is unwired. ${DETAIL_TEXT[run.alert] ?? run.alert}` : `Open tamper alert: ${alertLabel(run.alert)}`);
+  if (alertsChecked(run)) return item("pass", "Open alerts", "None open");
+  return item("skip", "Open alerts", run.outcome === "ran" ? "Not checked, because a rule failed first" : "Not reached");
 };
 
 const stepItem = (run, events, [id, label]) => {
@@ -69,6 +69,8 @@ const ruleItems = (run, details) => {
   return ids.map((id) => ruleItem({ run, failed, timed, details }, id));
 };
 
+const listedRules = (rules) => (rules.length === 1 && rules[0].label === "Rules" ? 0 : rules.length);
+
 const MARK = { pass: "Passed", fail: "Failed", skip: "Not run" };
 
 const CheckItem = ({ check }) => h("li", { className: `check check-${check.state}` },
@@ -87,7 +89,7 @@ export const Checklist = ({ run, events = [], currentDetails }) => {
     h("p", { className: "checklist-count" }, `${num(count("pass"))} passed · ${num(count("fail"))} failed · ${num(count("skip"))} not run`),
     h("h3", null, "Warden setup"),
     h("ol", null, setup.map((check) => h(CheckItem, { key: check.label, check }))),
-    h("h3", null, `Rules · ${plural(rules.filter((c) => c.state !== "skip").length, "rule")}`),
+    h("h3", null, `Rules · ${plural(listedRules(rules), "rule")}`),
     currentDetails ? h("p", { className: "muted" }, "Descriptions use the current rule definitions.") : null,
     h("ol", null, rules.map((check) => h(CheckItem, { key: check.label, check }))));
 };

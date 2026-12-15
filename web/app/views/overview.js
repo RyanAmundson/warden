@@ -2,28 +2,53 @@ import { h } from "../h.js";
 import { useResource } from "../bridges/use-resource.js";
 import { Empty, Held, Link, NextAction, PageHead, RunTag, Section } from "./common.js";
 import { capColor, projectNames } from "./ring.js";
-import { DETAIL_TEXT, alertLabel, displayTime, plural, trigger } from "../../dashboard-format.js";
-import { notPassing } from "../../run-outcome.js";
+import { DETAIL_TEXT, alertLabel, displayTime, elapsed, plural, short, trigger } from "../../dashboard-format.js";
+import { notPassing, outcome } from "../../run-outcome.js";
 
 const streamOf = (data) => Object.entries(data.runs ?? {})
   .flatMap(([project, runs]) => runs.map((run) => ({ ...run, project })))
   .sort((a, b) => b.at.localeCompare(a.at));
 
-const ActivityRow = ({ run, color }) => h("tr", { className: notPassing(run) ? "row-flag" : undefined },
-  h("td", null, h(Link, { page: "run", params: { project: run.project, run: run.run } }, displayTime(run.at))),
-  h("td", null, h("i", { className: "cap", style: { background: color }, "aria-hidden": true }), run.project),
-  h("td", null, trigger(run)),
-  h("td", null, h(RunTag, { run })),
-  h("td", { className: "clip mono", title: run.next }, run.next ?? ""));
+const GROUPS = 12;
+
+const sameKind = (a, b) => a.project === b.project && a.trigger === b.trigger && outcome(a).text === outcome(b).text;
+
+export const groupRuns = (stream) => stream.reduce((groups, run) => {
+  const last = groups.at(-1);
+  if (last && sameKind(last.runs[0], run)) last.runs.push(run);
+  else groups.push({ runs: [run] });
+  return groups;
+}, []);
+
+const When = ({ runs }) => {
+  const [newest] = runs;
+  const link = h(Link, { page: "run", params: { project: newest.project, run: newest.run } }, displayTime(newest.at));
+  if (runs.length === 1) return link;
+  return h("span", { className: "when" }, link, h("small", { className: "repeat" }, ` ×${runs.length} since ${short(runs.at(-1).at)}`));
+};
+
+const ActivityRow = ({ group, color }) => {
+  const [run] = group.runs;
+  return h("tr", null,
+    h("td", null, h(When, { runs: group.runs })),
+    h("td", null, h("i", { className: "cap", style: { background: color }, "aria-hidden": true }), run.project),
+    h("td", { className: "narrow-hide wrap" }, trigger(run), run.tier ? h("small", { className: "repeat tier" }, run.tier) : null),
+    h("td", null, h(RunTag, { run })),
+    h("td", { className: "num mono narrow-hide" }, elapsed(run.ms)));
+};
+
+const HEAD = [["Time"], ["Project"], ["Trigger · tier", "narrow-hide"], ["Outcome"], ["Duration", "num narrow-hide"]];
+
+const ActivityTable = ({ groups, names }) => h("div", { className: "table-wrap" }, h("table", null,
+    h("thead", null, h("tr", null, HEAD.map(([label, className]) => h("th", { key: label, scope: "col", className }, label)))),
+    h("tbody", null, groups.map((group) => h(ActivityRow, { key: `${group.runs[0].project}-${group.runs[0].run}`, group, color: capColor(group.runs[0].project, names) })))));
 
 const Activity = ({ data }) => {
   const stream = streamOf(data);
-  const names = projectNames(data.projects);
-  return h(Section, { id: "activity", title: "Live activity", aside: `${plural(stream.length, "recent run")}, newest first` },
-    stream.length === 0 ? h(Empty, null, "No check has run yet. Runs appear here as agents edit and commit.") : h("div", { className: "table-wrap" },
-      h("table", null,
-        h("thead", null, h("tr", null, ["Time", "Project", "Trigger", "Outcome", "Next action"].map((label) => h("th", { key: label, scope: "col" }, label)))),
-        h("tbody", null, stream.map((run) => h(ActivityRow, { key: `${run.project}-${run.run}`, run, color: capColor(run.project, names) }))))));
+  const groups = groupRuns(stream).slice(0, GROUPS);
+  const shown = groups.reduce((sum, group) => sum + group.runs.length, 0);
+  return h(Section, { id: "activity", title: "Live activity", aside: `${plural(shown, "recent run")}, newest first` },
+    stream.length === 0 ? h(Empty, null, "No check has run yet. Runs appear here as agents edit and commit.") : h(ActivityTable, { groups, names: projectNames(data.projects) }));
 };
 
 const alertGroups = (open) => [...Map.groupBy(open, (alert) => `${alert.project}\u0000${alert.detail}`).values()];

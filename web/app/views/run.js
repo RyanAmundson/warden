@@ -13,7 +13,7 @@ const q = encodeURIComponent;
 const alertMessage = (run, audit) => {
   if (run.alert === "hook-unwired" && !audit) return [alertLabel(run.alert), `${run.result === "pass" ? "The run’s rules passed. " : ""}Git’s configured pre-commit hook does not invoke Warden.`];
   if (!audit && unwired(run)) return ["Warden is unwired", `${DETAIL_TEXT[run.alert] ?? run.alert} This is a setup problem. The rule results are in the checklist.`];
-  return [audit ? "Audit ran with an open tamper alert" : "Open tamper alert", `The daemon has an open alert for this repository (${run.alert}). Resolve it before relying on this result.`];
+  return [audit ? "Audit ran with an open tamper alert" : "Open tamper alert", `The daemon has an open alert for this repository: ${alertLabel(run.alert)}. Resolve it before relying on this result.`];
 };
 
 const ranMessage = (run, audit) => {

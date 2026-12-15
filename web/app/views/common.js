@@ -25,8 +25,12 @@ export const Copy = ({ text, label = "Copy" }) => {
   return h("button", { type: "button", className: "btn btn-quiet", onClick: copy }, done ? "Copied" : label);
 };
 
+const CODE_WORD = /[/=`]|^--?[a-z]|^[0-9a-f]{7,}[,.;]?$|^\S+\.(?:json|ya?ml|ts|js|md)[,.;]?$|^warden$/;
+
+const words = (text) => text.split(/(\s+)/).map((word, index) => (CODE_WORD.test(word) ? h("code", { key: index }, word) : word));
+
 export const NextAction = ({ text }) => text
-  ? h("div", { className: "next" }, h("span", { className: "label" }, "Next action"), h("code", null, text), h(Copy, { text }))
+  ? h("div", { className: "next" }, h("span", { className: "label" }, "Next action"), h("p", { className: "next-text" }, words(text)), h(Copy, { text }))
   : null;
 
 export const PageHead = ({ title, sub, children }) => h("header", { className: "page-head" },

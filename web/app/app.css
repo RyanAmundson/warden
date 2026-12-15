@@ -87,12 +87,17 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .blade { fill: var(--brass); stroke: var(--brass-edge); stroke-width: 1; transition: fill .2s var(--ease); }
 .bow-hole { fill: var(--band); }
 .tooth { transition: transform .6s var(--ease); }
-.tooth polygon { fill: var(--band); transform-box: fill-box; transform-origin: 50% 100%; animation: cut .7s var(--ease) both; }
+.tooth polygon { fill: var(--band); transform-box: fill-box; transform-origin: 50% 100%; }
+.tooth.fresh polygon { animation: cut .7s var(--ease) both; }
 .tooth.depth-3 polygon, .tooth.depth-4 polygon { fill: #F0C9C0; }
 .tooth.depth-0 polygon { fill: var(--nickel); }
 @keyframes cut { from { scale: 1 0; } }
 
-.key-tag { position: absolute; left: 40px; top: 4px; min-width: 22px; padding: 2px 6px; border-radius: 4px 4px 9px 9px; background: var(--signal); color: var(--signal-ink); font-size: 11px; font-weight: 700; text-align: center; transform-origin: 50% 0; animation: swing 1.2s var(--ease) both; box-shadow: 0 1px 2px #0000002E; }
+.key-tag { position: absolute; left: 21px; top: -2px; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 0; filter: drop-shadow(0 1px 1px #0000002E); }
+.key-tag::before { content: ""; width: 1.5px; height: 9px; background: var(--brass-edge); }
+.key-tag.swing { animation: swing 1.2s var(--ease) both; }
+.key-tag-card { position: relative; min-width: 24px; padding: 7px 5px 3px; background: var(--signal); color: var(--signal-ink); font: 700 11px/1 var(--mono); text-align: center; clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%, 0 5px); }
+.key-tag-card::before { content: ""; position: absolute; top: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--band); }
 @keyframes swing { 0% { rotate: 14deg; } 35% { rotate: -9deg; } 65% { rotate: 4deg; } 100% { rotate: 0deg; } }
 
 .lost { margin: 16px 32px 0; padding: 14px 16px; border-radius: 8px; background: #FCE6DF; border: 1px solid #EDB3A4; display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: start; }
@@ -143,7 +148,8 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; }
 
 .next { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 8px 10px; border-radius: 6px; background: #EEF1EC; border: 1px solid var(--rule); }
 .next .label { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-.next code { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; min-width: 0; }
+.next-text { grid-column: 1 / -1; grid-row: 2; margin: 0; overflow-wrap: anywhere; min-width: 0; line-height: 1.55; }
+.next-text code { font-size: 12px; padding: 0 3px; border-radius: 3px; background: #E2E6DF; }
 
 .btn { font: inherit; font-weight: 550; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
 .btn:hover { border-color: var(--muted); }
@@ -168,8 +174,9 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; }
   .rail-nav a[aria-current] { box-shadow: inset 0 -2px 0 var(--brass); border-radius: 6px 6px 0 0; }
   .beat { flex: none; padding: 6px 8px; margin-left: auto; }
   .ring { position: relative; padding-inline: 16px; }
-  .ring ul { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
-  .ring li { flex: none; }
+  .ring ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  .ring .key { height: 32px; max-width: 100%; }
+  .ring-name { font-size: 12px; overflow-wrap: anywhere; }
   .page { padding-inline: 16px; }
   .ring::before { left: 16px; right: 16px; }
 }
@@ -487,3 +494,7 @@ th[aria-sort="ascending"] .rule-sort-mark { border-top-color: transparent; borde
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 .needs-item .mono { overflow-wrap: anywhere; }
+
+.repeat { color: var(--muted); font-size: 12px; }
+.when .repeat, .repeat.tier { display: block; white-space: nowrap; }
+@media (max-width: 640px) { .narrow-hide { display: none; } }
