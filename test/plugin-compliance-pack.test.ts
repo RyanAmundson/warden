@@ -74,7 +74,7 @@ describe("plugin-compliance pack", () => {
     const guardrails = pack.practices.flatMap((p) => p.guardrails);
     expect(guardrails.map((g) => g.id)).toEqual([
       "warden-pq-sdk-1", "warden-pq-sdk-2", "warden-pq-sdk-3", "warden-pq-world-1", "warden-pq-world-2", "warden-pq-effects-1", "warden-pq-logs-1", "warden-pq-docs-1",
-      "warden-pq-interop-1", "warden-pq-interop-2", "warden-pq-interop-3", "warden-pq-interop-4", "warden-pq-interop-5", "warden-pq-interop-8", "warden-pq-interop-9", "warden-pq-interop-11", "warden-pq-interop-12",
+      "warden-pq-interop-1", "warden-pq-interop-2", "warden-pq-interop-3", "warden-pq-interop-4", "warden-pq-interop-5", "warden-pq-interop-8", "warden-pq-interop-9", "warden-pq-interop-11", "warden-pq-interop-12", "warden-pq-workspace-1",
     ]);
     expect(guardrails.every((g) => g.runs.length === 1 && g.runs[0] === "boundary")).toBe(true);
     expect(await runExamples(set)).toEqual([]);
@@ -201,7 +201,41 @@ describe("plugin-compliance pack", () => {
         "plugins/notes/plugin.ts:1 plugins/notes: contribution menu targets shell.menu@1; the SDK has no shell.* slots.",
         "plugins/notes/plugin.ts:1 plugins/notes: contribution own targets notes.panel@2, which the plugin neither declares nor accepts.",
       ],
+      "warden-pq-workspace-1": [],
     });
+  }, 120_000);
+
+  it("lists what each plugin adds against every plugin's slots and the host's, and records the row per plugin", async () => {
+    const roles = ["activity", "panel", "right-context-panel", "workspace-tab", "dialog", "overlay"];
+    const hostSlots = JSON.stringify([...roles.map((role) => ({ id: `shell.${role}`, purpose: "container" })), { id: "frame.panel@1", purpose: "container", presentation: "visual" }, { id: "host.page@1", purpose: "container", presentation: "management" }]);
+    await write("plugins/notes/sdk.js", "export const definePlugin = (value) => value;");
+    await write("plugins/notes/plugin.ts", definition({
+      id: "notes", version: "2.0.0",
+      parts: [{ id: "grouped", members: [{ slot: "shell.workspace-tab@1", contributionId: "grouped-tab" }] }],
+      features: [{
+        ownedSlots: [{ id: "notes.card@1", purpose: "container", presentation: "visual" }, { id: "notes.rule@1" }],
+        contributions: [
+          { id: "panel", slot: "frame.panel@1" }, { id: "page", slot: "host.page@1" }, { id: "tab", slot: "shell.workspace-tab@1" },
+          { id: "grouped-tab", slot: "shell.workspace-tab@1" }, { id: "named", slot: "tags.card@1" }, { id: "unknown", slot: "other.thing@1" },
+        ],
+        automations: [{ id: "sweep", activation: "automatic" }, { id: "nightly", activation: "scheduled" }],
+        services: [{ id: "notes.list", version: 1, side: "main", methods: {} }],
+      }],
+    }));
+    await write("plugins/tags/plugin.ts", "export const tags = { manifest: { id: \"tags\", features: [{ ownedSlots: [{ id: \"tags.card@1\", purpose: \"container\" }], contributions: [{ id: \"note\", slot: \"notes.card@1\" }, { id: \"rule\", slot: \"notes.rule@1\" }] }] }, main: () => 1 };\n");
+    await write("plugins/tags/plugin.json", JSON.stringify({ id: "tags", panelIds: ["tags"], contributes: [{ id: "opener", slot: "frame.panel@1", data: { panel: "tags" } }, { id: "shown", slot: "frame.panel@1", visibility: { label: "Shown" } }] }));
+    const { set, guardrails } = await load(`{ plugins: ["plugins/*"], hostSlots: ${hostSlots} }`);
+    const rule = guardrails.find(({ id }) => id === "warden-pq-workspace-1")!;
+    for (const [path, content] of Object.entries(adapters.get("module")!.emit([rule], set))) await write(path, content);
+    const [result] = await runGuardrails(set, [rule], written, { root, generatedDir: join(root, ".warden/generated") });
+    expect(result?.violations.map((v) => `${v.file}:${v.line} ${v.message}`)).toEqual([
+      "plugins/notes/plugin.ts:1 plugins/notes: contribution 'tab' on 'shell.workspace-tab@1' has no Show switch.",
+      "plugins/notes/plugin.ts:1 plugins/notes: automation 'nightly' has no switch and is not user-started.",
+    ]);
+    expect(result?.inputs?.validation.filter(({ check }) => check === "Adds to workspace")).toEqual([
+      { path: "plugins/notes/plugin.ts", check: "Adds to workspace", outcome: "failed", detail: "Not judged: 1 contribution on 'other.thing@1', whose owner declares no presentation; 1 services" },
+      { path: "plugins/tags/plugin.ts", check: "Adds to workspace", outcome: "passed", detail: "Not judged: 1 contribution on 'notes.rule@1', whose owner declares no presentation" },
+    ]);
   }, 120_000);
 
   it("fails every manifest row of a plugin whose plugin.ts does not load, naming the load error", async () => {

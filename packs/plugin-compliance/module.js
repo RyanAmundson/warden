@@ -245,6 +245,104 @@ const contributions = ({ manifest, features, at }) => {
   });
 };
 
+// PQ-workspace.1, ported from Context Manager's `workspace.addsListed` (addsToWorkspaceGaps in
+// [services]/plugin-service/compliance/main/checks/addsToWorkspace.ts, and the Registry Service rules
+// it calls in contributions/contribution-part-admission.ts). Everything a plugin adds is listed under
+// Settings > Plugins > Adds to workspace with its own switch, or the row says why it has none.
+// It compares each plugin with the slots every plugin and `hostSlots` declare, so it loads every plugin first.
+const RENDERER_ROLES = ["activity", "panel", "right-context-panel", "workspace-tab", "dialog", "overlay"];
+const unversioned = (id) => (id.includes("@") ? id.slice(0, id.lastIndexOf("@")) : id);
+const slotIsPart = (slot) => {
+  const presentation = slot.purpose === "effect" ? "nonvisual" : slot.presentation ?? (slot.purpose === "container" ? "visual" : "nonvisual");
+  return presentation === "visual" || presentation === "mixed";
+};
+// The namespaces whose `.activity` slot comes with a slot for every other renderer role, among one owner's slots.
+const rendererLayouts = (slots) => slots.flatMap((slot) => {
+  if (!slot.id.endsWith(".activity")) return [];
+  const namespace = slot.id.slice(0, -".activity".length);
+  return RENDERER_ROLES.every((role) => slots.some((s) => s.id === `${namespace}.${role}`)) ? [namespace] : [];
+});
+const namesPanel = (data, panels) => typeof data?.panel === "string" && panels.has(data.panel);
+const switchedPanelIds = (data) => new Set([...(data?.panelIds ?? []),
+  ...(data?.contributes ?? []).flatMap((entry) => (typeof entry.visibility?.legacy?.panelId === "string" ? [entry.visibility.legacy.panelId] : []))]);
+// Whether an SDK entry gets a Show switch of its own (sdkEntryOwnVisibility).
+const sdkOwnSwitch = (entry, layout, slot, panels) => {
+  if (layout !== undefined && (entry.slot === `${layout}.notice-related@1` || entry.slot === `${layout}.workspace-tab@1`)) return false;
+  if (entry.slot.endsWith(".notice-related@1")) return true;
+  if (entry.slot.endsWith(".workspace-tab@1") && typeof entry.data?.viewId === "string" && typeof entry.data?.label === "string") return true;
+  return slot !== undefined && slotIsPart(slot) && !namesPanel(entry.data, panels);
+};
+
+const addsListed = (input) => {
+  const { read, settings, recordValidation } = input;
+  const owners = plugins(input).map((p) => {
+    const entry = p.has.has("plugin.ts") ? p.path("plugin.ts") : p.path("plugin.json");
+    const at = (message, doThis) => ({ file: entry, line: 1, message: `${p.folder}: ${message}`, doThis });
+    let data;
+    let manifest;
+    try {
+      if (p.has.has("plugin.json")) data = JSON.parse(read(p.path("plugin.json")));
+    } catch (cause) {
+      return { p, problem: at(`plugin.json does not parse, so what it adds cannot be checked: ${cause.message}`, `Fix the JSON in ${p.path("plugin.json")}.`) };
+    }
+    if (p.has.has("plugin.ts")) {
+      try {
+        manifest = definitionOf(input.load(entry))?.manifest;
+      } catch (cause) {
+        return { p, problem: at(`plugin.ts does not load, so what it adds cannot be checked: ${cause.message}`, `Make ${entry} load with Node: install the project's dependencies and fix the error.`) };
+      }
+    }
+    return { p, entry, at, data, manifest };
+  });
+  const judged = owners.filter((o) => o.problem === undefined && (o.data !== undefined || o.manifest !== undefined));
+  const features = (manifest) => manifest?.features ?? [];
+  // The first declaration of a slot id wins, as in the renderer catalog. SDK slots count only with a purpose or presentation.
+  const slots = new Map();
+  for (const slot of [...settings.hostSlots, ...judged.flatMap((o) => o.data?.slots ?? []),
+    ...judged.flatMap((o) => features(o.manifest).flatMap((f) => f.ownedSlots ?? [])).filter((s) => s.purpose !== undefined || s.presentation !== undefined)]) {
+    if (!slots.has(unversioned(slot.id))) slots.set(unversioned(slot.id), slot);
+  }
+  const layouts = [...rendererLayouts(settings.hostSlots), ...judged.flatMap((o) => rendererLayouts(o.data?.slots ?? []))];
+  const layout = layouts.length === 1 ? layouts[0] : undefined;
+  return [...owners.filter((o) => o.problem !== undefined).map((o) => o.problem), ...judged.flatMap(({ entry, at, data, manifest }) => {
+    const all = features(manifest);
+    const key = (slot, id) => `${slot}\0${id}`;
+    const grouped = new Set([...(data?.contributionParts ?? []), ...(manifest?.parts ?? [])]
+      .flatMap((part) => (part.members ?? []).filter((m) => "slot" in m)).map((m) => key(m.slot, m.contributionId)));
+    const declared = new Map((data?.contributes ?? []).map((e) => [key(e.slot, e.id), e]));
+    const panels = switchedPanelIds(data);
+    const gaps = [];
+    const unknown = new Map();
+    const seen = new Set();
+    for (const { id, slot: ref, data: entryData } of [...(data?.contributes ?? []), ...all.flatMap((f) => f.contributions ?? [])]) {
+      const k = key(ref, id);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (grouped.has(k) || declared.get(k)?.visibility) continue;
+      const slot = slots.get(unversioned(ref));
+      if (!slot) unknown.set(ref, (unknown.get(ref) ?? 0) + 1);
+      else if (slotIsPart(slot) && !declared.has(k) && !namesPanel(entryData, panels) && !sdkOwnSwitch({ id, slot: ref, data: entryData }, layout, slot, panels)) {
+        gaps.push(at(`contribution '${id}' on '${ref}' has no Show switch.`, `Name contribution '${id}' in a part, or declare it in plugin.json with visibility.`));
+      }
+    }
+    for (const automation of all.flatMap((f) => f.automations ?? [])) {
+      if (automation.activation !== undefined && automation.activation !== "automatic" && automation.activation !== "user-started") {
+        gaps.push(at(`automation '${automation.id}' has no switch and is not user-started.`, `Make automation '${automation.id}' automatic or user-started.`));
+      }
+    }
+    const providedInPart = new Set((manifest?.parts ?? []).flatMap((part) => (part.members ?? []).flatMap((m) => ("contract" in m ? [m.contributionId] : []))));
+    const count = (n, what) => (n ? [`${n} ${what}`] : []);
+    const notCovered = [
+      ...[...unknown].map(([ref, n]) => `${n} contribution${n === 1 ? "" : "s"} on '${ref}', whose owner declares no presentation`),
+      ...count(all.flatMap((f) => f.services ?? []).length, "services"),
+      ...count(all.flatMap((f) => f.cliCommands ?? []).length, "CLI commands"),
+      ...count(all.flatMap((f) => f.provides ?? []).filter((row) => !providedInPart.has(row.id)).length, "provides rows outside a part"),
+    ];
+    recordValidation?.({ path: entry, check: "Adds to workspace", outcome: gaps.length ? "failed" : "passed", ...(notCovered.length ? { detail: `Not judged: ${notCovered.join("; ")}` } : {}) });
+    return gaps;
+  })];
+};
+
 export default {
   documents,
   namespaced: byManifest(namespaced),
@@ -256,4 +354,5 @@ export default {
   documented: byManifest(documented),
   recorded: byManifest(recorded),
   contributions: byManifest(contributions),
+  "adds-listed": addsListed,
 };

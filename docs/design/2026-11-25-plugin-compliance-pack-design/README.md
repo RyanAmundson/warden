@@ -71,6 +71,7 @@ packs:
       nonProduction: []                # regexes added to the pack's test, story, and fixture patterns
       skipFolders: []                  # folder names skipped, added to node_modules, dist, coverage
       contractLock: contracts.lock.json  # PQ-interop.11's record, inside each plugin folder
+      hostSlots: []                    # PQ-workspace.1: the host's slot declarations, { id, purpose, presentation }
 ```
 
 `plugins` and `sharedCode` are folder paths, not globs, because bracketed
@@ -86,7 +87,7 @@ import aliases, its plugin package prefix, its legacy bridges, its extra world
 modules, its command-line folders, its story file patterns, and its archive
 folders are settings too.
 
-### The 17 rows
+### The 18 rows
 
 Seven rows are decided from the plugin's source files. They run as `fs:`
 Guardrails and parse each file with the TypeScript parser that the adapter
@@ -103,7 +104,7 @@ line, which lets Warden's baseline hold it.
 | PQ-effects.1 | `warden-pq-effects-1` | `fs:plugin-compliance/git-writes` | git write strings and `('git', [verb, ...])` calls |
 | PQ-logs.1 | `warden-pq-logs-1` | `fs:plugin-compliance/console` | `console.*` outside `consoleFolders` |
 
-Ten rows are decided from the manifest. An SDK manifest is composed from
+Eleven rows are decided from the manifest. An SDK manifest is composed from
 features when `plugin.ts` runs, so no parser can read it. These rows run as
 `module:` Guardrails: the check calls `load("<plugin>/plugin.ts")` and gets
 the exports as data.
@@ -120,6 +121,16 @@ the exports as data.
 | PQ-interop.9 | `warden-pq-interop-9` | `module:plugin-compliance/documented` | `CONTRACT.md`; test files for `[contract:<id>]` |
 | PQ-interop.11 | `warden-pq-interop-11` | `module:plugin-compliance/recorded` | the plugin's `contractLock` file |
 | PQ-interop.12 | `warden-pq-interop-12` | `module:plugin-compliance/contributions` | — |
+| PQ-workspace.1 | `warden-pq-workspace-1` | `module:plugin-compliance/adds-listed` | every plugin's `plugin.json` and manifest slots; `hostSlots` |
+
+PQ-workspace.1 ports Context Manager's `workspace.addsListed` catalog check:
+each slot contribution needs a part, a `plugin.json` `visibility`, or a slot
+whose declaration gives it a default Show switch, and each automation must be
+automatic or user-started. It loads every configured plugin first, because a
+contribution's slot may belong to another plugin or to the host. It records one
+`Adds to workspace` validation per plugin, and names in its detail what it
+cannot judge yet: contributions on slots with no declared presentation,
+services, CLI commands, and `provides` rows outside a part.
 
 A plugin with no `plugin.ts` skips manifest inspection but still gets checked for missing documents; PQ-sdk.1 reports
 the missing declaration. A `plugin.ts` that does not load fails each manifest

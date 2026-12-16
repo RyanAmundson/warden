@@ -456,7 +456,7 @@ Run `warden audit-packs --base <ref>` to check all enabled packs in one Warden p
 ## Check plugin compliance
 
 The `plugin-compliance` pack checks plugins built on the plugin SDK's
-`definePlugin` against 17 rows: 8 from the plugin's source files and 9 from
+`definePlugin` against 18 rows: 8 from the plugin's source files and 10 from
 the manifest its `plugin.ts` exports. Every row runs at the boundary tier
 only, so no hook runs it. Install the project's dependencies, then run:
 

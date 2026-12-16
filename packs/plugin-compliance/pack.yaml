@@ -61,6 +61,18 @@ settings:
       type: string
       pattern: '^[A-Za-z0-9_.-]+$'
       default: contracts.lock.json
+    hostSlots:
+      description: Slot declarations the host provides and no plugin folder holds, each an id with its purpose and presentation, so PQ-workspace.1 can classify contributions to them. The first declaration of an id wins, and these come first.
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [id]
+        properties:
+          id: { type: string, minLength: 1 }
+          purpose: { type: string, minLength: 1 }
+          presentation: { type: string, minLength: 1 }
+      default: []
 practices:
   - id: pq-sdk-1
     statement: "The plugin declares itself once, in plugin.ts with definePlugin, and no plugin.json copies the declaration."
@@ -539,4 +551,32 @@ practices:
               manifest: {"id": "p", "name": "P", "version": "1.0.0", "features": [{"contributions": [{"id": "menu", "slot": "other.menu@1"}]}]},
               main: () => import("./main.js"),
             });
+  - id: pq-workspace-1
+    statement: "Every UI part and automation the plugin adds is listed under Adds to workspace with its own switch, or the row states why it has none."
+    terms: [plugin-compliance/plugin]
+    paths: ["**/*"]
+    conflictsWith: []
+    guardrails:
+      - id: warden-pq-workspace-1
+        kind: lint
+        runs: [boundary]
+        budgetMs: 120000
+        version: 1
+        implementation: "module:plugin-compliance/adds-listed"
+        needs:
+          - file: "{plugins}/plugin.ts"
+        mustFail:
+          "plugin/plugin.ts": |
+            const definePlugin = <T,>(definition: T): T => definition;
+            export const plugin = definePlugin({
+              manifest: {"id": "p", "name": "P", "version": "1.0.0", "features": [{"automations": [{"id": "sweep", "activation": "scheduled"}]}]},
+              main: () => import("./main.js"),
+            });
 
+        mustPass:
+          "plugin/plugin.ts": |
+            const definePlugin = <T,>(definition: T): T => definition;
+            export const plugin = definePlugin({
+              manifest: {"id": "p", "name": "P", "version": "1.0.0", "features": [{"ownedSlots": [{"id": "p.card@1", "purpose": "container", "presentation": "visual"}], "contributions": [{"id": "card", "slot": "p.card@1"}], "automations": [{"id": "sweep", "activation": "automatic"}]}]},
+              main: () => import("./main.js"),
+            });
