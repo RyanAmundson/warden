@@ -2,6 +2,7 @@ import { useState } from "react";
 import { h } from "../h.js";
 import { outcome } from "../../run-outcome.js";
 import { displayTime, trigger } from "../../dashboard-format.js";
+import { BLADE, BLADE_LENGTH, BOWS } from "./art.js";
 
 export const TEETH = 16;
 
@@ -9,7 +10,6 @@ const CAPS = ["#C2378B", "#2F6FD6", "#F0B323", "#6A3FB5", "#1A8F86"];
 
 const PITCH = 11;
 const BLADE_X = 46;
-const BLADE_TOP = 10;
 const BLADE_BOTTOM = 32;
 
 const UNKNOWN_CAP = "#A9AFAE";
@@ -41,13 +41,12 @@ const Tooth = ({ run, slot, fresh }) => {
 const bladeEnd = (count) => BLADE_X + 8 + Math.max(count, 3) * PITCH;
 
 const Blade = ({ count }) => {
-  const end = bladeEnd(count);
-  return h("path", { className: "blade", d: `M${BLADE_X} ${BLADE_TOP} H${end} L${end + 10} ${(BLADE_TOP + BLADE_BOTTOM) / 2} L${end} ${BLADE_BOTTOM} H${BLADE_X} Z` });
+  const tip = bladeEnd(count) + 10;
+  return h("svg", { className: "blade", x: BLADE_X, y: 0, width: tip + 2 - BLADE_X, height: 42 },
+    h("image", { href: BLADE, x: tip - BLADE_LENGTH - BLADE_X, y: 0, width: BLADE_LENGTH, height: 42 }));
 };
 
-const Bow = ({ color }) => h("g", { className: "bow" },
-  h("rect", { x: 1, y: 3, width: 44, height: 36, rx: 11, fill: color }),
-  h("circle", { cx: 14, cy: 21, r: 5, className: "bow-hole" }));
+const Bow = ({ color }) => h("image", { className: "bow", href: BOWS[color] ?? BOWS[UNKNOWN_CAP], x: 0, y: 0, width: 50, height: 42 });
 
 export const useMountedAt = () => useState(() => Date.now())[0];
 

@@ -19,7 +19,6 @@ colors:
   link: "#135C45"
   brass: "#C29A3F"
   brass-edge: "#8A6820"
-  brass-lit: "#D3AE58"
   brass-wash: "#EFE3C2"
   nickel: "#A9AFAE"
   signal: "#E2412A"
@@ -196,7 +195,7 @@ A cool nickel-and-enamel workshop palette with brass for the keys, one signal or
 - **Key-Machine Enamel** (`enamel`): the rail background, the primary button, the selected segment, the checked toggle, the active tab underline, and the determinism bar segment. It is the house colour and the frame around everything. Its two steps, **Enamel Hover** (`enamel-hover`) and **Enamel Current** (`enamel-current`), are rail hover and rail current-page fills; **Enamel Ink** (`enamel-ink`) and **Enamel Muted** (`enamel-muted`) are the rail's text and its quiet labels.
 
 ### Secondary
-- **Key Brass** (`brass`): the blade of every key, the brand mark, the current-page bar in the rail, focus outlines, and the judged bar segment. **Brass Edge** (`brass-edge`) strokes blades and hangs the tag string. **Brass Lit** (`brass-lit`) is the blade fill when its key or project row is hovered. **Brass Wash** (`brass-wash`) highlights the current row and a linked catalog or pack entry.
+- **Key Brass** (`brass`): the blade of every key, the brand mark, the current-page bar in the rail, focus outlines, and the judged bar segment. **Brass Edge** (`brass-edge`) hangs the tag string. A hovered key or project row brightens its rendered blade by 10%. **Brass Wash** (`brass-wash`) highlights the current row and a linked catalog or pack entry.
 - **Nickel** (`nickel`): the ring line, the key loops, a no-result tooth, the unknown-project cap, and the probed bar segment.
 
 ### Tertiary
@@ -250,7 +249,7 @@ On the overview, live activity and Needs you sit side by side at 1.75 to 1 above
 The system is flat and tonal. Depth comes from three planes of neutral (ground, ring band, bench surface), 1 px Line borders on panels and controls, and 1 px Rule dividers between rows. The ring band reads as a shelf because it is darker than the ground and carries a bottom border, not because it casts a shadow.
 
 ### Shadow Vocabulary
-- **Tag hang** (`filter: drop-shadow(0 1px 1px #0000002E)`): the key tag only, so it hangs in front of the key.
+- **Hang** (`filter: drop-shadow(0 1px 1px #0000002E)`): keys and the key tag, the objects that hang from the ring.
 - **Pending bar lift** (`box-shadow: 0 -4px 12px #16201C14`): the sticky unsaved-changes pack bar, so it reads above scrolled content.
 - **Toggle knob** (`box-shadow: 0 1px 2px #16201C33`): the switch knob.
 - **Inset markers** (`box-shadow: inset 2px 0 0` and `inset 0 -3px 0` in brass): current-item bars in the rail and the checkout list. These are lines, not elevation.
@@ -296,7 +295,7 @@ Soft, machined corners in a small graduated set: 3 px on caps, chips, and inline
 Every finding ends in a next action: a Next Wash box with a 6 px radius, an uppercase "Next action" label, the text with commands and paths set in mono, and a quiet Copy button. A detected command stays whole as one code span.
 
 ### The Key (signature)
-- **Construction:** an SVG with a rounded bow in the project's cap colour, a brass blade, and one notch per run for the last 16 runs, newest at the bow.
+- **Construction:** an SVG that places Blender renders of the bow (enamel in the project's cap colour, set in a brass bezel with a collar) and the brushed brass blade, then cuts one SVG notch per run for the last 16 runs, newest at the bow. The ring's rod and each key's link are Blender renders too. `scripts/render-keys.py` renders all of them into `web/app/views/art.js`; re-run it after changing a cap colour or the brass.
 - **Tooth depth by outcome:** no result 0 (a 2 px nub filled Nickel), pass or no changes 1, findings or failure 2, error 3, open alert or tamper 4. Each step cuts 5 px deeper. Depths 3 and 4 fill Notch Alarm.
 - **Sizes:** 58 px tall on the ring, 30 px on the compact ring, 32 px on the phone ring, 34 px in the project list, 64 px on the project page plate.
 - **Hover:** the blade lights to Brass Lit and the name underlines.

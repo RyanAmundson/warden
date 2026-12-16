@@ -70,11 +70,11 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .main { min-width: 0; display: flex; flex-direction: column; }
 
 .ring { position: sticky; top: 0; z-index: 2; background: var(--band); border-bottom: 1px solid var(--line); padding: 18px 32px 14px; }
-.ring::before { content: ""; position: absolute; left: 32px; right: 32px; top: 18px; height: 3px; border-radius: 2px; background: var(--nickel); }
+.ring::before { content: ""; position: absolute; left: 32px; right: 32px; top: 17px; height: 4px; background: var(--rod) 0 0 / auto 100% repeat-x; }
 .ring ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 28px; }
 .ring-key { position: relative; display: grid; grid-template-columns: auto auto; align-items: end; column-gap: 8px; padding-top: 10px; text-decoration: none; color: var(--ink); border-radius: 8px; }
-.ring-key::before { content: ""; position: absolute; left: 13px; top: -1px; width: 8px; height: 18px; border: 2px solid var(--nickel); border-bottom: 0; border-radius: 5px 5px 0 0; }
-.ring-key:hover .blade { fill: #D3AE58; }
+.ring-key::before { content: ""; position: absolute; left: 11px; top: -3px; width: 12px; height: 20px; background: var(--link) center / 100% 100% no-repeat; }
+.ring-key:hover .blade, .project-row:hover .blade { filter: brightness(1.1); }
 .ring-key:hover .ring-name { color: var(--enamel); text-decoration: underline; }
 .ring-name { grid-column: 1; font-weight: 600; padding-left: 2px; }
 .ring .key { grid-column: 1 / span 2; height: 58px; width: auto; }
@@ -84,8 +84,8 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .ring-compact .ring-name { font-size: 12px; }
 
 .key { overflow: visible; }
-.blade { fill: var(--brass); stroke: var(--brass-edge); stroke-width: 1; transition: fill .2s var(--ease); }
-.bow-hole { fill: var(--band); }
+.key { filter: drop-shadow(0 1px 1px #0000002E); }
+.blade { transition: filter .2s var(--ease); }
 .tooth { transition: transform .6s var(--ease); }
 .tooth polygon { fill: var(--band); transform-box: fill-box; transform-origin: 50% 100%; }
 .tooth.fresh polygon { animation: cut .7s var(--ease) both; }
@@ -194,7 +194,7 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .big-key { padding: 10px 14px; border-radius: 10px; background: var(--band); }
 .big-key { max-width: 100%; }
 .big-key .key { height: 64px; width: auto; max-width: 100%; }
-.big-key .bow-hole, .big-key .tooth polygon { fill: var(--band); }
+.big-key .tooth polygon { fill: var(--band); }
 
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs a { padding: 8px 12px; color: var(--muted); text-decoration: none; font-weight: 550; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -263,9 +263,8 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .project-row { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; align-items: center; gap: 8px 20px; padding: 10px 16px; color: var(--ink); text-decoration: none; transition: background-color .2s var(--ease); }
 .project-row:hover { background: #ECEEE9; color: var(--ink); }
 .project-row:hover strong { color: var(--enamel); text-decoration: underline; }
-.project-row:hover .blade { fill: #D3AE58; }
 .project-row .key { height: 34px; width: auto; max-width: 220px; justify-self: start; }
-.project-row .bow-hole, .project-row .tooth polygon { fill: var(--surface); }
+.project-row .tooth polygon { fill: var(--surface); }
 .project-row .tooth.depth-3 polygon, .project-row .tooth.depth-4 polygon { fill: #F0C9C0; }
 .project-row-name { display: grid; gap: 2px; min-width: 0; }
 .project-row-name strong { font-size: 14px; overflow-wrap: anywhere; }

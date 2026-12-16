@@ -4,6 +4,7 @@ import { useSignal } from "../bridges/use-signal.js";
 import { arrivals } from "../store/live.js";
 import { Link } from "./common.js";
 import { Key, TEETH, capColor, useMountedAt } from "./key.js";
+import { LINK, ROD } from "./art.js";
 import { notPassing } from "../../run-outcome.js";
 import { plural } from "../../dashboard-format.js";
 
@@ -45,7 +46,7 @@ export const Ring = ({ compact }) => {
   const projects = directory.data?.projects ?? [];
   if (projects.length === 0) return null;
   const names = projectNames(projects);
-  return h("nav", { className: `ring${compact ? " ring-compact" : ""}`, "aria-label": "Project keys" },
+  return h("nav", { className: `ring${compact ? " ring-compact" : ""}`, "aria-label": "Project keys", style: { "--rod": `url(${ROD})`, "--link": `url(${LINK})` } },
     h("ul", null, ringOrder(projects).map((entry) => h("li", { key: entry.project },
       h(RingKey, { entry, color: capColor(entry.project, names), compact })))));
 };
