@@ -64,6 +64,10 @@ export function plugins({ files, read, ts, settings }) {
   });
 }
 
+// The definePlugin result among plugin.ts's exports: an object with a manifest and a main function.
+export const definitionOf = (exported) => Object.values(exported).find((value) => typeof value === "object" && value !== null
+  && typeof value.manifest === "object" && value.manifest !== null && typeof value.main?.$function === "string");
+
 export const lineOf = (file, node) => file.source.getLineAndCharacterOfPosition(node.getStart(file.source)).line + 1;
 
 const onlyTypes = (list) => list.elements.length > 0 && list.elements.every((element) => element.isTypeOnly);
