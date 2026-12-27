@@ -1,0 +1,17 @@
+id: resource-discipline
+layer: 23
+terms:
+  - id: resource-discipline
+    definition: Keeping local checks and test applications proportional to their work while sessions share a machine.
+    bans: []
+practices: []
+capabilities:
+  - id: inspect-local-resources
+    kind: tool
+    serves: resource-discipline
+    purpose: Identify broad or overlapping checks, parallel test apps, missing working directories and memory pressure.
+    when: The local daemon samples selected projects on macOS.
+    upholds: []
+    replaces: []
+    commands:
+      - warden resources --help

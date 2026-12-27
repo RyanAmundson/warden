@@ -7,6 +7,7 @@ import { RecordError } from "../records/load.js";
 import { HEARTBEAT_MS, readHeartbeat } from "../runner/daemon-state.js";
 import { startWatching } from "../runner/daemon.js";
 import { wardenHome } from "../runner/evidence.js";
+import { resourceMonitor } from "./resource-discipline.js";
 import { route } from "./daemon-api.js";
 import { dashboardEvidence, projectsOf } from "./daemon-projects.js";
 import { sendError, sendJson } from "./daemon-http.js";
@@ -124,9 +125,12 @@ export async function serve(wardenRoot, port, opts = {}) {
         throw cause;
     });
     running = daemon;
+    const resources = resourceMonitor(daemon, wardenRoot, () => projectsOf(daemon), (project) => send("alerts", { project }));
+    resources.tick(0);
     for (const { project } of projectsOf(daemon))
         evidence.track(project, true);
-    const beat = clockTicks(opts.intervalMs ?? HEARTBEAT_MS).subscribe(() => {
+    const beat = clockTicks(opts.intervalMs ?? HEARTBEAT_MS).subscribe((tick) => {
+        resources.tick((tick + 1) * (opts.intervalMs ?? HEARTBEAT_MS));
         void readHeartbeat().then((beat) => send("heartbeat", beat ?? null)).catch((cause) => process.stderr.write(`${String(cause)}\n`));
     });
     return {
@@ -135,6 +139,7 @@ export async function serve(wardenRoot, port, opts = {}) {
         port: bound,
         close: async () => {
             const closed = closeServer(server);
+            resources.close();
             beat.unsubscribe();
             for (const res of clients)
                 res.end();

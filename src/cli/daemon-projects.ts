@@ -6,6 +6,7 @@ import { UNWIRED } from "../runner/daemon-alerts.js";
 import { type AuditOnlyProject, type Detection } from "../runner/daemon-state.js";
 import { type Daemon } from "../runner/daemon-runtime.js";
 import { type Evidence } from "../runner/evidence.js";
+import { resourceAlerts } from "./resource-discipline.js";
 import { runStatus } from "./daemon-runs.js";
 import { HttpError } from "./daemon-http.js";
 import { PackSettingsError } from "./pack-settings.js";
@@ -174,7 +175,7 @@ const mainRunsOf = (p: ProjectEntry, runs: Evidence[]): Evidence[] => p.auditOnl
   : runs.filter((run) => run.trigger === "main audit" && run.report === undefined);
 
 const projectAlertSummary = (daemon: Daemon, p: ProjectEntry) => ({
-  openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, 0),
+  openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, resourceAlerts(daemon, p.project).length),
   unwired: [...new Map(openAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
 });
 

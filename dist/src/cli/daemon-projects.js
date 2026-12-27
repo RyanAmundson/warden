@@ -3,6 +3,7 @@ import { fileStatus } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { dirname, join } from "node:path";
 import { UNWIRED } from "../runner/daemon-alerts.js";
+import { resourceAlerts } from "./resource-discipline.js";
 import { runStatus } from "./daemon-runs.js";
 import { HttpError } from "./daemon-http.js";
 import { PackSettingsError } from "./pack-settings.js";
@@ -148,7 +149,7 @@ const mainRunsOf = (p, runs) => p.auditOnly === undefined
     ? runs.filter((run) => run.trigger === "main audit" && run.root !== undefined && p.roots.includes(run.root))
     : runs.filter((run) => run.trigger === "main audit" && run.report === undefined);
 const projectAlertSummary = (daemon, p) => ({
-    openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, 0),
+    openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, resourceAlerts(daemon, p.project).length),
     unwired: [...new Map(openAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
 });
 const historySummary = (p, runs) => {

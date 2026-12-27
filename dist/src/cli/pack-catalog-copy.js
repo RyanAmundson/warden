@@ -15,6 +15,7 @@ export const packDescriptions = {
     "plugin-compliance": { name: "Plugin SDK Boundaries and Published Contracts", description: "Checks plugin declarations, SDK-only access, isolation, versioned services and slots, and required contract tests and docs." },
     principles: { name: "Code Size, Complexity, and Duplication", description: "Checks function and file size, nesting, unused code and exports, duplicate blocks, and duplicate export names." },
     proofs: { name: "Lean Proofs and Implementation Conformance", description: "Checks Lean proofs and compares implementation results with the proved model on generated inputs." },
+    "resource-discipline": { name: "Resource Discipline", description: "Reports broad TypeScript checks, concurrent test apps, overlapping work, removed checkouts and memory pressure on selected Macs." },
     review: { name: "Change Review and Regression Evidence", description: "Checks that new tests pass on the change and fail on its base, and generates a skill for independent requirements review." },
     "rxjs-declarative": { name: "RxJS State and Subscription Rules", description: "Checks that changing state uses observables, subjects stay private, and subscriptions are managed and composed." },
     signals: { name: "Signal-based State", description: "Checks that code under the signal-based state policy avoids RxJS subject imports." },

@@ -26,6 +26,21 @@ function toViewModel(model: Awaited<ReturnType<typeof loadView>>): ViewModel {
 }
 
 function serviceCommands(program: Command, entry: string): void {
+  program.command("resources")
+    .description("show current Resource Discipline findings from the local daemon")
+    .option("--json", "include the measured processes and their owners")
+    .option("--port <n>", "local daemon port", String(DEFAULT_PORT))
+    .action(async (options: { port: string; json?: boolean }) => {
+      const { firstValueFrom } = await import("rxjs");
+      const { readResources } = await import("./sources/resource-sample.js");
+      const { resourceText } = await import("./resource-discipline.js");
+      try {
+        const report = await firstValueFrom(readResources(portOf("resources", options.port, 1)));
+        process.stdout.write(options.json ? JSON.stringify(report) + "\n" : resourceText(report));
+      } catch {
+        process.stdout.write(options.json ? '{"status":"unavailable"}\n' : "Resource report unavailable. Check the daemon and port.\n");
+      }
+    });
   program
     .command("daemon [action]")
     .description("run the per-machine daemon that watches .warden projects and serves the local API; install or uninstall it as a launchd agent")

@@ -1,3 +1,4 @@
+import { resourceAlerts, resourceReport } from "./resource-discipline.js";
 import { wardenVersion } from "../compiler/compile.js";
 import { HEARTBEAT_MS, STALE_MS, heartbeatFile, readHeartbeat } from "../runner/daemon-state.js";
 import { enrollmentPolicyDir } from "../runner/enrollment-record.js";
@@ -25,7 +26,7 @@ const pick = ({ url, projects }) => {
 };
 const health = async ({ daemon, wardenRoot, projects }) => {
     const beat = await readHeartbeat();
-    return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: openAlerts(daemon).length };
+    return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: openAlerts(daemon).length + resourceAlerts(daemon).length };
 };
 const projectsRoute = (api) => {
     const { daemon, projects, url, evidence } = api;
@@ -171,7 +172,7 @@ const latestMatching = (runs, predicate) => {
 const projectAlerts = (api) => {
     const { daemon } = api;
     const { project } = pick(api);
-    return { alerts: openAlerts(daemon, project) };
+    return { alerts: [...openAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
 };
 const cachedFailures = new WeakMap();
 const failuresOf = (events, roots, runs) => {
@@ -188,7 +189,7 @@ const failuresRoute = (api) => {
     const { daemon } = api;
     const { project, roots, auditOnly } = entry;
     const { events, runs } = api.evidence.forProject(entry);
-    return { project, ...failuresOf(events, auditOnly === undefined ? roots : [auditOnly.root], runs), alerts: openAlerts(daemon, project) };
+    return { project, ...failuresOf(events, auditOnly === undefined ? roots : [auditOnly.root], runs), alerts: [...openAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
 };
 const checkout = async (api) => {
     const entry = pick(api);
@@ -264,6 +265,7 @@ const tamper = (api) => {
     return { open, recent: recent.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50) };
 };
 const routes = {
+    "/api/resources": ({ daemon }) => resourceReport(daemon),
     "/api/health": health,
     "/api/pack-activation": ({ daemon, wardenRoot, url }) => packActivation(signingEntry(daemon, url), wardenRoot),
     "/api/enrollment-signing": ({ daemon, wardenRoot, url }) => enrollmentReview(signingEntry(daemon, url), wardenRoot),
