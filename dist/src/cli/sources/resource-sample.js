@@ -7,7 +7,7 @@ export function sampleResources(python, root, roots) {
             if (error)
                 return subscriber.error(new Error("Resource sampling failed. Check macOS, the Python path and psutil."));
             try {
-                subscriber.next(JSON.parse(stdout));
+                subscriber.next({ ...JSON.parse(stdout), at: new Date().toISOString() });
                 subscriber.complete();
             }
             catch (cause) {

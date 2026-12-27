@@ -4,9 +4,8 @@ import type { Daemon } from "../runner/daemon-runtime.js";
 import { wardenHome } from "../runner/evidence.js";
 import { optionalRecordText } from "../runner/sources/record-files.js";
 import type { ProjectEntry } from "./daemon-projects.js";
-import { sampleResources, type Sample } from "./sources/resource-sample.js";
+import { sampleResources, type Report } from "./sources/resource-sample.js";
 
-type Report = Partial<Sample> & { status: string; at?: string; projects?: string[] };
 const reports = new WeakMap<Daemon, Report>();
 export const resourceReport = (daemon: Daemon): Report => reports.get(daemon) ?? { status: "disabled" };
 export const resourceAlerts = (daemon: Daemon, project?: string) =>
@@ -44,7 +43,7 @@ export function resourceMonitor(daemon: Daemon, root: string, entries: () => Pro
       const roots = selectedRoots(entries(), projects, daemon.watchSettings.paused);
       if (!Object.keys(roots).length) return of({ status: "No selected project is active" });
       return sampleResources(python, root, roots).pipe(map((sample) =>
-        ({ ...sample, status: "active", at: new Date().toISOString(), projects: [...new Set(Object.values(roots))] })));
+        ({ ...sample, status: "active", projects: [...new Set(Object.values(roots))] })));
     })).subscribe({
       next: publish,
       error: () => {

@@ -43,7 +43,7 @@ export function resourceMonitor(daemon, root, entries, notify) {
             const roots = selectedRoots(entries(), projects, daemon.watchSettings.paused);
             if (!Object.keys(roots).length)
                 return of({ status: "No selected project is active" });
-            return sampleResources(python, root, roots).pipe(map((sample) => ({ ...sample, status: "active", at: new Date().toISOString(), projects: [...new Set(Object.values(roots))] })));
+            return sampleResources(python, root, roots).pipe(map((sample) => ({ ...sample, status: "active", projects: [...new Set(Object.values(roots))] })));
         })).subscribe({
             next: publish,
             error: () => {

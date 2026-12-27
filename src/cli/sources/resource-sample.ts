@@ -10,13 +10,15 @@ export interface Sample {
   alerts: (Detection & { pids: number[] })[];
 }
 
-export function sampleResources(python: string, root: string, roots: Record<string, string>): Observable<Sample> {
+export type Report = Partial<Sample> & { status: string; at?: string; projects?: string[] };
+
+export function sampleResources(python: string, root: string, roots: Record<string, string>): Observable<Sample & { at: string }> {
   return new Observable((subscriber) => {
     const child = execFile(python, ["-I", "-B", join(root, "bin/warden-resources.py")],
       { timeout: 5000, maxBuffer: 524288, cwd: root }, (error, stdout) => {
         if (error) return subscriber.error(new Error("Resource sampling failed. Check macOS, the Python path and psutil."));
         try {
-          subscriber.next(JSON.parse(stdout));
+          subscriber.next({ ...JSON.parse(stdout), at: new Date().toISOString() });
           subscriber.complete();
         } catch (cause) {
           subscriber.error(cause);
@@ -28,8 +30,8 @@ export function sampleResources(python: string, root: string, roots: Record<stri
   });
 }
 
-export const readResources = (port: number) => defer(async () => {
+export const readResources = (port: number): Observable<Report> => defer(async () => {
   const response = await fetch("http://127.0.0.1:" + port + "/api/resources", { signal: AbortSignal.timeout(3000), redirect: "error" });
   if (!response.ok) throw new Error("Resource report unavailable. Check the installed daemon version.");
-  return response.json();
+  return response.json() as Promise<Report>;
 });

@@ -21,9 +21,9 @@ it("samples once per interval, clears alerts and cancels an unfinished scan on s
   const daemon = { watchSettings: { paused: [] } } as unknown as Daemon;
   const notify = vi.fn();
   const monitor = resourceMonitor(daemon, "/warden", () => entries, notify);
-  const sample = new Subject<Sample>();
-  const last = new Subject<Sample>();
-  const clean = { pressure: "normal", skipped: 0, processes: [], alerts: [] };
+  const sample = new Subject<Sample & { at: string }>();
+  const last = new Subject<Sample & { at: string }>();
+  const clean = { at: "2026-12-27T00:00:00Z", pressure: "normal", skipped: 0, processes: [], alerts: [] };
   vi.mocked(optionalRecordText).mockReturnValueOnce(of(undefined)).mockReturnValue(of('{"python":"/python","projects":["app"]}'));
   vi.mocked(sampleResources).mockReturnValueOnce(sample).mockReturnValueOnce(of(clean)).mockReturnValue(last);
   monitor.tick(0);
