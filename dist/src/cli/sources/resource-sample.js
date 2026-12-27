@@ -24,5 +24,5 @@ export const readResources = (port) => defer(async () => {
     const response = await fetch("http://127.0.0.1:" + port + "/api/resources", { signal: AbortSignal.timeout(3000), redirect: "error" });
     if (!response.ok)
         throw new Error("Resource report unavailable. Check the installed daemon version.");
-    return response.json();
+    return JSON.parse(await response.text());
 });
