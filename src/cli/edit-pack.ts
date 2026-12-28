@@ -1,7 +1,7 @@
-import { renameSync, rmSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { renameSync, rmSync, temporaryDirectory, unlinkSync, writeFileSync } from "../io/sinks/files.js";
 import { fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { canonicalPath, existingLinkStatus, temporaryDirectory } from "../io/sources/paths.js";
+import { canonicalPath, existingLinkStatus } from "../io/sources/paths.js";
 import { type Stats } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { RecordError, readText } from "../records/load.js";

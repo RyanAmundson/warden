@@ -5,8 +5,8 @@ import { cmdAdapter } from "../adapters/cmd.js";
 import { eslintAdapter } from "../adapters/eslint.js";
 import { fsAdapter, graphAdapter, moduleAdapter } from "../adapters/tree.js";
 import { tscAdapter } from "../adapters/tsc.js";
-import { systemOneAdapter } from "../adapters/system-one.js";
-import { toolRegistrationAdapter } from "../adapters/tool-registration.js";
+import { create as createSystemOneAdapter } from "../checks/system-one-adapter/create.js";
+import { create as createToolRegistrationAdapter } from "../checks/tool-registration-adapter/create.js";
 import { type Adapter, PARSE_ERROR, type RunContext, type RunResult } from "../adapters/types.js";
 import { RecordError } from "../records/load.js";
 import { declaredUnits } from "../records/units.js";
@@ -20,8 +20,8 @@ export const builtInAdapters: ReadonlyArray<NamedAdapter<Adapter>> = [
   [fsAdapter, "File System and Source Inspection", "Static analyzer", "Passes file paths and contents to a pack check for layout, documents, declarations, or source patterns.", "Deterministic"],
   [graphAdapter, "Import Dependency Analysis", "Static analyzer", "Builds the import graph and passes it to pack checks for relationships such as cycles, shared dependencies, and unused exports.", "Deterministic"],
   [moduleAdapter, "Module Loading and Contract Checks", "Runtime checker", "Loads project modules and passes their exported values to pack checks for declarations and contract conformance.", "Depends on the check"],
-  [systemOneAdapter, "Jev and Laya Model Judgment", "Model evaluator", "Sends a question and selected inputs to a pinned Jev or Laya model through System One. Rule thresholds determine the verdict.", "Judgment-based"],
-  [toolRegistrationAdapter, "Script and CLI Registration Check", "Static analyzer", "Compares npm scripts, bin entries, and standalone launchers with the base commit and reports new commands without a tool Capability.", "Deterministic"],
+  [createSystemOneAdapter(), "Jev and Laya Model Judgment", "Model evaluator", "Sends a question and selected inputs to a pinned Jev or Laya model through System One. Rule thresholds determine the verdict.", "Judgment-based"],
+  [createToolRegistrationAdapter(), "Script and CLI Registration Check", "Static analyzer", "Compares npm scripts, bin entries, and standalone launchers with the base commit and reports new commands without a tool Capability.", "Deterministic"],
 ];
 
 export const adapters = new Map(builtInAdapters.map(([adapter]) => [adapter.id, adapter]));

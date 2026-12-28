@@ -59,13 +59,17 @@ const importing = (name: string): string => `import * as m from "${name}";\nexpo
 const modules = "architecture-world-modules";
 const globals = "architecture-world-globals";
 
+const configure = async (settings: string[]) => {
+  await write(".warden/config.yaml", configWith(settings));
+  set = await loadRecords(root, wardenRoot);
+  guardrails = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails));
+};
+
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "warden-architecture-"));
   home = await mkdtemp(join(tmpdir(), "warden-home-"));
   process.env.WARDEN_HOME = home;
-  await write(".warden/config.yaml", config);
-  set = await loadRecords(root, wardenRoot);
-  guardrails = set.packs.flatMap((p) => p.practices.flatMap((x) => x.guardrails));
+  await configure(layout);
 });
 
 afterEach(async () => {
@@ -93,8 +97,8 @@ describe("architecture pack world boundary", () => {
   });
 
   it("lets a declared composition root reach the world, and no other file of the same name", async () => {
-    expect(await check(modules, importing("node:http"), "src/main.ts")).toBe("pass");
-    expect(await check(globals, "export const t = (): void => {\n  setTimeout(() => undefined, 1);\n};\n", "src/main.ts")).toBe("pass");
+    expect(await check(modules, importing("node:http"), "src/main.ts")).toBe("not-applicable");
+    expect(await check(globals, "export const t = (): void => {\n  setTimeout(() => undefined, 1);\n};\n", "src/main.ts")).toBe("not-applicable");
     expect(await check(modules, importing("node:http"), "src/g/main.ts")).toBe("fail");
   });
 
@@ -185,7 +189,7 @@ describe("architecture pack world boundary", () => {
     "src/g/__tests__/a.ts",
     "vitest.config.ts",
   ])("allows a node:fs import in %s", async (file) => {
-    expect(await check(modules, importing("node:fs"), file)).toBe("pass");
+    expect(await check(modules, importing("node:fs"), file)).toBe("not-applicable");
   });
 
   it.each(["../fs", "./net", "fs-extra"])("allows the import %s", async (name) => {
@@ -196,9 +200,9 @@ describe("architecture pack world boundary", () => {
     ["setTimeout", "export const later = (run: () => void): void => {\n  setTimeout(run, 1);\n};\n"],
     ["setInterval", "export const again = (run: () => void): void => {\n  setInterval(run, 1);\n};\n"],
     ["fetch", "export const load = (): void => {\n  fetch(\"x\");\n};\n"],
-  ])("fails %s outside sources and passes it in sources", async (_name, source) => {
+  ])("fails %s outside sources and skips sources", async (_name, source) => {
     expect(await check(globals, source, "src/g/a.ts")).toBe("fail");
-    expect(await check(globals, source, "src/g/sources/a.ts")).toBe("pass");
+    expect(await check(globals, source, "src/g/sources/a.ts")).toBe("not-applicable");
   });
 
   it.each([modules, globals])("lints a compliant file inside the paths of %s in its mustPass example", async (id) => {
@@ -287,7 +291,7 @@ describe("architecture pack sources only emit", () => {
   });
 
   it("allows a sink import outside sources", async () => {
-    expect(await check("architecture-source-no-sink-imports", "import { write } from \"../sinks/status\";\nexport const used = write;\n", "src/g/format.ts")).toBe("pass");
+    expect(await check("architecture-source-no-sink-imports", "import { write } from \"../sinks/status\";\nexport const used = write;\n", "src/g/format.ts")).toBe("not-applicable");
   });
 
   it("allows an import from sinkhole in a source", async () => {
@@ -331,11 +335,30 @@ describe("architecture pack flow and stores", () => {
     expect(await check(rule, "import type { S } from \"../sources/status\";\nexport type T = S;\n", "src/g/sinks/a.ts")).toBe("pass");
   });
 
-  it("fails a store write outside sinks, and passes it in a sink and a composition root", async () => {
+  it("distinguishes named filesystem reads from writes only when configured", async () => {
+    const rule = "architecture-store-writes";
+    const file = "src/g/sources/files.ts";
+    const reads = 'import { readFile as load, type FileHandle } from "node:fs/promises";';
+    const settings = ["sinkModules: [fs, rxdb]"];
+    await configure(settings);
+    expect(await check(rule, reads, file)).toBe("fail");
+    await configure([...settings, "filesystemWritesOnly: true"]);
+    expect(await check(rule, reads, file)).toBe("pass");
+    expect(await check(rule, 'import type { Stats } from "fs";', file)).toBe("pass");
+    for (const source of [
+      'import { readFile, writeFile as save } from "node:fs/promises";',
+      'import { mkdtempSync, copyFileSync } from "fs";', 'export { cp as copy } from "fs/promises";',
+      'import { promises } from "node:fs";', 'import fs from "fs";', importing("fs"),
+      'const fs = require("fs");', 'const fs = import("node:fs");', 'export * from "fs";',
+      'import { readFile } from "rxdb";',
+    ]) expect(await check(rule, source, file), source).toBe("fail");
+  });
+
+  it("fails a store write outside sinks and skips sinks and composition roots", async () => {
     const rule = "architecture-store-writes";
     expect(await check(rule, importing("rxdb/plugins/core"), "src/g/a.ts")).toBe("fail");
-    expect(await check(rule, importing("rxdb"), "src/g/sinks/a.ts")).toBe("pass");
-    expect(await check(rule, importing("rxdb"), "src/main.ts")).toBe("pass");
+    expect(await check(rule, importing("rxdb"), "src/g/sinks/a.ts")).toBe("not-applicable");
+    expect(await check(rule, importing("rxdb"), "src/main.ts")).toBe("not-applicable");
     expect(await check(rule, importing("rxdbx"), "src/g/a.ts")).toBe("pass");
   });
 });
@@ -378,7 +401,7 @@ describe("architecture pack groups", () => {
 
   it("ARCH-2 passes a types-only port and ignores files that are not ports", async () => {
     expect(await check("architecture-port-shape", `import type { Clock } from "../clock-service/clock-service";\n${portText}export interface Extra {\n  at: Clock;\n}\nexport type { Clock };\n`, port)).toBe("pass");
-    expect(await check("architecture-port-shape", "export const NAME = \"git\";\n", "src/[services]/git-service/format.ts")).toBe("pass");
+    expect(await check("architecture-port-shape", "export const NAME = \"git\";\n", "src/[services]/git-service/format.ts")).toBe("not-applicable");
   });
 
   it("ARCH-3 fails an untyped create and a create typed by something other than its port", async () => {
@@ -386,7 +409,7 @@ describe("architecture pack groups", () => {
     expect((await runOn(rule, { [port]: portText, "src/[services]/git-service/create.ts": "export const create = () => ({ status: (): number => 1 });\n" }))?.status).toBe("fail");
     expect((await runOn(rule, { [port]: portText, "src/[services]/git-service/create.ts": "import type { CreateGitService } from \"./other\";\nexport const create: CreateGitService = () => ({ status: (): number => 1 });\n" }))?.status).toBe("fail");
     expect((await runOn(rule, { [port]: portText, "src/[services]/git-service/create.ts": "import type { CreateGitService } from \"./git-service\";\nexport const create: CreateGitService = () => ({ status: (): number => 1 });\n" }))?.status).toBe("pass");
-    expect((await runOn(rule, { [port]: portText, "src/[services]/git-service/format.ts": "export const format = (): number => 1;\n" }))?.status).toBe("pass");
+    expect((await runOn(rule, { [port]: portText, "src/[services]/git-service/format.ts": "export const format = (): number => 1;\n" }))?.status).toBe("not-applicable");
   });
 
   it("ARCH-4 fails an import of a sibling adapter, and passes the group's shared code", async () => {

@@ -1,4 +1,4 @@
-import { cp, lstat, mkdtemp, open, readFile, readdir, realpath, stat } from "node:fs/promises";
+import { lstat, open, readFile, readdir, realpath, stat } from "node:fs/promises";
 import type { Dirent, Stats } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { defer, type Observable } from "rxjs";
@@ -26,9 +26,3 @@ export const listNames = (path: string): Observable<string[]> =>
 
 export const listEntries = (path: string, options: { withFileTypes: true; recursive?: boolean }): Observable<Dirent[]> =>
   defer(() => readdir(path, options));
-
-export const createTempDir = (prefix: string): Observable<string> =>
-  defer(() => mkdtemp(prefix));
-
-export const copyDirectory = (...args: Parameters<typeof cp>): Observable<void> =>
-  defer(() => cp(...args));

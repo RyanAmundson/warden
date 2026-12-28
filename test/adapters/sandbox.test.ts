@@ -70,7 +70,7 @@ describe("sandbox child crash", () => {
     const pid = Number(/pid (\d+)/.exec((results[0] as PromiseRejectedResult).reason.message)?.[1]);
     expect(pid).toBeGreaterThan(0);
     expect(alive(pid)).toBe(false);
-    await expect(within(4000, job("fine"))).resolves.toEqual({ found: [], ms: expect.any(Number) });
+    await expect(within(4000, job("fine"))).resolves.toEqual({ found: [], ms: expect.any(Number), validation: [] });
   });
 });
 

@@ -1,3 +1,4 @@
+import { sandboxReplies } from "./sinks/sandbox-replies.ts";
 import { targetPlugin } from "./eslint-target.ts";
 import { sandboxTransport } from "./sources/sandbox-transport.ts";
 import { monotonicTime } from "../runner/sources/clock.ts";
@@ -47,7 +48,8 @@ interface Message {
   job: TreeJob | LintJob;
 }
 
-const { nextLine, send } = readSnapshot(sandboxTransport());
+const { nextLine } = readSnapshot(sandboxTransport());
+const send = sandboxReplies();
 const { parse } = JSON;
 process.stdout.write = (chunk) => process.stderr.write(chunk);
 

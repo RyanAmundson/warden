@@ -31,7 +31,7 @@ it("keeps diagnostics separate from reads and results for queued pack jobs", asy
     });
     const jobs = ["src/one.ts", "src/two.ts"];
     await expect(Promise.all(jobs.map(check))).resolves.toEqual(
-      jobs.map((name) => ({ found: [{ file: name, message: `Found ${name}` }], ms: expect.any(Number) })),
+      jobs.map((name) => ({ found: [{ file: name, message: `Found ${name}` }], ms: expect.any(Number), validation: [] })),
     );
     expect(reads).toEqual(jobs);
   } finally {

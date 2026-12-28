@@ -1,9 +1,9 @@
-import { fileText } from "../io/sources/file-contents.js";
-import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { monotonicTime } from "../runner/sources/clock.js";
-import { RecordError } from "../records/load.js";
-import { LAUNCHER_HEADER_BYTES, declaredTools, launcherInterpreter, normalToolCommand, scriptCommand, toolFile, toolPath } from "../records/tools.js";
-import { blobHeader, mergeBase, showAtCommit, treeBlobsAt } from "../runner/changed.js";
+import { fileText } from "../../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../../io/bridges/snapshot.js";
+import { monotonicTime } from "../../runner/sources/clock.js";
+import { RecordError } from "../../records/load.js";
+import { LAUNCHER_HEADER_BYTES, declaredTools, launcherInterpreter, normalToolCommand, scriptCommand, toolFile, toolPath } from "../../records/tools.js";
+import { blobHeader, mergeBase, showAtCommit, treeBlobsAt } from "../../runner/changed.js";
 const isList = (value) => Array.isArray(value);
 const listOr = (name, value, fallback) => {
     if (value === undefined)
@@ -85,7 +85,7 @@ const check = async (registry, g) => {
     const result = finished(scene, start);
     return scene.checked ? result : { ...result, status: "not-applicable", problem: "No new tool was introduced in the comparison." };
 };
-export const toolRegistrationAdapter = {
+export const create = () => ({
     id: "tool",
     wholeTree: true,
     emit: (gs) => {
@@ -103,4 +103,4 @@ export const toolRegistrationAdapter = {
             results.push(await check(registry, g));
         return results;
     },
-};
+});

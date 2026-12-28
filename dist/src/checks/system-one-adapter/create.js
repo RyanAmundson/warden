@@ -1,13 +1,13 @@
-import { httpResponse } from "../io/sources/http-response.js";
+import { httpResponse } from "../../io/sources/http-response.js";
 import * as constants from "node:constants";
-import { openFile, readFileText, resolvePath } from "../io/sources/async-files.js";
+import { openFile, readFileText, resolvePath } from "../../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
-import { monotonicTime } from "../runner/sources/clock.js";
-import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { monotonicTime } from "../../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../../io/bridges/snapshot.js";
 import { join, posix } from "node:path";
-import { canonicalJson, sha256 } from "../compiler/lock.js";
-import { RecordError } from "../records/load.js";
-import { linkRecord, wardenHome } from "../runner/evidence.js";
+import { canonicalJson, sha256 } from "../../compiler/lock.js";
+import { RecordError } from "../../records/load.js";
+import { linkRecord, wardenHome } from "../../runner/evidence.js";
 const ENDPOINT = "https://api.typesafe.ai/v1/systemone";
 const MAX_INPUTS = 8;
 const MAX_BYTES = 16_384;
@@ -196,7 +196,7 @@ async function checkModel(g, files, ctx) {
         return live;
     return judged(query, live.decision, live.source);
 }
-export const systemOneAdapter = {
+export const create = () => ({
     id: "system-one",
     wholeTree: true,
     emit: (gs) => {
@@ -209,4 +209,4 @@ export const systemOneAdapter = {
             results.push(await checkModel(g, files, ctx));
         return results;
     },
-};
+});

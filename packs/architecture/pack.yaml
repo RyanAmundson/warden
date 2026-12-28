@@ -49,6 +49,7 @@ settings:
       type: array
       items: { type: string, minLength: 1 }
       default: [fs, fs/promises, child_process, net, http, https, http2, dgram, dns, dns/promises, tls, worker_threads, timers, timers/promises]
+    filesystemWritesOnly: { type: boolean }
     sinkModules: { type: array, items: { type: string, minLength: 1 }, default: [] }
   examples:
     - groupCollections: [{ collection: "[services]", suffix: "-service" }]

@@ -3,11 +3,13 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "vitest";
-import { toolRegistrationAdapter } from "../../src/adapters/tool-registration.js";
+import { create as createToolRegistrationAdapter } from "../../src/checks/tool-registration-adapter/create.js";
 import type { Adapter } from "../../src/adapters/types.js";
 import type { Guardrail } from "../../src/records/types.js";
 import { conformance } from "./conformance.js";
 import { treeSet } from "./tree-pack.js";
+
+const toolRegistrationAdapter = createToolRegistrationAdapter();
 
 it("reports new tools and accepts registered tools", async () => {
   const root = await mkdtemp(join(tmpdir(), "warden-tool-conformance-"));

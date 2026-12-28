@@ -1,5 +1,5 @@
-import { mkdirSync, rmSync, writeFileSync } from "../io/sinks/files.js";
-import { canonicalPath, directoryCopy } from "../io/sources/paths.js";
+import { directoryCopy, mkdirSync, rmSync, writeFileSync } from "../io/sinks/files.js";
+import { canonicalPath } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { fileText } from "../io/sources/file-contents.js";
 import { firstValueFrom } from "rxjs";

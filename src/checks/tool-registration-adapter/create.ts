@@ -1,11 +1,12 @@
-import { fileText } from "../io/sources/file-contents.js";
-import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { monotonicTime } from "../runner/sources/clock.js";
-import { RecordError } from "../records/load.js";
-import type { Guardrail } from "../records/types.js";
-import { LAUNCHER_HEADER_BYTES, declaredTools, launcherInterpreter, normalToolCommand, scriptCommand, toolFile, toolPath } from "../records/tools.js";
-import { blobHeader, mergeBase, showAtCommit, treeBlobsAt } from "../runner/changed.js";
-import type { Adapter, RunContext, RunResult, Violation } from "./types.js";
+import { fileText } from "../../io/sources/file-contents.js";
+import { snapshot as readSnapshot } from "../../io/bridges/snapshot.js";
+import { monotonicTime } from "../../runner/sources/clock.js";
+import { RecordError } from "../../records/load.js";
+import type { Guardrail } from "../../records/types.js";
+import { LAUNCHER_HEADER_BYTES, declaredTools, launcherInterpreter, normalToolCommand, scriptCommand, toolFile, toolPath } from "../../records/tools.js";
+import { blobHeader, mergeBase, showAtCommit, treeBlobsAt } from "../../runner/changed.js";
+import type { CreateToolRegistrationAdapter } from "./tool-registration-adapter.js";
+import type { RunContext, RunResult, Violation } from "../../adapters/types.js";
 
 interface Registry {
   ctx: RunContext;
@@ -114,7 +115,7 @@ const check = async (registry: Registry, g: Guardrail): Promise<RunResult> => {
   return scene.checked ? result : { ...result, status: "not-applicable", problem: "No new tool was introduced in the comparison." };
 };
 
-export const toolRegistrationAdapter: Adapter = {
+export const create: CreateToolRegistrationAdapter = () => ({
   id: "tool",
   wholeTree: true,
   emit: (gs) => {
@@ -131,4 +132,4 @@ export const toolRegistrationAdapter: Adapter = {
     for (const g of gs) results.push(await check(registry, g));
     return results;
   },
-};
+});

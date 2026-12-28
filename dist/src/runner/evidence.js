@@ -1,5 +1,5 @@
-import { appendFileSync, linkSync, mkdirSync, renameSync, rmSync, writeFileSync } from "../io/sinks/files.js";
-import { directoryNames, pathStatus, temporaryDirectory } from "../io/sources/paths.js";
+import { appendFileSync, linkSync, mkdirSync, renameSync, rmSync, temporaryDirectory, writeFileSync } from "../io/sinks/files.js";
+import { directoryNames, pathStatus } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { descriptorBytes, descriptorStatus, fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { homedir } from "node:os";

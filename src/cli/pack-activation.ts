@@ -1,7 +1,7 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "../io/sinks/files.js";
+import { directoryCopy, fileCopy, mkdirSync, renameSync, rmSync, temporaryDirectory, writeFileSync } from "../io/sinks/files.js";
 import { fileText } from "../io/sources/file-contents.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { directoryCopy, directoryNames, fileCopy, pathExists, temporaryDirectory } from "../io/sources/paths.js";
+import { directoryNames, pathExists } from "../io/sources/paths.js";
 import { basename, dirname, join } from "node:path";
 import { readLockFile, sha256 } from "../compiler/lock.js";
 import { parseConfig } from "../records/load.js";

@@ -1,16 +1,17 @@
-import { httpResponse } from "../io/sources/http-response.js";
+import { httpResponse } from "../../io/sources/http-response.js";
 import * as constants from "node:constants";
-import { openFile, readFileText, resolvePath } from "../io/sources/async-files.js";
+import { openFile, readFileText, resolvePath } from "../../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
-import { monotonicTime } from "../runner/sources/clock.js";
-import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { monotonicTime } from "../../runner/sources/clock.js";
+import { snapshot as readSnapshot } from "../../io/bridges/snapshot.js";
 import { type FileHandle } from "node:fs/promises";
 import { join, posix } from "node:path";
-import { canonicalJson, sha256 } from "../compiler/lock.js";
-import { RecordError } from "../records/load.js";
-import type { Guardrail } from "../records/types.js";
-import { linkRecord, wardenHome } from "../runner/evidence.js";
-import type { Adapter, RunContext, RunResult } from "./types.js";
+import { canonicalJson, sha256 } from "../../compiler/lock.js";
+import { RecordError } from "../../records/load.js";
+import type { Guardrail } from "../../records/types.js";
+import { linkRecord, wardenHome } from "../../runner/evidence.js";
+import type { CreateSystemOneAdapter } from "./system-one-adapter.js";
+import type { RunContext, RunResult } from "../../adapters/types.js";
 
 const ENDPOINT = "https://api.typesafe.ai/v1/systemone";
 const MAX_INPUTS = 8;
@@ -245,7 +246,7 @@ async function checkModel(g: Guardrail, files: string[], ctx: RunContext): Promi
   return judged(query, live.decision, live.source);
 }
 
-export const systemOneAdapter: Adapter = {
+export const create: CreateSystemOneAdapter = () => ({
   id: "system-one",
   wholeTree: true,
   emit: (gs) => {
@@ -257,4 +258,4 @@ export const systemOneAdapter: Adapter = {
     for (const g of gs) results.push(await checkModel(g, files, ctx));
     return results;
   },
-};
+});

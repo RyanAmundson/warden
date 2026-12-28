@@ -1,4 +1,4 @@
-import { accessSync, copyFileSync, cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { accessSync, existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import type { Dirent, Stats } from "node:fs";
 import { defer, of, type Observable } from "rxjs";
 
@@ -31,12 +31,3 @@ export const canonicalPath = (path: string): Observable<string> =>
 
 export const linkTarget = (path: string): Observable<string> =>
   defer(() => of(readlinkSync(path)));
-
-export const temporaryDirectory = (prefix: string): Observable<string> =>
-  defer(() => of(mkdtempSync(prefix)));
-
-export const fileCopy = (...args: Parameters<typeof copyFileSync>): Observable<void> =>
-  defer(() => of(copyFileSync(...args)));
-
-export const directoryCopy = (...args: Parameters<typeof cpSync>): Observable<void> =>
-  defer(() => of(cpSync(...args)));

@@ -36,8 +36,8 @@ const SINK = /(^|\/)sinks(\/|$)/;
 const SOURCE = /(^|\/)sources(\/|$)/;
 
 const filesystemWrites = new Set([
-  "appendFile", "chmod", "chown", "createWriteStream", "fchmod", "fchown", "fdatasync", "fsync",
-  "ftruncate", "futimes", "lchmod", "lchown", "link", "lutimes", "mkdir", "rename", "rm",
+  "appendFile", "chmod", "chown", "copyFile", "cp", "createWriteStream", "fchmod", "fchown", "fdatasync", "fsync",
+  "ftruncate", "futimes", "lchmod", "lchown", "link", "lutimes", "mkdir", "mkdtemp", "mkdtempDisposable", "rename", "rm",
   "rmdir", "symlink", "truncate", "unlink", "utimes", "write", "writeFile", "writev",
 ]);
 
@@ -161,13 +161,27 @@ const sinkImportsNoSource = {
   },
 };
 
+function namedFilesystemReads(node, specifier) {
+  if (!/^(?:node:)?fs(?:\/promises)?$/.test(specifier)) return false;
+  if (node.type !== "ImportDeclaration" && node.type !== "ExportNamedDeclaration") return false;
+  return node.specifiers.length > 0 && node.specifiers.every((entry) => {
+    if (entry.importKind === "type" || entry.exportKind === "type") return true;
+    if (entry.type !== "ImportSpecifier" && entry.type !== "ExportSpecifier") return false;
+    const binding = entry.imported ?? entry.local;
+    const name = binding.name ?? binding.value;
+    return name !== "promises" && name !== "default" && !isWrite(name);
+  });
+}
+
 const storeWritesOnlyInSinks = {
   meta: meta({ store: "{{name}} writes a store, and only a sink does. Move this write into the sinks folder of its group." }),
   create(context) {
     const settings = settingsOf(context);
     if (isCompositionRoot(fileOf(context), settings)) return {};
     return references((node, specifier, typeOnly) => {
-      if (!typeOnly && listed(specifier, settings.sinkModules)) context.report({ node, messageId: "store", data: { name: specifier } });
+      if (typeOnly || !listed(specifier, settings.sinkModules)) return;
+      if (settings.filesystemWritesOnly && namedFilesystemReads(node, specifier)) return;
+      context.report({ node, messageId: "store", data: { name: specifier } });
     });
   },
 };

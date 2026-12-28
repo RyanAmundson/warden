@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
 import { stringify } from "yaml";
-import { systemOneAdapter } from "../../src/adapters/system-one.js";
+import { create as createSystemOneAdapter } from "../../src/checks/system-one-adapter/create.js";
 import { benchSubject, subjectsOf } from "../../src/compiler/bench.js";
 import { exampleProjectsRemoved, runExamples } from "../../src/compiler/examples.js";
 import { readPack } from "../../src/records/load.js";
@@ -12,6 +12,8 @@ import { benchSettings, type Guardrail, type RecordSet } from "../../src/records
 import { adapters } from "../../src/runner/run.js";
 import { conformance } from "./conformance.js";
 import { treeSet } from "./tree-pack.js";
+
+const systemOneAdapter = createSystemOneAdapter();
 
 it("assesses declared inputs and reuses only the same pinned model request", async () => {
   const root = await mkdtemp(join(tmpdir(), "warden-system-one-"));

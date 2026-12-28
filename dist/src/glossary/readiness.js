@@ -1,7 +1,7 @@
-import { mkdir, rm, writeFile } from "../io/sinks/files.js";
+import { createTempDir, mkdir, rm, writeFile } from "../io/sinks/files.js";
 import { afterDelay, wallTime } from "../runner/sources/clock.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { createTempDir, fileStatus, listEntries } from "../io/sources/async-files.js";
+import { fileStatus, listEntries } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { join } from "node:path";
 import { sha256 } from "../compiler/lock.js";

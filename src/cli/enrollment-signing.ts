@@ -1,8 +1,8 @@
-import { mkdir, rename, rm, writeFile } from "../io/sinks/files.js";
+import { copyDirectory, createTempDir, mkdir, rename, rm, writeFile } from "../io/sinks/files.js";
 import { directoryItems, linkStatus, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { fileBytes, fileText } from "../io/sources/file-contents.js";
-import { copyDirectory, createTempDir, readFileText } from "../io/sources/async-files.js";
+import { readFileText } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { isUtf8 } from "node:buffer";
 import { commandReply } from "../io/sources/command-reply.js";

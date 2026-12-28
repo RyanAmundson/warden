@@ -1,4 +1,4 @@
-import { readSync, writeSync } from "node:fs";
+import { readSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import net, { Server, Socket } from "node:net";
 import os from "node:os";
@@ -6,7 +6,6 @@ import { defer, of, type Observable } from "rxjs";
 
 interface SandboxTransport {
   nextLine(): string | undefined;
-  send(tag: string, value: unknown): void;
 }
 
 const refuse = (owner: object, key: string, what: string): void => {
@@ -44,25 +43,10 @@ export const sandboxTransport = (): Observable<SandboxTransport> => defer(() => 
 
   const pause = new Int32Array(new SharedArrayBuffer(4));
 
-  const { stringify } = JSON;
-  const encode = Buffer.from.bind(Buffer);
-  const writeReply = writeSync;
   const readInput = readSync;
   const block = Atomics.wait;
 
   const codeOf = (cause: unknown): unknown => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
-
-  const send = (tag: string, value: unknown): void => {
-    const line = encode(`${tag} ${stringify(value)}\n`);
-    for (let at = 0; at < line.length; ) {
-      try {
-        at += writeReply(3, line, at);
-      } catch (cause) {
-        if (codeOf(cause) !== "EAGAIN") throw cause;
-        block(pause, 0, 0, 1);
-      }
-    }
-  };
 
   let buffered = Buffer.alloc(0);
   const chunk = Buffer.alloc(1 << 16);
@@ -88,5 +72,5 @@ export const sandboxTransport = (): Observable<SandboxTransport> => defer(() => 
     }
   };
 
-  return of({ nextLine, send });
+  return of({ nextLine });
 });

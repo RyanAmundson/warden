@@ -1,7 +1,7 @@
-import { rmSync, writeFileSync } from "../io/sinks/files.js";
+import { rmSync, temporaryDirectory, writeFileSync } from "../io/sinks/files.js";
 import { processResult, processText } from "../io/sources/process-output.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { directoryNames, pathExists, temporaryDirectory } from "../io/sources/paths.js";
+import { directoryNames, pathExists } from "../io/sources/paths.js";
 import { fileText } from "../io/sources/file-contents.js";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";

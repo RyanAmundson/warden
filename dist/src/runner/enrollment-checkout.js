@@ -1,7 +1,6 @@
-import { mkdirSync, rm, symlinkSync, writeFileSync } from "../io/sinks/files.js";
-import { canonicalPath, directoryCopy, pathExists } from "../io/sources/paths.js";
+import { createTempDir, directoryCopy, mkdirSync, rm, symlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { canonicalPath, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { createTempDir } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { commandReply } from "../io/sources/command-reply.js";
 import { tmpdir } from "node:os";

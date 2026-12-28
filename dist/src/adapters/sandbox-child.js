@@ -6,6 +6,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     }
     return path;
 };
+import { sandboxReplies } from "./sinks/sandbox-replies.js";
 import { targetPlugin } from "./eslint-target.js";
 import { sandboxTransport } from "./sources/sandbox-transport.js";
 import { monotonicTime } from "../runner/sources/clock.js";
@@ -14,7 +15,8 @@ import { createRequire } from "node:module";
 import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const { markdownAnchors, markdownLinks, markdownListLabels, markdownProse, markdownSections } = await import(__rewriteRelativeImportExtension(new URL(`./sandbox-markdown${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href));
-const { nextLine, send } = readSnapshot(sandboxTransport());
+const { nextLine } = readSnapshot(sandboxTransport());
+const send = sandboxReplies();
 const { parse } = JSON;
 process.stdout.write = (chunk) => process.stderr.write(chunk);
 const require = createRequire(import.meta.url);

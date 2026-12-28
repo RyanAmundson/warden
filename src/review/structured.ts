@@ -1,5 +1,5 @@
-import { rm, writeFile } from "../io/sinks/files.js";
-import { createTempDir, readFileText } from "../io/sources/async-files.js";
+import { createTempDir, rm, writeFile } from "../io/sinks/files.js";
+import { readFileText } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { commandReply } from "../io/sources/command-reply.js";
 import { hostEnvironment } from "../io/sources/host.js";

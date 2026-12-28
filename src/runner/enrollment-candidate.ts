@@ -1,4 +1,5 @@
-import { canonicalPath, directoryCopy, directoryItems, linkStatus, pathExists } from "../io/sources/paths.js";
+import { directoryCopy } from "../io/sinks/files.js";
+import { canonicalPath, directoryItems, linkStatus, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { fileText } from "../io/sources/file-contents.js";
 import { join } from "node:path";

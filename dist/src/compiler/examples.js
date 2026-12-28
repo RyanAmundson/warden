@@ -1,7 +1,6 @@
-import { mkdir, rm, writeFile } from "../io/sinks/files.js";
+import { createTempDir, mkdir, rm, writeFile } from "../io/sinks/files.js";
 import { commandText } from "../io/sources/process-output.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { createTempDir } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";

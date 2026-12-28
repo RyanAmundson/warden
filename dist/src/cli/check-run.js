@@ -1,5 +1,5 @@
-import { rmSync } from "../io/sinks/files.js";
-import { canonicalPath, pathStatus, temporaryDirectory } from "../io/sources/paths.js";
+import { rmSync, temporaryDirectory } from "../io/sinks/files.js";
+import { canonicalPath, pathStatus } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { monotonicTime } from "../runner/sources/clock.js";
 import { fileBytes } from "../io/sources/file-contents.js";
