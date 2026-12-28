@@ -7,7 +7,9 @@ const MARKDOWN = /\.(?:md|markdown|mdown|mkdn)$/i;
 
 const keyIn = ({ ignoreCase }) => (path) => (ignoreCase ? path.normalize("NFC").toLowerCase() : path);
 
-const documentPaths = (units, key) => new Set([...ROOT_DOCS, ...units.map((unit) => unit.document)].map(key));
+const projectDocuments = (settings) => new Set([...ROOT_DOCS, ...(settings?.impeccableDocuments ?? [])]);
+
+const documentPaths = (units, key, settings) => new Set([...projectDocuments(settings), ...units.map((unit) => unit.document)].map(key));
 
 const underControlFolder = (unit, file) => {
   const top = file.split("/", 1)[0].toLowerCase();
@@ -25,7 +27,7 @@ const sectionFindings = ({ markdownSections, read }, file, unit) => {
   return [];
 };
 
-const isRootDoc = (file, nonRegularEntries) => posix.dirname(file) === "." && ROOT_DOCS.has(file) && !nonRegularEntries.has(file);
+const isProjectDocument = (file, inventory) => inventory.projectDocuments.has(file) && !inventory.nonFiles.has(file);
 
 const isInstructionImport = (file, files, nonRegularEntries, read) => file === "CLAUDE.md"
   && !nonRegularEntries.has(file)
@@ -60,7 +62,7 @@ const missingDocumentFindings = (units, documents) => units.filter((unit) => !do
 const classifyLayoutFile = (file, unit, inventory, { files, read }) => {
   if (underControlFolder(unit, file)) return;
   if (isUnitDocument(inventory.key, file, unit)) inventory.documents.push({ file, unit });
-  else if (isRootDoc(file, inventory.nonFiles) || isInstructionImport(file, files, inventory.nonFiles, read)) return;
+  else if (isProjectDocument(file, inventory) || isInstructionImport(file, files, inventory.nonFiles, read)) return;
   else if (!unit) inventory.unowned.push(file);
   else if (MARKDOWN.test(file)) inventory.extra.push({ file, unit });
   else inventory.paths.push({ file, unit });
@@ -74,7 +76,7 @@ const layoutInventory = (input) => {
   const key = keyIn(unitStructure);
   const byId = new Map(units.map((unit) => [unit.id, unit]));
   const nonFiles = new Set(nonRegular);
-  const inventory = { key, nonFiles, documents: [], extra: [], unowned: [], paths: [] };
+  const inventory = { key, nonFiles, projectDocuments: projectDocuments(input.settings), documents: [], extra: [], unowned: [], paths: [] };
   for (const file of files) {
     const unit = byId.get(owners[file]);
     classifyLayoutFile(file, unit, inventory, input);
@@ -175,10 +177,10 @@ const linkFindings = (context, file, href) => {
   return localLinkFindings(context, file, href);
 };
 
-const documentLinks = ({ files, nonRegular = [], read, markdownLinks, markdownAnchors, terms, unitStructure }) => {
+const documentLinks = ({ files, settings, nonRegular = [], read, markdownLinks, markdownAnchors, terms, unitStructure }) => {
   if (unitStructure === undefined) return [];
   const key = keyIn(unitStructure);
-  const documents = documentPaths(unitStructure.units, key);
+  const documents = documentPaths(unitStructure.units, key, settings);
   const nonRegularEntries = new Set(nonRegular);
   const texts = new Map();
   const anchors = new Map();
@@ -253,10 +255,10 @@ const duplicatedTerms = (blocks, known) => {
   return duplicates;
 };
 
-const termDefinitions = ({ files, nonRegular = [], read, markdownProse, unitStructure }) => {
+const termDefinitions = ({ files, settings, nonRegular = [], read, markdownProse, unitStructure }) => {
   if (unitStructure === undefined) return [];
   const key = keyIn(unitStructure);
-  const documents = documentPaths(unitStructure.units, key);
+  const documents = documentPaths(unitStructure.units, key, settings);
   const nonRegularEntries = new Set(nonRegular);
   const known = definitionIndex(markdownProse, unitStructure.termDefinitions);
   const found = [];

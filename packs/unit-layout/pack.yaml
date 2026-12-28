@@ -1,5 +1,15 @@
 id: unit-layout
 layer: 10
+settings:
+  type: object
+  additionalProperties: false
+  properties:
+    impeccableDocuments:
+      type: array
+      uniqueItems: true
+      items:
+        type: string
+        pattern: '^(?:PRODUCT|DESIGN|\.impeccable/surfaces/[a-z0-9][a-z0-9_-]*)\.md$'
 terms:
   - id: unit-layout/document
     definition: The one Markdown document owned by a declared Unit.
