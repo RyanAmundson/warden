@@ -37,7 +37,7 @@ const entryOf = (path) => {
 
 export const resource = (path) => entryOf(path).state;
 
-export const refresh = (path) => load(path, entryOf(path));
+export const refreshResource = (path) => load(path, entryOf(path));
 
 export const refreshWhere = (matches) => {
   for (const [path, entry] of entries) if (matches(path)) void load(path, entry);

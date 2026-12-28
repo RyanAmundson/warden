@@ -12,7 +12,7 @@ const routeOf = (url) => {
   return { page: pageOf(url.pathname), params, project: params.get("project") ?? undefined, hash: url.hash };
 };
 
-export const route = signal(routeOf(location));
+export const currentRoute = signal(routeOf(location));
 
 export const pathFor = (page, params = {}) => {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== "")).toString();
@@ -23,11 +23,11 @@ export const navigate = (to, { replace = false } = {}) => {
   const url = new URL(to, location.href);
   if (replace) history.replaceState(null, "", url.href);
   else history.pushState(null, "", url.href);
-  route.set(routeOf(url));
+  currentRoute.set(routeOf(url));
 };
 
 export const followHistory = () => {
-  const changed = () => route.set(routeOf(location));
+  const changed = () => currentRoute.set(routeOf(location));
   addEventListener("popstate", changed);
   return () => removeEventListener("popstate", changed);
 };

@@ -4,8 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { bundledRuleCatalog } from "../../src/cli/packs.js";
 import { readBundledPacks } from "../../src/records/load.js";
 import { type Served, serve } from "../../src/cli/daemon.js";
@@ -103,6 +102,8 @@ describe("the daemon serves the web UI", () => {
     served = await serve(wardenRoot, 0);
   });
 
+  afterEach(() => vi.unstubAllGlobals());
+
   afterAll(async () => {
     await served.close();
     process.env.WARDEN_HOME = saved.WARDEN_HOME;
@@ -192,18 +193,8 @@ describe("the daemon serves the web UI", () => {
       behavior: "Depends on the check", runs: ["boundary"],
     });
     type Rule = (typeof ruleCatalog.rules)[number];
-    const { matchingRules, ruleLocations, ruleKey }: {
-      matchingRules: (rules: Rule[], view: { selected: Record<string, string>; query: string; sort: { key: string; direction: string } }) => Rule[];
-      ruleLocations: (rule: Rule) => string;
-      ruleKey: (rule: Rule) => string;
-    } = await (async () => {
-      vi.stubGlobal("location", new URL("http://127.0.0.1/rule-catalog"));
-      try {
-        return await import(pathToFileURL(join(wardenRoot, "web/app/views/catalog.js")).href);
-      } finally {
-        vi.unstubAllGlobals();
-      }
-    })();
+    vi.stubGlobal("location", new URL("http://127.0.0.1/rule-catalog"));
+    const { matchingRules, ruleLocations, ruleKey } = await import("../../web/app/views/catalog.js");
     const find = (query: string, selected: Record<string, string> = {}, sort = { key: "name", direction: "ascending" }) =>
       matchingRules(ruleCatalog.rules, { selected, query, sort });
     const rule = (id: string) => ruleCatalog.rules.find((entry) => entry.id === id) as Rule;

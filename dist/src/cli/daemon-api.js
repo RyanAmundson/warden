@@ -5,7 +5,7 @@ import { enrollmentPolicyDir } from "../runner/enrollment-record.js";
 import { basename, join } from "node:path";
 import { worktrees } from "../runner/changed.js";
 import { HttpError } from "./daemon-http.js";
-import { dashboardProjects, openAlerts, projectCard, projectCheckout, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
+import { dashboardProjects, dashboardAlerts, projectCard, projectCheckout, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
 import { enrollmentReview } from "./enrollment-signing.js";
 import { ACTIVATABLE_PACK, packActivation } from "./pack-activation.js";
 import { packSettings, packSetup } from "./pack-settings.js";
@@ -26,7 +26,7 @@ const pick = ({ url, projects }) => {
 };
 const health = async ({ daemon, wardenRoot, projects }) => {
     const beat = await readHeartbeat();
-    return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: openAlerts(daemon).length + resourceAlerts(daemon).length };
+    return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: dashboardAlerts(daemon).length + resourceAlerts(daemon).length };
 };
 const projectsRoute = (api) => {
     const { daemon, projects, url, evidence } = api;
@@ -51,7 +51,7 @@ const overview = ({ daemon, projects, evidence }) => {
         group.push(recentRun(run));
         recent.set(project, group);
     }
-    return { projects: summaries, runs: Object.fromEntries(recent), tamper: { open: openAlerts(daemon) } };
+    return { projects: summaries, runs: Object.fromEntries(recent), tamper: { open: dashboardAlerts(daemon) } };
 };
 const statusesOf = (run) => ({
     failures: new Set([...(run.failedRules ?? []), ...(run.failures ?? []).map(({ guardrail }) => guardrail)]),
@@ -172,7 +172,7 @@ const latestMatching = (runs, predicate) => {
 const projectAlerts = (api) => {
     const { daemon } = api;
     const { project } = pick(api);
-    return { alerts: [...openAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
+    return { alerts: [...dashboardAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
 };
 const cachedFailures = new WeakMap();
 const failuresOf = (events, roots, runs) => {
@@ -189,7 +189,7 @@ const failuresRoute = (api) => {
     const { daemon } = api;
     const { project, roots, auditOnly } = entry;
     const { events, runs } = api.evidence.forProject(entry);
-    return { project, ...failuresOf(events, auditOnly === undefined ? roots : [auditOnly.root], runs), alerts: [...openAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
+    return { project, ...failuresOf(events, auditOnly === undefined ? roots : [auditOnly.root], runs), alerts: [...dashboardAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
 };
 const checkout = async (api) => {
     const entry = pick(api);
@@ -260,7 +260,7 @@ const tamper = (api) => {
     if (repo !== undefined && !entries.some((entry) => entry.repositories.some((r) => r.repo === repo))) {
         throw new HttpError(404, "the selected repository is not watched", "pick a repository from GET /api/projects");
     }
-    const open = openAlerts(daemon, project, repo);
+    const open = dashboardAlerts(daemon, project, repo);
     const recent = recentTamper(entries, evidence.read, repo);
     return { open, recent: recent.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50) };
 };

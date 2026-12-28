@@ -1,3 +1,4 @@
+import { of } from "rxjs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -76,12 +77,21 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
+it("marks runs that arrived after the dashboard clock's mount time as fresh", async () => {
+  const clock = await import("../../src/runner/sources/clock.js");
+  vi.spyOn(clock, "wallTime").mockReturnValue(of(Date.parse(run().at) - 1));
+  const { Key } = await import("../../web/app/views/key.js");
+  const markup = renderToStaticMarkup(createElement(Key, { color: "#D9452B", runs: [run()], label: "warden key" }));
+  expect(markup).toContain("tooth depth-1 fresh");
+});
+
 it("cuts one tooth per run, at most 16: shallow for a pass, deeper for findings, errors, then alerts", async () => {
-  const { Key, toothDepth } = await load<{ Key: Component; toothDepth: (run: Run) => number }>("views/key.js");
+  const { Key, toothDepth } = await import("../../web/app/views/key.js");
   expect(toothDepth(run())).toBe(1);
   expect(toothDepth(run({ result: "fail", exit: 1 }))).toBe(2);
   expect(toothDepth(run({ outcome: "error", result: undefined, exit: 2 }))).toBe(3);
@@ -106,7 +116,7 @@ it("hangs the projects that need you first on the ring", async () => {
 });
 
 it("shares one request per resource and keeps held data when a refresh fails", async () => {
-  const { refresh, resource } = await load<{ refresh: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
+  const { refreshResource, resource } = await load<{ refreshResource: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
   replies["/api/overview"] = { body: { projects: [] } };
   const first = resource("/api/overview");
   expect(resource("/api/overview")).toBe(first);
@@ -114,13 +124,13 @@ it("shares one request per resource and keeps held data when a refresh fails", a
   expect(requested.filter((path) => path === "/api/overview")).toHaveLength(1);
   expect(first().data).toEqual({ projects: [] });
   replies["/api/overview"] = { status: 503, body: { error: "busy", next: "wait" } };
-  await refresh("/api/overview");
+  await refreshResource("/api/overview");
   expect(first().data).toEqual({ projects: [] });
   expect(first().error).toEqual({ status: 503, error: "busy", next: "wait" });
 });
 
 it("refreshes only the evidence event's project and machine-wide resources", async () => {
-  const { resource } = await load<{ refresh: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
+  const { resource } = await load<{ refreshResource: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
   const { startLive } = await load<{ lost: () => boolean; startLive: () => () => void }>("store/live.js");
   for (const path of ["/api/overview", "/api/runs?project=a", "/api/runs?project=b"]) {
     replies[path] = { body: {} };
@@ -149,18 +159,18 @@ it("goes lost after the stale threshold and recovers on the next heartbeat", asy
 
 it("switches pages in place and opens legacy Layers bookmarks as Packs", async () => {
   moveTo("/layers?project=warden");
-  const { navigate, pathFor, route } = await load<{ navigate: (to: string) => void; pathFor: (page: string, params?: Record<string, string>) => string; route: () => { page: string; project?: string; params: URLSearchParams } }>("store/route.js");
-  expect(route().page).toBe("packs");
-  expect(route().project).toBe("warden");
+  const { navigate, pathFor, currentRoute } = await load<{ navigate: (to: string) => void; pathFor: (page: string, params?: Record<string, string>) => string; currentRoute: () => { page: string; project?: string; params: URLSearchParams } }>("store/route.js");
+  expect(currentRoute().page).toBe("packs");
+  expect(currentRoute().project).toBe("warden");
   navigate(pathFor("run", { project: "warden", run: "r1" }));
   expect(place.pathname).toBe("/run");
-  expect(route().page).toBe("run");
-  expect(route().params.get("run")).toBe("r1");
+  expect(currentRoute().page).toBe("run");
+  expect(currentRoute().params.get("run")).toBe("r1");
   expect(pathFor("overview")).toBe("/");
 });
 
 it("filters runs by outcome, tier, and changed file", async () => {
-  const { filterRuns } = await load<{ filterRuns: (runs: Run[], filters: Record<string, string>) => Run[] }>("views/runs.js");
+  const { filterRuns } = await import("../../web/app/views/runs.js");
   const runs = [run({ run: "p", file: "src/a.ts" }), run({ run: "f", tier: "commit", result: "fail", exit: 1, failures: [{ file: "src/b.ts", guardrail: "g" }] })];
   expect(filterRuns(runs, { outcome: "not", tier: "", file: "" }).map((r) => r.run)).toEqual(["f"]);
   expect(filterRuns(runs, { outcome: "all", tier: "edit", file: "" }).map((r) => r.run)).toEqual(["p"]);
@@ -168,7 +178,7 @@ it("filters runs by outcome, tier, and changed file", async () => {
 });
 
 it("explains a failed run without saying Warden blocked it", async () => {
-  const { runMessage, streakOf } = await load<{ runMessage: (run: Run) => string[]; streakOf: (runs: Run[], run: Run) => Run[] }>("views/run.js");
+  const { runMessage, streakOf } = await import("../../web/app/views/run.js");
   const failed = run({ result: "fail", exit: 1 });
   expect(runMessage(failed)[0]).toBe("Rules failed");
   expect(runMessage(run({ alert: "hook-unwired", result: "pass" })).join(" ")).toContain("does not invoke Warden");
@@ -188,9 +198,9 @@ it("renders the overview from held data: activity outcomes, and alerts grouped w
       { project: "warden", detail: "unchecked-commit", file: "def", next: "check commit def" },
     ] },
   } };
-  const { refresh } = await load<{ refresh: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
-  await refresh("/api/overview");
-  const { OverviewPage } = await load<{ OverviewPage: Component }>("views/overview.js");
+  const { refreshResource } = await load<{ refreshResource: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
+  await refreshResource("/api/overview");
+  const { OverviewPage } = await import("../../web/app/views/overview.js");
   const markup = renderToStaticMarkup(createElement(OverviewPage, {}));
   expect(markup).toContain("Live activity");
   expect(markup).toContain("Error · rules intact");
@@ -201,13 +211,13 @@ it("renders the overview from held data: activity outcomes, and alerts grouped w
 
 it("shows held data with the error instead of blanking when the daemon stops answering", async () => {
   replies["/api/overview"] = { body: { projects: [], runs: {}, tamper: { open: [] } } };
-  const { refresh } = await load<{ refresh: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
-  await refresh("/api/overview");
+  const { refreshResource } = await load<{ refreshResource: (path: string) => Promise<void>; resource: (path: string) => () => Held }>("store/resources.js");
+  await refreshResource("/api/overview");
   replies["/api/overview"] = () => {
     throw new Error("connection refused");
   };
-  await refresh("/api/overview");
-  const { OverviewPage } = await load<{ OverviewPage: Component }>("views/overview.js");
+  await refreshResource("/api/overview");
+  const { OverviewPage } = await import("../../web/app/views/overview.js");
   const markup = renderToStaticMarkup(createElement(OverviewPage, {}));
   expect(markup).toContain("Live activity");
   expect(markup).toContain("connection refused");
@@ -228,7 +238,7 @@ it("renders every page while it loads and after the API answers with an error", 
 });
 
 it("compares a worktree's check with the main checkout", async () => {
-  const { versusMain } = await load<{ versusMain: (here?: { status: string }, main?: { status: string }) => string | undefined }>("views/checkouts.js");
+  const { versusMain } = await import("../../web/app/views/checkouts.js");
   const fail = { status: "Findings" };
   const pass = { status: "Passed" };
   expect(versusMain(fail, pass)).toBe("Only in this worktree");
@@ -239,23 +249,23 @@ it("compares a worktree's check with the main checkout", async () => {
 });
 
 it("gives each project a stable cap color and an unknown project a neutral one", async () => {
-  const { capColor } = await load<{ capColor: (project: string, names: string[]) => string }>("views/key.js");
+  const { capColor } = await import("../../web/app/views/key.js");
   expect(capColor("warden", ["warden", "agent-coupler"])).toBe(capColor("warden", ["agent-coupler", "warden"]));
   expect(capColor("agent-coupler", ["warden", "agent-coupler"])).not.toBe(capColor("warden", ["warden", "agent-coupler"]));
   expect(capColor("warden", [])).toBe("#A9AFAE");
 });
 
 it("collapses consecutive runs of the same kind into one activity row", async () => {
-  const { groupRuns } = await load<{ groupRuns: (stream: Run[]) => { runs: Run[] }[] }>("views/overview.js");
+  const { groupRuns } = await import("../../web/app/views/overview.js");
   const error = { project: "cm", trigger: "main audit", outcome: "error", result: undefined };
   const stream = [run({ ...error, run: "a" }), run({ ...error, run: "b" }), run({ project: "w", run: "c" }), run({ ...error, run: "d" })];
   expect(groupRuns(stream).map((group) => group.runs.map((r) => r.run))).toEqual([["a", "b"], ["c"], ["d"]]);
 });
 
 it("sets a next action's command as one mono span and keeps sentence punctuation outside paths", async () => {
-  const { words } = await load<{ words: (text: string) => string[] }>("views/common.js");
-  const markup = renderToStaticMarkup(createElement("p", null, ...words("ask the owner to run warden trust abc1234 --key <their key> --reason \"<why>\" in /Users/me/warden, in a terminal")));
+  const { actionWords } = await import("../../web/app/views/common.js");
+  const markup = renderToStaticMarkup(createElement("p", null, ...actionWords("ask the owner to run warden trust abc1234 --key <their key> --reason \"<why>\" in /Users/me/warden, in a terminal")));
   expect(markup).toContain('<code class="command">warden trust abc1234 --key &lt;their key&gt; --reason &quot;&lt;why&gt;&quot;</code>');
   expect(markup).toContain("<code>/Users/me/warden</code>,");
-  expect(renderToStaticMarkup(createElement("p", null, ...words("revert .warden/lock.json now")))).toContain("<code>.warden/lock.json</code>");
+  expect(renderToStaticMarkup(createElement("p", null, ...actionWords("revert .warden/lock.json now")))).toContain("<code>.warden/lock.json</code>");
 });

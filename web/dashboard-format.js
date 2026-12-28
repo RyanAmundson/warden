@@ -1,10 +1,4 @@
-export const PAGES = { overview: "Overview", configuration: "Configuration", projects: "Projects", project: "Project", about: "About", "pack-catalog": "Pack catalog", "rule-catalog": "Rule catalog", runs: "Runs", failures: "Current failures", packs: "Packs", "rule-strength": "Rule strength", violations: "Violations", determinism: "Determinism", tamper: "Tamper" };
-
-const CHECKOUT_PAGES = new Set(["rule-strength", "violations"]);
-
-export const PROJECT_PAGES = new Set(["project", "runs", "run", "failures", "packs", ...CHECKOUT_PAGES]);
-
-export const checkoutPageUnavailable = (page, project) => project?.auditOnly && CHECKOUT_PAGES.has(page);
+export const titleCase = (value) => value[0].toUpperCase() + value.slice(1);
 
 export const STEPS = [
   { id: "rules-intact", label: "rules intact", color: "#24364F" },
@@ -12,10 +6,6 @@ export const STEPS = [
   { id: "rules", label: "rules", color: "#B8892B" },
   { id: "verdict", label: "verdict", color: "#7A5A1A" },
 ];
-
-export const REST = "#C3CAD3";
-
-export const SCALE_MS = 3000;
 
 export const TRIGGERS = { "agent-edit": "agent edit", "git-commit": "git commit", manual: "manual run", audit: "manual audit", "main audit": "main branch update", "pack activation": "pack activation", daemon: "daemon" };
 
@@ -85,8 +75,6 @@ export const UNWIRED_EFFECT = {
 
 export const LOCK_KINDS = new Set(["source-drift", "generated-drift", "lock-drift", "loosened", "weakened-kind", "base-moved", "missing-lock", "leftover-temp"]);
 
-export const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
 export const displayTime = (at) => (at ? new Date(at).toTimeString().slice(0, 8) : "–");
 
 export const short = (at) => displayTime(at).slice(0, 5);
@@ -121,22 +109,5 @@ export const mainAuditRuns = (project) => {
   const audit = project.lastMainAudit ?? (project.lastRun?.trigger === "main audit" ? project.lastRun : undefined);
   return audit ? [audit] : [];
 };
-
-export const auditRefLabel = (audit) => esc(shortRef(audit.ref) ?? "main");
-
-export const href = (page, params = {}) => {
-  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "")).toString();
-  return esc(`/${page === "overview" ? "" : page}${query === "" ? "" : `?${query}`}`);
-};
-
-export const ICON_X = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3 L9 9 M9 3 L3 9" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>';
-
-export const ICON_DONE = '<svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="passed"><path d="M3 7.5 L6 10.5 L11 4" stroke="#1F5E39" stroke-width="1.8" fill="none"/></svg>';
-
-export const ICON_FAIL = '<svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="failed"><path d="M3.5 3.5 L10.5 10.5 M10.5 3.5 L3.5 10.5" stroke="#8E1B14" stroke-width="1.8" fill="none"/></svg>';
-
-export const ICON_SKIP = '<svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="not run"><circle cx="7" cy="7" r="4.5" stroke="#9AA3AE" stroke-width="1.4" fill="none"/></svg>';
-
-export const BRAND = '<svg width="34" height="14" viewBox="0 4 120 24" aria-hidden="true"><rect x="1" y="4" width="26" height="24" rx="7" fill="#C9A04A"/><circle cx="10" cy="16" r="3.5" fill="#1C2A3F"/><path d="M27 10 L112 10 L118 16.5 L112 23 L104 23 L100.5 20.25 L95.5 20.25 L88.5 24 L71.5 24 L64.5 14 L59.5 14 L52.5 21.5 L35.5 21.5 L32 24 L27 24 Z" fill="#C9A04A"/></svg>';
 
 export const tierTitle = (run) => `${(run.tier ?? "").replace(/^./, (c) => c.toUpperCase())}${run.tier ? ` ${isAudit(run) ? "audit" : "check"}` : "Run"} · ${displayTime(run.at)}`;

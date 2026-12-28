@@ -3,7 +3,7 @@ import { Fragment, h } from "../h.js";
 import { useResource } from "../bridges/use-resource.js";
 import { useResources } from "../bridges/use-resources.js";
 import { useLeaveGuard } from "../bridges/leave-guard.js";
-import { refresh, refreshProject, send } from "../store/resources.js";
+import { refreshResource, refreshProject, send } from "../store/resources.js";
 import { navigate, pathFor } from "../store/route.js";
 import { Empty, Held, PageHead, Pending, Problem, Section, Tag } from "./common.js";
 import { useDirectory } from "./ring.js";
@@ -87,7 +87,7 @@ export const usePackDraft = ({ project, source, blocked = false }) => {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(undefined);
   useLeaveGuard(draft.changes.size > 0 || saving);
-  const reload = () => refresh(source).then(() => refreshProject(project));
+  const reload = () => refreshResource(source).then(() => refreshProject(project));
   const save = async () => {
     if (draft.changes.size === 0 || saving || blocked) return;
     setSaving(true);

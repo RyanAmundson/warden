@@ -1,7 +1,7 @@
 import { h } from "../h.js";
 import { useSignal } from "../bridges/use-signal.js";
-import { health, lastBeat, lost, now } from "../store/live.js";
-import { route } from "../store/route.js";
+import { health, lastBeat, lost, currentTime } from "../store/live.js";
+import { currentRoute } from "../store/route.js";
 import { Link } from "./common.js";
 import { capColor, projectNames, useDirectory } from "./ring.js";
 import { CheckoutNav } from "./checkouts.js";
@@ -40,7 +40,7 @@ const ago = (seconds) => (seconds < 60 ? `${seconds} s ago` : seconds < 3600 ? `
 const Heartbeat = () => {
   const state = useSignal(health);
   const isLost = useSignal(lost);
-  const seconds = Math.max(0, Math.round((useSignal(now) - useSignal(lastBeat)) / 1000));
+  const seconds = Math.max(0, Math.round((useSignal(currentTime) - useSignal(lastBeat)) / 1000));
   return h("div", { className: `beat${isLost ? " beat-lost" : ""}`, role: "status" },
     h("i", { "aria-hidden": true }),
     h("div", null, h("strong", null, isLost ? "Daemon not answering" : "Daemon live"),
@@ -48,7 +48,7 @@ const Heartbeat = () => {
 };
 
 export const Rail = () => {
-  const at = useSignal(route);
+  const at = useSignal(currentRoute);
   return h("nav", { className: "rail", "aria-label": "Warden" },
     h(Link, { page: "overview", className: "brand" }, h("span", { className: "brand-mark", "aria-hidden": true }), "Warden"),
     h(NavList, { items: MAIN, page: at.page, label: "Dashboard" }),

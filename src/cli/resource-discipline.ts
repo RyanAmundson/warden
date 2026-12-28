@@ -4,10 +4,10 @@ import type { Daemon } from "../runner/daemon-runtime.js";
 import { wardenHome } from "../runner/evidence.js";
 import { optionalRecordText } from "../runner/sources/record-files.js";
 import type { ProjectEntry } from "./daemon-projects.js";
-import { sampleResources, type Report } from "./sources/resource-sample.js";
+import { sampleResources, type ResourceReport } from "./sources/resource-sample.js";
 
-const reports = new WeakMap<Daemon, Report>();
-export const resourceReport = (daemon: Daemon): Report => reports.get(daemon) ?? { status: "disabled" };
+const reports = new WeakMap<Daemon, ResourceReport>();
+export const resourceReport = (daemon: Daemon): ResourceReport => reports.get(daemon) ?? { status: "disabled" };
 export const resourceAlerts = (daemon: Daemon, project?: string) =>
   (resourceReport(daemon).alerts ?? []).filter((alert) => project === undefined || project === alert.project);
 
@@ -24,10 +24,10 @@ export function resourceMonitor(daemon: Daemon, root: string, entries: () => Pro
   const file = join(wardenHome(), "daemon", "resource-discipline.json");
   let pending: Subscription | undefined;
   let due = 0;
-  const publish = (report: Report) => {
+  const publish = (report: ResourceReport) => {
     const previous = resourceReport(daemon);
     reports.set(daemon, report);
-    const keys = (r: Report) => r.alerts?.map((a) => [a.project, a.detail, a.pids]) ?? [];
+    const keys = (r: ResourceReport) => r.alerts?.map((a) => [a.project, a.detail, a.pids]) ?? [];
     if (JSON.stringify(keys(previous)) === JSON.stringify(keys(report))) return;
     for (const project of new Set([...(previous.alerts ?? []), ...(report.alerts ?? [])].map((a) => a.project))) notify(project);
   };
@@ -56,7 +56,7 @@ export function resourceMonitor(daemon: Daemon, root: string, entries: () => Pro
   return { tick, close: () => pending?.unsubscribe() };
 }
 
-export function resourceText(report: Report): string {
+export function resourceText(report: ResourceReport): string {
   const lines = [report.status];
   if (report.at) lines.push("Last sample " + report.at + " · " + report.projects?.join(", ") + " · memory pressure " + report.pressure + " · skipped " + report.skipped);
   for (const alert of report.alerts ?? []) lines.push(alert.project + " · " + alert.detail + " · " + alert.file, alert.next);

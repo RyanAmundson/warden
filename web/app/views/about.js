@@ -2,7 +2,7 @@ import { h } from "../h.js";
 import { Link, PageHead } from "./common.js";
 import { Anchor } from "./catalog.js";
 
-export const RULE_EXAMPLE = `id: warden-no-comments
+const RULE_EXAMPLE = `id: warden-no-comments
 kind: lint
 runs: [edit, commit]
 budgetMs: 5000

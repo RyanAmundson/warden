@@ -7,7 +7,7 @@ import type { Evidence } from "../runner/evidence.js";
 import { basename, join } from "node:path";
 import { worktrees } from "../runner/changed.js";
 import { HttpError } from "./daemon-http.js";
-import { dashboardProjects, openAlerts, projectCard, type dashboardEvidence, type ProjectEntry, projectCheckout, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
+import { dashboardProjects, dashboardAlerts, projectCard, type dashboardEvidence, type ProjectEntry, projectCheckout, projectPolicyRoot, projectsOf, signingEntry } from "./daemon-projects.js";
 import { enrollmentReview } from "./enrollment-signing.js";
 import { ACTIVATABLE_PACK, packActivation } from "./pack-activation.js";
 import { packSettings, packSetup } from "./pack-settings.js";
@@ -38,7 +38,7 @@ const pick = ({ url, projects }: Api): ProjectEntry => {
 
 const health = async ({ daemon, wardenRoot, projects }: Api): Promise<unknown> => {
   const beat = await readHeartbeat();
-  return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: openAlerts(daemon).length + resourceAlerts(daemon).length };
+  return { status: "ok", pid: process.pid, version: await wardenVersion(wardenRoot), startedAt: daemon.startedAt, heartbeatAt: beat?.at ?? null, heartbeatFile: heartbeatFile(), intervalMs: HEARTBEAT_MS, staleAfterMs: STALE_MS, port: beat?.port ?? null, projects: projects.length, openAlerts: dashboardAlerts(daemon).length + resourceAlerts(daemon).length };
 };
 
 const projectsRoute = (api: Api): unknown => {
@@ -63,7 +63,7 @@ const overview = ({ daemon, projects, evidence }: Api): unknown => {
     group.push(recentRun(run));
     recent.set(project, group);
   }
-  return { projects: summaries, runs: Object.fromEntries(recent), tamper: { open: openAlerts(daemon) } };
+  return { projects: summaries, runs: Object.fromEntries(recent), tamper: { open: dashboardAlerts(daemon) } };
 };
 
 type CheckResult = { at: string; run?: string; status: string };
@@ -195,7 +195,7 @@ const latestMatching = (runs: Evidence[], predicate: (run: Evidence) => boolean)
 const projectAlerts = (api: Api): unknown => {
   const { daemon } = api;
   const { project } = pick(api);
-  return { alerts: [...openAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
+  return { alerts: [...dashboardAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
 };
 
 const cachedFailures = new WeakMap<Evidence[], { scope: string; findings: ReturnType<typeof projectFailures> }>();
@@ -213,7 +213,7 @@ const failuresRoute = (api: Api): unknown => {
   const { daemon } = api;
   const { project, roots, auditOnly } = entry;
   const { events, runs } = api.evidence.forProject(entry);
-  return { project, ...failuresOf(events, auditOnly === undefined ? roots : [auditOnly.root], runs), alerts: [...openAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
+  return { project, ...failuresOf(events, auditOnly === undefined ? roots : [auditOnly.root], runs), alerts: [...dashboardAlerts(daemon, project), ...resourceAlerts(daemon, project)] };
 };
 
 const checkout = async (api: Api) => {
@@ -291,7 +291,7 @@ const tamper = (api: Api): unknown => {
   if (repo !== undefined && !entries.some((entry) => entry.repositories.some((r) => r.repo === repo))) {
     throw new HttpError(404, "the selected repository is not watched", "pick a repository from GET /api/projects");
   }
-  const open = openAlerts(daemon, project, repo);
+  const open = dashboardAlerts(daemon, project, repo);
   const recent = recentTamper(entries, evidence.read, repo);
   return { open, recent: recent.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50) };
 };

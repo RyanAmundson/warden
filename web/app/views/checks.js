@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { Fragment, h } from "../h.js";
 import { useResource } from "../bridges/use-resource.js";
-import { refresh, refreshProject, send } from "../store/resources.js";
+import { refreshResource, refreshProject, send } from "../store/resources.js";
 import { Empty, Held, Link, Problem, Section, Tag } from "./common.js";
 import { ProjectFrame } from "./project.js";
 import { PackActions, PackCheckbox, SetupDisclosure, onSubmit, usePackDraft, useSetups } from "./packs.js";
-import { titleCase } from "./policy.js";
-import { BAND_TEXT, plural } from "../../dashboard-format.js";
+import { BAND_TEXT, plural, titleCase } from "../../dashboard-format.js";
 
 const q = encodeURIComponent;
 
@@ -140,7 +139,7 @@ const usePublishedChange = (project) => {
       setFailure(failureOf(error));
     } finally {
       setPending(undefined);
-      await Promise.all([refresh(checksPath(project)), refresh(activationPath(project))]);
+      await Promise.all([refreshResource(checksPath(project)), refreshResource(activationPath(project))]);
       refreshProject(project);
     }
   };
@@ -159,12 +158,12 @@ const submitActivation = (work, signing, discard) => {
   if (activationBlocked(stage, { discard, stale })) return;
   const message = activationMessage(stage, discard);
   const body = { revision: stage.revision, ...(discard ? { discard } : {}) };
-  void work.run("pack-activation", body, !discard && change.enabled ? `${message} Warden will run all four rules on the published branch.` : message);
+  void work.run("pack-activation", body, !discard && change.enabled ? `${message} Warden will run all rules in the pack on the published branch.` : message);
 };
 
 const stageNote = (signing) => {
   if (signing.stale) return "The active policy changed. Discard this review and prepare the pack again.";
-  return signing.change.enabled ? "Ready to enable. Warden will run all four rules after approval." : "Ready to disable.";
+  return signing.change.enabled ? "Ready to enable. Warden will run all rules in the pack after approval." : "Ready to disable.";
 };
 
 const applyLabel = (signing) => {
@@ -188,7 +187,7 @@ const firstRunOf = ({ checks, activation }) => {
 
 const FirstRun = ({ receipt, project }) => h("p", null,
   h("strong", null, "First run"),
-  ` · ${receipt.result === "fail" ? `Findings in ${plural(receipt.failedRules?.length ?? 0, "rule")}` : "4 rules passed"} · `,
+  ` · ${receipt.result === "fail" ? `Findings in ${plural(receipt.failedRules?.length ?? 0, "rule")}` : "All rules passed"} · `,
   h(Link, { page: "run", params: { project, run: receipt.run } }, "View rule results"));
 
 const activatableNames = (checks) => new Map(checks.details.find(({ id }) => id === checks.activatablePack)?.checks.map(({ id, name }) => [id, name]));
@@ -247,7 +246,7 @@ const EnrollmentPanel = ({ project }) => {
       setNotice(error.message);
     } finally {
       setPending(false);
-      await refresh(path);
+      await refreshResource(path);
     }
   };
   return h(Section, { id: "policy-signing", title: `Policy signing · ${project}` },

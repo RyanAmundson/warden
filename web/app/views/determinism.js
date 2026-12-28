@@ -13,7 +13,7 @@ const STRENGTHS = [
 
 const STOPS = [["tampered", "Tampered"], ["refused", "Refused"], ["error", "Error"], ["unstaged", "Unstaged"]];
 
-export const share = (c) => {
+const share = (c) => {
   const known = c.deterministic + c.judgment + c.prose;
   if (known === 0) return "–";
   return `${Math.min(Math.round((c.deterministic / known) * 100), c.deterministic === known ? 100 : 99)}%`;

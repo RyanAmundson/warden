@@ -4,11 +4,9 @@ import { useResource } from "../bridges/use-resource.js";
 import { Empty, Held, Section, Tag } from "./common.js";
 import { ProjectFrame } from "./project.js";
 import { CheckoutPicker, query } from "./packs.js";
-import { BAND_TEXT, DETERMINISTIC, KIND_RANK, KIND_TEXT, TRIGGERS, displayTime, num, plural, short } from "../../dashboard-format.js";
+import { BAND_TEXT, DETERMINISTIC, KIND_RANK, KIND_TEXT, TRIGGERS, displayTime, num, plural, short, titleCase } from "../../dashboard-format.js";
 
 const q = encodeURIComponent;
-
-export const titleCase = (value) => value[0].toUpperCase() + value.slice(1);
 
 const GROUPINGS = [["strength", "By strength"], ["purpose", "By purpose"]];
 

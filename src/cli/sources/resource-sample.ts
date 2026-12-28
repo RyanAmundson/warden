@@ -10,7 +10,7 @@ export interface Sample {
   alerts: (Detection & { pids: number[] })[];
 }
 
-export type Report = Partial<Sample> & { status: string; at?: string; projects?: string[] };
+export type ResourceReport = Partial<Sample> & { status: string; at?: string; projects?: string[] };
 
 export function sampleResources(python: string, root: string, roots: Record<string, string>): Observable<Sample & { at: string }> {
   return new Observable((subscriber) => {
@@ -30,7 +30,7 @@ export function sampleResources(python: string, root: string, roots: Record<stri
   });
 }
 
-export const readResources = (port: number): Observable<Report> => defer(async () => {
+export const readResources = (port: number): Observable<ResourceReport> => defer(async () => {
   const response = await fetch("http://127.0.0.1:" + port + "/api/resources", { signal: AbortSignal.timeout(3000), redirect: "error" });
   if (!response.ok) throw new Error("Resource report unavailable. Check the installed daemon version.");
   return JSON.parse(await response.text());

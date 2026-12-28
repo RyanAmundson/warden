@@ -7,7 +7,7 @@ import { projectNames, ringOrder, useDirectory } from "./ring.js";
 import { displayTime, plural, shortRef } from "../../dashboard-format.js";
 import { outcome } from "../../run-outcome.js";
 
-export const projectStatus = (p) => {
+const projectStatus = (p) => {
   if (p.unwired?.length > 0) return { cls: "tamper", text: "Warden unwired" };
   if (p.openAlerts > 0) return { cls: "tamper", text: plural(p.openAlerts, "open alert") };
   if (!p.lastRun) return { cls: "idle", text: "No runs yet" };

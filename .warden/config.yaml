@@ -167,6 +167,7 @@ units:
   - { id: performance-pack, kind: pack, folder: packs/performance }
   - { id: plugin-compliance-pack, kind: pack, folder: packs/plugin-compliance }
   - { id: principles-pack, kind: pack, folder: packs/principles }
+  - { id: resource-discipline-pack, kind: pack, folder: packs/resource-discipline }
   - { id: review-pack, kind: pack, folder: packs/review }
   - { id: rxjs-declarative-pack, kind: pack, folder: packs/rxjs-declarative }
   - { id: signals-pack, kind: pack, folder: packs/signals }
@@ -190,3 +191,4 @@ units:
   - { id: record-warden-review-history, kind: design-record, folder: docs/design/2026-11-19-warden-review-history }
   - { id: record-plugin-compliance-pack-design, kind: design-record, folder: docs/design/2026-11-25-plugin-compliance-pack-design }
   - { id: record-switch-on-design, kind: design-record, folder: docs/design/2026-11-30-switch-on-design }
+  - { id: record-dashboard-key-ring, kind: design-record, folder: docs/design/2026-12-15-dashboard-key-ring }

@@ -1,16 +1,18 @@
 # Dashboard rebuild: a React shell on a key ring
 
+## Design record
+
 December 15, 2026. Replaces the dashboard in `web/`. The visual direction is in
 [`.impeccable/surfaces/web-index-html.md`](../../../.impeccable/surfaces/web-index-html.md);
 product facts are in [`PRODUCT.md`](../../../PRODUCT.md).
 
-## Why
+### Why
 
 Today the whole page is one HTML string. Each page switch clears the page,
 fetches that page's bundle from the daemon, and replaces everything through
 `innerHTML`. Nothing stays mounted, and no data is shared between pages.
 
-## Architecture
+### Architecture
 
 - **Shell.** React mounts once. The rail, the ring, and the heartbeat never
   unmount; only the main area changes with the route.
@@ -31,7 +33,7 @@ fetches that page's bundle from the daemon, and replaces everything through
   beside the existing `web-dist/heartbeat.js`. The daemon serves the bundle and
   sends `web/index.html` for every page route.
 
-## Pages
+### Pages
 
 Every current page moves into the shell: overview (the ring), projects,
 project status, checks, runs, run receipt, failures, violations, rule strength,
@@ -39,7 +41,7 @@ packs and policy, pack catalog, rule catalog, determinism, tamper,
 configuration, and about. The daemon's existing API stays; new endpoints are
 added only where a view needs data that no endpoint returns.
 
-## Order of work
+### Order of work
 
 1. Store, bridge hooks, event stream, and the shell with the ring.
 2. Project status, runs, and run receipt.

@@ -1,4 +1,4 @@
-import { ICON_X, STEPS, isAuditModeRun, esc, isAudit, unwired } from "./dashboard-format.js";
+import { STEPS, isAuditModeRun, isAudit, unwired } from "./dashboard-format.js";
 
 export const passed = (run) => run.outcome === "ran" && run.result === "pass" && run.alert === undefined;
 
@@ -42,5 +42,3 @@ export const outcome = (run) => {
   if (run.outcome === "refused") return { cls: "err", text: "Refused", icon: true };
   return stoppedOutcome(run);
 };
-
-export const tag = ({ cls, text, icon }) => `<span class="tag ${cls}">${icon ? ICON_X : ""}${esc(text)}</span>`;

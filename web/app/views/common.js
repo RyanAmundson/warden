@@ -36,7 +36,7 @@ const codeWord = (word, key) => {
 
 const prose = (text, at) => text.split(/(\s+)/).flatMap((word, index) => codeWord(word, `${at}-${index}`));
 
-export const words = (text) => {
+export const actionWords = (text) => {
   const found = text.match(COMMAND);
   if (!found) return prose(text, "p");
   const end = found.index + found[0].length;
@@ -44,7 +44,7 @@ export const words = (text) => {
 };
 
 export const NextAction = ({ text }) => text
-  ? h("div", { className: "next" }, h("span", { className: "label" }, "Next action"), h("p", { className: "next-text" }, words(text)), h(Copy, { text }))
+  ? h("div", { className: "next" }, h("span", { className: "label" }, "Next action"), h("p", { className: "next-text" }, actionWords(text)), h(Copy, { text }))
   : null;
 
 export const PageHead = ({ title, sub, children }) => h("header", { className: "page-head" },

@@ -137,7 +137,7 @@ export const signingEntry = (daemon: Daemon, url: URL): AuditOnlyProject => {
   return entry;
 };
 
-export const openAlerts = (daemon: Daemon, project?: string, repo?: string): Detection[] => [...daemon.projects.values()]
+export const dashboardAlerts = (daemon: Daemon, project?: string, repo?: string): Detection[] => [...daemon.projects.values()]
   .filter((w) => (project === undefined || w.project === project) && (repo === undefined || w.repo === repo))
   .flatMap((w) => [...w.open.values()]);
 
@@ -176,7 +176,7 @@ const mainRunsOf = (p: ProjectEntry, runs: Evidence[]): Evidence[] => p.auditOnl
 
 const projectAlertSummary = (daemon: Daemon, p: ProjectEntry) => ({
   openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, resourceAlerts(daemon, p.project).length),
-  unwired: [...new Map(openAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
+  unwired: [...new Map(dashboardAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
 });
 
 const historySummary = (p: ProjectEntry, runs: Evidence[]) => {

@@ -21,7 +21,7 @@ const ProjectTabs = ({ project, tab, auditOnly }) => h("nav", { className: "tabs
     key: id, page: tabPage(id), params: tabParams(id, project), ...(id === tab ? { "aria-current": "page" } : {}),
   }, label)));
 
-export const projectEntry = (directory, project) => directory.data?.projects?.find((p) => p.project === project);
+const projectEntry = (directory, project) => directory.data?.projects?.find((p) => p.project === project);
 
 const describe = (entry) => {
   if (entry?.auditOnly) return `Published audit of ${shortRef(entry.auditOnly.ref) ?? "main"}`;

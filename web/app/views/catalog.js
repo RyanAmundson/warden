@@ -3,7 +3,7 @@ import { h } from "../h.js";
 import { useResource } from "../bridges/use-resource.js";
 import { navigate, pathFor } from "../store/route.js";
 import { Empty, Held, Link, PageHead, Section } from "./common.js";
-import { num, plural } from "../../dashboard-format.js";
+import { num, plural, titleCase } from "../../dashboard-format.js";
 
 const TIERS = { edit: "Edit", commit: "Commit", boundary: "Boundary" };
 
@@ -19,9 +19,7 @@ const GROUPS = [
   { type: "skill-adapter", title: "Skill generation", key: "skillAdapters" },
 ];
 
-export const titleCase = (value) => value[0].toUpperCase() + value.slice(1);
-
-export const anchorOf = (type, id) => `${type}-${id}`;
+const anchorOf = (type, id) => `${type}-${id}`;
 
 const plainClick = (event) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 

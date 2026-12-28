@@ -19,7 +19,7 @@ const sameDetection = (d, e, repo) => {
   return d.root === e.root && (!repo || !d.repo || d.repo === repo);
 };
 
-export const detectionState = (open, e, reposByRoot) => {
+const detectionState = (open, e, reposByRoot) => {
   const repo = e.repo ?? reposByRoot.get(e.root);
   if (isRepositoryDetection(e) ? !repo : !e.root) return { cls: "idle", text: "Unknown" };
   return open.some((d) => sameDetection(d, e, repo)) ? { cls: "block", text: "Open" } : { cls: "pass", text: "Not open now" };

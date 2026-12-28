@@ -2,17 +2,17 @@ import { computed, signal } from "@angular/core";
 import { dashboardEvents } from "../../../src/io/sources/dashboard-events.ts";
 import { snapshot } from "../../../src/io/bridges/snapshot.ts";
 import { afterDelay, clockTicks, wallTime } from "../../../src/runner/sources/clock.ts";
-import { refresh, refreshProject, refreshWhere, resource } from "./resources.js";
+import { refreshResource, refreshProject, refreshWhere, resource } from "./resources.js";
 
 const clock = () => snapshot(wallTime());
 
 export const health = resource("/api/health");
-export const now = signal(clock());
+export const currentTime = signal(clock());
 export const lastBeat = signal(clock());
 export const streamClosed = signal(false);
 export const arrivals = signal(new Map());
 
-export const lost = computed(() => now() - lastBeat() > (health().data?.staleAfterMs ?? 30000));
+export const lost = computed(() => currentTime() - lastBeat() > (health().data?.staleAfterMs ?? 30000));
 
 const pending = { projects: new Set(), directory: false, timer: undefined };
 
@@ -62,11 +62,11 @@ const handle = (event) => {
 
 export const startLive = () => {
   const events = dashboardEvents("/api/events").subscribe(handle);
-  const ticks = clockTicks(1000).subscribe(() => now.set(clock()));
+  const ticks = clockTicks(1000).subscribe(() => currentTime.set(clock()));
   return () => {
     events.unsubscribe();
     ticks.unsubscribe();
   };
 };
 
-export const reconnect = () => refresh("/api/health").then(reconnected);
+export const reconnect = () => refreshResource("/api/health").then(reconnected);

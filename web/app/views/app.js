@@ -2,7 +2,7 @@ import { h } from "../h.js";
 import { useSignal } from "../bridges/use-signal.js";
 import { useHashTarget } from "../bridges/use-hash-target.js";
 import { lost, reconnect, streamClosed } from "../store/live.js";
-import { route } from "../store/route.js";
+import { currentRoute } from "../store/route.js";
 import { NextAction, PageHead } from "./common.js";
 import { Rail } from "./rail.js";
 import { Ring } from "./ring.js";
@@ -23,7 +23,7 @@ const LostBanner = () => {
 const Unknown = ({ page }) => h(PageHead, { title: "Page not found", sub: `The dashboard has no page named ${page}.` });
 
 export const App = () => {
-  const at = useSignal(route);
+  const at = useSignal(currentRoute);
   useHashTarget(at);
   const Page = PAGES[at.page];
   return h("div", { className: "shell" },

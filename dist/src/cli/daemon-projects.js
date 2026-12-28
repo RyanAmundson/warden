@@ -114,7 +114,7 @@ export const signingEntry = (daemon, url) => {
         throw new PackSettingsError(404, "Select a project with a published audit.");
     return entry;
 };
-export const openAlerts = (daemon, project, repo) => [...daemon.projects.values()]
+export const dashboardAlerts = (daemon, project, repo) => [...daemon.projects.values()]
     .filter((w) => (project === undefined || w.project === project) && (repo === undefined || w.repo === repo))
     .flatMap((w) => [...w.open.values()]);
 export const dashboardProjects = (daemon, entries, view, evidence) => {
@@ -150,7 +150,7 @@ const mainRunsOf = (p, runs) => p.auditOnly === undefined
     : runs.filter((run) => run.trigger === "main audit" && run.report === undefined);
 const projectAlertSummary = (daemon, p) => ({
     openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, resourceAlerts(daemon, p.project).length),
-    unwired: [...new Map(openAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
+    unwired: [...new Map(dashboardAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
 });
 const historySummary = (p, runs) => {
     const mainRuns = mainRunsOf(p, runs);
