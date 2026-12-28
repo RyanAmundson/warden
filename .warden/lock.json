@@ -1,6 +1,6 @@
 {
   "format": 3,
-  "warden": "0.1.30",
+  "warden": "0.1.31",
   "sources": {
     ".warden/config.yaml": "437ef1349eeab9d5fce3912d33ee67d3fafb4d0e2e1b490ff61dfb0252e86716",
     ".warden/packs/warden-maintenance/pack.yaml": "e3dc49efa9ad6b6cb8d7feef82629e6ece66bf39525c081ca3aaaaa2070dfab7",
@@ -88,9 +88,9 @@
     "packs/tool-registration/pack.yaml": "52b053ac4e33f622967b3ee14259d7c00cf53fdcc6b668e1492baf0643806678",
     "packs/typescript/README.md": "8d16c343bc16204f112319d55e44a7b8ac18a98649587ba1b2be53b207710096",
     "packs/typescript/pack.yaml": "9b019ab580885a74b2be2b1b0a2ae7692565aa828641434fe01d27f59c7d7a70",
-    "packs/unit-layout/README.md": "81dd3f81e38400f89ce5fac7659fe60d7b777c379c2d34b4b3a14c6b7b71c221",
-    "packs/unit-layout/fs.js": "9a0210e9f7d3386a310a44a863781c6f8f52a691e45c61684340804b484c9294",
-    "packs/unit-layout/pack.yaml": "d9527130f1a302fe2e139366604ed18b6684a2b872a306131068442419f055b2",
+    "packs/unit-layout/README.md": "a1dd6d8983f6789ac6131fd0e30f86354dd6ab1eccd2eb13c7d2b12e3bf5ac38",
+    "packs/unit-layout/fs.js": "9e1a99f8ab32ceee203f13c9e1f160e0df9a8b346a41fee13cfaebfc3b83c3e9",
+    "packs/unit-layout/pack.yaml": "b463dfbadffaa1a1507beef8bcb40633baf0638ea0e2d080dc9f0be7924b24a0",
     "packs/unit-layout/public-interfaces.js": "64b1512336307a8a20da5a43ea5eb8b7754ceb8a45c3497fe81e8cd80925c096",
     "tsconfig:tsconfig.json": "df382d28f8f433330d68e6329791ef816661ba7b5af22d207c2b6eb4fc94a56f"
   },
@@ -100,14 +100,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "d353f1fc6a652cffb875555eab71d7faa98f66fd1a3d3ac075b6cc14fc6d1fcc",
-    ".warden/generated/fs.rules.json": "7f7e431d8386e0617484c097bd62c19ec1717ebe4019966ed2bb8c4dde50ead3",
-    ".warden/generated/graph.rules.json": "1c455fc780e0ed95581ef43e20ee43702144942ebe2985ea4c903157f7af4cd0",
-    ".warden/generated/hooks/glossary.json": "2d4081c847c0123cc378cc8cb67e2ea41f4f202ac6b1a47286675e303490d350",
-    ".warden/generated/hooks/pre-commit": "b8769ccd8359314d49d8e5549a5ab0def8ec23a0c699d674443ba0af6e542bbe",
-    ".warden/generated/skills/change-review/SKILL.md": "64b41cee2b2445266738fa4773e46833981474ddaf337c5fef6ec0d3ddce1bd2",
-    ".warden/generated/skills/change-video/SKILL.md": "dab1a991eeee859ba43c4855ee4a1f8c0e2b48b9a52855aff9e1bab67cf7a5f8",
-    ".warden/generated/tsconfig.json": "25061f893989ac8f04eee35618408d4b0174146cba5a3bed7b968c9ec40ca092"
+    ".warden/generated/eslint.rules.json": "242a0ce89d5e33a0ceda398623591e086ff4b7c109073758691a2ca98fca6271",
+    ".warden/generated/fs.rules.json": "6910483486d7f95d95a92595ed5e20b819d83bf0289f8bc54177d50762f8a269",
+    ".warden/generated/graph.rules.json": "806ac6aecbfdd75fd51dc242c203aa5adf51d7db1a52520b8819645906fe0f16",
+    ".warden/generated/hooks/glossary.json": "0cc23286a0715ae5e12ff244b3b10b7b80d3882f331c3882703b9b3939c35033",
+    ".warden/generated/hooks/pre-commit": "f7c2cebf2e5d6ea5ef510e683cea12a09537e8c5f7a8b149bbf3428d462c4b5b",
+    ".warden/generated/skills/change-review/SKILL.md": "2cf344ca05a8d83ae229ca38fe06dfd5a06f5391d145cc35d82d760cdeadb1c6",
+    ".warden/generated/skills/change-video/SKILL.md": "50f8783795de4173d108c0f1ace12a79be40fdfbb3f8cd1238fdf11ccae407ea",
+    ".warden/generated/tsconfig.json": "73cf36c083ca822a25bf2059eb1a6de328ad6a07c02540e0d785cb892a5fcf13"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -2568,7 +2568,8 @@
         {
           "unitLayout": true
         }
-      ]
+      ],
+      "settings": {}
     },
     "warden-unit-document-links": {
       "kind": "lint",
@@ -2580,7 +2581,8 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "settings": {}
     },
     "warden-unit-document-sections": {
       "kind": "lint",
@@ -2592,7 +2594,8 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "settings": {}
     },
     "warden-unit-documented-exports": {
       "kind": "lint",
@@ -2604,7 +2607,8 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "settings": {}
     },
     "warden-unit-interfaces-section": {
       "kind": "lint",
@@ -2616,7 +2620,8 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "settings": {}
     },
     "warden-unit-one-document": {
       "kind": "lint",
@@ -2628,7 +2633,8 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "settings": {}
     },
     "warden-unit-ownership": {
       "kind": "lint",
@@ -2640,7 +2646,8 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "settings": {}
     },
     "warden-unit-public-entry": {
       "kind": "lint",
@@ -2652,7 +2659,8 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "settings": {}
     },
     "warden-unit-public-module": {
       "kind": "lint",
@@ -2664,7 +2672,8 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "settings": {}
     },
     "warden-unit-term-definitions": {
       "kind": "lint",
@@ -2676,7 +2685,8 @@
         "boundary"
       ],
       "paths": [],
-      "scope": "project"
+      "scope": "project",
+      "settings": {}
     }
   },
   "config": {
