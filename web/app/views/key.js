@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { snapshot } from "../../../src/io/bridges/snapshot.ts";
+import { wallTime } from "../../../src/runner/sources/clock.ts";
 import { h } from "../h.js";
 import { outcome } from "../../run-outcome.js";
 import { displayTime, trigger } from "../../dashboard-format.js";
@@ -48,7 +50,7 @@ const Blade = ({ count }) => {
 
 const Bow = ({ color }) => h("image", { className: "bow", href: BOWS[color] ?? BOWS[UNKNOWN_CAP], x: 0, y: 0, width: 50, height: 42 });
 
-export const useMountedAt = () => useState(() => Date.now())[0];
+export const useMountedAt = () => useState(() => snapshot(wallTime()))[0];
 
 const arrivedSince = (run, mountedAt) => Date.parse(run.at) > mountedAt;
 
