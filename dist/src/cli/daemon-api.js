@@ -141,13 +141,13 @@ const scopedPolicy = async (api) => {
     const { daemon, url } = api;
     const enrollment = entry.auditOnly;
     const root = enrollment?.root ?? (url.searchParams.has("root") ? await projectCheckout(daemon, entry, url) : await projectPolicyRoot(daemon, entry));
-    return { entry, root, policy: enrollment && enrollmentPolicyDir(enrollment.dir) };
+    return { entry, root, policy: enrollment === undefined ? {} : { publishedPolicy: enrollmentPolicyDir(enrollment.dir) } };
 };
 const projectChecks = async (api) => {
     const { entry, root, policy } = await scopedPolicy(api);
     const { wardenRoot, url } = api;
     const view = url.searchParams.get("view");
-    const settings = await packSettings(root, entry.project, wardenRoot, { publishedPolicy: policy, view: view === "status" || view === "checks" ? view : "full" });
+    const settings = await packSettings(root, entry.project, wardenRoot, { ...policy, view: view === "status" || view === "checks" ? view : "full" });
     const { root: _root, ...packs } = settings;
     return {
         ...packs,
@@ -159,7 +159,7 @@ const projectChecks = async (api) => {
 };
 const projectPackSetup = async (api) => {
     const { entry, root, policy } = await scopedPolicy(api);
-    return packSetup({ root, project: entry.project, wardenRoot: api.wardenRoot, publishedPolicy: policy }, api.url.searchParams.get("pack") ?? "");
+    return packSetup({ root, project: entry.project, wardenRoot: api.wardenRoot, ...policy }, api.url.searchParams.get("pack") ?? "");
 };
 const latestMatching = (runs, predicate) => {
     for (let i = runs.length - 1; i >= 0; i--) {

@@ -9,7 +9,7 @@ interface Segment {
   offset: number;
   complete: Evidence[];
   events: Evidence[];
-  appended?: Evidence[];
+  appended: Evidence[] | undefined;
 }
 
 const sameFile = (a: Stats, b: Stats): boolean => a.dev === b.dev && a.ino === b.ino && a.birthtimeMs === b.birthtimeMs;
@@ -55,10 +55,10 @@ const readSegment = (path: string, cached: (Segment | undefined)[]): Segment | u
 };
 
 interface RetainedSnapshot {
-  active?: Segment;
-  archive?: Segment;
+  active: Segment | undefined;
+  archive: Segment | undefined;
   events: Evidence[];
-  delta?: { previous: Evidence[]; events: Evidence[] };
+  delta: { previous: Evidence[]; events: Evidence[] } | undefined;
 }
 
 const retainedEvents = (active?: Segment, archive?: Segment): Evidence[] => {

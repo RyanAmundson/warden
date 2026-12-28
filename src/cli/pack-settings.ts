@@ -63,9 +63,9 @@ const waitingIn = async ({ root, wardenRoot, publishedPolicy }: PackPolicy, text
 };
 
 export async function packSettings(root: string, project: string, wardenRoot: string, options?: { publishedPolicy?: string; view?: PackView }) {
-  const policy = { root, project, wardenRoot, publishedPolicy: options?.publishedPolicy };
+  const { view = "full", ...source } = options ?? {};
+  const policy = { root, project, wardenRoot, ...source };
   const { catalog, text, revision, packs } = await packContext(policy);
-  const view = options?.view ?? "full";
   if (view !== "full") {
     const visible = view === "list" ? [] : catalog.filter(({ row }) => view !== "status" || row.on);
     return { root, revision, packs, details: visible.map(({ pack }) => packDefinition(pack)), packList: catalog.map(({ row }) => ({ id: row.id, source: row.source, on: row.on, rules: Object.values(row.kinds).reduce((sum, count) => sum + count, 0) })) };
