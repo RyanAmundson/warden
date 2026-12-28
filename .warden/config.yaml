@@ -7,6 +7,12 @@ packs:
   - id: core
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "vitest.config.ts", "test/*.ts", "test/cli/*.ts", "test/runner/*.ts", "test/compiler/*.ts", "test/records/*.ts", "test/adapters/*.ts", "test/eslint-plugin/*.ts"]
   - id: architecture
+    settings:
+      groupCollections: [{ collection: src/checks, suffix: "-adapter" }]
+      compositionRoots: [src/runner/run.ts]
+      technicalCollections: [src/io/bridges]
+      sinkModules: [fs]
+      filesystemWritesOnly: true
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: change-video
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]

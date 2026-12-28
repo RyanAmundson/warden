@@ -1,6 +1,12 @@
 id: warden-maintenance
 layer: 100
 terms:
+  - id: system-one
+    definition: The model service that evaluates a project question against selected files.
+    bans: []
+  - id: tool-registration
+    definition: The check that compares new commands with the tools declared by the project.
+    bans: []
   - id: warden-release
     definition: A distributable build of Warden and the checks used to prepare it.
     bans: []

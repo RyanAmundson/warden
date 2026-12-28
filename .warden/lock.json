@@ -2,8 +2,8 @@
   "format": 3,
   "warden": "0.1.32",
   "sources": {
-    ".warden/config.yaml": "162af46e4f4a742e95e6f4bec7b450bf75ea0b64c18146a7824ce007ba09fca8",
-    ".warden/packs/warden-maintenance/pack.yaml": "e3dc49efa9ad6b6cb8d7feef82629e6ece66bf39525c081ca3aaaaa2070dfab7",
+    ".warden/config.yaml": "319939ae9e3c0bcc18d40d837bc54cebaa20eea0fe3d9f5b8bd7ace0afe2af69",
+    ".warden/packs/warden-maintenance/pack.yaml": "7b91a61a6160308bdb944dfd5d6d2f615a350fd708ff3efaad46839564af70c3",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
     "packs/architecture/README.md": "9f26277977c4caa6961d833991f07d7620e90baa93ef120ef55b9e94f8b0106e",
     "packs/architecture/eslint.js": "02e24186041de7580cbc4aa0f92a1a24ceaaecd0359c248d2e3d21db8fb6f055",
@@ -100,14 +100,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "38704c65cef3fda3168f53ee96552051c78e88e004b4e732349655e03fa1e5c0",
-    ".warden/generated/fs.rules.json": "beea7ec095f7ae0a477da984c5eca1ed45f0abd5ac382cca9068082f9e7a5422",
-    ".warden/generated/graph.rules.json": "beac5fe9e7499e965caba87f0896761ace2ddb7c73c1f143658b1bc233d4d424",
-    ".warden/generated/hooks/glossary.json": "a1939148525a602567bc45eb65899a48302e121494004e83e393415c778b93d2",
-    ".warden/generated/hooks/pre-commit": "0d7843c1e05c8ad14d9b3e3bdfc61dec591d3830d4a1842508ec6245c5db3850",
-    ".warden/generated/skills/change-review/SKILL.md": "d9b974a8b02388423865ce41baf6251c1e8d073a6b1fa97d91e1fe81f681349a",
-    ".warden/generated/skills/change-video/SKILL.md": "3882ee800d2001d08bb820dd6522ff8e61eb885743b4155d9971ce151ab40790",
-    ".warden/generated/tsconfig.json": "c7d0de9e0c0d17e630767cd44e884da928f38eb8559b757b51f9ea71d368b9dd"
+    ".warden/generated/eslint.rules.json": "d7e69a2d31acb5caa43ace8134ed93f77d27ba31065bcd7392efd61ca027c415",
+    ".warden/generated/fs.rules.json": "7c1f38fdc8e26c0cf59225066d0c0c6bfa850c0fe191c953303ef3359f234afd",
+    ".warden/generated/graph.rules.json": "8dd54e24e791e4567dd230e3320ed142855e2417102a8494a80adc302f2ab570",
+    ".warden/generated/hooks/glossary.json": "de9fba080754294823713121e7b26aaa0ca686076a622cf1ed10b4824c30efc8",
+    ".warden/generated/hooks/pre-commit": "69693e77ec9ebdd24557becff97406cc60c1a56c7df01270f1140f2f169b5d90",
+    ".warden/generated/skills/change-review/SKILL.md": "abf51c1f5c665cf5a909e9477202b2d973ace4242258bc3144604f2c9342dee7",
+    ".warden/generated/skills/change-video/SKILL.md": "02c3497f9e6aedb00ded6a50201150f8157427f84487987073f26a449bbc8b31",
+    ".warden/generated/tsconfig.json": "dd6ae557095d9a0d7b0def708ea1a8146224e827829d617e7b264b4b5b0ae30e"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -137,9 +137,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -155,8 +169,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-adapter-isolation": {
@@ -181,9 +194,23 @@
         "**/adapters/*/** & web/**/*.js"
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -199,8 +226,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-conformance-present": {
@@ -230,9 +256,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -248,8 +288,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-group-boundaries": {
@@ -279,9 +318,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -297,8 +350,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-group-suffix": {
@@ -328,9 +380,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -346,8 +412,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-group-term": {
@@ -377,9 +442,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -395,8 +474,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-implements-port": {
@@ -426,9 +504,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -444,8 +536,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-port-shape": {
@@ -475,9 +566,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -493,8 +598,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-runs-conformance": {
@@ -524,9 +628,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -542,8 +660,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-shared-by-two-groups": {
@@ -576,9 +693,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -594,8 +725,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-sink-imports-no-source": {
@@ -620,9 +750,23 @@
         "**/sinks/** & web/**/*.js"
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -638,8 +782,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-source-no-sink-imports": {
@@ -664,9 +807,23 @@
         "**/sources/** & web/**/*.js"
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -682,8 +839,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-source-no-world-exports": {
@@ -708,9 +864,23 @@
         "**/sources/** & web/**/*.js"
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -726,8 +896,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-source-observable-exports": {
@@ -752,9 +921,23 @@
         "**/sources/** & web/**/*.js"
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -770,8 +953,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-store-writes": {
@@ -801,9 +983,23 @@
         }
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -819,8 +1015,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-world-globals": {
@@ -845,9 +1040,23 @@
         "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & web/**/*.js"
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -863,8 +1072,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "architecture-world-modules": {
@@ -889,9 +1097,23 @@
         "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & web/**/*.js"
       ],
       "settings": {
-        "groupCollections": [],
-        "technicalCollections": [],
-        "compositionRoots": [],
+        "groupCollections": [
+          {
+            "collection": "src/checks",
+            "suffix": "-adapter",
+            "port": "{name}/{name}.ts"
+          }
+        ],
+        "compositionRoots": [
+          "src/runner/run.ts"
+        ],
+        "technicalCollections": [
+          "src/io/bridges"
+        ],
+        "sinkModules": [
+          "fs"
+        ],
+        "filesystemWritesOnly": true,
         "world": [
           "fs",
           "fs/promises",
@@ -907,8 +1129,7 @@
           "worker_threads",
           "timers",
           "timers/promises"
-        ],
-        "sinkModules": []
+        ]
       }
     },
     "declarative-ui-no-dom-queries": {
