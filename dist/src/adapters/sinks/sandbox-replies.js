@@ -1,5 +1,4 @@
 import { writeSync } from "node:fs";
-// Capture the transport primitives before loading pack code.
 export const sandboxReplies = () => {
     const pause = new Int32Array(new SharedArrayBuffer(4));
     const { stringify } = JSON;
