@@ -255,7 +255,7 @@ test("signs, runs, and shows Collection Folders findings on the published snapsh
     expect((await review()).stage).toBeNull();
     await activate();
     const first = await get("pack-activation");
-    expect(first).toMatchObject({ stage: null, receipt: { commit, result: "fail", guardrails: 4,
+    expect(first).toMatchObject({ stage: null, receipt: { commit, result: "fail", guardrails: 5,
       failures: [{ file: "src/[widgets]/notes.ts", guardrail: "warden-collection-holds-only-folders" }] } });
     expect(first.receipt.failedRules).toEqual(["warden-collection-holds-only-folders"]);
     expect(await get("failures")).toMatchObject({ findings: [], problems: [] });
@@ -274,7 +274,7 @@ test("signs, runs, and shows Collection Folders findings on the published snapsh
     const enable = await prepare();
     await apply(enable);
     const latest = (await review()).receipt as Evidence;
-    expect(latest).toMatchObject({ commit: clean, result: "pass", guardrails: 4 });
+    expect(latest).toMatchObject({ commit: clean, result: "pass", guardrails: 5 });
 
     const name = basename(enrolled.dir);
     const journal = join(process.env.WARDEN_HOME as string, "pack-install", name);
