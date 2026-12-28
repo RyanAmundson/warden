@@ -2,7 +2,7 @@
   "format": 3,
   "warden": "0.1.31",
   "sources": {
-    ".warden/config.yaml": "437ef1349eeab9d5fce3912d33ee67d3fafb4d0e2e1b490ff61dfb0252e86716",
+    ".warden/config.yaml": "162af46e4f4a742e95e6f4bec7b450bf75ea0b64c18146a7824ce007ba09fca8",
     ".warden/packs/warden-maintenance/pack.yaml": "e3dc49efa9ad6b6cb8d7feef82629e6ece66bf39525c081ca3aaaaa2070dfab7",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
     "packs/architecture/README.md": "fee994cc92a536310c18dbc5beb6cdad5dfb885e1edcca4a23a14558c26270db",
@@ -100,14 +100,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "242a0ce89d5e33a0ceda398623591e086ff4b7c109073758691a2ca98fca6271",
-    ".warden/generated/fs.rules.json": "6910483486d7f95d95a92595ed5e20b819d83bf0289f8bc54177d50762f8a269",
-    ".warden/generated/graph.rules.json": "806ac6aecbfdd75fd51dc242c203aa5adf51d7db1a52520b8819645906fe0f16",
-    ".warden/generated/hooks/glossary.json": "0cc23286a0715ae5e12ff244b3b10b7b80d3882f331c3882703b9b3939c35033",
-    ".warden/generated/hooks/pre-commit": "f7c2cebf2e5d6ea5ef510e683cea12a09537e8c5f7a8b149bbf3428d462c4b5b",
-    ".warden/generated/skills/change-review/SKILL.md": "2cf344ca05a8d83ae229ca38fe06dfd5a06f5391d145cc35d82d760cdeadb1c6",
-    ".warden/generated/skills/change-video/SKILL.md": "50f8783795de4173d108c0f1ace12a79be40fdfbb3f8cd1238fdf11ccae407ea",
-    ".warden/generated/tsconfig.json": "73cf36c083ca822a25bf2059eb1a6de328ad6a07c02540e0d785cb892a5fcf13"
+    ".warden/generated/eslint.rules.json": "aabf8d4ec4524090c4a1aad779048d0c7ce40e51da4fd640419e6ac23dececf5",
+    ".warden/generated/fs.rules.json": "259232e3b8128c76e4a428eebc5928bfdfab74503142e458c6c6c6b2754eca5a",
+    ".warden/generated/graph.rules.json": "52e884a209070054f88aa0a03d58cefd50fa6bd1d0e4fdf451efdaf122e97dda",
+    ".warden/generated/hooks/glossary.json": "efe0c2752418a29e532a9048c34d38955c5b47a53f97199e932d6c1b93fa1bd8",
+    ".warden/generated/hooks/pre-commit": "99efad9b2cabfec72f3a57f89ef7b8dacc72625cc991bfe2e0f1e1be3db8a8d7",
+    ".warden/generated/skills/change-review/SKILL.md": "05281bfc3f7347ccbed0a63f14083d58fc788baa3322a7060bf795f8d6d4138a",
+    ".warden/generated/skills/change-video/SKILL.md": "dac9a2c940402f4141ca44b3a44c08893b4c349d664ef13bb0d2e802467cc691",
+    ".warden/generated/tsconfig.json": "a8c1e5fa8d238c69d95ed24daf0e28df69914d98e1803e3851b3dbb65c8fc1e4"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -2569,7 +2569,13 @@
           "unitLayout": true
         }
       ],
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     },
     "warden-unit-document-links": {
       "kind": "lint",
@@ -2582,7 +2588,13 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     },
     "warden-unit-document-sections": {
       "kind": "lint",
@@ -2595,7 +2607,13 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     },
     "warden-unit-documented-exports": {
       "kind": "lint",
@@ -2608,7 +2626,13 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     },
     "warden-unit-interfaces-section": {
       "kind": "lint",
@@ -2621,7 +2645,13 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     },
     "warden-unit-one-document": {
       "kind": "lint",
@@ -2634,7 +2664,13 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     },
     "warden-unit-ownership": {
       "kind": "lint",
@@ -2647,7 +2683,13 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     },
     "warden-unit-public-entry": {
       "kind": "lint",
@@ -2660,7 +2702,13 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     },
     "warden-unit-public-module": {
       "kind": "lint",
@@ -2673,7 +2721,13 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     },
     "warden-unit-term-definitions": {
       "kind": "lint",
@@ -2686,7 +2740,13 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {}
+      "settings": {
+        "impeccableDocuments": [
+          "PRODUCT.md",
+          "DESIGN.md",
+          ".impeccable/surfaces/web-index-html.md"
+        ]
+      }
     }
   },
   "config": {

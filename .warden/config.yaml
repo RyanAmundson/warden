@@ -62,6 +62,8 @@ packs:
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: unit-layout
     paths: ["**/*"]
+    settings:
+      impeccableDocuments: [PRODUCT.md, DESIGN.md, .impeccable/surfaces/web-index-html.md]
 tierBudgetMs:
   edit: 2000
   commit: 10000
