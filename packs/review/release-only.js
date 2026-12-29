@@ -17,7 +17,9 @@ function versionAt(project, commit) {
 }
 
 function changedFiles(project, base, head) {
-  const fields = mustGit(["diff", "--raw", "--no-renames", "--ignore-submodules=none", "-z", base, head, "--"], project).split("\0").filter(Boolean);
+  const diff = reviewGit(["diff", "--raw", "--no-renames", "--ignore-submodules=none", "-z", base, head, "--"], project);
+  if (diff.status !== 0) return;
+  const fields = diff.stdout.split("\0").filter(Boolean);
   return fields.flatMap((entry, i) => i % 2 === 0 ? [{ entry, file: fields[i + 1] }] : []);
 }
 
@@ -28,13 +30,17 @@ function onlyVersionMoved({ project, base, head, from, to }, { entry, file }) {
     line === before[i].replaceAll(from, to) && (file.endsWith(".md") || VERSION_LINE.test(line)));
 }
 
-export function releaseOnly(project, base, head) {
-  if (!base || base === head) return;
-  const changes = changedFiles(project, base, head);
-  if (changes.length === 0) return "This commit changes no files that this check covers.";
-  const edited = changes.filter(({ file }) => !GENERATED.test(file));
-  if (edited.length === 0) return "This commit only updates files that Warden generates.";
+function versionMove(project, base, head, edited) {
   const [from, to] = [base, head].map((commit) => versionAt(project, commit));
   if (from === to || !VERSION.test(from) || !VERSION.test(to)) return;
   if (edited.every((change) => onlyVersionMoved({ project, base, head, from, to }, change))) return `This commit only moves the version from ${from} to ${to}.`;
+}
+
+export function releaseOnly(project, base, head) {
+  if (!base || base === head) return;
+  const changes = changedFiles(project, base, head);
+  if (changes === undefined) return;
+  if (changes.length === 0) return "This commit changes no files that this check covers.";
+  const edited = changes.filter(({ file }) => !GENERATED.test(file));
+  return edited.length === 0 ? "This commit only updates files that Warden generates." : versionMove(project, base, head, edited);
 }

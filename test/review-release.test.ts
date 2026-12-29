@@ -42,24 +42,10 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 it.each([
-  ["a version move", () => release("1.2.4"), "only moves the version from 1.2.3 to 1.2.4"],
-  ["generated files", () => { put(".warden/lock.json", '{"a":1}\n'); put(".warden/generated/skills/a.md", "a\n"); }, "only updates files that Warden generates"],
-  ["a version move with generated files", () => { release("1.2.4"); put(".warden/lock.json", '{"a":1}\n'); }, "only moves the version"],
-  ["no files", () => {}, "changes no files"],
-])("reports a commit with %s as not applicable", async (_name, edit, reason) => {
-  edit();
-  commit();
-  const skipped = { outcome: "not-applicable", detail: expect.stringContaining(reason) };
-  expect(await verify()).toMatchObject({ ...skipped, checks: { candidate: skipped, base: skipped } });
-  for (const side of ["candidate", "base"]) {
-    const result = gate(side);
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toMatch(/^WARDEN_NOT_APPLICABLE /m);
-    expect(result.stdout).toContain(reason);
-  }
-});
-
-it.each([
+  ["a version move", () => release("1.2.4")],
+  ["generated files", () => { put(".warden/lock.json", '{"a":1}\n'); put(".warden/generated/skills/a.md", "a\n"); }],
+  ["a version move with generated files", () => { release("1.2.4"); put(".warden/lock.json", '{"a":1}\n'); }],
+  ["no files", () => {}],
   ["code beside the version", () => { release("1.2.4"); put("lib.mjs", 'export const version = "1.2.3";\nexport const b = 1;\n'); }],
   ["the version inside code", () => { release("1.2.4"); put("lib.mjs", 'export const version = "1.2.4";\n'); }],
   ["code beside generated files", () => { put(".warden/lock.json", '{"a":1}\n'); put("lib.mjs", "export const b = 1;\n"); }],
@@ -75,7 +61,9 @@ it.each([
   edit();
   commit();
   expect(await verify()).toMatchObject({ outcome: "failed", detail: "no changed test files" });
-  expect(gate("candidate")).toMatchObject({ status: 1, stderr: expect.stringContaining("No test file changed") });
+  for (const side of ["candidate", "base"]) {
+    expect(gate(side)).toMatchObject({ status: 1, stderr: expect.stringContaining("No test file changed") });
+  }
 });
 
 it("still asks for a test when uncommitted code sits on a release commit", async () => {

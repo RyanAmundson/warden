@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { groupedFile, runGroups } from "./cases.js";
 import { workingSnapshot, requireSnapshot, restoreSnapshot } from "./working-snapshot.js";
 import { cleanCandidate, completeReport, receiptFor } from "./receipt.js";
-import { releaseOnly } from "./release-only.js";
 import { baseBuildFailure, changedTests, changeBuildFailure, nativeGroups, overlayTests, snapshotEnv,
   snapshotWorktree, stockVitestReports, testStatus, withSnapshots, words } from "./gate-runtime.js";
 
@@ -146,12 +145,6 @@ async function baseEvidence(report, settings, snapshot, execute) {
   if (report.added.length === 0) return "all copied tests pass on the base";
 }
 
-function skipReport(report, sides, detail) {
-  for (const side of sides) report.checks[side] = { outcome: "not-applicable", detail };
-  Object.assign(report, { outcome: "not-applicable", detail, ms: 0 });
-  return report;
-}
-
 function finishReport(report, context, sides, finding) {
   if (finding) {
     for (const side of sides) report.checks[side] = { outcome: "failed", detail: finding };
@@ -174,8 +167,6 @@ export async function verify({ project, base, head, settings, budgetMs, spawnBud
   const report = { base, head, ...(working ? { working: true } : {}), budgetMs, outcome: "incomplete", files: [], added: [], scopes: [], checks: {} };
   try {
     if (!working) requireCandidate(project, head);
-    const skipped = working || paths ? undefined : releaseOnly(project, base, head);
-    if (skipped) return skipReport(report, sides, skipped);
     const vitestResults = settings.vitestResults ?? stockVitestReports(settings.test, project);
     if (!vitestResults && !commandResults) throw new Error("exhaustive review requires a Vitest runner with assertion reports");
     const execute = executor(spawnBudgeted, budgetMs, signal);

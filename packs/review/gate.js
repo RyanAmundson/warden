@@ -55,9 +55,11 @@ function requestedPaths() {
   return paths;
 }
 
-function skippedRelease(commit) {
+function missingTests(commit, tests) {
   const head = mustGit(["rev-parse", "HEAD"]).trim();
-  return cleanCandidate(reviewRoot, head) ? releaseOnly(reviewRoot, commit, head) : undefined;
+  const context = cleanCandidate(reviewRoot, head) ? releaseOnly(reviewRoot, commit, head) : undefined;
+  const advice = context ? "include a test of the published artifact" : "add a test";
+  return message(1, ["No test file changed.", context].filter(Boolean).join(" "), `${advice} under ${tests.join(", ")} that fails on ${quote(base)}, then run ${again}`);
 }
 
 function alreadyVerified(commit, settings, files) {
@@ -84,9 +86,7 @@ async function checkTests(commit) {
   if (paths !== undefined && new Set(paths).size !== files.length) {
     return message(1, "A focused review requires changed test files for every selected path.", `select changed tests under ${tests.join(", ")} or run ${again} for the whole change`);
   }
-  const skipped = paths === undefined ? skippedRelease(commit) : undefined;
-  if (skipped !== undefined) return void console.log(`WARDEN_NOT_APPLICABLE ${skipped}`);
-  if (files.length === 0) return message(1, "No test file changed.", `add a test under ${tests.join(", ")} that fails on ${quote(base)}, then run ${again}`);
+  if (files.length === 0) return missingTests(commit, tests);
   if (paths === undefined && settings.vitestResults && alreadyVerified(commit, settings, files)) return;
   return withSnapshots(reviewRoot, (scratch) => verdict(commit, { ...settings, paths, files }, scratch));
 }

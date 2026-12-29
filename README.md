@@ -1093,14 +1093,14 @@ not refuse the compile.
 npm run release -- 0.1.9
 ```
 
-On `main` with a clean tree, the release script admits every bundled pack by
-running its examples and benchmarks, then bumps the version in
-`package.json`, `.claude-plugin/plugin.json`, and `.codex-plugin/plugin.json`
-and commits,
-tags `v<version>` and pushes `main` and the tag, reinstalls the global
-`warden` from the tag, pins Warden's pre-commit hook to the tag with
-`scripts/install-hooks.sh`, recompiles Warden's own lock and commits and
-pushes it, and confirms that `warden --version` prints the new version. A
-failed step stops the script with one next action. Rerunning the same command
-skips the version bump and the tag when they already exist, and repeats the
-other steps.
+On a clean `main`, the release script admits all bundled packs, then prepares
+the manifests, README install command, package test, and compiled policy in
+one commit. It reproduces the release from the parent using a temporary index
+and checks that the Git trees match. The review gate runs the package test on
+the candidate and checks that it fails on the parent. The test unpacks the npm
+tarball, runs its CLI, and checks both plugins against the requested version.
+
+After verification, the script pushes the commit and tag atomically, installs
+the tagged CLI globally, pins the hook, and checks the installed version.
+Rerunning the same command verifies the existing release against its parent
+and checks the tag still identifies that commit before publishing.

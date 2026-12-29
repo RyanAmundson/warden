@@ -16,6 +16,7 @@ function duration(review, side) {
     const scopes = review.scopes.filter((scope) => scope.phase.startsWith(side + "-"));
     return review.reused ? 0 : scopes.reduce((sum, scope) => sum + scope.ms, 0);
 }
+const detailOf = (review, side) => review.checks[side]?.detail ?? review.detail ?? "The review could not verify the selected tests.";
 function outcome(g, review) {
     const side = sideOf(g);
     const own = review.checks[side];
@@ -23,9 +24,7 @@ function outcome(g, review) {
     const base = { guardrail: g.id, review, ms, violations: [] };
     if (own?.outcome === "passed")
         return { ...base, status: "pass" };
-    const detail = own?.detail ?? review.detail ?? "The review could not verify the selected tests.";
-    if (own?.outcome === "not-applicable")
-        return { ...base, status: "not-applicable", problem: detail };
+    const detail = detailOf(review, side);
     if (own?.timedOut)
         return { ...base, status: "killed", recovery: detail };
     if (own?.outcome === "failed")
