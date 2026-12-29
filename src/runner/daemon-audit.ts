@@ -1,8 +1,10 @@
 import { type Subscription, firstValueFrom } from "rxjs";
 import { ensureEvidenceDirectory } from "./sinks/evidence-directory.js";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
+import { snapshot } from "../io/bridges/snapshot.js";
 import { RecordError } from "../records/load.js";
 import { directoryEntries } from "./sources/directory-changes.js";
+import { wallTime } from "./sources/clock.js";
 import { canonicalCheckout, configuredProject } from "./sources/watch-targets.js";
 import { commonDir } from "./changed.js";
 import { type AuditOnlyProject } from "./daemon-state.js";
@@ -84,8 +86,23 @@ const showAudit = (rt: Runtime, { project, root, ref }: AuditOnlyProject, next: 
   rt.opts.onDetection?.(alert);
 };
 
+const UPDATE_MS = 60_000;
+
+const missesInstall = (cause: unknown, wardenRoot: string): boolean =>
+  cause instanceof Error && "code" in cause && cause.code === "ENOENT" && "path" in cause && String(cause.path).startsWith(`${wardenRoot}${sep}`);
+
+const isUpdating = (rt: Runtime, cause: unknown): boolean => {
+  if (!missesInstall(cause, rt.opts.wardenRoot)) {
+    rt.installMissingSince = undefined;
+    return false;
+  }
+  const now = snapshot(wallTime());
+  rt.installMissingSince ??= now;
+  return now - rt.installMissingSince < UPDATE_MS;
+};
+
 const auditFailed = (rt: Runtime, enrolled: AuditOnlyProject, abort: AbortController, cause: unknown): void => {
-  if (abort.signal.aborted) return;
+  if (abort.signal.aborted || isUpdating(rt, cause)) return;
   const message = cause instanceof Error ? cause.message : String(cause);
   showAudit(rt, enrolled, failedAuditAction(enrolled, message));
   if (rt.auditErrors.get(enrolled.dir) === message) return;
@@ -103,6 +120,7 @@ export const auditEnrolled = (rt: Runtime): void => {
       .then(() => failedAudit(enrolled))
       .then((next) => {
         rt.auditErrors.delete(enrolled.dir);
+        rt.installMissingSince = undefined;
         if (!abort.signal.aborted) showAudit(rt, enrolled, next);
       })
       .catch((cause: unknown) => auditFailed(rt, enrolled, abort, cause))

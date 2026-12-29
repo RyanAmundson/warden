@@ -1,8 +1,10 @@
 import { firstValueFrom } from "rxjs";
 import { ensureEvidenceDirectory } from "./sinks/evidence-directory.js";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
+import { snapshot } from "../io/bridges/snapshot.js";
 import { RecordError } from "../records/load.js";
 import { directoryEntries } from "./sources/directory-changes.js";
+import { wallTime } from "./sources/clock.js";
 import { canonicalCheckout, configuredProject } from "./sources/watch-targets.js";
 import { commonDir } from "./changed.js";
 import { exists, gitPath, isPaused, subscribeToDirectory, updateSettings } from "./daemon-runtime.js";
@@ -92,8 +94,19 @@ const showAudit = (rt, { project, root, ref }, next) => {
     rt.auditAlerts.set(project, alert);
     rt.opts.onDetection?.(alert);
 };
+const UPDATE_MS = 60_000;
+const missesInstall = (cause, wardenRoot) => cause instanceof Error && "code" in cause && cause.code === "ENOENT" && "path" in cause && String(cause.path).startsWith(`${wardenRoot}${sep}`);
+const isUpdating = (rt, cause) => {
+    if (!missesInstall(cause, rt.opts.wardenRoot)) {
+        rt.installMissingSince = undefined;
+        return false;
+    }
+    const now = snapshot(wallTime());
+    rt.installMissingSince ??= now;
+    return now - rt.installMissingSince < UPDATE_MS;
+};
 const auditFailed = (rt, enrolled, abort, cause) => {
-    if (abort.signal.aborted)
+    if (abort.signal.aborted || isUpdating(rt, cause))
         return;
     const message = cause instanceof Error ? cause.message : String(cause);
     showAudit(rt, enrolled, failedAuditAction(enrolled, message));
@@ -114,6 +127,7 @@ export const auditEnrolled = (rt) => {
             .then(() => failedAudit(enrolled))
             .then((next) => {
             rt.auditErrors.delete(enrolled.dir);
+            rt.installMissingSince = undefined;
             if (!abort.signal.aborted)
                 showAudit(rt, enrolled, next);
         })

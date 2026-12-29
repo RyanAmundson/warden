@@ -716,7 +716,9 @@ remote-tracking refs current. Each receipt records the repository, ref,
 commit, base, and enabled packs, and the dashboard shows the receipts for the
 enrolled ref. A run that cannot start, for example because the ref no longer
 descends from the last audited commit, records an `error` receipt for each
-tier, once per distinct message. While a main audit cannot run, or its policy
+tier, once per distinct message. While an update replaces Warden's own files,
+the daemon tries again every 10 seconds, and records an error only if they are
+still missing after a minute. While a main audit cannot run, or its policy
 does not match what the owner signed, the project has an open `main-audit-error`
 alert with the next action. The alert closes when an audit completes. Automatic hooks and checkout discovery skip
 every worktree of an enrolled repository.

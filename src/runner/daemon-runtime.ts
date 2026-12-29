@@ -133,6 +133,7 @@ export interface Runtime {
   auditErrors: Map<string, string>;
   auditRepos: ReadonlyMap<string, string>;
   auditAlerts: Map<string, Detection>;
+  installMissingSince?: number | undefined;
 }
 
 export const active = (rt: Runtime, w: Watched): boolean => !rt.stopped && rt.projects.get(w.root) === w;
