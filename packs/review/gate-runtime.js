@@ -98,11 +98,12 @@ async function withSnapshots(cwd, check) {
 
 function snapshotEnv(scratch, snapshot) {
   const home = join(scratch, snapshot);
-  mkdirSync(home);
+  const tmp = join(home, "tmp");
+  mkdirSync(tmp, { recursive: true, mode: 0o700 });
   const env = { ...gitEnv };
   delete env.WARDEN_REVIEW_BUILT_ROOT;
   delete env.WARDEN_CHECK_PATHS;
-  return { ...env, HOME: home, WARDEN_HOME: join(home, "warden"), GIT_CONFIG_GLOBAL: join(home, "gitconfig") };
+  return { ...env, HOME: home, TMPDIR: tmp, TMP: tmp, TEMP: tmp, WARDEN_HOME: join(home, "warden"), GIT_CONFIG_GLOBAL: join(home, "gitconfig") };
 }
 
 function testPath(directory, file, create = false) {

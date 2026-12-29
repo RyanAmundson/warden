@@ -74,6 +74,46 @@ async function configure(runner = settings) {
   return set;
 }
 
+it("keeps simultaneous candidate and base temp files from creating a false regression", async () => {
+  const { base } = await groupedFixture(true);
+  const sync = mkdtempSync(join(process.env.WARDEN_HOME!, "rendezvous-"));
+  put("test/large.test.mjs", vitestSource(`
+    import { existsSync, writeFileSync, rmSync } from "node:fs";
+    import { tmpdir } from "node:os";
+    import { join, basename } from "node:path";
+    import { setTimeout as delay } from "node:timers/promises";
+    const sync = ${JSON.stringify(sync)};
+    const file = join(tmpdir(), basename(sync));
+    async function waitFor(name) {
+      for (let i = 0; i < 200; i++) {
+        if (existsSync(join(sync, name))) return;
+        await delay(10);
+      }
+      throw new Error("snapshots did not overlap");
+    }
+    it("starts with an independent temporary directory", async () => {
+      if (v === 1) await waitFor("ready");
+      try {
+        expect(existsSync(file)).toBe(false);
+        writeFileSync(file, "held", { flag: "wx" });
+        expect(process.env.TMP).toBe(tmpdir());
+        expect(process.env.TEMP).toBe(tmpdir());
+        if (v === 2) {
+          writeFileSync(join(sync, "ready"), "");
+          await waitFor("checked");
+        }
+      } finally {
+        if (v === 1) writeFileSync(join(sync, "checked"), "");
+        else rmSync(file, { force: true });
+      }
+    });
+  `));
+  const result = verifyCommit(base);
+  expect(result.outcome).toBe("failed");
+  expect(result.checks.candidate.outcome).toBe("passed");
+  expect(result.checks.base.detail).toBe("new test file passes on the base: test/large.test.mjs");
+});
+
 it("refuses a symlink in place of the private review scratch directory", () => {
   change();
   const temp = join(root, "tmp");
