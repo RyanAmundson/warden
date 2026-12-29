@@ -30,7 +30,7 @@ const KeyTag = ({ entry }) => {
 
 const DAY = 86_400_000;
 
-const when = (at, now) => (now - Date.parse(at) < DAY ? short(at) : shortDay(at));
+const when = (at, now) => (now - Date.parse(at) < DAY ? short(at) : shortDay(at).replace(" ", "\u00A0"));
 
 const plateStatus = (run, now) => {
   if (!run) return { cls: "idle", text: "No runs yet" };

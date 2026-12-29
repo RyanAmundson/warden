@@ -994,6 +994,10 @@ up to 30 seconds for a busy daemon, so the count can be about 40 seconds old.
 Pass `--port` if the daemon does not use port 7419. Run the command
 again after a Warden release that changes the item.
 
+If the shield is running but you cannot see it, the menu bar may be full: on a
+Mac with a camera notch, macOS hides the icons that do not fit. Quit another
+menu bar app, or hold Command and drag icons to reorder them.
+
 `warden menubar uninstall` stops the item and deletes
 `~/Library/LaunchAgents/warden.menubar.plist`, the only file the install writes.
 

@@ -21,6 +21,11 @@ it("slashes the shield and names the cause when the daemon is stopped or silent"
   expect(shown({ kind: "silent" })).toMatchObject({ symbol: "shield.slash", title: "", label: "The Warden daemon is not answering" });
 });
 
+it("saves the shield's place and visibility under its own name for each port", () => {
+  const { makeItem } = runInNewContext(`${source}; ({ makeItem })`, { ObjC: { import: () => {} }, $: { NSStatusBar: { systemStatusBar: { statusItemWithLength: () => ({ button: {} }) } } } }) as { makeItem: (delegate: object, port: string) => { autosaveName: string } };
+  expect(["7419", "7555"].map((port) => makeItem({}, port).autosaveName)).toEqual(["warden-7419", "warden-7555"]);
+});
+
 it("accepts only a Warden health reply", () => {
   expect(healthOf('{"status":"ok","openAlerts":2}')).toMatchObject({ openAlerts: 2 });
   for (const text of ["", "null", "<html>", '{"status":"ok"}', '{"status":"ok","openAlerts":"2"}']) expect(healthOf(text)).toBeUndefined();

@@ -251,8 +251,9 @@ function makeWindow(root) {
   return window;
 }
 
-function makeItem(delegate) {
+function makeItem(delegate, port) {
   const item = $.NSStatusBar.systemStatusBar.statusItemWithLength(-1);
+  item.autosaveName = `warden-${port}`;
   item.button.imagePosition = IMAGE_LEFT;
   item.button.target = delegate;
   item.button.action = "open:";
@@ -277,7 +278,7 @@ globalThis.run = function ([port]) {
   app.web = makeWeb(app.root, app.delegate);
   app.cover = makeCover(app);
   app.window = makeWindow(app.root);
-  app.item = makeItem(app.delegate);
+  app.item = makeItem(app.delegate, port);
   show(app, app.state);
   check(app);
   $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(POLL_SECONDS, app.delegate, "check:", $(), true);
