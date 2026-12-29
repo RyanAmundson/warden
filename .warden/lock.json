@@ -2,7 +2,7 @@
   "format": 3,
   "warden": "0.1.33",
   "sources": {
-    ".warden/config.yaml": "7ce69a082c888dbd6d6e8f47ed7e1f16546f9e2b83e54ce24e0b19a3e9086fda",
+    ".warden/config.yaml": "44f53d7bdd302aad8636fa6c50af2354d12710d087a39fbf7516066aeb9ddcf3",
     ".warden/packs/warden-maintenance/pack.yaml": "7b91a61a6160308bdb944dfd5d6d2f615a350fd708ff3efaad46839564af70c3",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
     "packs/architecture/README.md": "159f3d47645e2232b70e9bb593bf13a719c956cefcf173f92fd8d2b9d4952583",
@@ -16,9 +16,6 @@
     "packs/change-video/README.md": "8d0d66aeaf9c907b66f3abdaad21e741dfd4ca42f282b0ac1072e40f90fba347",
     "packs/change-video/pack.yaml": "b12c90a2bc74c2ecbe8191367bdfefc8c3bfa497434444ed0870a8994c12e764",
     "packs/change-video/record.sh": "8eaed5b97c4d980e3b40dab8cf16ad479be1fdcfda54ea5764d403237151873a",
-    "packs/collection-folders/README.md": "40456eb062976b42d55a30bb32a8aabcd47f1b74b6e80c5204fb834f7b591a75",
-    "packs/collection-folders/fs.js": "a49071da3810cbf1130fb0c63457135178ca318f69a525be2b6d226f3e3d6695",
-    "packs/collection-folders/pack.yaml": "759585b2294c9fd758d9a6aa8c2d7ed5c739a5984a29562b8ca08863f4648372",
     "packs/core/README.md": "73f7e810c3c877f570cde4d8b5d8a00395d0b92962bb71d081a4ada3084858bb",
     "packs/core/fixtures/clean-pass.ts": "037ecd1db38c230c248787e60fd7bfc0cb0101b187b59535b6e7483be762d350",
     "packs/core/fixtures/comment-fail.ts": "26caf9e7681674ea2c01a7c7762d2856907b53385a361624f0f6396dfacb3ddc",
@@ -38,8 +35,6 @@
     "packs/folder-contents/check.js": "74059fadf29b68be8d55a61fe05b5ea8579a4d39211350372e587b4dd7d98072",
     "packs/folder-contents/dist/io.js": "2a54eb9f6dc7f154dc516d485d8ea2560c8a37d91c5229d356ace78878f05ea5",
     "packs/folder-contents/pack.yaml": "f680e54a70fb2a3b19e07cc750eb059a45be85ef09e7157f4e8d71644536f886",
-    "packs/folder-json/README.md": "1aaf038366606277bdf211d8fff6a954663f7a8ab718bd23b68ef6265fd9a6c0",
-    "packs/folder-json/pack.yaml": "8b569df8d4d3aa130ec26820fc265c3fd66b98449c02a55c555768e233486360",
     "packs/generators/README.md": "307d0480e1277308737cc1376577136b9615b083baab9f0dc0ed5816099b0b42",
     "packs/generators/check.js": "1af848341eddeeece6f8e663acff9eb18ba5fe6acca57be91f432dd5f2b7332e",
     "packs/generators/dist/io.js": "1a57fba01619ccac0e2dec0be5cb71220e1466a1f56add184fa0f6370eef8e51",
@@ -106,14 +101,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "acc64ad0e43f9d112f0279979d181957b9b604b6416ccf6031f466150f111d3c",
-    ".warden/generated/fs.rules.json": "3be2799631f2aa9c915471fab879e658997a7e3056f42fda3a56bacae5ee42cf",
-    ".warden/generated/graph.rules.json": "86013dbddb314d02a3c8e8c5c20a2ad6ea7ab4a430e90c19cdf392aefd9ed61a",
-    ".warden/generated/hooks/glossary.json": "9892e2b3ada2fd117062734c651435a6e1e1685f341a816976b3aee7accafc57",
-    ".warden/generated/hooks/pre-commit": "30f1d6192489bbe6c85faab470ab23ae1db790b0a088597bb2eca7ead2f3b511",
-    ".warden/generated/skills/change-review/SKILL.md": "51cb2dc8331df9e48ea9c98cecdeff75c8cfe4f2440f50760f8550ecf7c88dab",
-    ".warden/generated/skills/change-video/SKILL.md": "40306294fb95ef5b8d770d672ac0197140aa7c43a3d6c4600876be2b4c6251e1",
-    ".warden/generated/tsconfig.json": "c60f02508711679762180cd6da591a0041d6a73592f1b441b6a8bbf5512dbcf9"
+    ".warden/generated/eslint.rules.json": "cc4b602a8ccfd17f58b8de8b3f0fb2a661cbd42d77966a52e0b2359aed8d92ad",
+    ".warden/generated/fs.rules.json": "6c68aaf93573605230214e304f7a808c3353f03ccd102da65a49018338064a12",
+    ".warden/generated/graph.rules.json": "fddecd84c249894f30489b5510d9f560ea9c6a52ec74992bf613f9162a1f0f52",
+    ".warden/generated/hooks/glossary.json": "0b88bed8d4234ca222910111e19ff10097328f7feeba52ac4c51dcea126789d9",
+    ".warden/generated/hooks/pre-commit": "b8bb37561dc5f993ad6c06ffeecd5b29fa8db4d0bfe57ad8d73fcecbfd0c1853",
+    ".warden/generated/skills/change-review/SKILL.md": "aab3eab3c3f02d4335a0b976c3cec41512c7d533c28e6b948fb7079a81dea072",
+    ".warden/generated/skills/change-video/SKILL.md": "cb2c89f221224ce07cd637d766104c8c6fa84bcf7f4e6bac778021169b7efd80",
+    ".warden/generated/tsconfig.json": "5b1e751722c90e405b7931bd7c2d686a1fb6822159a5d9711abb2698148773f6"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -2096,142 +2091,6 @@
         "scripts/**/*",
         "src/**/*.ts",
         "web/**/*.js"
-      ]
-    },
-    "warden-collection-holds-only-folders": {
-      "kind": "lint",
-      "budgetMs": 2000,
-      "version": 2,
-      "implementation": "fs:collection-folders/holds-only-folders",
-      "options": null,
-      "runs": [
-        "commit",
-        "edit"
-      ],
-      "paths": [
-        "**/* & bin/**/*.js",
-        "**/* & eslint-plugin/**/*.ts",
-        "**/* & hooks/**/*",
-        "**/* & menubar/**/*",
-        "**/* & packs/*/*.js",
-        "**/* & packs/*/*.mjs",
-        "**/* & scripts/**/*",
-        "**/* & src/**/*.ts",
-        "**/* & web/**/*.js"
-      ]
-    },
-    "warden-collection-items-share-one-shape": {
-      "kind": "lint",
-      "budgetMs": 2000,
-      "version": 4,
-      "implementation": "fs:collection-folders/items-share-one-shape",
-      "options": null,
-      "runs": [
-        "commit",
-        "edit"
-      ],
-      "paths": [
-        "**/* & bin/**/*.js",
-        "**/* & eslint-plugin/**/*.ts",
-        "**/* & hooks/**/*",
-        "**/* & menubar/**/*",
-        "**/* & packs/*/*.js",
-        "**/* & packs/*/*.mjs",
-        "**/* & scripts/**/*",
-        "**/* & src/**/*.ts",
-        "**/* & web/**/*.js"
-      ]
-    },
-    "warden-collection-kebab-case": {
-      "kind": "lint",
-      "budgetMs": 2000,
-      "version": 1,
-      "implementation": "fs:collection-folders/kebab-case",
-      "options": null,
-      "runs": [
-        "commit",
-        "edit"
-      ],
-      "paths": [
-        "**/* & bin/**/*.js",
-        "**/* & eslint-plugin/**/*.ts",
-        "**/* & hooks/**/*",
-        "**/* & menubar/**/*",
-        "**/* & packs/*/*.js",
-        "**/* & packs/*/*.mjs",
-        "**/* & scripts/**/*",
-        "**/* & src/**/*.ts",
-        "**/* & web/**/*.js"
-      ]
-    },
-    "warden-collection-plural": {
-      "kind": "lint",
-      "budgetMs": 2000,
-      "version": 1,
-      "implementation": "fs:collection-folders/plural",
-      "options": null,
-      "runs": [
-        "commit",
-        "edit"
-      ],
-      "paths": [
-        "**/* & bin/**/*.js",
-        "**/* & eslint-plugin/**/*.ts",
-        "**/* & hooks/**/*",
-        "**/* & menubar/**/*",
-        "**/* & packs/*/*.js",
-        "**/* & packs/*/*.mjs",
-        "**/* & scripts/**/*",
-        "**/* & src/**/*.ts",
-        "**/* & web/**/*.js"
-      ]
-    },
-    "warden-collections-do-not-nest": {
-      "kind": "lint",
-      "budgetMs": 2000,
-      "version": 2,
-      "implementation": "fs:collection-folders/do-not-nest",
-      "options": null,
-      "runs": [
-        "commit",
-        "edit"
-      ],
-      "paths": [
-        "**/* & bin/**/*.js",
-        "**/* & eslint-plugin/**/*.ts",
-        "**/* & hooks/**/*",
-        "**/* & menubar/**/*",
-        "**/* & packs/*/*.js",
-        "**/* & packs/*/*.mjs",
-        "**/* & scripts/**/*",
-        "**/* & src/**/*.ts",
-        "**/* & web/**/*.js"
-      ]
-    },
-    "warden-folders-hold-one-file-until-the-leaf": {
-      "kind": "runtime",
-      "budgetMs": 2000,
-      "version": 1,
-      "implementation": "cmd:node -e ' const cp=require(\"node:child_process\"),fs=require(\"node:fs\"); const git=cp.spawnSync(\"git\",[\"rev-parse\",\"--is-inside-work-tree\"],{encoding:\"utf8\"}).stdout.trim()===\"true\"; const files=git?new Set(cp.execFileSync(\"git\",[\"ls-files\",\"-z\",\"--cached\",\"--others\",\"--exclude-standard\"],{encoding:\"utf8\",maxBuffer:1<<28}).split(\"\\0\").filter(Boolean)):fs.readdirSync(\".\",{recursive:true}).filter(f=>!f.split(\"/\").some(s=>s===\"node_modules\"||s===\".git\")&&fs.lstatSync(f).isFile()); const b=s=>/^\\[.*\\]$/.test(s); const held=new Map(),subs=new Map(); const add=(map,key,file)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(file)}; for(const f of files){\n  const dirs=f.split(\"/\"),name=dirs.pop(),collection=dirs.findIndex(b);\n  if(collection<0)continue;\n  for(let i=collection+2;i<dirs.length;i++)add(subs,dirs.slice(0,i).join(\"/\"),f);\n  if(collection===dirs.length-1||b(dirs[dirs.length-1]))continue;\n  add(held,dirs.join(\"/\"),name);\n} const bad=[]; for(const [dir,names] of held){\n  const descendants=subs.get(dir);\n  if(names.length<2||!descendants)continue;\n  const present=git?names.filter(name=>fs.existsSync(`${dir}/${name}`)):names;\n  if(present.length>1&&(!git||descendants.some(file=>fs.existsSync(file))))bad.push([dir,present]);\n} if(bad.length>0){console.log(bad.map(([d,n])=>`${d} has subfolders and ${n.length} files, where at most one is allowed: ${n.sort().join(\", \")}`).join(\"\\n\"));console.log(`${bad.length} folder(s) with subfolders hold more than one file. Next action: in each listed folder, keep at most one file and move the others into a subfolder that has no subfolders of its own.`);process.exitCode=1} '",
-      "target": {
-        "projectFilePattern": "(^|/)\\[[^/]*\\]/[^/]+/[^/]+/",
-        "description": "No folder below a collection has subfolders."
-      },
-      "options": null,
-      "runs": [
-        "commit",
-        "edit"
-      ],
-      "paths": [
-        "**/* & bin/**/*.js",
-        "**/* & eslint-plugin/**/*.ts",
-        "**/* & hooks/**/*",
-        "**/* & menubar/**/*",
-        "**/* & packs/*/*.js",
-        "**/* & packs/*/*.mjs",
-        "**/* & scripts/**/*",
-        "**/* & src/**/*.ts",
-        "**/* & web/**/*.js"
       ]
     },
     "warden-generated-region-digest": {

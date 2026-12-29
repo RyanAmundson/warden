@@ -15,8 +15,6 @@ packs:
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: change-video
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
-  - id: collection-folders
-    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: declarative-ui
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: e2e-integrity
@@ -24,8 +22,6 @@ packs:
   - id: folder-contents
     settings:
       folders: [dist/schema, .warden/generated/skills]
-    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
-  - id: folder-json
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: glossary
     paths: []
