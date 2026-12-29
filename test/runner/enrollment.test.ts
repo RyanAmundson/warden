@@ -8,7 +8,8 @@ import { approvedEnrollmentDir, enrollmentReview, signReviewedEnrollment, staged
 import { recoverPackInstallations } from "../../src/cli/pack-activation.js";
 import { type Evidence, appendEvidence, evidenceFile, readEvidence, withInputEvidence } from "../../src/runner/evidence.js";
 import { auditExecution } from "../../src/runner/sources/audit-execution.js";
-import { auditEnrollment, failedAudit } from "../../src/runner/enrollment-audit.js";
+import { auditEnrollment } from "../../src/runner/enrollment-audit.js";
+import { failedAudit } from "../../src/runner/enrollment-checkpoint.js";
 import { checkCandidate } from "../../src/runner/enrollment-candidate.js";
 import { enrollmentTampering, enrollmentManifest, readEnrollments, signEnrollment, writeEnrollmentSignature } from "../../src/runner/enrollment-record.js";
 import { compileEnrollment, migrateEnrollment } from "../../src/runner/enrollment-migration.js";

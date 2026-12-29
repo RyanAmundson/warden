@@ -43,10 +43,12 @@ function execute(runner, files, scratch, events) {
   })));
 }
 
-function check(settings, scratch) {
+function validateSettings(settings) {
   const { inventory, suites, journeys, runner } = settings;
   if (!inventory || !suites?.length || !journeys?.length || !runner) throw new Error("Configure inventory, runner, suites and journeys for e2e-coverage");
-  const before = revision();
+}
+
+function discover({ inventory, suites }, before) {
   if (!before.files.includes(inventory)) throw new Error("Missing project inventory " + inventory);
   const { commands, routes } = JSON.parse(run(process.execPath, [inventory]));
   if (![commands, routes].every(list => Array.isArray(list) && list.every(item => typeof item === "string" && item.trim())) || !commands.length && !routes.length) {
@@ -54,10 +56,10 @@ function check(settings, scratch) {
   }
   const files = before.files.filter(file => suites.some(glob => matchesGlob(file, glob)));
   if (!files.length) throw new Error("No end-to-end test files discovered");
-  const events = join(scratch, "events.jsonl");
-  const tests = execute(runner, files, scratch, events);
-  if (revision().hash !== before.hash) throw new Error("Project changed during end-to-end execution");
-  const missing = [];
+  return { files, commands, routes };
+}
+
+function validateTests(files, tests, missing) {
   for (const file of files) {
     if (!tests.some(test => resolve(test.file) === resolve(file))) missing.push("No tests executed in " + file);
   }
@@ -67,6 +69,19 @@ function check(settings, scratch) {
     names.add(test.name);
   }
   if (!tests.length) throw new Error("No end-to-end tests executed");
+  return names;
+}
+
+function commandName(commands, command, test) {
+  if (!Array.isArray(command) || command.includes("--help") || command.includes("-h")) throw new Error("Expected command execution in " + test);
+  const path = commands.filter(name => name.split(" ").every((word, i) => word === command[i])).sort((a, b) => b.length - a.length)[0];
+  if (path) return path;
+  if (!command.length && commands.includes("<root>")) return "<root>";
+  throw new Error("Unregistered command: " + command.join(" "));
+}
+
+function observations(events, names, inventory) {
+  const { commands, routes } = inventory;
   if (!snapshot(pathExists(events))) throw new Error("No command or route evidence was recorded");
   const seen = new Set();
   const observed = new Set();
@@ -74,15 +89,26 @@ function check(settings, scratch) {
     const { test, command, route } = JSON.parse(line);
     if (!names.has(test)) throw new Error("Observation outside a completed test: " + test);
     if (command) {
-      if (!Array.isArray(command) || command.includes("--help") || command.includes("-h")) throw new Error("Expected command execution in " + test);
-      const path = commands.filter(name => name.split(" ").every((word, i) => word === command[i])).sort((a, b) => b.length - a.length)[0];
-      if (path) seen.add("command " + path);
-      else if (!command.length && commands.includes("<root>")) seen.add("command <root>");
-      else throw new Error("Unregistered command: " + command.join(" "));
+      seen.add("command " + commandName(commands, command, test));
     } else if (routes.includes(route)) seen.add("route " + route);
     else throw new Error("Missing command or route for " + test);
     observed.add(test);
   }
+  return { seen, observed };
+}
+
+function check(settings, scratch) {
+  const { runner, journeys } = settings;
+  validateSettings(settings);
+  const before = revision();
+  const inventory = discover(settings, before);
+  const { files, commands, routes } = inventory;
+  const events = join(scratch, "events.jsonl");
+  const tests = execute(runner, files, scratch, events);
+  if (revision().hash !== before.hash) throw new Error("Project changed during end-to-end execution");
+  const missing = [];
+  const names = validateTests(files, tests, missing);
+  const { seen, observed } = observations(events, names, inventory);
   for (const name of journeys) if (!observed.has(name)) missing.push("journey " + name);
   for (const name of commands) if (!seen.has("command " + name)) missing.push("command " + name);
   for (const name of routes) if (!seen.has("route " + name)) missing.push("route " + name);

@@ -24,8 +24,7 @@ export const reportVerdict = (verdict) => {
         process.stderr.write(`Warden reported problems (verdict ${verdict}) and exits 0, because Warden never blocks work.\n`);
     process.exitCode = 0;
 };
-export function createProgram(entry, outputClosed) {
-    const program = new Command("warden").exitOverride().enablePositionalOptions().passThroughOptions();
+function setupCommands(program) {
     program
         .command("init")
         .description("create .warden, compile, and baseline current violations")
@@ -53,6 +52,8 @@ export function createProgram(entry, outputClosed) {
         const { verifyPacks } = await import("./verify-packs.js");
         await verifyPacks(root(), findWardenRoot(), id, oneOf("packs verify", "format", o.format, ["text", "json"]) === "json");
     });
+}
+function compilerCommands(program) {
     program.command("skill").description("generate agent skills from enabled Warden packs")
         .command("render <id>")
         .description("render a skill without writing files")
@@ -74,6 +75,8 @@ export function createProgram(entry, outputClosed) {
             process.stdout.write(`${written.join("\n")}\n`);
         process.exitCode = findings.length > 0 ? 2 : 0;
     });
+}
+function checkCommand(program) {
     program
         .command("check [paths...]")
         .description("run Guardrails")
@@ -102,6 +105,8 @@ export function createProgram(entry, outputClosed) {
             trigger,
         }));
     });
+}
+function auditCommands(program) {
     program
         .command("audit [paths...]")
         .description("run advisory checks and report findings")
@@ -138,6 +143,8 @@ export function createProgram(entry, outputClosed) {
         const report = await checkCandidate({ project, ref, base, candidate: commit, rule }, root(), { wardenRoot: findWardenRoot() });
         process.stdout.write(`${JSON.stringify(report)}\n`);
     });
+}
+function agentCommands(program) {
     program
         .command("guard")
         .description("check a harness PreToolUse request against Warden's editing, commit, and command policies; read input on stdin")
@@ -186,6 +193,8 @@ export function createProgram(entry, outputClosed) {
             return;
         recordClaudeStalls(checkout, readSnapshot(fileText(0, "utf8")));
     });
+}
+function inspectionCommands(program) {
     program
         .command("bench")
         .description("measure how each Guardrail's time grows with input size, and fail on a superlinear one")
@@ -212,6 +221,8 @@ export function createProgram(entry, outputClosed) {
         .action(async (guardrail, path, options) => {
         process.exitCode = await runDispute(root(), findWardenRoot(), { guardrail, path: resolve(path) }, options);
     });
+}
+function reportCommands(program, outputClosed) {
     program
         .command("report")
         .description("Guardrails grouped by Practice, strongest kind first")
@@ -241,6 +252,16 @@ export function createProgram(entry, outputClosed) {
             ...(o.html === undefined ? {} : { html: o.html }),
         });
     });
+}
+export function createProgram(entry, outputClosed) {
+    const program = new Command("warden").exitOverride().enablePositionalOptions().passThroughOptions();
+    setupCommands(program);
+    compilerCommands(program);
+    checkCommand(program);
+    auditCommands(program);
+    agentCommands(program);
+    inspectionCommands(program);
+    reportCommands(program, outputClosed);
     reviewCommands(program);
     ownerCommands(program);
     dashboardCommands(program, entry);

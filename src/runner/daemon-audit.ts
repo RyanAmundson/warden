@@ -8,7 +8,8 @@ import { commonDir } from "./changed.js";
 import { type AuditOnlyProject } from "./daemon-state.js";
 import { type Runtime, exists, gitPath, isPaused, subscribeToDirectory, updateSettings } from "./daemon-runtime.js";
 import { discover, discoverCheckouts, discoverWorktrees, discoverInBackground, drop, schedule } from "./daemon-watching.js";
-import { auditEnrollment, failedAudit, failedAuditAction, recordAuditFailure } from "./enrollment-audit.js";
+import { auditEnrollment, recordAuditFailure } from "./enrollment-audit.js";
+import { failedAudit, failedAuditAction } from "./enrollment-checkpoint.js";
 import { wardenHome } from "./evidence.js";
 
 const evidenceOf = (rt: Runtime, files: (string | null)[]): void => {

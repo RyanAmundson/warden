@@ -4,47 +4,18 @@ import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { firstValueFrom } from "rxjs";
 import { randomUUID } from "node:crypto";
 import { join, relative } from "node:path";
-import { canonicalJson, sha256 } from "../compiler/lock.js";
-import { auditProgram, policyAction } from "./audit-release.js";
+import { canonicalJson } from "../compiler/lock.js";
+import { auditProgram } from "./audit-release.js";
 import { RUN_TOTAL, appendEvidence, withInputEvidence, writeAtomic } from "./evidence.js";
 import { commitAt, enrolledCheckout, checkoutGit as git, withScratch } from "./enrollment-checkout.js";
-import { COMMIT, DATA, POLICY, SIGNED, enrollmentTampering, readEnrollment } from "./enrollment-record.js";
+import { DATA, POLICY, enrollmentTampering, readEnrollment } from "./enrollment-record.js";
+import { TIERS, failTier, failureCause, pendingTiers, readCheckpoint, startTier, tamperedPolicy } from "./enrollment-checkpoint.js";
 import { TRUST_SIGNERS } from "./trust.js";
 import { auditExecution } from "./sources/audit-execution.js";
-import { optionalRecordText } from "./sources/record-files.js";
 import { enabledAuditPacks } from "./sources/enrollment-policy.js";
-import { runningVersion } from "./sources/watch-targets.js";
-const TIERS = ["edit", "boundary"];
-const RETRY_MS = 60_000;
-const LONGEST_RETRY_MS = 86_400_000;
 const TRIGGER = "main audit";
 const isRecord = (value) => typeof value === "object" && value !== null;
 const hasCode = (cause, code) => cause instanceof Error && "code" in cause && cause.code === code;
-const isCommit = (value) => typeof value === "string" && COMMIT.test(value);
-const isFailure = (value) => isRecord(value) && typeof value.cause === "string" && Number.isInteger(value.count) && Number(value.count) > 0 && typeof value.next === "string";
-const isTierState = (value) => {
-    if (!isRecord(value) || !isCommit(value.base) || !isCommit(value.commit) || !Number.isFinite(value.at))
-        return false;
-    return (value.completed === undefined || isCommit(value.completed)) && (value.failure === undefined || isFailure(value.failure));
-};
-const isTier = (value) => TIERS.some((tier) => tier === value);
-const hasHead = (checkpoint) => isCommit(checkpoint.head) && isCommit(checkpoint.base) && (checkpoint.tampered === undefined || typeof checkpoint.tampered === "string");
-const hasTiers = (checkpoint) => isRecord(checkpoint.tiers) && Object.entries(checkpoint.tiers).every(([tier, state]) => isTier(tier) && isTierState(state));
-const isCheckpoint = (value) => {
-    if (!isRecord(value))
-        return false;
-    return hasHead(value) && hasTiers(value);
-};
-const readCheckpoint = async (file) => {
-    const text = await firstValueFrom(optionalRecordText(file));
-    if (text === undefined)
-        return { tiers: {} };
-    const value = JSON.parse(text);
-    if (value === null || typeof value !== "object" || !isCheckpoint(value)) {
-        throw new Error(`Cannot read the enrolled audit checkpoint at ${file}. Next action: delete it so the next audit starts from the ref's current commit`);
-    }
-    return value;
-};
 const auditArgs = ({ executable, tier, snapshotBase, rule, snapshotPack }) => [
     executable, "audit", "--tier", tier, "--base", snapshotBase, "--format", "json",
     ...(rule === undefined ? [] : ["--rule", rule]), ...(snapshotPack === undefined ? [] : ["--snapshot-pack", snapshotPack]),
@@ -136,35 +107,6 @@ const assertDescended = async ({ e, commit, path, checkpoint, signal }) => {
         throw cause;
     }
 };
-const retryDelay = (failures) => Math.min(RETRY_MS * 2 ** (failures - 1), LONGEST_RETRY_MS);
-const isPending = (state, { commit, cause, once, now }) => {
-    if (state?.completed === commit)
-        return false;
-    if (once || state?.commit !== commit)
-        return true;
-    if (state.failure !== undefined && state.failure.cause !== cause)
-        return true;
-    return now - state.at >= retryDelay(state.failure?.count ?? 1);
-};
-const pendingTiers = (checkpoint, attempt) => TIERS.filter((tier) => isPending(checkpoint.tiers[tier], attempt));
-const failureCause = async (e, wardenRoot) => sha256(canonicalJson([await firstValueFrom(optionalRecordText(join(e.dir, SIGNED))) ?? "", String(await firstValueFrom(runningVersion(wardenRoot)))]));
-const tamperedPolicy = (e) => `the enrolled policy in ${e.dir} differs from what its owner signed. Have the owner review it and run warden enroll sign ${e.root} --ref ${e.ref} --key <their trust key> in a terminal, or restore the signed files`;
-const NEXT = "Next action: ";
-export const failedAuditAction = (e, message) => {
-    const at = message.indexOf(NEXT);
-    const action = at === -1 ? message : message.slice(at + NEXT.length);
-    if (action.startsWith("run warden compile"))
-        return policyAction(e);
-    if (at === -1)
-        return `fix what the audit reported, and the daemon audits again: ${message}`;
-    return `${action}. The audit reported: ${message.slice(0, at).trim()}`;
-};
-export async function failedAudit(e) {
-    const { tampered, tiers } = await readCheckpoint(join(e.dir, "checkpoint.json"));
-    if (tampered !== undefined)
-        return tamperedPolicy(e);
-    return TIERS.map((tier) => tiers[tier]).find((state) => state?.failure !== undefined && state.completed !== state.commit)?.failure?.next;
-}
 const auditBase = async (e, commit, checkpoint, signal) => {
     if (checkpoint.base === undefined && e.initialBase !== undefined)
         await git(e.root, ["merge-base", "--is-ancestor", e.initialBase, commit], signal);
@@ -200,19 +142,6 @@ const recordTampering = (audit, pending, now) => {
     }
     writeAtomic(audit.path, `${JSON.stringify(audit.checkpoint)}\n`);
     return false;
-};
-const startTier = async ({ checkpoint, path, commit, cause, base }, tier) => {
-    const previous = checkpoint.tiers[tier];
-    const { failure, ...kept } = previous ?? {};
-    const repeated = previous?.commit === commit && failure?.cause === cause;
-    const state = { ...kept, base: previous?.completed ?? previous?.base ?? base, commit, at: await firstValueFrom(wallTime()), ...(repeated && failure !== undefined ? { failure } : {}) };
-    checkpoint.tiers[tier] = state;
-    writeAtomic(path, `${JSON.stringify(checkpoint)}\n`);
-    return state;
-};
-const failTier = ({ e, checkpoint, path, cause }, state, message) => {
-    state.failure = { cause, count: (state.failure?.count ?? 0) + 1, next: failedAuditAction(e, message) };
-    writeAtomic(path, `${JSON.stringify(checkpoint)}\n`);
 };
 const messageOf = (cause) => (cause instanceof Error ? cause.message : String(cause));
 const recordingFailure = async (job, states, run) => {

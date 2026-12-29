@@ -7,7 +7,8 @@ import { canonicalCheckout, configuredProject } from "./sources/watch-targets.js
 import { commonDir } from "./changed.js";
 import { exists, gitPath, isPaused, subscribeToDirectory, updateSettings } from "./daemon-runtime.js";
 import { discover, discoverCheckouts, discoverWorktrees, discoverInBackground, drop, schedule } from "./daemon-watching.js";
-import { auditEnrollment, failedAudit, failedAuditAction, recordAuditFailure } from "./enrollment-audit.js";
+import { auditEnrollment, recordAuditFailure } from "./enrollment-audit.js";
+import { failedAudit, failedAuditAction } from "./enrollment-checkpoint.js";
 import { wardenHome } from "./evidence.js";
 const evidenceOf = (rt, files) => {
     let discoverNew = false;
