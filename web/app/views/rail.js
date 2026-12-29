@@ -1,10 +1,12 @@
-import { h } from "../h.js";
+import { Fragment, h } from "../h.js";
 import { useSignal } from "../bridges/use-signal.js";
 import { health, lastBeat, lost, currentTime } from "../store/live.js";
 import { currentRoute } from "../store/route.js";
 import { Link } from "./common.js";
 
-const MAIN = [["overview", "Ring"], ["projects", "Projects"], ["tamper", "Tamper"], ["determinism", "Determinism"]];
+const EVERYDAY = [["overview", "Ring"], ["projects", "Projects"]];
+
+const REPORTS = [["tamper", "Tamper"], ["determinism", "Determinism"]];
 
 const QUIET = [["configuration", "Settings"], ["pack-catalog", "Pack catalog"], ["rule-catalog", "Rule catalog"], ["about", "About"]];
 
@@ -25,10 +27,22 @@ const Heartbeat = () => {
       h("span", null, `Heartbeat ${ago(seconds)} · Warden ${state.data?.version ?? "–"}`)));
 };
 
+const inMore = (page) => [...REPORTS, ...QUIET].some(([id]) => id === page);
+
+const closeOnPick = (event) => {
+  if (event.target.closest("a")) event.currentTarget.hidePopover();
+};
+
+const More = ({ page }) => h(Fragment, null,
+  h("button", { type: "button", className: `rail-more${inMore(page) ? " rail-more-here" : ""}`, popoverTarget: "more-pages" }, "More"),
+  h("div", { className: "rail-rest", id: "more-pages", popover: "auto", onClick: closeOnPick },
+    h(NavList, { items: REPORTS, page, label: "Reports" }),
+    h("div", { className: "rail-foot" }, h(NavList, { items: QUIET, page, label: "Settings and reference" }), h(Heartbeat))));
+
 export const Rail = () => {
   const at = useSignal(currentRoute);
   return h("nav", { className: "rail", "aria-label": "Warden" },
     h(Link, { page: "overview", className: "brand" }, h("span", { className: "brand-mark", "aria-hidden": true }), "Warden"),
-    h(NavList, { items: MAIN, page: at.page, label: "Dashboard" }),
-    h("div", { className: "rail-foot" }, h(NavList, { items: QUIET, page: at.page, label: "Settings and reference" }), h(Heartbeat)));
+    h(NavList, { items: EVERYDAY, page: at.page, label: "Dashboard" }),
+    h(More, { page: at.page }));
 };

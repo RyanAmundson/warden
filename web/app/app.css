@@ -53,14 +53,17 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .shell { --docked: 1; --rail: 232px; --off: calc(var(--rail) * (var(--docked) - 1)); display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
 
 .staging .rail { translate: var(--off); }
-.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--enamel); color: var(--enamel-ink); display: flex; flex-direction: column; gap: 20px; padding: 16px 12px; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--enamel); color: var(--enamel-ink); display: flex; flex-direction: column; gap: 1px; padding: 16px 12px; }
 .rail a { color: var(--enamel-ink); text-decoration: none; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; font-weight: 700; font-size: 16px; letter-spacing: .02em; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 19px; padding: 4px 8px; font-weight: 700; font-size: 16px; letter-spacing: .02em; }
 .brand-mark { width: 22px; height: 22px; border-radius: 7px; background: var(--brass); box-shadow: inset 0 0 0 5px var(--brass), inset 0 0 0 9px var(--enamel); }
 .rail-nav { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
 .rail-nav a { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 6px; font-weight: 500; }
 .rail-nav a:hover { background: var(--enamel-2); color: #FFFFFF; }
 .rail-nav a[aria-current] { background: var(--enamel-3); color: #FFFFFF; box-shadow: inset 2px 0 0 var(--brass); border-radius: 0 6px 6px 0; }
+.rail-more { display: none; }
+.rail-rest { position: static; flex: 1; display: flex; flex-direction: column; gap: 20px; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: none; color: inherit; }
+.rail-rest:popover-open { position: fixed; inset: 50px 8px auto auto; width: 232px; max-height: calc(100dvh - 58px); gap: 9px; padding: 8px; overflow-y: auto; border-radius: 10px; background: var(--enamel); box-shadow: 0 0 0 1px var(--enamel-3), 0 12px 32px #16201C59; animation: surface .16s var(--ease); }
 .rail-foot { margin-top: auto; display: grid; gap: 14px; }
 .rail-foot .rail-nav a { color: var(--enamel-muted); font-weight: 400; padding-block: 5px; }
 .rail-foot .rail-nav a[aria-current] { color: #FFFFFF; }
@@ -185,14 +188,17 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; }
 
 @media (max-width: 820px) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .rail { position: sticky; top: 0; z-index: 3; height: auto; flex-direction: row; align-items: center; gap: 4px; padding: 8px 12px; overflow-x: auto; scrollbar-width: none; }
-  .rail-foot { display: contents; }
-  .beat span { display: none; }
-  .brand { flex: none; padding-right: 12px; }
-  .rail-nav { display: flex; flex: none; gap: 2px; }
-  .rail-nav a, .rail-foot .rail-nav a { padding: 6px 8px; white-space: nowrap; }
-  .rail-nav a[aria-current] { box-shadow: inset 0 -2px 0 var(--brass); border-radius: 6px 6px 0 0; }
-  .beat { flex: none; padding: 6px 8px; margin-left: auto; }
+  .rail { position: sticky; top: 0; z-index: 3; height: auto; flex-direction: row; align-items: center; gap: 4px; padding: 8px 12px; overflow: visible; }
+  .brand { flex: none; margin: 0; padding-right: 12px; }
+  .rail > .rail-nav { display: flex; flex: none; gap: 2px; }
+  .rail > .rail-nav a, .rail-more { padding: 6px 8px; white-space: nowrap; }
+  .rail-more { display: block; margin-left: auto; border: 0; border-radius: 6px; background: none; color: var(--enamel-ink); font: inherit; font-weight: 500; cursor: pointer; }
+  .rail-more::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 2px 3px 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+  .rail-more:hover, .rail-more:has(+ :popover-open) { background: var(--enamel-2); color: #FFFFFF; }
+  .rail-rest:not(:popover-open) { display: none; }
+  .rail-rest .rail-nav a, .rail-foot .rail-nav a { padding: 11px 10px; }
+  .rail-foot { margin: 0; padding-top: 9px; gap: 9px; border-top: 1px solid var(--enamel-3); }
+  .rail > .rail-nav a[aria-current], .rail-more-here { box-shadow: inset 0 -2px 0 var(--brass); border-radius: 6px 6px 0 0; }
   .shell { --rail: 0px; --bar: calc(46px * (var(--docked) - 1)); }
   .staging .rail { translate: 0 var(--bar); }
   .staging .ring { margin-top: var(--bar); }

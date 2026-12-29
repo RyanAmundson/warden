@@ -240,7 +240,7 @@ A cool nickel-and-enamel workshop palette with brass for the keys, one signal or
 
 A two-column shell: a 232 px sticky enamel rail and a fluid main column. The main column opens with the sticky ring band (190 px on the overview, 96 px on every other page), then the page at 20 px top and 32 px sides with 18 px gaps between blocks. Panels pad 12 px by 16 px; table cells pad 7 px or 8 px by 12 px. The rhythm is a 4 px and 8 px base with 12, 16, and 32 px steps; 18 px is the gutter between panels and page blocks.
 
-On the overview, live activity and Needs you sit side by side at 1.75 to 1 above 1360 px; below it they stack and Needs you moves first. Split pages (tamper, catalogs) stack below 1080 px. Below 820 px the rail becomes a sticky top bar (brand, then nav items in one scrolling row, heartbeat at the end without its detail line), the current item moves its brass bar from the left edge to the bottom edge, the ring loses its stickiness, and the loop and its keys draw at 70% in a 138 px band. Below 640 px findings collapse to one column, table cells pad 8 px horizontally, and columns marked narrow-hide drop out. Wide tables scroll inside their panel rather than squeezing.
+On the overview, live activity and Needs you sit side by side at 1.75 to 1 above 1360 px; below it they stack and Needs you moves first. Split pages (tamper, catalogs) stack below 1080 px. Below 820 px the rail becomes a sticky top bar (brand, Ring, Projects, and a More menu that holds every other page and the heartbeat), the current item moves its brass bar from the left edge to the bottom edge, the ring loses its stickiness, and the loop and its keys draw at 70% in a 138 px band. Below 640 px findings collapse to one column, table cells pad 8 px horizontally, and columns marked narrow-hide drop out. Wide tables scroll inside their panel rather than squeezing.
 
 ## Elevation & Depth
 
@@ -288,7 +288,7 @@ Soft, machined corners in a small graduated set: 3 px on caps, chips, and inline
 ### Navigation
 - **Rail:** enamel, 232 px. Items pad 7 px by 8 px at weight 500; hover fills Enamel Hover; the current page fills Enamel Current with a 2 px brass bar on its left edge. The rail lists pages, never projects: the keys are the project list, on every page and at every width. Ryan, December 28, 2026: "There's no need to have all the projects across the top if we already have the keys". Settings, catalogs, and About sit quieter at the foot above the heartbeat (a green dot that turns signal orange when the daemon stops answering).
 - **Tabs:** muted 550-weight links; the current tab is Enamel with a 2 px Enamel underline.
-- **Mobile:** the rail becomes a scrolling top bar; see Layout.
+- **Mobile:** the rail becomes a top bar with only the everyday pages, Ring and Projects. Tamper, Determinism, Settings, the catalogs, About, and the heartbeat wait in More, a popover that closes on a pick, an outside tap, or Escape. More takes the brass bar while one of its pages is open. Nothing urgent hides there: open alerts show on the keys and in Needs you, and a lost daemon shows its own banner. Ryan, December 29, 2026: "some of the stuff across the top doesn't need to be there, and it's things you only look at occasionally".
 
 ### Next action
 Every finding ends in a next action: a Next Wash box with a 6 px radius, an uppercase "Next action" label, the text with commands and paths set in mono, and a quiet Copy button. A detected command stays whole as one code span.
