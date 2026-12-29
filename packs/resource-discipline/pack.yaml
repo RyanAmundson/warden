@@ -4,6 +4,9 @@ terms:
   - id: resource-discipline
     definition: Keeping local checks and test applications proportional to their work while sessions share a machine.
     bans: []
+  - id: shell
+    definition: The command line through which an agent starts programs.
+    bans: []
 practices:
   - id: focused-local-tests
     statement: On a shared machine, run the tests that cover the change. Leave whole suites to CI or a remote worker.
