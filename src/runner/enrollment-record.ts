@@ -14,7 +14,7 @@ export const POLICY = "policy";
 
 export const DATA = "data";
 
-const SIGNED = "signed.json";
+export const SIGNED = "signed.json";
 
 export const BASELINE = `${POLICY}/baseline.json`;
 

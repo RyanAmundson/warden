@@ -92,6 +92,7 @@ export interface Watched {
 export interface Daemon {
   projects: Map<string, Watched>;
   auditOnly: ReadonlyMap<string, AuditOnlyProject>;
+  auditAlerts: ReadonlyMap<string, Detection>;
   startedAt: string;
   watchSettings: WatchSettings;
   addWatch(root: string): Promise<string>;
@@ -130,6 +131,8 @@ export interface Runtime {
   discoveries: Map<string, Promise<void>>;
   audits: Map<string, AuditRun>;
   auditErrors: Map<string, string>;
+  auditRepos: ReadonlyMap<string, string>;
+  auditAlerts: Map<string, Detection>;
 }
 
 export const active = (rt: Runtime, w: Watched): boolean => !rt.stopped && rt.projects.get(w.root) === w;

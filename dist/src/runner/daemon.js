@@ -33,13 +33,14 @@ const runtimeOf = async (opts) => {
     const auditOnly = await readAuditOnly();
     for (const project of auditOnly.values())
         project.root = await firstValueFrom(canonicalCheckout(project.root));
+    const auditRepos = new Map([...auditOnly.values()].map(({ project, root }) => [project, commonDir(root)]));
     const rt = {
         opts,
         debounce: opts.debounceMs ?? 200,
         report: (cause) => (opts.onError ?? stderr)(cause instanceof Error ? cause : new Error(String(cause))),
         projects: new Map(),
         auditOnly,
-        excludedRepos: new Set([...auditOnly.values()].map(({ root }) => commonDir(root))),
+        excludedRepos: new Set(auditRepos.values()),
         indexes: new Map(),
         state: await readState(),
         settings: readWatchSettings(),
@@ -54,6 +55,8 @@ const runtimeOf = async (opts) => {
         discoveries: new Map(),
         audits: new Map(),
         auditErrors: new Map(),
+        auditRepos,
+        auditAlerts: new Map(),
     };
     if (forgetExcluded(rt))
         saveState(rt);
@@ -94,6 +97,7 @@ const stop = async (rt, { evidenceWatcher, ticks }) => {
 const daemonOf = (rt, handles) => ({
     projects: rt.projects,
     auditOnly: rt.auditOnly,
+    auditAlerts: rt.auditAlerts,
     startedAt: rt.startedAt,
     get watchSettings() { return rt.settings; },
     addWatch: (path) => addWatch(rt, path),

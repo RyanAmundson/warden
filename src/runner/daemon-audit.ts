@@ -8,7 +8,7 @@ import { commonDir } from "./changed.js";
 import { type AuditOnlyProject } from "./daemon-state.js";
 import { type Runtime, exists, gitPath, isPaused, subscribeToDirectory, updateSettings } from "./daemon-runtime.js";
 import { discover, discoverCheckouts, discoverWorktrees, discoverInBackground, drop, schedule } from "./daemon-watching.js";
-import { auditEnrollment, recordAuditFailure } from "./enrollment-audit.js";
+import { auditEnrollment, failedAudit, failedAuditAction, recordAuditFailure } from "./enrollment-audit.js";
 import { wardenHome } from "./evidence.js";
 
 const evidenceOf = (rt: Runtime, files: (string | null)[]): void => {
@@ -72,9 +72,21 @@ const forgotten = (rt: Runtime, project: string, abort: AbortController): void =
   if (rt.audits.get(project)?.abort === abort) rt.audits.delete(project);
 };
 
+const showAudit = (rt: Runtime, { project, root, ref }: AuditOnlyProject, next: string | undefined): void => {
+  if (next === undefined) {
+    if (rt.auditAlerts.delete(project)) rt.opts.onAlerts?.(project);
+    return;
+  }
+  if (rt.auditAlerts.get(project)?.next === next) return;
+  const alert = { project, root, repo: rt.auditRepos.get(project) ?? root, file: ref, detail: "main-audit-error", next };
+  rt.auditAlerts.set(project, alert);
+  rt.opts.onDetection?.(alert);
+};
+
 const auditFailed = (rt: Runtime, enrolled: AuditOnlyProject, abort: AbortController, cause: unknown): void => {
   if (abort.signal.aborted) return;
   const message = cause instanceof Error ? cause.message : String(cause);
+  showAudit(rt, enrolled, failedAuditAction(enrolled, message));
   if (rt.auditErrors.get(enrolled.dir) === message) return;
   rt.auditErrors.set(enrolled.dir, message);
   rt.report(cause);
@@ -87,7 +99,12 @@ export const auditEnrolled = (rt: Runtime): void => {
     if (rt.audits.has(enrolled.project) || isPaused(rt, enrolled.project)) continue;
     const abort = new AbortController();
     const done = auditEnrollment(enrolled, { wardenRoot: rt.opts.wardenRoot, signal: abort.signal })
-      .then(() => { rt.auditErrors.delete(enrolled.dir); }, (cause: unknown) => auditFailed(rt, enrolled, abort, cause))
+      .then(() => failedAudit(enrolled))
+      .then((next) => {
+        rt.auditErrors.delete(enrolled.dir);
+        if (!abort.signal.aborted) showAudit(rt, enrolled, next);
+      })
+      .catch((cause: unknown) => auditFailed(rt, enrolled, abort, cause))
       .finally(() => forgotten(rt, enrolled.project, abort));
     rt.audits.set(enrolled.project, { abort, done });
   }
@@ -122,7 +139,8 @@ export const setWatch = async (rt: Runtime, project: string, watching: boolean):
     for (const checkout of watched) drop(rt, checkout);
     rt.opts.onProjects?.(project);
     await Promise.all([...watched.map((checkout) => checkout.scanning), audit?.done]);
-    if (!isPaused(rt, project)) auditEnrolled(rt);
+    if (isPaused(rt, project)) rt.auditAlerts.delete(project);
+    else auditEnrolled(rt);
   }
 };
 

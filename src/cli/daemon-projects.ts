@@ -137,9 +137,10 @@ export const signingEntry = (daemon: Daemon, url: URL): AuditOnlyProject => {
   return entry;
 };
 
-export const dashboardAlerts = (daemon: Daemon, project?: string, repo?: string): Detection[] => [...daemon.projects.values()]
-  .filter((w) => (project === undefined || w.project === project) && (repo === undefined || w.repo === repo))
-  .flatMap((w) => [...w.open.values()]);
+export const dashboardAlerts = (daemon: Daemon, project?: string, repo?: string): Detection[] => {
+  const asked = (found: { project: string; repo: string }): boolean => (project === undefined || found.project === project) && (repo === undefined || found.repo === repo);
+  return [...[...daemon.projects.values()].filter(asked).flatMap((w) => [...w.open.values()]), ...[...daemon.auditAlerts.values()].filter(asked)];
+};
 
 export const dashboardProjects = (daemon: Daemon, entries: ProjectEntry[], view: string | null, evidence: ReturnType<typeof dashboardEvidence>): unknown => {
   if (view === "cards") {
@@ -175,7 +176,7 @@ const mainRunsOf = (p: ProjectEntry, runs: Evidence[]): Evidence[] => p.auditOnl
   : runs.filter((run) => run.trigger === "main audit" && run.report === undefined);
 
 const projectAlertSummary = (daemon: Daemon, p: ProjectEntry) => ({
-  openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, resourceAlerts(daemon, p.project).length),
+  openAlerts: p.repositories.reduce((sum, r) => sum + r.openAlerts, resourceAlerts(daemon, p.project).length + (daemon.auditAlerts.has(p.project) ? 1 : 0)),
   unwired: [...new Map(dashboardAlerts(daemon, p.project).filter((d) => UNWIRED.has(d.detail)).map((d) => [`${d.repo}\0${d.detail}\0${d.file}`, d])).values()],
 });
 

@@ -8,7 +8,7 @@ import { approvedEnrollmentDir, enrollmentReview, signReviewedEnrollment, staged
 import { recoverPackInstallations } from "../../src/cli/pack-activation.js";
 import { type Evidence, appendEvidence, evidenceFile, readEvidence, withInputEvidence } from "../../src/runner/evidence.js";
 import { auditExecution } from "../../src/runner/sources/audit-execution.js";
-import { auditEnrollment } from "../../src/runner/enrollment-audit.js";
+import { auditEnrollment, failedAudit } from "../../src/runner/enrollment-audit.js";
 import { checkCandidate } from "../../src/runner/enrollment-candidate.js";
 import { enrollmentTampering, enrollmentManifest, readEnrollments, signEnrollment, writeEnrollmentSignature } from "../../src/runner/enrollment-record.js";
 import { compileEnrollment, migrateEnrollment } from "../../src/runner/enrollment-migration.js";
@@ -97,6 +97,28 @@ const enroll = async (f: ReturnType<typeof fixture>, links: string[] = []) => {
   return { migrated, enrolled };
 };
 
+const auditProgramText = (dir: string) => readFileSync(fakeAudit(dir), "utf8");
+
+const lockedBy = (dir: string, version: string) => {
+  const file = join(dir, "policy", "lock.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), warden: version }));
+};
+
+const olderRelease = (version: string) => {
+  const repo = join(scratch, "release");
+  mkdirSync(join(repo, "bin"), { recursive: true });
+  writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "warden", version, type: "module" }));
+  writeFileSync(join(repo, "bin", "warden.js"), auditProgramText(scratch));
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", `core.hooksPath=${join(scratch, "no-hooks")}`, ...args], { cwd: repo });
+  git("init", "--quiet", "-b", "main");
+  git("add", ".");
+  git("commit", "--quiet", "-m", version);
+  git("tag", `v${version}`);
+  return { repo, releases: `git+file://${repo}` };
+};
+
+const checkpointOf = (dir: string) => JSON.parse(readFileSync(join(dir, "checkpoint.json"), "utf8"));
+
 const receipts = () => readFileSync(join(process.env.WARDEN_HOME as string, "evidence", "sample.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
 
 test.each(["unsubscribe", "abort"] as const)("stops the audit child on %s", async (cancel) => {
@@ -114,7 +136,7 @@ setTimeout(() => process.exit(1), 10_000);`;
     if (cancel === "abort") abort.abort();
     else subscription.unsubscribe();
     await vi.waitFor(() => expect(existsSync(stopped)).toBe(true));
-    expect(subscription.closed).toBe(true);
+    await vi.waitFor(() => expect(subscription.closed).toBe(true));
     expect(error).toHaveBeenCalledTimes(cancel === "abort" ? 1 : 0);
   } finally {
     subscription.unsubscribe();
@@ -578,6 +600,111 @@ test("makes an executable failure visible for both tiers and keeps missed change
     { tier: "edit", exit: 0, base: missed, commit: latest },
     { tier: "boundary", exit: 0, base, commit: latest },
   ]);
+});
+
+test("audits a policy signed under an older release with that release, installed once", { timeout: 120_000 }, async () => {
+  const f = fixture();
+  f.commit("enrolled");
+  const { enrolled } = await enroll(f);
+  lockedBy(enrolled.dir, "0.1.1");
+  signEnrollment(enrolled.dir, f.key);
+  const { repo, releases } = olderRelease("0.1.1");
+  f.git("update-ref", ref, f.commit("published"));
+  expect(await auditEnrollment(enrolled, { wardenRoot, releases, signers: f.signers })).toBe(true);
+  expect(receipts()).toMatchObject([{ tier: "edit", outcome: "ran", exit: 0 }, { tier: "boundary", outcome: "ran", exit: 0 }]);
+  const kept = join(process.env.WARDEN_HOME as string, "releases");
+  expect(readdirSync(kept)).toEqual(["v0.1.1"]);
+  expect(enrollmentTampering(enrolled.dir, f.signers)).toEqual([]);
+  rmSync(repo, { recursive: true });
+  f.git("update-ref", ref, f.commit("after the release is installed"));
+  expect(await auditEnrollment(enrolled, { wardenRoot, releases, signers: f.signers })).toBe(true);
+  expect(receipts()).toHaveLength(4);
+});
+
+test("names the signing release and the owner's steps when that release cannot be installed", { timeout: 120_000 }, async () => {
+  const f = fixture();
+  f.commit("enrolled");
+  const { enrolled } = await enroll(f);
+  lockedBy(enrolled.dir, "0.1.1");
+  signEnrollment(enrolled.dir, f.key);
+  f.git("update-ref", ref, f.commit("published"));
+  const opts = { wardenRoot, releases: `git+file://${join(scratch, "missing")}`, signers: f.signers };
+  await expect(auditEnrollment(enrolled, opts)).rejects.toThrow("Warden 0.1.1 compiled this signed policy and could not be installed");
+  const next = await failedAudit(enrolled);
+  expect(next).toContain(`run warden enroll compile ${f.root} --ref ${ref}`);
+  expect(next).toContain(`run warden enroll sign ${f.root} --ref ${ref}`);
+  expect(next).not.toContain("run warden compile");
+  expect(readdirSync(join(process.env.WARDEN_HOME as string, "releases"))).toEqual([]);
+  expect(await auditEnrollment(enrolled, opts)).toBe(true);
+  expect(checkpointOf(enrolled.dir).tiers.edit.failure.count).toBe(1);
+});
+
+test("waits longer after each repeat of a failure, and tries at once when the commit or the policy changes", { timeout: 120_000 }, async () => {
+  const f = fixture();
+  f.commit("enrolled");
+  const { enrolled } = await enroll(f);
+  signEnrollment(enrolled.dir, f.key);
+  f.git("update-ref", ref, f.commit("published"));
+  const opts = { wardenRoot, executable: fakeAudit(scratch), signers: f.signers };
+  const start = Date.now();
+  let minutes = 0;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => start + minutes * 60_000);
+  process.env.WARDEN_TEST_FAILED_TIER = "boundary";
+  const attempts = async (): Promise<number> => {
+    await auditEnrollment(enrolled, opts);
+    return receipts().filter((receipt) => receipt.tier === "boundary").length;
+  };
+  try {
+    const tried: number[] = [];
+    for (; minutes <= 60; minutes++) {
+      const before = tried.length;
+      const now = await attempts();
+      if (now > before) tried.push(minutes);
+    }
+    expect(tried).toEqual([0, 1, 3, 7, 15, 31]);
+    expect(await failedAudit(enrolled)).toContain("fixture refused");
+    writeFileSync(join(enrolled.dir, "policy", "config.yaml"), `${readFileSync(join(enrolled.dir, "policy", "config.yaml"), "utf8")}# reviewed\n`);
+    signEnrollment(enrolled.dir, f.key);
+    expect(await attempts()).toBe(7);
+    expect(await attempts()).toBe(7);
+    f.git("update-ref", ref, f.commit("next"));
+    expect(await attempts()).toBe(8);
+    delete process.env.WARDEN_TEST_FAILED_TIER;
+    minutes += 1;
+    expect(await attempts()).toBe(9);
+    expect(await failedAudit(enrolled)).toBeUndefined();
+    expect(checkpointOf(enrolled.dir).tiers.boundary.failure).toBeUndefined();
+  } finally {
+    clock.mockRestore();
+    delete process.env.WARDEN_TEST_FAILED_TIER;
+  }
+});
+
+test("the daemon opens an alert while a main audit cannot run and closes it when one completes", { timeout: 120_000 }, async () => {
+  const f = fixture();
+  f.commit("enrolled");
+  const { enrolled } = await enroll(f);
+  signEnrollment(enrolled.dir, f.key);
+  const published = f.commit("published");
+  f.git("update-ref", "-d", ref);
+  const runtime = join(scratch, "runtime");
+  mkdirSync(runtime);
+  for (const name of readdirSync(wardenRoot)) if (name !== "trust_signers" && name !== ".git") symlinkSync(join(wardenRoot, name), join(runtime, name));
+  writeFileSync(join(runtime, "trust_signers"), readFileSync(f.signers));
+  const dashboard = await serve(runtime, 0, { intervalMs: 100 });
+  const read = async (path: string) => (await fetch(`http://127.0.0.1:${dashboard.port}${path}`)).json() as Promise<Record<string, any>>;
+  const alerts = async () => (await read("/api/project-alerts?project=sample")).alerts;
+  try {
+    await vi.waitFor(async () => expect(await alerts()).toMatchObject([{ project: "sample", root: f.root, file: ref, detail: "main-audit-error", next: expect.stringContaining(ref) }]), { timeout: 20_000 });
+    expect((await read("/api/projects?view=cards")).projects).toMatchObject([{ project: "sample", openAlerts: 1 }]);
+    expect((await read("/api/overview")).tamper.open).toHaveLength(1);
+    f.git("update-ref", ref, published);
+    await vi.waitFor(async () => expect(await alerts()).toEqual([]), { timeout: 60_000, interval: 250 });
+    expect(receipts().at(-1)).toMatchObject({ tier: "boundary", outcome: "ran", exit: 0, commit: published });
+    expect((await read("/api/projects?view=cards")).projects).toMatchObject([{ project: "sample", openAlerts: 0 }]);
+  } finally {
+    await dashboard.close();
+  }
 });
 
 test("the daemon audits each enrolled ref on its own", { timeout: 120_000 }, async () => {

@@ -687,9 +687,15 @@ stay out of `ssh-agent`, as for [`warden trust`](#daemon). Restart the
 daemon after a new enrollment; a change to an existing one applies at the
 next scan. The daemon still reads `daemon/audit-only.json` only to report that
 it is obsolete: migrate and sign each repository it lists, then delete it.
-After a Warden
-upgrade, or after you edit `policy/config.yaml`, run `warden enroll compile
+After you edit `policy/config.yaml`, run `warden enroll compile
 /path/to/repo --ref <ref>` and sign again.
+
+A Warden upgrade needs no new signature. The daemon audits each policy with
+the release that compiled its signed lock. When that is not the running
+release, the daemon installs it once from Warden's Git tag into
+`$WARDEN_HOME/releases/v<version>/`, without running package scripts, and
+keeps it. To move a policy to the running release and its newer checks,
+compile and sign it again.
 
 Every 10 seconds the daemon reads each enrolled ref from the repository's
 local Git objects. When the ref has advanced, it audits the new commit with
@@ -698,13 +704,17 @@ no remote refs. Its commits are snapshots of the audited commit and its base.
 Each snapshot drops the repository's own `.warden/` and every file the data
 globs match, then holds the enrolled `policy/` as `.warden/` and the files in
 `data/`. Only the enrolled packs run. Each tier uses its last completed
-commit as the base, or the first audited commit's parent. Failed runs retry
-after one minute or when the ref advances. Your existing fetch process keeps
+commit as the base, or the first audited commit's parent. A failed run
+retries after one minute, then waits twice as long after each repeat, up to a
+day. It retries at once when the ref advances, the policy is signed again, or
+Warden is upgraded. Your existing fetch process keeps
 remote-tracking refs current. Each receipt records the repository, ref,
 commit, base, and enabled packs, and the dashboard shows the receipts for the
 enrolled ref. A run that cannot start, for example because the ref no longer
 descends from the last audited commit, records an `error` receipt for each
-tier, once per distinct message. Automatic hooks and checkout discovery skip
+tier, once per distinct message. While a main audit cannot run, or its policy
+does not match what the owner signed, the project has an open `main-audit-error`
+alert with the next action. The alert closes when an audit completes. Automatic hooks and checkout discovery skip
 every worktree of an enrolled repository.
 
 ### Review and sign a staged enrollment

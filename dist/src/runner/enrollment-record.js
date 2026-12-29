@@ -10,7 +10,7 @@ import { signText, signedBy } from "./trust.js";
 export const ENROLLMENT_NAMESPACE = "warden-enrollment";
 export const POLICY = "policy";
 export const DATA = "data";
-const SIGNED = "signed.json";
+export const SIGNED = "signed.json";
 export const BASELINE = `${POLICY}/baseline.json`;
 export const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const PROJECT_ID = /^[a-z0-9][a-z0-9-]*$/;

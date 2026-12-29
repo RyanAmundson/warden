@@ -6,7 +6,7 @@ import { clockTicks } from "./sources/clock.js";
 import { commonDir } from "./changed.js";
 import { addWatch, auditEnrolled, followEvidence, setWatch, withEnrollmentAudit } from "./daemon-audit.js";
 import { type Daemon, type DaemonOptions, type Runtime, type Watched, isPaused, saveState } from "./daemon-runtime.js";
-import { type Index, HEARTBEAT_MS, heartbeatFile, now, readAuditOnly, readHeartbeat, readState } from "./daemon-state.js";
+import { type Detection, type Index, HEARTBEAT_MS, heartbeatFile, now, readAuditOnly, readHeartbeat, readState } from "./daemon-state.js";
 import { discover, discoverInBackground, heartbeat, scan, tick } from "./daemon-watching.js";
 import { TRUST_SIGNERS } from "./trust.js";
 import { type WatchSettings, readWatchSettings } from "./watch-settings.js";
@@ -33,13 +33,14 @@ const forgetExcluded = (rt: Runtime): boolean => {
 const runtimeOf = async (opts: DaemonOptions): Promise<Runtime> => {
   const auditOnly = await readAuditOnly();
   for (const project of auditOnly.values()) project.root = await firstValueFrom(canonicalCheckout(project.root));
+  const auditRepos = new Map([...auditOnly.values()].map(({ project, root }) => [project, commonDir(root)]));
   const rt: Runtime = {
     opts,
     debounce: opts.debounceMs ?? 200,
     report: (cause: unknown): void => (opts.onError ?? stderr)(cause instanceof Error ? cause : new Error(String(cause))),
     projects: new Map<string, Watched>(),
     auditOnly,
-    excludedRepos: new Set([...auditOnly.values()].map(({ root }) => commonDir(root))),
+    excludedRepos: new Set(auditRepos.values()),
     indexes: new Map<string, Index>(),
     state: await readState(),
     settings: readWatchSettings(),
@@ -54,6 +55,8 @@ const runtimeOf = async (opts: DaemonOptions): Promise<Runtime> => {
     discoveries: new Map<string, Promise<void>>(),
     audits: new Map(),
     auditErrors: new Map<string, string>(),
+    auditRepos,
+    auditAlerts: new Map<string, Detection>(),
   };
   if (forgetExcluded(rt)) saveState(rt);
   rt.running = await firstValueFrom(runningVersion(opts.wardenRoot));
@@ -99,6 +102,7 @@ const stop = async (rt: Runtime, { evidenceWatcher, ticks }: Handles): Promise<v
 const daemonOf = (rt: Runtime, handles: Handles): Daemon => ({
   projects: rt.projects,
   auditOnly: rt.auditOnly,
+  auditAlerts: rt.auditAlerts,
   startedAt: rt.startedAt,
   get watchSettings(): WatchSettings { return rt.settings; },
   addWatch: (path: string) => addWatch(rt, path),

@@ -34,6 +34,7 @@ export const DETAIL_TEXT = {
   "unchecked-commit": "A commit landed without a commit check that judged its tree.",
   "untrusted-trust": "A trust entry for a commit is not signed by the owner's trust key.",
   "record-error": "A record no longer loads.",
+  "main-audit-error": "The audit of the published branch could not run, so nothing checks what lands there.",
   removed: ".warden/config.yaml was removed.",
 };
 
@@ -54,6 +55,7 @@ const ALERT_LABELS = {
   "plugin-disabled": "Claude plugin turned off",
   "gate-off": "Alert gate skipped",
   "record-error": "Record does not load",
+  "main-audit-error": "Main audit cannot run",
   removed: "Warden config removed",
 };
 
