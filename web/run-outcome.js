@@ -42,3 +42,10 @@ export const outcome = (run) => {
   if (run.outcome === "refused") return { cls: "err", text: "Refused", icon: true };
   return stoppedOutcome(run);
 };
+
+const PLATE_WORDS = { "Alert open": "Alert", "Warden unwired": "Unwired", "Tamper alert": "Tamper", Tampered: "Tamper", "Advisory findings": "Findings", "Incomplete audit": "Incomplete", "No result recorded": "No result" };
+
+export const outcomeWord = (run) => {
+  const [word] = outcome(run).text.split(" · ");
+  return PLATE_WORDS[word] ?? word;
+};

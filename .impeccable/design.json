@@ -334,21 +334,6 @@
           "oklch(95% 0.000 90)"
         ]
       },
-      "notch-alarm": {
-        "role": "tertiary",
-        "displayName": "Notch Alarm",
-        "canonical": "#F0C9C0",
-        "tonalRamp": [
-          "oklch(15% 0.025 33)",
-          "oklch(26% 0.031 33)",
-          "oklch(38% 0.036 33)",
-          "oklch(49% 0.041 33)",
-          "oklch(61% 0.046 33)",
-          "oklch(72% 0.041 33)",
-          "oklch(84% 0.035 33)",
-          "oklch(95% 0.030 33)"
-        ]
-      },
       "pass-bg": {
         "role": "neutral",
         "displayName": "Pass Wash",
@@ -571,7 +556,7 @@
       {
         "name": "tooth-cut",
         "value": "700ms",
-        "purpose": "A tooth for a run that arrived after mount scales in from 0 at its base."
+        "purpose": "A cut for a run that arrived after mount opens from the blade's right edge."
       },
       {
         "name": "tooth-step",
@@ -678,20 +663,20 @@
       "name": "Project Key with Tag",
       "kind": "custom",
       "refersTo": "key-tag",
-      "description": "Signature key: cap-coloured bow, brass blade, notches by outcome depth, and the signal tag when the project needs you.",
-      "html": "<a class=\"ds-key\"><svg viewBox=\"0 0 120 42\" width=\"120\" height=\"42\"><path class=\"ds-blade\" d=\"M46 10 H98 L108 21 L98 32 H46 Z\"/><polygon class=\"ds-notch\" points=\"50,32.5 55.5,27 61,32.5\"/><polygon class=\"ds-notch\" points=\"61,32.5 66.5,22 72,32.5\"/><polygon class=\"ds-notch ds-deep\" points=\"72,32.5 77.5,12 83,32.5\"/><polygon class=\"ds-notch\" points=\"83,32.5 88.5,27 94,32.5\"/><rect x=\"1\" y=\"3\" width=\"44\" height=\"36\" rx=\"11\" fill=\"#6A3FB5\"/><circle class=\"ds-hole\" cx=\"14\" cy=\"21\" r=\"5\"/></svg><span class=\"ds-tag-hang\"><span>37</span></span><span class=\"ds-key-name\">warden</span></a>",
-      "css": ".ds-key { position: relative; display: inline-grid; padding: 10px 12px 8px; background: #D8DCD5; border-radius: 8px; font: 600 13px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #16201C; cursor: pointer; } .ds-blade { fill: #C29A3F; stroke: #8A6820; stroke-width: 1; transition: fill .2s cubic-bezier(.16,1,.3,1); } .ds-key:hover .ds-blade { fill: #D3AE58; } .ds-key:hover .ds-key-name { color: #0F3B2E; text-decoration: underline; } .ds-notch { fill: #D8DCD5; } .ds-deep { fill: #F0C9C0; } .ds-hole { fill: #D8DCD5; } .ds-tag-hang { position: absolute; left: 33px; top: 2px; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 0; filter: drop-shadow(0 1px 1px #0000002E); animation: ds-swing 1.2s cubic-bezier(.16,1,.3,1) both; } .ds-tag-hang::before { content: ''; width: 1.5px; height: 9px; background: #8A6820; } .ds-tag-hang span { min-width: 24px; padding: 7px 5px 3px; background: #E2412A; color: #FFFFFF; font: 700 11px/1 ui-monospace, 'SF Mono', Menlo, monospace; text-align: center; clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%, 0 5px); } @keyframes ds-swing { 0% { rotate: 14deg; } 35% { rotate: -9deg; } 65% { rotate: 4deg; } 100% { rotate: 0deg; } } @media (prefers-reduced-motion: reduce) { .ds-tag-hang { animation: none; } .ds-blade { transition: none; } }"
+      "description": "Signature key: hangs from the loop by its hole, cap-coloured bow with a label plate, brass blade cut by outcome depth, and the signal tag when the project needs you.",
+      "html": "<a class=\"ds-key\"><svg viewBox=\"0 0 96 180\" width=\"96\" height=\"180\"><path class=\"ds-blade\" d=\"M30 96 H66 V110 L61 113 V118 L66 121 L50 124 V129 L66 132 L61 135 V140 L66 143 V164 L53 179 H43 L30 164 Z\"/><path fill-rule=\"evenodd\" fill=\"#6A3FB5\" stroke=\"#C29A3F\" stroke-width=\"3\" d=\"M41 2 H55 A39 39 0 0 1 94 41 V73 A23 23 0 0 1 71 96 H25 A23 23 0 0 1 2 73 V41 A39 39 0 0 1 41 2 Z M48 8 A9 9 0 1 0 48 26 A9 9 0 1 0 48 8 Z\"/></svg><span class=\"ds-plate\"><strong>warden</strong><small>Pass 20:42</small></span><span class=\"ds-tag\">16</span></a>",
+      "css": ".ds-key { position: relative; display: inline-block; width: 96px; height: 180px; color: #16201C; font: 11px/12px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; cursor: pointer; filter: drop-shadow(0 6px 5px #16201C3D); } .ds-blade { fill: #C29A3F; } .ds-key:hover .ds-blade { filter: brightness(1.12); } .ds-key:hover strong { color: #0F3B2E; text-decoration: underline; } .ds-plate { position: absolute; left: 9px; top: 34px; width: 78px; height: 53px; box-sizing: border-box; padding: 2px 4px; display: flex; flex-direction: column; justify-content: center; text-align: center; background: #F5F6F3; border-radius: 6px 6px 11px 11px; box-shadow: inset 0 1px 2px #16201C59; } .ds-plate strong { font-weight: 650; } .ds-plate small { font-size: 10px; font-weight: 600; color: #1D5A37; } .ds-tag { position: absolute; left: 74px; top: 1px; padding: 8px 6px 4px; background: #E2412A; color: #FFFFFF; font: 700 11px/1 ui-monospace, 'SF Mono', Menlo, monospace; clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%, 0 5px); }"
     }
   ],
   "narrative": {
     "northStar": "The Locksmith's Ring",
-    "overview": "**Creative North Star: \"The Locksmith's Ring\"**\n\nWarden holds the keys. Every watched project hangs as one key on a single nickel ring line, and its blade is cut from its own last 16 check runs: a healthy project is a smooth, even brass key, and a troubled one is visibly jagged. State that needs the operator hangs on the key as a signal-orange tag carrying the open-alert count; a key with no tag is quiet. Everything else on the page is the bench around the ring: dense, aligned tables and panels on a cool nickel ground, under a deep key-machine enamel rail.\n\nThe product owner pinned the form on December 15, 2026: a key ring with one key per project, each with its own tooth structure. That decision replaced the rolled direction, so no concept roll record exists for this world; the direction contract (`.impeccable/surfaces/web-index-html.md`, seed key `c83acc5a`) is the only record of it. This file records how that world landed in the shipped build, which wins where it diverges from the contract. Two divergences are deliberate and recorded here: the brass drew lighter in the build (`{colors.brass}`) than the contract's #B98A2E, and tooth depth has five steps rather than the contract's three.\n\nThe surface is for operating, not browsing. It is read in glances of a few seconds between agent sessions, so density is high (13 px body, 7 px to 12 px row padding), numbers are tabular, and colour is spent almost entirely on state and identity rather than decoration.",
+    "overview": "**Creative North Star: \"The Locksmith's Ring\"**\n\nWarden holds the keys. Every watched project hangs as one key on a nickel janitor's loop that drops in from the top of the page, and its blade is cut from its own last 16 check runs: a healthy project is a smooth, even brass key, and a troubled one is visibly jagged. The key's label plate carries the project's name and last result. State that needs the operator sits on the key as a signal-orange tag carrying the open-alert count; a key with no tag is quiet. Everything else on the page is the bench around the ring: dense, aligned tables and panels on a cool nickel ground, under a deep key-machine enamel rail.\n\nThe product owner pinned the form on December 15, 2026: a key ring with one key per project, each with its own tooth structure. That decision replaced the rolled direction, so no concept roll record exists for this world; the direction contract (`.impeccable/surfaces/web-index-html.md`, seed key `c83acc5a`) is the only record of it. This file records how that world landed in the shipped build, which wins where it diverges from the contract. Two divergences are deliberate and recorded here: the brass drew lighter in the build (`{colors.brass}`) than the contract's #B98A2E, and tooth depth has five steps rather than the contract's three.\n\nOn December 28, 2026, the product owner replaced the straight ring line and sideways keys with the loop: keys hang vertically and stay small, the page hides the lower half of each blade, and a splash opens the dashboard.\n\nThe surface is for operating, not browsing. It is read in glances of a few seconds between agent sessions, so density is high (13 px body, 7 px to 12 px row padding), numbers are tabular, and colour is spent almost entirely on state and identity rather than decoration.",
     "keyCharacteristics": [
       "One ring, one key per project, sorted needs-you first, then not-passing, then by name.",
       "Tooth depth encodes outcome; the cap colour encodes identity only; the tag encodes need.",
       "Flat, tonal surfaces; depth comes from the ring band, panel borders, and fills, not shadows.",
       "One system type stack for UI and one mono stack for stamped values.",
-      "Motion only for news: a tooth cuts and a tag swings when a run arrives after the key is on screen."
+      "Motion for news and touch: a tooth cuts and its key swings when a run arrives, and the pointer brushes the keys. The splash is the one motion on load."
     ],
     "rules": [
       {
@@ -737,7 +722,8 @@
       "**Don't** build a grid of identical health cards with green and red badges; that is the category default this world replaced.",
       "**Don't** use a cap colour to signal health, and don't use signal orange for anything but need.",
       "**Don't** add shadows to panels, cards, or rows.",
-      "**Don't** animate on page load or on re-render; a key that is already cut stays still.",
+      "**Don't** draw a key over the page, on hover or otherwise.",
+      "**Don't** animate on page load or on re-render, apart from the splash; a key that is already cut stays still.",
       "**Don't** set prose in mono or machine-stamped values in the UI face."
     ]
   }

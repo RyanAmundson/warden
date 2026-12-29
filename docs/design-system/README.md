@@ -4,7 +4,7 @@
 
 ```yaml
 name: Warden dashboard
-description: The Warden daemon's face, a locksmith's key ring where every watched project is a key cut from its own check runs.
+description: The Warden daemon's face, a janitor's key loop where every watched project is a key cut from its own check runs.
 colors:
   enamel: "#0F3B2E"
   enamel-hover: "#164A3A"
@@ -27,7 +27,6 @@ colors:
   nickel: "#A9AFAE"
   signal: "#E2412A"
   signal-ink: "#FFFFFF"
-  notch-alarm: "#F0C9C0"
   pass-bg: "#D8EADF"
   pass-ink: "#1D5A37"
   err-bg: "#F8E1D3"
@@ -165,20 +164,22 @@ components:
     padding: "8px 10px"
   ring-band:
     backgroundColor: "{colors.band}"
-    padding: "18px 32px 14px"
+    height: "190px"
   key-tag:
     backgroundColor: "{colors.signal}"
     textColor: "{colors.signal-ink}"
-    padding: "7px 5px 3px"
+    padding: "8px 6px 4px"
 ```
 
 ## Overview
 
 **Creative North Star: "The Locksmith's Ring"**
 
-Warden holds the keys. Every watched project hangs as one key on a single nickel ring line, and its blade is cut from its own last 16 check runs: a healthy project is a smooth, even brass key, and a troubled one is visibly jagged. State that needs the operator hangs on the key as a signal-orange tag carrying the open-alert count; a key with no tag is quiet. Everything else on the page is the bench around the ring: dense, aligned tables and panels on a cool nickel ground, under a deep key-machine enamel rail.
+Warden holds the keys. Every watched project hangs as one key on a nickel janitor's loop that drops in from the top of the page, and its blade is cut from its own last 16 check runs: a healthy project is a smooth, even brass key, and a troubled one is visibly jagged. The key's label plate carries the project's name and last result. State that needs the operator sits on the key as a signal-orange tag carrying the open-alert count; a key with no tag is quiet. Everything else on the page is the bench around the ring: dense, aligned tables and panels on a cool nickel ground, under a deep key-machine enamel rail.
 
 The product owner pinned the form on December 15, 2026: a key ring with one key per project, each with its own tooth structure. That decision replaced the rolled direction, so no concept roll record exists for this world; the direction contract (`.impeccable/surfaces/web-index-html.md`, seed key `c83acc5a`) is the only record of it. This file records how that world landed in the shipped build, which wins where it diverges from the contract. Two divergences are deliberate and recorded here: the brass drew lighter in the build (`{colors.brass}`) than the contract's #B98A2E, and tooth depth has five steps rather than the contract's three.
+
+On December 28, 2026, the product owner replaced the straight ring line and sideways keys with the loop: keys hang vertically and stay small, the page hides the lower half of each blade, and a splash opens the dashboard.
 
 The surface is for operating, not browsing. It is read in glances of a few seconds between agent sessions, so density is high (13 px body, 7 px to 12 px row padding), numbers are tabular, and colour is spent almost entirely on state and identity rather than decoration.
 
@@ -187,7 +188,7 @@ The surface is for operating, not browsing. It is read in glances of a few secon
 - Tooth depth encodes outcome; the cap colour encodes identity only; the tag encodes need.
 - Flat, tonal surfaces; depth comes from the ring band, panel borders, and fills, not shadows.
 - One system type stack for UI and one mono stack for stamped values.
-- Motion only for news: a tooth cuts and a tag swings when a run arrives after the key is on screen.
+- Motion for news and touch: a tooth cuts and its key swings when a run arrives, and the pointer brushes the keys. The splash is the one motion on load.
 
 ## Colors
 
@@ -197,16 +198,16 @@ A cool nickel-and-enamel workshop palette with brass for the keys, one signal or
 - **Key-Machine Enamel** (`enamel`): the rail background, the primary button, the selected segment, the checked toggle, the active tab underline, and the determinism bar segment. It is the house colour and the frame around everything. Its two steps, **Enamel Hover** (`enamel-hover`) and **Enamel Current** (`enamel-current`), are rail hover and rail current-page fills; **Enamel Ink** (`enamel-ink`) and **Enamel Muted** (`enamel-muted`) are the rail's text and its quiet labels.
 
 ### Secondary
-- **Key Brass** (`brass`): the blade of every key, the brand mark, the current-page bar in the rail, focus outlines, and the judged bar segment. **Brass Edge** (`brass-edge`) hangs the tag string. A hovered key or project row brightens its rendered blade by 10%. **Brass Wash** (`brass-wash`) highlights the current row and a linked catalog or pack entry.
-- **Nickel** (`nickel`): the ring line, the key loops, a no-result tooth, the unknown-project cap, and the probed bar segment.
+- **Key Brass** (`brass`): the blade of every key, the brand mark, the current-page bar in the rail, focus outlines, and the judged bar segment. **Brass Edge** (`brass-edge`) is reserved for brass outlines. A hovered key or project row brightens its rendered blade by 10%. **Brass Wash** (`brass-wash`) highlights the current row and a linked catalog or pack entry.
+- **Nickel** (`nickel`): the key loop, the unknown-project cap, and the probed bar segment.
 
 ### Tertiary
-- **Signal Orange** (`signal`): need, and nothing else. The key tag, the rail alert count, the tamper tag, the open count beside an alert, a lost heartbeat, a failed checklist mark, and new violations. **Notch Alarm** (`notch-alarm`) is the pale fill of a depth 3 or depth 4 notch so a deep cut reads as trouble even at 30 px.
+- **Signal Orange** (`signal`): need, and nothing else. The key tag, the rail alert count, the tamper tag, the open count beside an alert, a lost heartbeat, a failed checklist mark, and new violations.
 - **Cap colours** (`cap-magenta`, `cap-blue`, `cap-yellow`, `cap-violet`, `cap-teal`): one rubber key cap per project, assigned by the project's position in the alphabetically sorted project list, cycling after five. A project outside the list gets **Nickel**. Caps appear on the key bow, the rail entry, and the 10 px chip beside a project name in tables.
 
 ### Neutral
 - **Nickel Ground** (`ground`): the page background.
-- **Ring Band** (`band`): the sticky ring strip, the big key's plate, and the colour of the notches cut into a blade and of the bow hole (the notches are holes in the brass, so they take the colour behind the key).
+- **Ring Band** (`band`): the sticky ring strip, and the big key's plate. Notches and the bow hole are real holes, so whatever is behind the key shows through.
 - **Bench Surface** (`surface`): panels, buttons, inputs, and the project list.
 - **Row Hover** (`row-hover`) and **Next Wash** (`next-wash`): table-row hover and the next-action box.
 - **Ink** (`ink`), **Muted** (`muted`), **Line** (`line`), **Rule** (`rule`), **Link Green** (`link`): text, secondary text and labels, control and panel borders, row dividers, and underlined links.
@@ -242,16 +243,17 @@ A cool nickel-and-enamel workshop palette with brass for the keys, one signal or
 
 ## Layout
 
-A two-column shell: a 232 px sticky enamel rail and a fluid main column. The main column opens with the sticky ring band (18 px top, 32 px sides), then the page at 20 px top and 32 px sides with 18 px gaps between blocks. Panels pad 12 px by 16 px; table cells pad 7 px or 8 px by 12 px. The rhythm is a 4 px and 8 px base with 12, 16, and 32 px steps; 18 px is the gutter between panels and page blocks.
+A two-column shell: a 232 px sticky enamel rail and a fluid main column. The main column opens with the sticky ring band (190 px on the overview, 96 px on every other page), then the page at 20 px top and 32 px sides with 18 px gaps between blocks. Panels pad 12 px by 16 px; table cells pad 7 px or 8 px by 12 px. The rhythm is a 4 px and 8 px base with 12, 16, and 32 px steps; 18 px is the gutter between panels and page blocks.
 
-On the overview, live activity and Needs you sit side by side at 1.75 to 1 above 1360 px; below it they stack and Needs you moves first. Split pages (tamper, catalogs) stack below 1080 px. Below 820 px the rail becomes a sticky top bar (brand, then nav items in one scrolling row, heartbeat at the end without its detail line), the current item moves its brass bar from the left edge to the bottom edge, the ring loses its stickiness, and the keys sit two per row at 32 px tall. Below 640 px findings collapse to one column, table cells pad 8 px horizontally, and columns marked narrow-hide drop out. Wide tables scroll inside their panel rather than squeezing.
+On the overview, live activity and Needs you sit side by side at 1.75 to 1 above 1360 px; below it they stack and Needs you moves first. Split pages (tamper, catalogs) stack below 1080 px. Below 820 px the rail becomes a sticky top bar (brand, then nav items in one scrolling row, heartbeat at the end without its detail line), the current item moves its brass bar from the left edge to the bottom edge, the ring loses its stickiness, and the loop and its keys draw at 70% in a 138 px band. Below 640 px findings collapse to one column, table cells pad 8 px horizontally, and columns marked narrow-hide drop out. Wide tables scroll inside their panel rather than squeezing.
 
 ## Elevation & Depth
 
 The system is flat and tonal. Depth comes from three planes of neutral (ground, ring band, bench surface), 1 px Line borders on panels and controls, and 1 px Rule dividers between rows. The ring band reads as a shelf because it is darker than the ground and carries a bottom border, not because it casts a shadow.
 
 ### Shadow Vocabulary
-- **Hang** (`filter: drop-shadow(0 1px 1px #0000002E)`): keys and the key tag, the objects that hang from the ring.
+- **Hang** (`filter: drop-shadow(0 6px 5px #16201C3D)`): keys, which hang in front of the band. The loop casts a lighter one.
+- **Page edge** (`box-shadow: inset 0 -14px 14px -10px #16201C4D`): the foot of the ring band, where the keys pass behind the page.
 - **Pending bar lift** (`box-shadow: 0 -4px 12px #16201C14`): the sticky unsaved-changes pack bar, so it reads above scrolled content.
 - **Toggle knob** (`box-shadow: 0 1px 2px #16201C33`): the switch knob.
 - **Inset markers** (`box-shadow: inset 2px 0 0` and `inset 0 -3px 0` in brass): current-item bars in the rail and the checkout list. These are lines, not elevation.
@@ -261,7 +263,7 @@ The system is flat and tonal. Depth comes from three planes of neutral (ground, 
 
 ## Shapes
 
-Soft, machined corners in a small graduated set: 3 px on caps, chips, and inline code; 4 px on tags; 6 px on buttons, inputs, and the next-action box; 8 px on notices and the heartbeat; 10 px on panels and the project list; 9 px pills for counts. The key itself is the system's signature silhouette: a rounded rubber bow (11 px corner) with a punched hole, a straight brass blade ending in a pointed tip, and triangular notches cut up from the blade's bottom edge. The key tag is a small card with clipped top corners and a punched hole, hung on a brass-edge string. The rail current item squares its left corners where the brass bar sits.
+Soft, machined corners in a small graduated set: 3 px on caps, chips, and inline code; 4 px on tags; 6 px on buttons, inputs, and the next-action box; 8 px on notices and the heartbeat; 10 px on panels and the project list; 9 px pills for counts. The key itself is the system's signature silhouette: a rounded rubber bow in a brass rim with a punched hole, a pale label plate, a straight brass blade ending in a blunt tip, and flat-bottomed cuts along the blade's right edge. The key tag is a small card with clipped top corners on the bow's shoulder. The rail current item squares its left corners where the brass bar sits.
 
 ## Components
 
@@ -297,16 +299,26 @@ Soft, machined corners in a small graduated set: 3 px on caps, chips, and inline
 Every finding ends in a next action: a Next Wash box with a 6 px radius, an uppercase "Next action" label, the text with commands and paths set in mono, and a quiet Copy button. A detected command stays whole as one code span.
 
 ### The Key (signature)
-- **Construction:** an SVG that places Blender renders of the bow (enamel in the project's cap colour, set in a brass bezel with a collar) and the brushed brass blade, then cuts one SVG notch per run for the last 16 runs, newest at the bow. The ring's rod and each key's link are Blender renders too. `scripts/render-keys.py` renders all of them into `web/app/views/art.js`; re-run it after changing a cap colour or the brass.
-- **Tooth depth by outcome:** no result 0 (a 2 px nub filled Nickel), pass or no changes 1, findings or failure 2, error 3, open alert or tamper 4. Each step cuts 5 px deeper. Depths 3 and 4 fill Notch Alarm.
-- **Sizes:** 58 px tall on the ring, 30 px on the compact ring, 32 px on the phone ring, 34 px in the project list, 64 px on the project page plate.
-- **Hover:** the blade lights to Brass Lit and the name underlines.
-- **Each notch** carries a title with outcome, trigger, and time.
+- **Construction:** an SVG that places Blender renders of the bow (a rubber cap in the project's colour, set in a brass rim with a collar) and the brushed brass blade, then masks one cut per run for the last 16 runs, newest at the bow. `scripts/render-keys.py` renders them into `web/app/views/art.js`; re-run it after changing a cap colour or the brass.
+- **Cut depth by outcome:** no result 1.5 px, pass or no changes 4.5 px, findings or failure 10 px, error 16 px, open alert or tamper 22 px, in a 36 px blade.
+- **Hanging key:** 96 px wide on the loop, with a label plate: the project name in up to three lines, then the last result and its time in the outcome's ink ("Error 20:48"). The compact ring and the phone show the name only.
+- **Lying key:** the same drawing turned on its side with no plate, 58 px tall in the project list and 84 px on the project page.
+- **Loading:** a key whose runs have not loaded shows a full, uncut blade.
+- **Hover and focus:** the blade brightens and the name underlines; focus adds the brass outline around the bow. The key never leaves the band. Ryan, December 28, 2026, on an earlier version that drew the whole key over the page: "That just looks weird".
+- **Each cut** carries a title with outcome, trigger, and time.
 
-### The Ring and the Key Tag (signature)
-- **Ring:** a sticky band with a 3 px Nickel line across the top; each key hangs from it on a 2 px Nickel loop. Keys sort needs-you first.
-- **Tag:** shown only when a project has open alerts or unwired setup. A signal card with the count in 11 px bold mono, hung on a brass-edge string.
-- **Motion:** a tooth for a run that arrives after the key mounted cuts in (scale from 0, 0.7 s), the other teeth step along (0.6 s), and the tag swings to rest (1.2 s). All use `cubic-bezier(.16, 1, .3, 1)`. Runs already present at mount never animate. Under `prefers-reduced-motion: reduce`, every animation and transition stops.
+### The Loop and the Key Tag (signature)
+- **Loop:** the bottom arc of a nickel hoop that leaves through the top of a sticky band. `web/app/views/loop.js` places the keys along it, lowest in the middle, each leaning slightly away from the centre. The loop is drawn behind the keys and again over the left rim of each hole, so it passes through them. Keys sort needs-you first.
+- **Crowding:** the loop widens by 112 px for each key until it fills the page; after that, keys overlap as they do on a real ring, needs-you keys in front, and hover or focus lifts one above its neighbours.
+- **Tag:** shown only when a project has open alerts or unwired setup: a signal card with the count in 11 px bold mono on the bow's right shoulder.
+- **Swing:** each key is a damped pendulum about its hole (`web/app/store/pendulum.js`), stepped only while something moves. The pointer pushes a key by how far it travels and how low on the key it touches; neighbours knock into each other, and the loop sways under their weight and carries the rest.
+- **Motion:** when a run arrives, its cut opens (0.7 s), the other cuts step along (0.6 s), and the key swings. Runs already present at mount never animate. Under `prefers-reduced-motion: reduce`, every animation and transition stops.
+
+### The Splash
+- **Scene:** a Blender animation of a key loop dropped onto a brass peg on an enamel wall, its keys swinging to rest in 2.4 s. `scripts/render-splash.sh` renders it into `web/media/`.
+- **When:** the first time a tab opens the ring. Reloads and links to other pages open at once.
+- **Leaving:** it lifts away when the video has come to rest and the daemon has answered, whichever is later, while the dashboard's own loop drops in with its keys swinging. A click or any key skips the video.
+- **Reduced motion:** a still of the loop at rest, only until the daemon answers.
 
 ## Do's and Don'ts
 
@@ -322,5 +334,6 @@ Every finding ends in a next action: a Next Wash box with a 6 px radius, an uppe
 - **Don't** build a grid of identical health cards with green and red badges; that is the category default this world replaced.
 - **Don't** use a cap colour to signal health, and don't use signal orange for anything but need.
 - **Don't** add shadows to panels, cards, or rows.
-- **Don't** animate on page load or on re-render; a key that is already cut stays still.
+- **Don't** draw a key over the page, on hover or otherwise.
+- **Don't** animate on page load or on re-render, apart from the splash; a key that is already cut stays still.
 - **Don't** set prose in mono or machine-stamped values in the UI face.

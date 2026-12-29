@@ -20,6 +20,7 @@ export const assetOf = (pathname) => {
 export const sendAsset = (res, wardenRoot, asset) => {
     firstValueFrom(readBytes(join(wardenRoot, asset.file))).then((body) => res.writeHead(200, { "content-type": asset.type, "cache-control": "no-cache" }).end(body), (cause) => sendJson(res, 500, { error: cause.message, next: "reinstall Warden so its web folder is present" }));
 };
+const SPLASH = { "/splash.mp4": "video/mp4", "/splash-start.webp": "image/webp", "/splash-rest.webp": "image/webp" };
 const MEDIA = { webm: "video/webm", jpg: "image/jpeg" };
 const isPresent = (path) => firstValueFrom(fileStatus(path)).then(() => true, () => false);
 const mediaType = (name) => {
@@ -40,6 +41,10 @@ export const videoFile = async (daemon, url) => {
     if (!(await isPresent(file)))
         throw new HttpError(404, `run ${run} of ${project} has no recorded ${name}`, "take run and file from a run's video in GET /api/runs");
     return { file, type: mediaType(name) };
+};
+export const splashFile = (pathname, wardenRoot) => {
+    const type = Object.hasOwn(SPLASH, pathname) ? SPLASH[pathname] : undefined;
+    return type === undefined ? undefined : { file: join(wardenRoot, "web/media", pathname.slice(1)), type };
 };
 const unacceptable = (range, first, last) => range === null || (first === "" && last === "") || (first !== "" && last !== "" && Number(first) > Number(last));
 const bounds = (first, last, size) => [

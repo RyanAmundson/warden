@@ -23,7 +23,7 @@ const ProjectRow = ({ entry, color }) => {
   const runs = useResource(`/api/runs?project=${encodeURIComponent(entry.project)}&limit=${TEETH}&view=list`);
   const status = projectStatus(entry);
   return h("li", null, h(Link, { page: "project", params: { project: entry.project }, className: "project-row" },
-    h(Key, { color, runs: runs.data?.runs ?? [], label: `${entry.project} key: its last ${TEETH} runs` }),
+    h(Key, { lying: true, color, runs: runs.data?.runs, label: `${entry.project} key: its last ${TEETH} runs` }),
     h("span", { className: "project-row-name" }, h("strong", null, entry.project), h("span", { className: "muted" }, describe(entry))),
     h(Tag, status)));
 };

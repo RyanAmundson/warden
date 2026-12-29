@@ -31,7 +31,7 @@ const describe = (entry) => {
 
 const BigKey = ({ project, names }) => {
   const runs = useResource(`/api/runs?project=${q(project)}&limit=${TEETH}&view=list`);
-  return h("div", { className: "big-key" }, h(Key, { color: capColor(project, names), runs: runs.data?.runs ?? [], label: `${project} key: its last ${TEETH} runs` }));
+  return h("div", { className: "big-key" }, h(Key, { lying: true, color: capColor(project, names), runs: runs.data?.runs, label: `${project} key: its last ${TEETH} runs` }));
 };
 
 const UnwiredBanner = ({ entry }) => {

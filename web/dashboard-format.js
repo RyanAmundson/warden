@@ -79,6 +79,8 @@ export const displayTime = (at) => (at ? new Date(at).toTimeString().slice(0, 8)
 
 export const short = (at) => displayTime(at).slice(0, 5);
 
+export const shortDay = (at) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
 export const num = (n) => (n === null || n === undefined ? "–" : Number(n).toLocaleString("en-US"));
 
 export const ms = (n) => (n === undefined || n === null ? "–" : Math.round(n).toLocaleString("en-US"));
