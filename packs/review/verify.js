@@ -89,16 +89,29 @@ async function checkSnapshots(report, { project, settings, execute, paths, input
   if (files.length === 0) return "no changed test files";
   const tests = join(scratch, "test-inputs");
   if (sides.includes("base")) overlayTests(tests, files, candidate);
-  if (sides.includes("candidate")) {
-    await recordSide(report, "candidate", async () => {
-      const failure = await candidateTests(report, { settings, execute, scratch, candidate, files });
-      if (failure) return failure;
-      if (input) requireSnapshot(input, workingSnapshot(candidate, scratch, true));
-      else requireCandidate(candidate, report.head, true);
-    });
+  const checkCandidate = () => recordSide(report, "candidate", async () => {
+    const failure = await candidateTests(report, { settings, execute, scratch, candidate, files });
+    if (failure) return failure;
+    if (input) requireSnapshot(input, workingSnapshot(candidate, scratch, true));
+    else requireCandidate(candidate, report.head, true);
+  });
+  const checkBase = (result) => recordSide(result, "base", () => baseTests(result, { project, settings, execute, scratch, files, tests }));
+  const independent = !settings.build && files.every((file) => groupedFile(settings.exhaustive, file));
+  await runSides(report, { sides, independent, signal }, checkCandidate, checkBase);
+}
+
+async function runSides(report, { sides, independent, signal }, checkCandidate, checkBase) {
+  if (independent && sides.includes("candidate") && sides.includes("base")) {
+    const control = { ...report, scopes: [], checks: {} };
+    await Promise.all([checkCandidate(), checkBase(control)]);
+    report.scopes.push(...control.scopes);
+    report.checks.base = control.checks.base;
+    if (control.timedOut) report.timedOut = true;
+  } else {
+    if (sides.includes("candidate")) await checkCandidate();
+    signal?.throwIfAborted();
+    if (sides.includes("base")) await checkBase(report);
   }
-  signal?.throwIfAborted();
-  if (sides.includes("base")) await recordSide(report, "base", () => baseTests(report, { project, settings, execute, scratch, files, tests }));
 }
 
 async function candidateTests(report, { settings, execute, scratch, candidate, files }) {

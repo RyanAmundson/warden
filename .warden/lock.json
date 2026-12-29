@@ -69,15 +69,15 @@
     "packs/proofs/pack.yaml": "5d81789740f8ce81132c7bfe592e77124421bcc778a2f721ceeb4c5bac4166ed",
     "packs/resource-discipline/README.md": "ad12466240758f1096ca10b7bce95b086afcb0ad160f93ad3d09af91b131f667",
     "packs/resource-discipline/pack.yaml": "775493c544debd80f8dc3eaff657966502446780b44a9673bd8c37c009c61ed6",
-    "packs/review/README.md": "262f0a3c360c5fd312361b6e1a47659ac648a9ee87136c0cdfbc82849556ebbe",
+    "packs/review/README.md": "381323c4f8b089ed48b504a84d9893b2cd921a1b63e302c66099ac8fa387e720",
     "packs/review/case-worker.js": "e82017b696c2a20526a82fbeb6b6cc527180e0be8e3a78c2b1e8c8b7e332fb83",
     "packs/review/cases.js": "cb6cafc4283ea9742a44afb84a2d0c340126d3287f617219d781852188ef3392",
     "packs/review/dist/io.js": "8f6d43633b66804bd18386513464968c7c842af5633a1525ea274d76ed087dd5",
-    "packs/review/gate-runtime.js": "a6a1d8e761c26dfcc59845202456baee3eca0941dace2ffffc1b14b72c6bacec",
+    "packs/review/gate-runtime.js": "33bd62ad0431b329e8bdfcd6f220b4c71328c3f99f040e3a1cddef6587c7cfdd",
     "packs/review/gate.js": "eed88c099fc57f2f63d63beca5b5666cc772b0cc41fd8825dad6a348f10d069d",
-    "packs/review/pack.yaml": "9a2cf7e180e82a22eaf3dc9a7cbea7090d0d90e2043cdc6b1977cb8ae9b18103",
+    "packs/review/pack.yaml": "6d3f01179528f7d315acfbbda50280c13af20eddd35ebb7001d8ba4579408abb",
     "packs/review/receipt.js": "07c2936b9016ec04ba40a59700bbd949e3c4009e5402a903390f80a271c4bced",
-    "packs/review/verify.js": "1b32fac8614edebe8ac2de1d0dc45661c2fda64eee4f2fca46cad107f843e668",
+    "packs/review/verify.js": "8c608fd99bc6e06c35cb381cc20f98ed21ea7bf560a675b28573b0ba8fa62df7",
     "packs/review/vitest-result.js": "d7373872a6d08048c01e77b95dc711ae7ad826728a015a51a7c319c380bce421",
     "packs/review/working-snapshot.js": "d28cff0d19366a6d5b25f0dc4abaff2f755e4fe35051392bc92676c5f6318548",
     "packs/rxjs-declarative/README.md": "e511cbb69160fdf8e7a07c11249a2dc059f028350567d4c5d7055e683454f6e8",
@@ -106,14 +106,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "1a7793d6240d834026bed092b3395bde22818d96cf6bdd5123e99f78edb7f1de",
-    ".warden/generated/fs.rules.json": "ffe36bf739f634c687558ca1bd0976ee883cf36fb7ad03b63c91cd09df3c9fd8",
-    ".warden/generated/graph.rules.json": "76dd22b43a646421a068a328e93563a3fae8fb8abd832ac67ebdb9e70515a0c3",
-    ".warden/generated/hooks/glossary.json": "7506c3e26afce47dfe88d67bea16af540995c1119287c4e6b6cff61a084ede7e",
-    ".warden/generated/hooks/pre-commit": "9a068b6fa29db5f03af441bdb5cdb2dae736bd39a88ad6e380b3e37b61e996bd",
-    ".warden/generated/skills/change-review/SKILL.md": "42f703ebeac38ab98522d23fb93c3b0a95419210bd5588df407f26141f1b09d1",
-    ".warden/generated/skills/change-video/SKILL.md": "8458144544cd0f16009d0338c2e678e2e71335f3faf9b5d39c5fa248eb3376d9",
-    ".warden/generated/tsconfig.json": "67990c4a1a6298fa03f33d4725d9521f5babe6be68b6b08affadce0c73f1d018"
+    ".warden/generated/eslint.rules.json": "1405d59970a841c64e47911a8a7a7f17ae1f4b026fa19777e09fef975388e594",
+    ".warden/generated/fs.rules.json": "39d6129ee0401213362cf4891ee902238a54baeefcb369dd054465bfc21b6673",
+    ".warden/generated/graph.rules.json": "e4ac355ca5f766d16671360c7e0b25908fce3afc3ee8e244b5016228ac10d4b2",
+    ".warden/generated/hooks/glossary.json": "32ec0d18812dd384c21f967c96830f8f3d195bd11afb2d718a8f2df53fa81ec1",
+    ".warden/generated/hooks/pre-commit": "35f21cdc8efad50bbd992a8674e60dcabb890c36eb2a371555447f19f0625fbb",
+    ".warden/generated/skills/change-review/SKILL.md": "4a3daf9d0288bf810aa7dafa7739e16430a3192c61fa3ca99301f8a37974a714",
+    ".warden/generated/skills/change-video/SKILL.md": "a60d986947c5c547ee8b2ad4bf53ad20bfe5048c0afe69757aa88920d91fd2f8",
+    ".warden/generated/tsconfig.json": "24e1771e17a022951f3676064bc32e2f64d5e97bbaec4516701f2ad597bbdf51"
   },
   "guardrails": {
     "architecture-acyclic-groups": {

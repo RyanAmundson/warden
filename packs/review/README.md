@@ -4,6 +4,8 @@
 
 Configure the test paths and command under the review pack settings. Configure the build command and output when the tests depend on compiled code.
 
+The stock Vitest runner collects each changed file and runs up to 16 cases per group. Each group has the same 120-second deadline. Warden verifies the full inventory before accepting a candidate. When both sides use grouped tests without a build step, Warden runs the candidate and base in parallel in separate snapshots. It records candidate results first regardless of which side finishes first.
+
 ## What the checks report
 
 The review checks report whether new tests pass on the change and demonstrate the regression on its base. The pack also supplies the change review skill.

@@ -7,7 +7,8 @@ import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = readSnapshot(canonicalPath(process.cwd()));
-const temp = readSnapshot(canonicalPath(tmpdir()));
+const uid = process.getuid?.();
+const temp = join(readSnapshot(canonicalPath(tmpdir())), `warden-review-${uid ?? "local"}`);
 const base = process.env.WARDEN_BASE;
 const scratchPrefix = (cwd) => `warden-gate-${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}-`;
 const gitEnv = { ...process.env };
@@ -81,6 +82,11 @@ function removeAbandoned(cwd = root) {
 }
 
 async function withSnapshots(cwd, check) {
+  mkdirSync(temp, { recursive: true, mode: 0o700 });
+  const info = readSnapshot(linkStatus(temp));
+  if (!info.isDirectory() || (uid !== undefined && (info.uid !== uid || (info.mode & 0o077) !== 0))) {
+    throw new Error("review scratch directory must be private to the current user");
+  }
   removeAbandoned(cwd);
   const scratch = readSnapshot(temporaryDirectory(join(temp, `${scratchPrefix(cwd)}${process.pid}-`)));
   try {
@@ -198,7 +204,7 @@ function stockVitestReports(test, cwd = root) {
 
 export function nativeGroups(settings, cwd) {
   if (settings?.vitestResults === false || !stockVitestReports(settings?.test, cwd)) return;
-  return settings.exhaustive ?? { fromFiles: 1, casesPerGroup: 32 };
+  return settings.exhaustive ?? { fromFiles: 1, casesPerGroup: 16 };
 }
 
 export { again, base, baseBuildFailure, changedTests, changeBuildFailure, git as reviewGit, message, mustGit, overlayTests,

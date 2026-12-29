@@ -74,6 +74,19 @@ async function configure(runner = settings) {
   return set;
 }
 
+it("refuses a symlink in place of the private review scratch directory", () => {
+  change();
+  const temp = join(root, "tmp");
+  mkdirSync(temp);
+  symlinkSync(root, join(temp, `warden-review-${process.getuid?.() ?? "local"}`), "dir");
+  const result = spawnSync(process.execPath, [gate], {
+    cwd: root, encoding: "utf8", env: { ...env(), TMPDIR: temp, TMP: temp, TEMP: temp },
+  });
+  expect(result.status, result.stderr).toBe(2);
+  expect(result.stderr).toContain("review scratch directory must be private");
+  expect(worktrees()).toEqual([`worktree ${root}`]);
+});
+
 it("emits the generated review skill and passes the boundary gate through the CLI", async () => {
   const set = await configure();
   expect(await runExamples(set)).toEqual([]);
@@ -332,18 +345,20 @@ it("automatically verifies default case groups on a cold check and reuses comple
   const report = first.review;
   expect(first.run.scope).toBe("full");
   expect(report.outcome).toBe("passed");
-  const [inventory, a, b] = report.scopes;
+  const [inventory, a, middle, b] = report.scopes;
   expect(inventory.phase).toBe("candidate-collection");
   expect(inventory.cases).toHaveLength(33);
-  expect(a.cases).toHaveLength(32);
+  expect(a.cases).toHaveLength(16);
+  expect(middle.cases).toHaveLength(16);
   expect(b.cases).toHaveLength(1);
   expect(a.phase).toBe("candidate-case-group");
+  expect(middle.phase).toBe("candidate-case-group");
   expect(b.phase).toBe("candidate-case-group");
-  expect([...a.cases, ...b.cases]).toEqual(inventory.cases);
+  expect([...a.cases, ...middle.cases, ...b.cases]).toEqual(inventory.cases);
   expect(check().review.reused).toBe(true);
   const { completeReport } = await import(pathToFileURL(join(warden, "packs/review/receipt.js")).href);
   const expected = { project: root, base: report.base, head: report.head, budgetMs: report.budgetMs, files: report.files, added: report.added, settings: runner };
-  const changed = (row: object) => ({ ...report, scopes: [inventory, a, row, ...report.scopes.slice(3)] });
+  const changed = (row: object) => ({ ...report, scopes: [inventory, a, middle, row, ...report.scopes.slice(4)] });
   expect(completeReport(changed({ ...b, cases: a.cases }), expected)).toBe(false);
   expect(completeReport(changed({ ...b, cases: [] }), expected)).toBe(false);
   expect(completeReport(changed({ ...b, cases: [["other-project", "stale", "last [case]"]] }), expected)).toBe(false);
@@ -502,6 +517,7 @@ it.each(["change", "base"])("removes scratch abandoned during %s tests", async (
     for (let i = 0; i < 100 && !existsSync(ready) && child.exitCode === null; i++) await setTimeout(20);
     expect(existsSync(ready)).toBe(true);
     scratch = dirname(readFileSync(ready, "utf8"));
+    expect(dirname(scratch)).toBe(join(realpathSync(tmpdir()), `warden-review-${process.getuid?.() ?? "local"}`));
     expect(worktrees()).toHaveLength(snapshot === "base" ? 2 : 1);
   } finally {
     if (child.exitCode === null && child.signalCode === null) process.kill(-child.pid!, "SIGKILL");
