@@ -1,4 +1,8 @@
----
+# Design System: Warden dashboard
+
+[Product](product/README.md) · [Dashboard direction](dashboard/README.md)
+
+```yaml
 name: Warden dashboard
 description: The Warden daemon's face, a locksmith's key ring where every watched project is a key cut from its own check runs.
 colors:
@@ -166,9 +170,7 @@ components:
     backgroundColor: "{colors.signal}"
     textColor: "{colors.signal-ink}"
     padding: "7px 5px 3px"
----
-
-# Design System: Warden dashboard
+```
 
 ## Overview
 

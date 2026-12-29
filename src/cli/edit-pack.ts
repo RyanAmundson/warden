@@ -1,5 +1,5 @@
-import { renameSync, rmSync, temporaryDirectory, unlinkSync, writeFileSync } from "../io/sinks/files.js";
-import { fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
+import { createExclusive, renameSync, rmSync, temporaryDirectory, unlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { canonicalPath, existingLinkStatus } from "../io/sources/paths.js";
 import { type Stats } from "node:fs";
@@ -9,7 +9,7 @@ import { errnoCode } from "./type-guards.js";
 
 function takeLock(lock: string): number {
   try {
-    return readSnapshot(fileDescriptor(lock, "wx", 0o600));
+    return readSnapshot(createExclusive(lock, 0o600));
   } catch (error) {
     if (errnoCode(error) !== "EEXIST") throw error;
     throw new RecordError(lock, "", "Another pack editor holds this lock. Next action: wait for the other scaffold process to finish, then retry. If it already exited, remove this leftover lock first.");

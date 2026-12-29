@@ -1,8 +1,8 @@
 import { waitingForAuditReview } from "../review/audit-requirements.js";
-import { renameSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { createExclusive, renameSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
 import { canonicalPath, linkStatus, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
+import { fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
@@ -184,7 +184,7 @@ export async function savePackSettings(root, project, wardenRoot, { revision, in
     if (latest.revision !== current.revision || latest.stat.ino !== current.stat.ino || latest.stat.dev !== current.stat.dev) {
         throw new PackSettingsError(409, "The config changed. Reload Checks before saving again.");
     }
-    const fd = readSnapshot(fileDescriptor(temp, "wx", current.stat.mode & 0o777));
+    const fd = readSnapshot(createExclusive(temp, current.stat.mode & 0o777));
     try {
         try {
             writeFileSync(fd, output.config);

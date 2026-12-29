@@ -41,7 +41,7 @@ const readSegment = (path: string, cached: (Segment | undefined)[]): Segment | u
 
   let fd: number;
   try {
-    fd = readSnapshot(fileDescriptor(path, "r"));
+    fd = readSnapshot(fileDescriptor(path));
   } catch (cause) {
     if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return undefined;
     throw cause;

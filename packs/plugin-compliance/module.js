@@ -91,11 +91,14 @@ const testsCarry = (files, tag) => files.some((file) => TEST.test(file.rel) && f
 const repeats = (ids) => ids.filter((id, i) => ids.indexOf(id) !== i);
 const namespaceOf = (id) => id.slice(0, id.indexOf("."));
 
-// Runs `row` for each plugin that has a plugin.ts, with its loaded manifest. A plugin without one
-// passes these rows; PQ-sdk.1 reports it.
+const namespacesOf = ({ id, role, replaces }) => new Set([id, role, replaces].filter(Boolean));
+
 const byManifest = (row) => (input) => plugins(input).flatMap((p) => {
-  if (!p.has.has("plugin.ts")) return [];
   const entry = p.path("plugin.ts");
+  if (!p.has.has("plugin.ts")) {
+    input.recordValidation?.({ path: entry, check: "Plugin definition", outcome: "missing" });
+    return [{ file: p.anchor, line: 1, message: `${p.folder}: plugin.ts is missing, so its manifest cannot be checked.`, doThis: `Export the result of definePlugin from ${entry}.` }];
+  }
   let exported;
   try {
     exported = input.load(entry);
@@ -107,7 +110,7 @@ const byManifest = (row) => (input) => plugins(input).flatMap((p) => {
   if (definition === undefined) return [{ file: entry, line: 1, message: `${p.folder}: plugin.ts exports no definePlugin result.`, doThis: `Export the result of definePlugin from ${entry}.` }];
   const manifest = definition.manifest;
   const features = manifest.features ?? [];
-  const namespaces = new Set([manifest.id, ...(manifest.role ? [manifest.role] : []), ...(manifest.replaces ? [manifest.replaces] : [])]);
+  const namespaces = namespacesOf(manifest);
   const contract = p.has.has("CONTRACT.md") ? input.read(p.path("CONTRACT.md")) : "";
   const at = (message, doThis, file = entry, line = 1) => ({ file, line, message: `${p.folder}: ${message}`, doThis });
   return row({ ...input, plugin: p, manifest, features, namespaces, contract, at });

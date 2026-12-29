@@ -1,4 +1,5 @@
-import { directoryCopy, fileCopy, mkdirSync, renameSync, rmSync, temporaryDirectory, writeFileSync } from "../io/sinks/files.js";
+import { directoryCopy, fileCopy } from "../io/copy.js";
+import { mkdirSync, renameSync, rmSync, temporaryDirectory, writeFileSync } from "../io/sinks/files.js";
 import { fileText } from "../io/sources/file-contents.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { directoryNames, pathExists } from "../io/sources/paths.js";
@@ -72,7 +73,7 @@ export function stagePackActivation(entry: EnrolledProject, wardenRoot: string, 
     const scratch = readSnapshot(temporaryDirectory(join(dirname(dir), ".prepare-")));
     try {
       for (const name of ["enrollment.json", "policy", "data"]) {
-        if (readSnapshot(pathExists(join(entry.dir, name)))) readSnapshot(directoryCopy(join(entry.dir, name), join(scratch, name), { recursive: true }));
+        if (readSnapshot(pathExists(join(entry.dir, name)))) readSnapshot(directoryCopy(join(entry.dir, name), join(scratch, name)));
       }
       writeFileSync(join(enrollmentPolicyDir(scratch), "config.yaml"), draft.config);
       await compileEnrollment(scratch, wardenRoot);
@@ -192,7 +193,7 @@ export function finishPackActivation(entry: EnrolledProject, wardenRoot: string,
       const scratch = readSnapshot(temporaryDirectory(join(installRoot(), ".activate-")));
       try {
         const proposed = join(scratch, "proposed");
-        readSnapshot(directoryCopy(approvedEnrollmentDir(entry, revision), proposed, { recursive: true }));
+        readSnapshot(directoryCopy(approvedEnrollmentDir(entry, revision), proposed));
         if (sha256(enrollmentManifest(proposed)) !== revision) throw new PackSettingsError(409, "The approved policy files changed. Prepare the pack again.");
         const receipt = await firstRun(entry, wardenRoot, proposed, signal);
         signal.throwIfAborted();

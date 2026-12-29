@@ -8,6 +8,7 @@ packs:
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "vitest.config.ts", "test/*.ts", "test/cli/*.ts", "test/runner/*.ts", "test/compiler/*.ts", "test/records/*.ts", "test/adapters/*.ts", "test/eslint-plugin/*.ts"]
   - id: architecture
     settings:
+      compositionRoots: [src/runner/check-adapters.ts]
       groupCollections: [{ collection: src/checks, suffix: "-adapter" }]
       technicalCollections: [src/io/bridges]
       sinkModules: [fs]
@@ -31,11 +32,11 @@ packs:
   - id: generators
     settings:
       generators:
-        - name: property-cases
-          paths: [packs/idempotency/cases.js, packs/proofs/cases.js]
-          check: cmp packs/idempotency/cases.js packs/proofs/cases.js
-          fix: cp packs/idempotency/cases.js packs/proofs/cases.js
-    paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+        - name: pack-bundles
+          paths: [packs/*/dist/io.js, src/property-cases.ts, src/io/**/*.ts, src/runner/sources/clock.ts, rolldown.config.mjs]
+          check: node rolldown.config.mjs
+          fix: npx rolldown -c rolldown.config.mjs
+    paths: ["packs/*/dist/io.js", "rolldown.config.mjs", "src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: idempotency
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs", "test/properties/**"]
   - id: machines
@@ -156,7 +157,22 @@ unitKinds:
     layout: []
     document: README.md
     sections: ["Design record"]
+  product-specification:
+    layout: []
+    document: README.md
+    sections: ["Platform", "Stack", "Users", "Product Purpose", "Positioning", "Operating Context", "Capabilities and Constraints", "Brand Commitments", "Evidence on Hand", "Product Principles"]
+  design-system:
+    layout: []
+    document: README.md
+    sections: ["Overview", "Colors", "Typography", "Layout", "Elevation & Depth", "Shapes", "Components", "Do's and Don'ts"]
+  surface-brief:
+    layout: []
+    document: README.md
+    sections: ["Direction contract", "Unresolved decisions"]
 units:
+  - { id: product-specification, kind: product-specification, folder: docs/design-system/product }
+  - { id: design-system, kind: design-system, folder: docs/design-system }
+  - { id: surface-brief, kind: surface-brief, folder: docs/design-system/dashboard }
   - { id: warden, kind: project, folder: . }
   - { id: review-history, kind: review-history, folder: src/review, publicEntry: history.ts }
   - { id: change-video-pack, kind: change-video-pack, folder: packs/change-video }

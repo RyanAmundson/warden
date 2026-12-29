@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
-import { defineConfig } from "rolldown";
+import { readFile } from "node:fs/promises";
+import { defineConfig, rolldown } from "rolldown";
 
 // Command packs can be copied out of an installation. Bundle only the operations
 // each pack uses, including RxJS, inside its signed directory.
@@ -11,10 +12,10 @@ const entries = {
     "fileText", "pathExists", "pathStatus", "processText", "shellResult", "snapshot",
   ],
   "idempotency": [
-    "directoryItems", "snapshot",
+    "propertyCases",
   ],
   "proofs": [
-    "canonicalPath", "directoryItems", "fileText", "linkStatus", "pathExists", "processText",
+    "propertyCases", "canonicalPath", "directoryItems", "fileText", "linkStatus", "pathExists", "processText",
     "snapshot",
   ],
   "review": [
@@ -36,10 +37,12 @@ const operations = [
   "src/io/sources/process-output.ts",
   "src/io/sources/file-contents.ts",
   "src/io/sinks/files.ts",
+  "src/io/copy.ts",
+  "src/property-cases.ts",
   "src/runner/sources/clock.ts",
 ];
 
-export default defineConfig(Object.entries(entries).map(([pack, names]) => ({
+const bundles = defineConfig(Object.entries(entries).map(([pack, names]) => ({
   input: "warden:pack-io",
   platform: "neutral",
   resolve: { mainFields: ["module", "main"], conditionNames: ["import", "es2015", "default"] },
@@ -59,3 +62,20 @@ export default defineConfig(Object.entries(entries).map(([pack, names]) => ({
   }],
   output: { file: `packs/${pack}/dist/io.js`, format: "esm", minify: true },
 })));
+
+export default bundles;
+
+// Verify the signed artifacts without rewriting them.
+if (import.meta.main) {
+  for (const { output, ...options } of bundles) {
+    const bundle = await rolldown(options);
+    try {
+      const generated = await bundle.generate(output);
+      if (generated.output.length !== 1 || generated.output[0].code !== await readFile(output.file, "utf8")) {
+        throw new Error(`Stale pack bundle: ${output.file}`);
+      }
+    } finally {
+      await bundle.close();
+    }
+  }
+}

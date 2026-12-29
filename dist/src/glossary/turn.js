@@ -14,7 +14,7 @@ function* completeLines(bytes) {
     return bytes.subarray(0, right);
 }
 async function* newestLines(file) {
-    const handle = await firstValueFrom(openFile(file, "r"));
+    const handle = await firstValueFrom(openFile(file));
     try {
         const stat = await handle.stat();
         if (!stat.isFile())

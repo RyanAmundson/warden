@@ -1,8 +1,9 @@
+import * as constants from "node:constants";
 import { lstat, open, readFile, readdir, realpath, stat } from "node:fs/promises";
 import { defer } from "rxjs";
-export const openFile = (path, flags) => defer(() => open(path, flags));
+export const openFile = (path, policy) => defer(() => open(path, policy === "no-follow" ? constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK : "r"));
 export const readBytes = (path) => defer(() => readFile(path));
-export const readFileText = (path, encoding) => defer(() => readFile(path, encoding));
+export const readFileText = (path, encoding) => defer(() => readFile(path, { encoding }));
 export const resolvePath = (path) => defer(() => realpath(path));
 export const fileStatus = (path) => defer(() => stat(path));
 export const entryStatus = (path) => defer(() => lstat(path));

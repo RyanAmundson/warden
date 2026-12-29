@@ -62,7 +62,7 @@ const definitions = (ts, file) => {
   return calls;
 };
 
-const declaration = (input) => plugins(input).flatMap((p) => {
+const declarationOf = (input, p) => {
   const found = [];
   if (!p.has.has("plugin.ts")) {
     found.push({ file: p.anchor, message: `${p.folder}: plugin.ts is missing: the plugin declares itself with definePlugin there.`, doThis: `Add ${p.path("plugin.ts")} that exports the result of definePlugin.` });
@@ -76,7 +76,18 @@ const declaration = (input) => plugins(input).flatMap((p) => {
     found.push({ file: p.path("plugin.json"), line: 1, message: `${p.folder}: plugin.json is a second copy of the declaration.`, doThis: `Move what ${p.path("plugin.json")} declares into plugin.ts, then delete plugin.json.` });
   }
   return found;
-});
+};
+
+const declaration = (input) => {
+  const selected = plugins(input);
+  const missing = input.settings.plugins.filter((entry) => !selected.some(({ folder }) =>
+    entry.endsWith("/*") ? folder.startsWith(entry.slice(0, -1)) : entry === folder));
+  const gaps = missing.map((entry) => ({
+    file: input.files[0], line: 1, message: `No SDK plugin folder matches ${entry}.`,
+    doThis: `Check the configured plugin folder ${entry} and include its plugin.ts in the pack paths.`,
+  }));
+  return [...gaps, ...selected.flatMap((p) => declarationOf(input, p))];
+};
 
 const isolation = (input) => {
   const { ts, settings } = input;

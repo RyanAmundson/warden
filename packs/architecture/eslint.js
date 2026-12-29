@@ -1,3 +1,4 @@
+import { filesystemImport } from "./filesystem.js";
 import { relative, sep } from "node:path";
 import { allTypes, aliasComplaint, clockReadOf, inValueType, listed, localFunctions, namedTypeOf, propertyName, reachOf, returnsObservable, shapeComplaint, staticText } from "./syntax.js";
 import { groupOf, isCompositionRoot, resolveFrom, sameModule, stem } from "./groups.js";
@@ -35,37 +36,13 @@ const references = (visit) => ({
 const SINK = /(^|\/)sinks(\/|$)/;
 const SOURCE = /(^|\/)sources(\/|$)/;
 
-const filesystemWrites = new Set([
-  "appendFile", "chmod", "chown", "createWriteStream", "fchmod", "fchown", "fdatasync", "fsync",
-  "ftruncate", "futimes", "lchmod", "lchown", "link", "lutimes", "mkdir", "rename", "rm",
-  "rmdir", "symlink", "truncate", "unlink", "utimes", "write", "writeFile", "writev",
-]);
-
-const isWrite = (name) => typeof name === "string" && filesystemWrites.has(name.replace(/Sync$/, ""));
-
-function writeOnlyFilesystemImport(node, specifier) {
-  if (!/^(?:node:)?fs(?:\/promises)?$/.test(specifier)) return false;
-  if (node.type === "ImportDeclaration") return node.specifiers.length > 0 && node.specifiers.every((entry) =>
-    entry.importKind === "type" || entry.type === "ImportSpecifier" && isWrite(entry.imported.name ?? entry.imported.value));
-  if (node.type !== "CallExpression" && node.type !== "ImportExpression") return false;
-  const expression = node.parent.type === "AwaitExpression" ? node.parent : node;
-  const binding = expression.parent;
-  return binding.type === "VariableDeclarator" && binding.init === expression && writeOnlyBinding(binding.id);
-}
-
-function writeOnlyBinding(pattern) {
-  return pattern.type === "ObjectPattern" && pattern.properties.length > 0 && pattern.properties.every((entry) =>
-    entry.type === "Property" && !entry.computed && isWrite(entry.key.name ?? entry.key.value));
-}
-
 const worldModules = {
   meta: meta({ world: "{{name}} reaches the world. Move reads into an Observable source and filesystem writes into a sink with named write-only imports." }),
   create(context) {
     const settings = settingsOf(context);
     const file = fileOf(context);
-    if (isCompositionRoot(file, settings)) return {};
     return references((node, specifier, typeOnly) => {
-      if (SINK.test(file) && writeOnlyFilesystemImport(node, specifier)) return;
+      if (SINK.test(file) && filesystemImport(context, node, specifier, true)) return;
       if (!typeOnly && listed(specifier, settings.world)) context.report({ node, messageId: "world", data: { name: specifier } });
     });
   },
@@ -77,7 +54,6 @@ const worldGlobals = {
     network: "{{name}} reaches the network, and only a source does. Move this call into the sources folder of its group.",
   }),
   create(context) {
-    if (isCompositionRoot(fileOf(context), settingsOf(context))) return {};
     const report = (node, name, kind = "clock") => context.report({ node, messageId: kind, data: { name } });
     return {
       "Program:exit"(program) {
@@ -165,15 +141,50 @@ const storeWritesOnlyInSinks = {
   meta: meta({ store: "{{name}} writes a store, and only a sink does. Move this write into the sinks folder of its group." }),
   create(context) {
     const settings = settingsOf(context);
-    if (isCompositionRoot(fileOf(context), settings)) return {};
     return references((node, specifier, typeOnly) => {
-      if (!typeOnly && listed(specifier, settings.sinkModules)) context.report({ node, messageId: "store", data: { name: specifier } });
+      if (typeOnly || !listed(specifier, settings.sinkModules)) return;
+      if (SOURCE.test(fileOf(context)) && filesystemImport(context, node, specifier, false)) return;
+      context.report({ node, messageId: "store", data: { name: specifier } });
     });
   },
 };
 
+// A composition root may bind a factory to the type declared by its own port.
+// Importing the factory does not grant access to any other implementation export.
+function bindsPort(context, file, node, group) {
+  if (node.type !== "ImportDeclaration" || node.specifiers.length !== 1) return false;
+  const [entry] = node.specifiers;
+  if (entry.type !== "ImportSpecifier" || entry.imported.name !== "create") return false;
+  const typeName = factoryType(context, entry);
+  return typeName !== undefined && importsType(node.parent, file, group, typeName);
+}
+
+function factoryType(context, entry) {
+  const uses = context.sourceCode.getDeclaredVariables(entry)[0]?.references;
+  if (uses?.length !== 1) return undefined;
+  const binding = uses[0].identifier.parent;
+  if (binding.type !== "VariableDeclarator" || binding.init !== uses[0].identifier || binding.parent.kind !== "const") return undefined;
+  if (binding.parent.parent.type !== "ExportNamedDeclaration") return undefined;
+  return portTypeName(binding.id.typeAnnotation?.typeAnnotation);
+}
+
+function portTypeName(type) {
+  if (type?.type !== "TSTypeReference" || type.typeName.type !== "Identifier") return undefined;
+  return type.typeName.name;
+}
+
+function importsType(program, file, group, name) {
+  return program.body.some((statement) => {
+    if (statement.type !== "ImportDeclaration") return false;
+    const target = resolveFrom(file, statement.source.value);
+    return target !== undefined && sameModule(target, group.port) && statement.specifiers.some((s) =>
+      s.type === "ImportSpecifier" && s.local.name === name &&
+      (statement.importKind === "type" || s.importKind === "type"));
+  });
+}
+
 const groupBoundaries = {
-  meta: meta({ port: "{{target}} is inside group {{group}}. Import the group through its port, {{port}}." }),
+  meta: meta({ port: "{{target}} is inside group {{group}}. Import the group through its port, {{port}}. In a composition root, bind create to its port type." }),
   create(context) {
     const settings = settingsOf(context);
     let file;
@@ -184,7 +195,7 @@ const groupBoundaries = {
       const group = groupOf(`${target}/`, settings);
       if (group === undefined || groupOf(file, settings)?.dir === group.dir || sameModule(target, group.port)) return;
       const factory = stem(target).slice(group.dir.length + 1);
-      if ((factory === "create" || /^adapters\/[^/]+\/create$/.test(factory)) && isCompositionRoot(file, settings)) return;
+      if (/^(?:adapters\/[^/]+\/)?create$/.test(factory) && isCompositionRoot(file, settings) && bindsPort(context, file, node, group)) return;
       context.report({ node, messageId: "port", data: { target, group: group.name, port: group.port } });
     });
   },

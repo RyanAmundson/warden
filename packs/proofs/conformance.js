@@ -1,6 +1,5 @@
-import { processText, snapshot as readSnapshot } from "./dist/io.js";
+import { propertyCases as cases, processText, snapshot as readSnapshot } from "./dist/io.js";
 import { isAbsolute, join } from "node:path";
-import cases from "./cases.js";
 
 const { findSpecs, inputsOf, loadSpec, main, same, settingsOf, show } = cases;
 

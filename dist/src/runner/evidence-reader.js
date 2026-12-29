@@ -30,7 +30,7 @@ const readSegment = (path, cached) => {
         return last;
     let fd;
     try {
-        fd = readSnapshot(fileDescriptor(path, "r"));
+        fd = readSnapshot(fileDescriptor(path));
     }
     catch (cause) {
         if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")

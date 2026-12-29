@@ -96,9 +96,9 @@ describe("architecture pack world boundary", () => {
     expect(await check(modules, "import { setTimeout } from \"node:timers/promises\";\nexport const wait = setTimeout;\n", "src/g/a.ts")).toBe("fail");
   });
 
-  it("lets a declared composition root reach the world, and no other file of the same name", async () => {
-    expect(await check(modules, importing("node:http"), "src/main.ts")).toBe("not-applicable");
-    expect(await check(globals, "export const t = (): void => {\n  setTimeout(() => undefined, 1);\n};\n", "src/main.ts")).toBe("not-applicable");
+  it("enforces the world boundary inside and outside composition roots", async () => {
+    expect(await check(modules, importing("node:http"), "src/main.ts")).toBe("fail");
+    expect(await check(globals, "export const t = (): void => {\n  setTimeout(() => undefined, 1);\n};\n", "src/main.ts")).toBe("fail");
     expect(await check(modules, importing("node:http"), "src/g/main.ts")).toBe("fail");
   });
 
@@ -335,15 +335,29 @@ describe("architecture pack flow and stores", () => {
     expect(await check(rule, "import type { S } from \"../sources/status\";\nexport type T = S;\n", "src/g/sinks/a.ts")).toBe("pass");
   });
 
-  it("reports every filesystem value import outside sinks when fs is a store", async () => {
+  it("classifies filesystem operations by direction and verifies every use of open", async () => {
     const rule = "architecture-store-writes";
     const file = "src/g/sources/files.ts";
     const reads = 'import { readFile as load, type FileHandle } from "node:fs/promises";';
     const settings = ["sinkModules: [fs, rxdb]"];
     await configure(settings);
-    expect(await check(rule, reads, file)).toBe("fail");
+    expect(await check(rule, reads, "src/g/service.ts")).toBe("fail");
+    expect(await check(rule, reads, file)).toBe("pass");
+    for (const options of ['{ flag: "w" }', 'dynamic', '{ ...options }']) {
+      expect(await check(rule, reads + `load(path, ${options});`, file)).toBe("fail");
+    }
+    expect(await check(rule, 'import { createReadStream } from "fs"; createReadStream(path, { flags: "w" });', file)).toBe("fail");
+    const opener = 'import { openSync as acquire } from "node:fs";';
+    expect(await check(rule, opener + 'acquire(path, "r");', file)).toBe("pass");
+    expect(await check(modules, opener + 'acquire(path, "wx");', "src/g/sinks/out.ts")).toBe("pass");
+    expect(await check(modules, opener + 'acquire(path, "r");', "src/g/sinks/out.ts")).toBe("fail");
+    for (const flags of ['"wx"', '"r+"', 'flags', 'fake.O_RDONLY', '1', 'safe ? "r" : "w"']) {
+      expect(await check(rule, opener + `acquire(path, "r"); acquire(path, ${flags});`, file), flags).toBe("fail");
+    }
+    expect(await check(rule, opener + 'const indirect = acquire;', file)).toBe("fail");
     expect(await check(rule, 'import type { Stats } from "fs";', file)).toBe("pass");
     for (const source of [
+      'import { WriteStream } from "node:fs";', 'import { unknown as readFile } from "node:fs";',
       'import { readFile, writeFile as save } from "node:fs/promises";',
       'import { mkdtempSync, copyFileSync } from "fs";', 'export { cp as copy } from "fs/promises";',
       'import { promises } from "node:fs";', 'import fs from "fs";', importing("fs"),
@@ -356,11 +370,11 @@ describe("architecture pack flow and stores", () => {
     expect(await check(modules, `import { ${name} } from "node:fs";`, "src/g/sinks/files.ts")).toBe("fail");
   });
 
-  it("fails a store write outside sinks and skips sinks and composition roots", async () => {
+  it("requires a sink even for a write in a composition root", async () => {
     const rule = "architecture-store-writes";
     expect(await check(rule, importing("rxdb/plugins/core"), "src/g/a.ts")).toBe("fail");
     expect(await check(rule, importing("rxdb"), "src/g/sinks/a.ts")).toBe("not-applicable");
-    expect(await check(rule, importing("rxdb"), "src/main.ts")).toBe("not-applicable");
+    expect(await check(rule, importing("rxdb"), "src/main.ts")).toBe("fail");
     expect(await check(rule, importing("rxdbx"), "src/g/a.ts")).toBe("pass");
   });
 });
@@ -378,12 +392,25 @@ describe("architecture pack groups", () => {
     expect(await check("architecture-group-boundaries", `import { x } from "${specifier}";\nexport const y = x;\n`, file)).toBe("fail");
   });
 
+  it.each(["create", "adapters/cli/create"])("checks a composition root binding for %s against its own port", async (factory) => {
+    const rule = "architecture-group-boundaries";
+    const from = `./[services]/git-service/${factory}`;
+    const source = `import type { CreateGit } from "./[services]/git-service/git-service";
+      import { create as build } from "${from}";
+      export const bind: CreateGit = build;`;
+    expect(await check(rule, source, "src/main.ts")).toBe("pass");
+    for (const bad of [
+      source.replace("create as", "internal as"), source.replace(": CreateGit", ""),
+      source.replace("git-service/git-service", "other-service/other-service"), source + "build();",
+      source.replace("create as", "other, create as"),
+    ]) expect(await check(rule, bad, "src/main.ts"), bad).toBe("fail");
+    expect(await check(rule, source, "src/other.ts")).toBe("fail");
+  });
+
   it.each([
     ["the port", "src/[services]/process-service/run.ts", "../git-service/git-service"],
     ["the port with a .js extension", "src/[services]/process-service/run.ts", "../git-service/git-service.js"],
     ["a file inside the importer's own group", "src/[services]/git-service/run.ts", "./sources/status-watcher"],
-    ["create from a composition root", "src/main.ts", "./[services]/git-service/create"],
-    ["an adapter's create from a composition root", "src/main.ts", "./[services]/git-service/adapters/cli/create"],
     ["a file outside every group", "src/app.ts", "./format"],
   ])("ARCH-1 passes %s", async (_name, file, specifier) => {
     expect(await check("architecture-group-boundaries", `import { x } from "${specifier}";\nexport const y = x;\n`, file)).toBe("pass");
@@ -466,7 +493,7 @@ describe("architecture pack tree checks", () => {
     expect((await runOn("architecture-shared-by-two-groups", { [util]: "export const c = 1;\n", ...user("git-service"), ...user("process-service") }))?.status).toBe("pass");
   });
 
-  it("ARCH-12 reports each import on a group cycle at its line, and ignores tests and composition roots", async () => {
+  it("ARCH-12 reports each import on a group cycle at its line, and ignores test imports", async () => {
     const tree = {
       "src/[services]/a-service/a-service.ts": "export type A = number;\nimport type { B } from \"../b-service/b-service\";\nexport type AB = B;\n",
       "src/[services]/b-service/b-service.ts": "import type { A } from \"../a-service/a-service\";\nexport type B = A;\n",

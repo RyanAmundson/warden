@@ -221,7 +221,7 @@ export function evidenceProjects(): string[] {
 const tailOf = (file: string, bytes: number): Buffer => {
   let fd: number;
   try {
-    fd = readSnapshot(fileDescriptor(file, "r"));
+    fd = readSnapshot(fileDescriptor(file));
   } catch (cause) {
     if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return Buffer.alloc(0);
     throw cause;
@@ -265,7 +265,7 @@ export function readEvidence(project: string, include?: (line: string) => boolea
 export function readEvidenceFrom(project: string, offset: number): { events: Evidence[]; offset: number } {
   const size = sizeOf(evidenceFile(project));
   if (offset === 0 || size < offset) return { events: readEvidence(project), offset: size };
-  const fd = readSnapshot(fileDescriptor(evidenceFile(project), "r"));
+  const fd = readSnapshot(fileDescriptor(evidenceFile(project)));
   try {
     const buffer = Buffer.alloc(size - offset);
     readSnapshot(descriptorBytes(fd, buffer, buffer.length, offset));

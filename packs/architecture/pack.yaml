@@ -66,7 +66,7 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 3
+        version: 4
         implementation: "eslint:architecture/world-modules"
         mustFail:
           src/git/format.ts: "import { readFileSync } from \"node:fs\";\nexport const readConfig = (path: string): string => readFileSync(path, \"utf8\");\n"
@@ -78,7 +78,7 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 2
+        version: 3
         implementation: "eslint:architecture/world-globals"
         mustFail:
           src/git/retry.ts: "export const later = (run: () => void): void => {\n  setTimeout(run, 1000);\n};\n"
@@ -149,7 +149,7 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "eslint:architecture/store-writes-only-in-sinks"
         mustFail:
           src/git/format.ts: "import { insert } from \"rxdb\";\nexport const save = insert;\n"
@@ -157,7 +157,7 @@ practices:
           src/git/sinks/status.ts: "import { insert } from \"rxdb\";\nexport const save = insert;\n"
           src/git/format.ts: "export const trimConfig = (text: string): string => text.trim();\n"
   - id: architecture-group-boundaries
-    statement: Outside a group, code imports only the group's port.
+    statement: Outside a group, code uses its port. A composition root binds create to a factory type imported from that port.
     terms: [group, port, composition-root]
     paths: ["**/*.{ts,tsx,mts,cts,js,mjs,cjs}"]
     conflictsWith: []
@@ -168,16 +168,16 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "eslint:architecture/group-boundaries"
         mustFail:
           "src/[services]/process-service/run.ts": "import { watch } from \"../git-service/sources/status-watcher\";\nexport const run = watch;\n"
           "src/[services]/git-service/sources/status-watcher.ts": "export const watch = 1;\n"
         mustPass:
           "src/[services]/process-service/run.ts": "import type { GitService } from \"../git-service/git-service\";\nexport type Run = GitService;\n"
-          "src/[services]/git-service/git-service.ts": "export type GitService = { status: () => number };\n"
-          "src/[services]/git-service/create.ts": "export const create = (): number => 1;\n"
-          "src/main.ts": "import { create } from \"./[services]/git-service/create\";\nexport const git = create;\n"
+          "src/[services]/git-service/git-service.ts": "export type GitService = { status: () => number }; export type CreateGit = () => GitService;\n"
+          "src/[services]/git-service/create.ts": "import type { CreateGit } from \"./git-service\"; export const create: CreateGit = () => ({ status: () => 1 });\n"
+          "src/main.ts": "import { create } from \"./[services]/git-service/create\";\nimport type { CreateGit } from \"./[services]/git-service/git-service\"; export const git: CreateGit = create;\n"
   - id: architecture-port-shape
     statement: A port declares only types and imports only types.
     terms: [port, group]
@@ -333,7 +333,7 @@ practices:
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "graph:architecture/acyclic-groups"
         mustFail:
           "src/[services]/git-service/git-service.ts": "import type { Run } from \"../process-service/process-service\";\nexport type Git = Run;\n"

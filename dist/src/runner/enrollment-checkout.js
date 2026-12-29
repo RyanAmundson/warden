@@ -1,4 +1,5 @@
-import { createTempDir, directoryCopy, mkdirSync, rm, symlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { directoryCopy } from "../io/copy.js";
+import { createTempDir, mkdirSync, rm, symlinkSync, writeFileSync } from "../io/sinks/files.js";
 import { canonicalPath, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { firstValueFrom } from "rxjs";
@@ -20,9 +21,9 @@ const SNAPSHOT_IDENTITY = {
 export const checkoutGit = async (cwd, args, signal, env = {}) => (await firstValueFrom(commandReply("git", args, { cwd, signal, env: { ...gitEnv(), ...env }, maxBuffer: 256 * 1024 * 1024 }))).stdout.trim();
 export const commitAt = (root, ref, signal) => checkoutGit(root, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], signal);
 const overlay = (dir, target) => {
-    readSnapshot(directoryCopy(enrollmentPolicyDir(dir), join(target, ".warden"), { recursive: true }));
+    readSnapshot(directoryCopy(enrollmentPolicyDir(dir), join(target, ".warden")));
     if (readSnapshot(pathExists(join(dir, DATA))))
-        readSnapshot(directoryCopy(join(dir, DATA), target, { recursive: true }));
+        readSnapshot(directoryCopy(join(dir, DATA), target));
 };
 async function snapshot({ checkout, e, staging, commit, parent, signal }) {
     const env = { GIT_INDEX_FILE: join(checkout, ".git", "warden-snapshot-index") };

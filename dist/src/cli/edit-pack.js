@@ -1,5 +1,5 @@
-import { renameSync, rmSync, temporaryDirectory, unlinkSync, writeFileSync } from "../io/sinks/files.js";
-import { fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
+import { createExclusive, renameSync, rmSync, temporaryDirectory, unlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { canonicalPath, existingLinkStatus } from "../io/sources/paths.js";
 import { basename, join, relative } from "node:path";
@@ -7,7 +7,7 @@ import { RecordError, readText } from "../records/load.js";
 import { errnoCode } from "./type-guards.js";
 function takeLock(lock) {
     try {
-        return readSnapshot(fileDescriptor(lock, "wx", 0o600));
+        return readSnapshot(createExclusive(lock, 0o600));
     }
     catch (error) {
         if (errnoCode(error) !== "EEXIST")

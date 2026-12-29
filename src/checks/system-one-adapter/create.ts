@@ -1,5 +1,4 @@
 import { httpResponse } from "../../io/sources/http-response.js";
-import * as constants from "node:constants";
 import { openFile, readFileText, resolvePath } from "../../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { monotonicTime } from "../../runner/sources/clock.js";
@@ -107,7 +106,7 @@ async function inputsOf(root: string, paths: string[], inventory: string[]): Pro
   for (const file of [...paths].sort()) {
     const path = join(actualRoot, ...file.split(posix.sep));
     if (!available.has(file) || await firstValueFrom(resolvePath(path)) !== path) throw inputError(file);
-    const descriptor = await firstValueFrom(openFile(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK));
+    const descriptor = await firstValueFrom(openFile(path, "no-follow"));
     try {
       if (!(await descriptor.stat()).isFile()) throw inputError(file);
       const buffer = Buffer.alloc(remaining + 1);

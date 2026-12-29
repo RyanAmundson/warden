@@ -23,7 +23,7 @@ function* completeLines(bytes: Buffer) {
 }
 
 async function* newestLines(file: string) {
-  const handle = await firstValueFrom(openFile(file, "r"));
+  const handle = await firstValueFrom(openFile(file));
   try {
     const stat = await handle.stat();
     if (!stat.isFile()) throw new Error("Expected a transcript file.");

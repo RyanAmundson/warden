@@ -1,4 +1,4 @@
-import { conformanceOf, groupOf, groupsIn, inside, isCompositionRoot, isTest, sameModule, stem } from "./groups.js";
+import { conformanceOf, groupOf, groupsIn, inside, isTest, sameModule, stem } from "./groups.js";
 
 const importsOf = (imports, file) => imports.get(file) ?? [];
 
@@ -124,7 +124,7 @@ const groupEdges = ({ files, imports, settings }) => {
   const edges = new Map();
   for (const file of files) {
     const from = groupOf(file, settings);
-    if (from === undefined || isTest(file) || isCompositionRoot(file, settings)) continue;
+    if (from === undefined || isTest(file)) continue;
     const out = edges.get(from.dir) ?? new Map();
     edges.set(from.dir, out);
     for (const { target, line } of importsOf(imports, file)) {

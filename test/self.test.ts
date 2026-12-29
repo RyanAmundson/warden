@@ -51,9 +51,9 @@ it("Warden source passes its own core pack", async () => {
       generatedDir: join(project, ".warden/generated"),
     });
     expect(results.map((r) => r.guardrail)).toEqual(guardrails.map((g) => g.id));
-    expect(results.map((r) => r.status)).toEqual(guardrails.map(() => "pass"));
     const violations = results.flatMap((r) => r.violations.map((v) => `${relative(repo, join(repo, v.file))}:${v.line} ${v.message}`));
     expect(violations).toEqual([]);
+    expect(results.map((r) => r.status)).toEqual(guardrails.map(() => "pass"));
   } finally {
     await rm(project, { recursive: true, force: true });
   }
@@ -69,7 +69,7 @@ it("enables and compiles every bundled pack without project exemptions", async (
   expect(await readdir(join(repo, ".warden/generated"))).toContain("module.rules.json");
   for (const rule of Object.values(lock.guardrails)) {
     const settings = rule.settings ?? {};
-    expect(settings.compositionRoots ?? []).toEqual([]);
+    if (settings.compositionRoots !== undefined) expect(settings.compositionRoots).toEqual(["src/runner/check-adapters.ts"]);
     expect(settings.filesystemWritesOnly).toBeFalsy();
     expect(settings.generatedPaths ?? []).toEqual([]);
     expect(settings.impeccableDocuments ?? []).toEqual([]);
@@ -96,5 +96,27 @@ it("both review checks discover adapter contracts and conventional tests", async
     const patterns = guardrails[id]?.settings?.tests;
     if (!Array.isArray(patterns)) throw new Error(`Missing test paths for ${id}`);
     expect(files.filter((file) => !patterns.some((pattern) => matchesGlob(file, pattern))), id).toEqual([]);
+  }
+});
+
+
+it("checks the wiring module for world access, store writes and untyped factory imports", async () => {
+  const records = await loadRecords(repo, repo);
+  const ids = ["architecture-world-modules", "architecture-world-globals", "architecture-store-writes", "architecture-group-boundaries"];
+  const rules = records.packs.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails))
+    .filter((rule) => ids.includes(rule.id));
+  const file = "src/runner/check-adapters.ts";
+  const project = await mkdtemp(join(tmpdir(), "warden-wiring-"));
+  try {
+    await mkdir(join(project, "src/runner"), { recursive: true });
+    await writeFile(join(project, file), [
+      'import { writeFile } from "node:fs";',
+      'import { create } from "../checks/system-one-adapter/create.js";',
+      'export const run = () => { create(); fetch("/"); writeFile("out", "", () => {}); };',
+    ].join("\n"));
+    const results = await runGuardrails(records, rules, [file], { root: project, generatedDir: join(repo, ".warden/generated") });
+    expect(results.filter((r) => r.status === "fail").map((r) => r.guardrail).sort()).toEqual(ids.sort());
+  } finally {
+    await rm(project, { recursive: true, force: true });
   }
 });

@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { snapshot } from "../io/bridges/snapshot.js";
-import { mkdirSync, rmdirSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
-import { fileDescriptor, releaseDescriptor } from "../io/sources/file-contents.js";
+import { createExclusive, mkdirSync, rmdirSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { releaseDescriptor } from "../io/sources/file-contents.js";
 import { existingLinkStatus } from "../io/sources/paths.js";
 import { readText, RecordError } from "../records/load.js";
 import { packUnit, packKind } from "./pack-document.js";
@@ -34,7 +34,7 @@ function createFolder(path, onConflict) {
     }
 }
 function writeNewFile(file, content) {
-    const fd = snapshot(fileDescriptor(file, "wx"));
+    const fd = snapshot(createExclusive(file));
     try {
         writeFileSync(fd, content);
     }

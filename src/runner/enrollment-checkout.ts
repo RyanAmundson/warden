@@ -1,4 +1,5 @@
-import { createTempDir, directoryCopy, mkdirSync, rm, symlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { directoryCopy } from "../io/copy.js";
+import { createTempDir, mkdirSync, rm, symlinkSync, writeFileSync } from "../io/sinks/files.js";
 import { canonicalPath, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { firstValueFrom } from "rxjs";
@@ -27,8 +28,8 @@ export const commitAt = (root: string, ref: string, signal?: AbortSignal): Promi
   checkoutGit(root, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], signal);
 
 const overlay = (dir: string, target: string): void => {
-  readSnapshot(directoryCopy(enrollmentPolicyDir(dir), join(target, ".warden"), { recursive: true }));
-  if (readSnapshot(pathExists(join(dir, DATA)))) readSnapshot(directoryCopy(join(dir, DATA), target, { recursive: true }));
+  readSnapshot(directoryCopy(enrollmentPolicyDir(dir), join(target, ".warden")));
+  if (readSnapshot(pathExists(join(dir, DATA)))) readSnapshot(directoryCopy(join(dir, DATA), target));
 };
 
 interface Snapshot {

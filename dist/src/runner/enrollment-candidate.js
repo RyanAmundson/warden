@@ -1,4 +1,4 @@
-import { directoryCopy } from "../io/sinks/files.js";
+import { directoryCopy } from "../io/copy.js";
 import { canonicalPath, directoryItems, linkStatus, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { fileText } from "../io/sources/file-contents.js";
@@ -17,7 +17,7 @@ const enrollmentsFor = async (checkout, ref, signal) => {
 };
 const copiedEnrollment = (enrollment, scratch) => {
     const dir = join(scratch, "enrollment");
-    readSnapshot(directoryCopy(enrollment, dir, { recursive: true }));
+    readSnapshot(directoryCopy(enrollment, dir));
     if (!readSnapshot(linkStatus(dir)).isDirectory() || readSnapshot(directoryItems(dir, { recursive: true, withFileTypes: true })).some((entry) => entry.isSymbolicLink())) {
         throw new Error("The signed enrollment must contain only regular files and directories.");
     }

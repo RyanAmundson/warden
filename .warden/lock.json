@@ -2,15 +2,16 @@
   "format": 3,
   "warden": "0.1.33",
   "sources": {
-    ".warden/config.yaml": "130682064dd7a2b4a7610b2134a84509c1e8891c661bd56fafb0f4e186012900",
+    ".warden/config.yaml": "d45710b2187f6dbd742382628389d1ef3782af22aa5274d09a48a023b850e302",
     ".warden/packs/warden-maintenance/pack.yaml": "7b91a61a6160308bdb944dfd5d6d2f615a350fd708ff3efaad46839564af70c3",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
-    "packs/architecture/README.md": "fee994cc92a536310c18dbc5beb6cdad5dfb885e1edcca4a23a14558c26270db",
-    "packs/architecture/eslint.js": "9275b490f9be29a16924c5db575d91682ad559367eeebe8b0adb843f44111ef0",
+    "packs/architecture/README.md": "159f3d47645e2232b70e9bb593bf13a719c956cefcf173f92fd8d2b9d4952583",
+    "packs/architecture/eslint.js": "bfd80f963c832e6d450cdcac890c88face4382329f59807722618b72260a9c6c",
+    "packs/architecture/filesystem.js": "ffebcb2fc59a59b8112a1434cec388ceef9d83131f915da7a648a368d092216d",
     "packs/architecture/fs.js": "ac9ebd516d0bcd91a0fa9d378500db8c6eca6d1a8e8bae8215c774c5665737f7",
-    "packs/architecture/graph.js": "234bf98bdae78249b4c0ae1c40ef602dac0f3cc33f924d15988f833337cc78b9",
+    "packs/architecture/graph.js": "9ebddf231ae86172601d978e8f3d42f12c4e9daa351380ea108be3a9142dc6f9",
     "packs/architecture/groups.js": "627eb4330a01ab5fa505201cffa752d35d5c8a254a56c01b02fffe47206e65e3",
-    "packs/architecture/pack.yaml": "dbcda4ab1520d2a5464105661cc3a54a1db676e283ffb71033dcc6e6acae5711",
+    "packs/architecture/pack.yaml": "9ecf96701b510875e14f9d30f9c6fbfad6c8d4d061035835c9627f8192badea1",
     "packs/architecture/syntax.js": "360729e55f87351f7c44a983376a918070ecd5e8ab2b761c7581ed96b5b95712",
     "packs/change-video/README.md": "8d0d66aeaf9c907b66f3abdaad21e741dfd4ca42f282b0ac1072e40f90fba347",
     "packs/change-video/pack.yaml": "b12c90a2bc74c2ecbe8191367bdfefc8c3bfa497434444ed0870a8994c12e764",
@@ -34,21 +35,20 @@
     "packs/e2e-integrity/pack.yaml": "8343a688cd6e8e1251d0cd4754142f38a41325082e48909ffa270b82a37acd56",
     "packs/e2e-integrity/shared-steps.js": "b594bbc476d69233375990e0962e05debecceadd81ecaa1a72a34838306bfd95",
     "packs/folder-contents/README.md": "81647066ec60af80ee50428adb6e3547534c3db3862c15ab7a63a20f16f2a180",
-    "packs/folder-contents/check.js": "2943dbd461574f6f033899ec7935bc542fead9674eec4b50a07f3194a074e882",
-    "packs/folder-contents/dist/io.js": "be07999c0b3aa0cdd1d6b20dce56340ad46afd87e4eda37b46de6ccaef7ab35a",
+    "packs/folder-contents/check.js": "74059fadf29b68be8d55a61fe05b5ea8579a4d39211350372e587b4dd7d98072",
+    "packs/folder-contents/dist/io.js": "2a54eb9f6dc7f154dc516d485d8ea2560c8a37d91c5229d356ace78878f05ea5",
     "packs/folder-contents/pack.yaml": "f680e54a70fb2a3b19e07cc750eb059a45be85ef09e7157f4e8d71644536f886",
     "packs/folder-json/README.md": "1aaf038366606277bdf211d8fff6a954663f7a8ab718bd23b68ef6265fd9a6c0",
     "packs/folder-json/pack.yaml": "8b569df8d4d3aa130ec26820fc265c3fd66b98449c02a55c555768e233486360",
     "packs/generators/README.md": "307d0480e1277308737cc1376577136b9615b083baab9f0dc0ed5816099b0b42",
     "packs/generators/check.js": "1af848341eddeeece6f8e663acff9eb18ba5fe6acca57be91f432dd5f2b7332e",
-    "packs/generators/dist/io.js": "f567eadd3b58bc9a676528f91c64a002901b52f1673259d09513a67d37c748ae",
+    "packs/generators/dist/io.js": "1a57fba01619ccac0e2dec0be5cb71220e1466a1f56add184fa0f6370eef8e51",
     "packs/generators/pack.yaml": "f9b517d9986af88cfdcb8defec71d53ccc506a874dc573b36d0e19a4bdba6e64",
     "packs/glossary/README.md": "b4a6dc88be57e1c0e3c4dd954d95bed6bce1b888209c5d16bf60fcf4a49919fe",
     "packs/glossary/pack.yaml": "d3caddfa72de92ff20b1d250bf23d7e3ebb905b6af1da7b4ae3a3d919fab1bd6",
     "packs/idempotency/README.md": "b77e437123a667ece148e6ebdd74334da019cfd5b9a63403a0a713fa776cd13e",
-    "packs/idempotency/cases.js": "658faaf9ba456205426dbf27815a310dafa937c256e2b157be6c027e4bfe85e4",
-    "packs/idempotency/check.js": "5efd9f64e4251eadd153ed9774259b93780bec4f1ac899e20e8871b89002ea26",
-    "packs/idempotency/dist/io.js": "ef3ffb5fd67901eb345210efa406b0bd7040b8fcacadd2bd808ce08cfa6acec5",
+    "packs/idempotency/check.js": "af1595afa15ec6b8a10da82df4970a3cfd45c866b7c3e693caf2c1464e7d675c",
+    "packs/idempotency/dist/io.js": "ebcbceb1565a864c30c8e9c985214c77af195142735d69f4ceec53ee5f7bc865",
     "packs/idempotency/pack.yaml": "f8de46bc974490006396364561d4793ac9ecbbc35060b6b11645414d3dad684d",
     "packs/machines/README.md": "c31bb000c7e80e0a2f00bb73da924db6d8cfcd8cc906dd180b8faa4915942d51",
     "packs/machines/fs.js": "88dc67512cca966f9872814b33d0653400a2cbe17a1173541b1cc7b900334a4e",
@@ -56,12 +56,12 @@
     "packs/performance/README.md": "853f5c3c98fe4add4ae90db4bc09efeae46cd5153e406ef544d052a0bd1c06c3",
     "packs/performance/eslint.js": "41f2c396869403b695732e45e7eb4b6f37c909288f96c4a6a77cecfda9230461",
     "packs/performance/pack.yaml": "867e57b386bb907e6ea65dde7eee1483b5e211dab91c49128e0e526bf0fccb03",
-    "packs/plugin-compliance/README.md": "d065db2d64d4c0d78d8cc2f86d6eb9d2d0c6da363163c52c2df26a9c95cfa221",
-    "packs/plugin-compliance/fs.js": "8dd7b9f312a9400b6ee0fd500cfb08350b407adb14e0f4231c18206cb2491f49",
-    "packs/plugin-compliance/module.js": "1ac65bdbd26204ad6bb11c207134d07fd4191f26cb5199313e7b8902182baeb4",
-    "packs/plugin-compliance/pack.yaml": "96996dd87932b3e389a132e671ed80221ee0c58507df87d7be6a39badd5ba5a2",
+    "packs/plugin-compliance/README.md": "2a5b547d3fadf056899ff40cbd297bb145bcf33b10e7e4281395065aea13aa13",
+    "packs/plugin-compliance/fs.js": "f7dded8023fd68e0993c151835917211ccc0311920fc449dece5bb758b143609",
+    "packs/plugin-compliance/module.js": "5ad81b2466990b4b404813e8f6061e8a7dd9a629323350d5096845a847064f7c",
+    "packs/plugin-compliance/pack.yaml": "38a511d97ed2a9fc6341ef5268ee2e79a21afa7af7f957cd539a973aa83a06b8",
     "packs/plugin-compliance/rules.js": "bcde25d13b90e1af63bba19d96338f5c41cd82d898a4428d9a1f40d081b78a22",
-    "packs/plugin-compliance/workspace.js": "274bbc052eead94e78868d60721f02132dc875f8da5443d81a817c88d04cc1fd",
+    "packs/plugin-compliance/workspace.js": "0423d6e097b7d1db5f9d7148b818228b4dd419e2d1968cb8346e4459754b9656",
     "packs/principles/README.md": "f4f1c19fa474f6fdc5327807af2032a9d9532ac97eee206fa6dd9b6a74f13e5d",
     "packs/principles/code.js": "7517eb7c52be7ba3ecf30fa4f99a8bb1b1a85b7105990270a44837d36103d597",
     "packs/principles/eslint.js": "74703982660f4cda7d097673874657f5dbd99a606a55a2c80f18e05aea60ca75",
@@ -69,17 +69,16 @@
     "packs/principles/graph.js": "52e6376c217fed7e157f3ad682de48688bb5b59ab6fc1fc80a7110bc18810229",
     "packs/principles/pack.yaml": "2b0a2cefd1e6a9ce4597811bb1718c5033e3a01b43eb79ec08f81e875a2b8f1d",
     "packs/proofs/README.md": "a8cfd744df2ccd05433081eb3b2768baa6060f01d72509253bb53a144abb27c4",
-    "packs/proofs/cases.js": "658faaf9ba456205426dbf27815a310dafa937c256e2b157be6c027e4bfe85e4",
-    "packs/proofs/check.js": "7f2dd3936489a8ff5b7056f0fa3ce48809eed3f194985164bb17d351b2e1bb3b",
-    "packs/proofs/conformance.js": "09e30ddf58161135d07d2e160cac841f71362158941467c27f0131a572971c2d",
-    "packs/proofs/dist/io.js": "3a0bb3cefd240b550f1310342114c0248cf874566ae2064ce188ebba7321e171",
+    "packs/proofs/check.js": "c8fc871ab3c6b52f832b68cc7b3cb94486893f0fa1f4cdeb52c87fc27fdc383d",
+    "packs/proofs/conformance.js": "f7e4a6281d093c4627ace287c704e8da1537a5f85b0dcb9b50788951712378a7",
+    "packs/proofs/dist/io.js": "7bee310b1cb600acb5bb373db345f5401d18e02813aeb39bdf116d8b21c0b596",
     "packs/proofs/pack.yaml": "5d81789740f8ce81132c7bfe592e77124421bcc778a2f721ceeb4c5bac4166ed",
     "packs/resource-discipline/README.md": "9cdb475d05d8fd5be88ad7240f7bc581e132a0052ef6b3c4ff145ce1d07f6acc",
     "packs/resource-discipline/pack.yaml": "176f3588e246645c89e18c205e6326e8dedc507f91154a771e5aba33b9152275",
     "packs/review/README.md": "262f0a3c360c5fd312361b6e1a47659ac648a9ee87136c0cdfbc82849556ebbe",
     "packs/review/case-worker.js": "e82017b696c2a20526a82fbeb6b6cc527180e0be8e3a78c2b1e8c8b7e332fb83",
     "packs/review/cases.js": "cb6cafc4283ea9742a44afb84a2d0c340126d3287f617219d781852188ef3392",
-    "packs/review/dist/io.js": "1c78032c7298b84ac622fcf91feab93430f5ff73aef8e24b1b52d6b1904a6d5a",
+    "packs/review/dist/io.js": "8f6d43633b66804bd18386513464968c7c842af5633a1525ea274d76ed087dd5",
     "packs/review/gate-runtime.js": "a6a1d8e761c26dfcc59845202456baee3eca0941dace2ffffc1b14b72c6bacec",
     "packs/review/gate.js": "eed88c099fc57f2f63d63beca5b5666cc772b0cc41fd8825dad6a348f10d069d",
     "packs/review/pack.yaml": "9a2cf7e180e82a22eaf3dc9a7cbea7090d0d90e2043cdc6b1977cb8ae9b18103",
@@ -95,7 +94,7 @@
     "packs/signals/pack.yaml": "273e7c424902d06d4a3c3fee656521b2fd155bfc8fc2b468366a356732249a6f",
     "packs/tla/README.md": "a529d956b86a3a50c8ee02e1999ca46eda69476724f634baea8519246af775bb",
     "packs/tla/check.js": "8cad2df2ef590e5bbaa5673425335bf4cebccecea876658d7a653b2b6b68d4f1",
-    "packs/tla/dist/io.js": "ca64ef0aa8c7de3dfefbad1c913800597b5fd9d37fd7c1afd22dd52c2c823cb9",
+    "packs/tla/dist/io.js": "8142f28ae9fd920e1e010f88807b44de3d767f30f2292f099599b87fbc0fc0a0",
     "packs/tla/pack.yaml": "ff8dc074447716780386f737c9f161eaf812e6d474cc734f6f9e7f75b551dd92",
     "packs/tool-registration/README.md": "1726328e1e8fa1d77908f9ccea48175da8d18bba85914de228fd7a328b44d834",
     "packs/tool-registration/pack.yaml": "52b053ac4e33f622967b3ee14259d7c00cf53fdcc6b668e1492baf0643806678",
@@ -113,21 +112,21 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "3bc399fef5b555384b5f83914ca94ab2371e3efe74147c0b0c431727e882b603",
-    ".warden/generated/fs.rules.json": "7a2dab30acb5df294901ca189218072bbb6bd5279c373d3586d5a1e2a17bf9b4",
-    ".warden/generated/graph.rules.json": "d3d3a62f2370a18cdda99b9c9fef5b17a7a9996e9d7417cfef3466c0478fd1d7",
-    ".warden/generated/hooks/glossary.json": "fa641440fe376c3ef9abaabe41cbbcdda0dde085f80647255bd10b3be5a232bc",
-    ".warden/generated/hooks/pre-commit": "166da0defc44027f3a491894b03826870034b11258f3a7c516c7f68747747e2c",
-    ".warden/generated/module.rules.json": "1fa8047cc22d5b28137d3660b7e88d93b6a830677e35fbdc06aaab94a83fcaba",
-    ".warden/generated/skills/change-review/SKILL.md": "a086b9b8ffc8ccdae623fd51a522efeff8e68152821ddd17bbdb0f685ca3200b",
-    ".warden/generated/skills/change-video/SKILL.md": "96169bae7dbc4177c21b75c329bed9aab82c4fe3fcc2b3857fec068cdf7d17a2",
-    ".warden/generated/tsconfig.json": "4cc4b0fee0d37ec93f97767f58af750ba44f0a74b32a2c2aa7ecaef39cec3527"
+    ".warden/generated/eslint.rules.json": "97e1818047bf908a4711f513536c4a9cd65e19c04799e1b6742bae208c540372",
+    ".warden/generated/fs.rules.json": "778ee08219c6276bc2f593c4683b74f2c3e5dc72312661222348f65e5de8ec76",
+    ".warden/generated/graph.rules.json": "daa064a0f8fb7e4252da776d12091bf0fd8f1911693934bf6ed9cc6d6ef9a95e",
+    ".warden/generated/hooks/glossary.json": "c64dc7bec86c2f1a3b70cf6353dab38d75d7efca0b74ac8088dda6cef5b1ffad",
+    ".warden/generated/hooks/pre-commit": "bedba3aa4014497b70b9ce6dbc4a7306e8f7af48344dfff9ed2fd0a762887485",
+    ".warden/generated/module.rules.json": "c851940254c90e1325e64499f6a8b558ce50fdf66b6bb1ec2e4e650a126e029c",
+    ".warden/generated/skills/change-review/SKILL.md": "207c80fdd33e3d011ebc15772ddaf8f878718d4dd4c84f20afb54a1df8bd4446",
+    ".warden/generated/skills/change-video/SKILL.md": "bc8fe9aae9904271f4ddf0304ee6243e8ed523b4ce45229a12f09cba0788b909",
+    ".warden/generated/tsconfig.json": "74c6660e296b14570c7847e848bde2b2435bf880cf1d01225df5dbbc892370c2"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 1,
+      "version": 2,
       "implementation": "graph:architecture/acyclic-groups",
       "options": null,
       "runs": [
@@ -151,6 +150,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -164,7 +166,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -205,6 +206,9 @@
         "**/adapters/*/** & web/**/*.js"
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -218,7 +222,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -264,6 +267,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -277,7 +283,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -299,7 +304,7 @@
     "architecture-group-boundaries": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 1,
+      "version": 2,
       "implementation": "eslint:architecture/group-boundaries",
       "options": null,
       "runs": [
@@ -323,6 +328,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -336,7 +344,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -382,6 +389,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -395,7 +405,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -441,6 +450,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -454,7 +466,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -500,6 +511,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -513,7 +527,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -559,6 +572,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -572,7 +588,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -618,6 +633,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -631,7 +649,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -680,6 +697,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -693,7 +713,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -734,6 +753,9 @@
         "**/sinks/** & web/**/*.js"
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -747,7 +769,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -788,6 +809,9 @@
         "**/sources/** & web/**/*.js"
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -801,7 +825,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -842,6 +865,9 @@
         "**/sources/** & web/**/*.js"
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -855,7 +881,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -896,6 +921,9 @@
         "**/sources/** & web/**/*.js"
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -909,7 +937,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -931,7 +958,7 @@
     "architecture-store-writes": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 1,
+      "version": 2,
       "implementation": "eslint:architecture/store-writes-only-in-sinks",
       "options": null,
       "runs": [
@@ -955,6 +982,9 @@
         }
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -968,7 +998,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -990,7 +1019,7 @@
     "architecture-world-globals": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 2,
+      "version": 3,
       "implementation": "eslint:architecture/world-globals",
       "options": null,
       "runs": [
@@ -1009,6 +1038,9 @@
         "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & web/**/*.js"
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -1022,7 +1054,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -1044,7 +1075,7 @@
     "architecture-world-modules": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 3,
+      "version": 4,
       "implementation": "eslint:architecture/world-modules",
       "options": null,
       "runs": [
@@ -1063,6 +1094,9 @@
         "!**/{sources/**,test/**,tests/**,__tests__/**,*.test.*,*.spec.*,*.config.*} & web/**/*.js"
       ],
       "settings": {
+        "compositionRoots": [
+          "src/runner/check-adapters.ts"
+        ],
         "groupCollections": [
           {
             "collection": "src/checks",
@@ -1076,7 +1110,6 @@
         "sinkModules": [
           "fs"
         ],
-        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -2225,6 +2258,8 @@
         "menubar/**/*",
         "packs/*/*.js",
         "packs/*/*.mjs",
+        "packs/*/dist/io.js",
+        "rolldown.config.mjs",
         "scripts/**/*",
         "src/**/*.ts",
         "web/**/*.js"
@@ -2232,13 +2267,16 @@
       "settings": {
         "generators": [
           {
-            "name": "property-cases",
+            "name": "pack-bundles",
             "paths": [
-              "packs/idempotency/cases.js",
-              "packs/proofs/cases.js"
+              "packs/*/dist/io.js",
+              "src/property-cases.ts",
+              "src/io/**/*.ts",
+              "src/runner/sources/clock.ts",
+              "rolldown.config.mjs"
             ],
-            "check": "cmp packs/idempotency/cases.js packs/proofs/cases.js",
-            "fix": "cp packs/idempotency/cases.js packs/proofs/cases.js"
+            "check": "node rolldown.config.mjs",
+            "fix": "npx rolldown -c rolldown.config.mjs"
           }
         ]
       }
@@ -2260,6 +2298,8 @@
         "menubar/**/*",
         "packs/*/*.js",
         "packs/*/*.mjs",
+        "packs/*/dist/io.js",
+        "rolldown.config.mjs",
         "scripts/**/*",
         "src/**/*.ts",
         "web/**/*.js"
@@ -2267,13 +2307,16 @@
       "settings": {
         "generators": [
           {
-            "name": "property-cases",
+            "name": "pack-bundles",
             "paths": [
-              "packs/idempotency/cases.js",
-              "packs/proofs/cases.js"
+              "packs/*/dist/io.js",
+              "src/property-cases.ts",
+              "src/io/**/*.ts",
+              "src/runner/sources/clock.ts",
+              "rolldown.config.mjs"
             ],
-            "check": "cmp packs/idempotency/cases.js packs/proofs/cases.js",
-            "fix": "cp packs/idempotency/cases.js packs/proofs/cases.js"
+            "check": "node rolldown.config.mjs",
+            "fix": "npx rolldown -c rolldown.config.mjs"
           }
         ]
       }
@@ -2295,6 +2338,8 @@
         "menubar/**/*",
         "packs/*/*.js",
         "packs/*/*.mjs",
+        "packs/*/dist/io.js",
+        "rolldown.config.mjs",
         "scripts/**/*",
         "src/**/*.ts",
         "web/**/*.js"
@@ -2307,13 +2352,16 @@
       "settings": {
         "generators": [
           {
-            "name": "property-cases",
+            "name": "pack-bundles",
             "paths": [
-              "packs/idempotency/cases.js",
-              "packs/proofs/cases.js"
+              "packs/*/dist/io.js",
+              "src/property-cases.ts",
+              "src/io/**/*.ts",
+              "src/runner/sources/clock.ts",
+              "rolldown.config.mjs"
             ],
-            "check": "cmp packs/idempotency/cases.js packs/proofs/cases.js",
-            "fix": "cp packs/idempotency/cases.js packs/proofs/cases.js"
+            "check": "node rolldown.config.mjs",
+            "fix": "npx rolldown -c rolldown.config.mjs"
           }
         ]
       }
@@ -2592,7 +2640,7 @@
     "warden-pq-docs-1": {
       "kind": "lint",
       "budgetMs": 30000,
-      "version": 2,
+      "version": 3,
       "implementation": "module:plugin-compliance/documents",
       "options": null,
       "runs": [
@@ -2600,11 +2648,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2624,7 +2667,7 @@
     "warden-pq-effects-1": {
       "kind": "lint",
       "budgetMs": 30000,
-      "version": 3,
+      "version": 4,
       "implementation": "fs:plugin-compliance/git-writes",
       "options": null,
       "runs": [
@@ -2632,11 +2675,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2656,7 +2694,7 @@
     "warden-pq-interop-1": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "module:plugin-compliance/namespaced",
       "options": null,
       "runs": [
@@ -2664,11 +2702,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2688,7 +2721,7 @@
     "warden-pq-interop-11": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "module:plugin-compliance/recorded",
       "options": null,
       "runs": [
@@ -2696,11 +2729,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2720,7 +2748,7 @@
     "warden-pq-interop-12": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "module:plugin-compliance/contributions",
       "options": null,
       "runs": [
@@ -2728,11 +2756,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2752,7 +2775,7 @@
     "warden-pq-interop-2": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "module:plugin-compliance/presented",
       "options": null,
       "runs": [
@@ -2760,11 +2783,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2784,7 +2802,7 @@
     "warden-pq-interop-3": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 2,
+      "version": 3,
       "implementation": "module:plugin-compliance/peers-listed",
       "options": null,
       "runs": [
@@ -2792,11 +2810,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2816,7 +2829,7 @@
     "warden-pq-interop-4": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "module:plugin-compliance/peers-absent",
       "options": null,
       "runs": [
@@ -2824,11 +2837,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2848,7 +2856,7 @@
     "warden-pq-interop-5": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "module:plugin-compliance/commands",
       "options": null,
       "runs": [
@@ -2856,11 +2864,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2880,7 +2883,7 @@
     "warden-pq-interop-8": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "module:plugin-compliance/keyed",
       "options": null,
       "runs": [
@@ -2888,11 +2891,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2912,7 +2910,7 @@
     "warden-pq-interop-9": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "module:plugin-compliance/documented",
       "options": null,
       "runs": [
@@ -2920,11 +2918,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2944,7 +2937,7 @@
     "warden-pq-logs-1": {
       "kind": "lint",
       "budgetMs": 30000,
-      "version": 2,
+      "version": 3,
       "implementation": "fs:plugin-compliance/console",
       "options": null,
       "runs": [
@@ -2952,11 +2945,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -2976,7 +2964,7 @@
     "warden-pq-sdk-1": {
       "kind": "lint",
       "budgetMs": 30000,
-      "version": 2,
+      "version": 3,
       "implementation": "fs:plugin-compliance/declaration",
       "options": null,
       "runs": [
@@ -2984,11 +2972,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -3008,7 +2991,7 @@
     "warden-pq-sdk-2": {
       "kind": "lint",
       "budgetMs": 30000,
-      "version": 1,
+      "version": 2,
       "implementation": "fs:plugin-compliance/isolation",
       "options": null,
       "runs": [
@@ -3016,11 +2999,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -3040,7 +3018,7 @@
     "warden-pq-sdk-3": {
       "kind": "lint",
       "budgetMs": 30000,
-      "version": 1,
+      "version": 2,
       "implementation": "fs:plugin-compliance/legacy",
       "options": null,
       "runs": [
@@ -3048,11 +3026,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -3072,7 +3045,7 @@
     "warden-pq-workspace-1": {
       "kind": "lint",
       "budgetMs": 120000,
-      "version": 1,
+      "version": 2,
       "implementation": "module:plugin-compliance/adds-listed",
       "options": null,
       "runs": [
@@ -3080,11 +3053,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -3104,7 +3072,7 @@
     "warden-pq-world-1": {
       "kind": "lint",
       "budgetMs": 30000,
-      "version": 2,
+      "version": 3,
       "implementation": "fs:plugin-compliance/world",
       "options": null,
       "runs": [
@@ -3112,11 +3080,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [
@@ -3136,7 +3099,7 @@
     "warden-pq-world-2": {
       "kind": "lint",
       "budgetMs": 30000,
-      "version": 2,
+      "version": 3,
       "implementation": "fs:plugin-compliance/polling",
       "options": null,
       "runs": [
@@ -3144,11 +3107,6 @@
       ],
       "paths": [
         "**/* & **/*"
-      ],
-      "needs": [
-        {
-          "file": "{plugins}/plugin.ts"
-        }
       ],
       "settings": {
         "plugins": [

@@ -1,4 +1,5 @@
-import { directoryCopy, mkdirSync, rmSync, writeFileSync } from "../io/sinks/files.js";
+import { directoryCopy } from "../io/copy.js";
+import { mkdirSync, rmSync, writeFileSync } from "../io/sinks/files.js";
 import { canonicalPath } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { fileText } from "../io/sources/file-contents.js";
@@ -21,7 +22,7 @@ export async function compileEnrollment(dir, wardenRoot) {
         if (outside.length > 0)
             throw new Error(`warden compile wrote ${outside.join(", ")} outside .warden, which an enrollment cannot hold. Next action: disable the packs that generate those files in ${join(dir, POLICY, "config.yaml")}, then run warden enroll compile again`);
         rmSync(join(dir, POLICY), { recursive: true, force: true });
-        readSnapshot(directoryCopy(join(checkout, ".warden"), join(dir, POLICY), { recursive: true }));
+        readSnapshot(directoryCopy(join(checkout, ".warden"), join(dir, POLICY)));
         return { gaps: baselineGaps(readSnapshot(fileText(join(dir, BASELINE), "utf8")), join(dir, BASELINE)) };
     });
 }

@@ -1,4 +1,5 @@
-import { copyDirectory, createTempDir, mkdir, rename, rm, writeFile } from "../io/sinks/files.js";
+import { copyDirectory } from "../io/copy.js";
+import { createTempDir, mkdir, rename, rm, writeFile } from "../io/sinks/files.js";
 import { directoryItems, linkStatus, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { fileBytes, fileText } from "../io/sources/file-contents.js";
@@ -155,7 +156,7 @@ async function copyPolicy(source, target) {
     for (const name of ["enrollment.json", "policy", "data"]) {
         const from = join(source, name);
         if (readSnapshot(pathExists(from)))
-            await firstValueFrom(copyDirectory(from, join(target, name), { recursive: true }));
+            await firstValueFrom(copyDirectory(from, join(target, name)));
     }
 }
 function signingTarget(entry, options) {

@@ -95,6 +95,18 @@ it("a rule whose file is deleted after the merge base still runs", async () => {
   expect(waitingRules(set, root, { mergeBase: base }).size).toBe(0);
 });
 
+it("runs all SDK checks before the entry point exists", async () => {
+  write(".warden/config.yaml", config('  - id: plugin-compliance\n    paths: ["**/*"]\n'));
+  const set = await loadRecords(root, wardenRoot);
+  const blocked = waitingRules(set, root);
+  const ids = set.packs.find((pack) => pack.id === "plugin-compliance")!.practices.flatMap((p) => p.guardrails.map((g) => g.id));
+  expect(ids).toHaveLength(18);
+  expect(blocked.size).toBe(0);
+  expect(await worktreeWaitingRules(set, root, {})).toEqual(blocked);
+  write("plugin.ts", "export const plugin = definePlugin({});\n");
+  expect(await waiting()).toEqual({});
+});
+
 it("a path the project sets is a claim, so its rule runs and reports when the path is missing", async () => {
   write(".warden/config.yaml", config('  - id: plugin-compliance\n    paths: ["**/*"]\n    settings: { plugins: [tool] }\n'));
   expect(await waiting()).toEqual({});

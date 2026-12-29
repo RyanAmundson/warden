@@ -28,8 +28,14 @@ const charge = (run: (world: World, request: Request, step: Step) => Promise<voi
   inputs: (random: () => number) => ({ id: `r${Math.floor(random() * 1000)}`, amount: 1 + Math.floor(random() * 100) }),
 });
 
-it("keeps the shared case runner identical in both packs", () => {
-  expect(readFileSync(join(packs, "proofs/cases.js"), "utf8")).toBe(readFileSync(join(packs, "idempotency/cases.js"), "utf8"));
+it("ships the same seeded case stream in both standalone bundles", async () => {
+  const generated = async (pack: string) => {
+    const { propertyCases } = await import(join(packs, pack, "dist/io.js"));
+    return propertyCases.inputsOf("sample", { inputs: (random: () => number) => random() }, 5, 17);
+  };
+  const cases = await generated("proofs");
+  expect(cases).toHaveLength(5);
+  expect(cases).toEqual(await generated("idempotency"));
 });
 
 describe("idempotency", () => {

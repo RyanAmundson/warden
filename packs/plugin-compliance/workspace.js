@@ -41,7 +41,7 @@ const sdkOwnSwitch = (entry, layout, slot, panels) => {
 
 // One plugin folder's plugin.json and loaded manifest, or the finding that says why they cannot be read.
 const loadOwner = (input, p) => {
-  const entry = p.has.has("plugin.ts") ? p.path("plugin.ts") : p.path("plugin.json");
+  const entry = p.has.has("plugin.ts") ? p.path("plugin.ts") : p.has.has("plugin.json") ? p.path("plugin.json") : p.anchor;
   const at = (message, doThis) => ({ file: entry, line: 1, message: `${p.folder}: ${message}`, doThis });
   let data;
   try {
@@ -51,6 +51,7 @@ const loadOwner = (input, p) => {
   }
   try {
     const manifest = p.has.has("plugin.ts") ? definitionOf(input.load(entry))?.manifest : undefined;
+    if (!manifest && !data) return { problem: at("No plugin declaration was available to check workspace additions.", `Export the result of definePlugin from ${p.path("plugin.ts")}.`) };
     return { entry, at, data, manifest };
   } catch (cause) {
     return { problem: at(`plugin.ts does not load, so what it adds cannot be checked: ${cause.message}`, `Make ${entry} load with Node: install the project's dependencies and fix the error.`) };

@@ -1,4 +1,4 @@
-import cases from "./cases.js";
+import { propertyCases as cases } from "./dist/io.js";
 
 const { findSpecs, inputsOf, loadSpec, main, same, settingsOf, show } = cases;
 

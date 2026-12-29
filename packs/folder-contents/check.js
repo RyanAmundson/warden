@@ -1,4 +1,3 @@
-import * as constants from "node:constants";
 import { directoryItems, existingLinkStatus, firstValueFrom, openFile, snapshot as readSnapshot } from "./dist/io.js";
 import { join, relative } from "node:path";
 
@@ -7,7 +6,7 @@ const readBatchSize = 32;
 
 async function hasShebang(file) {
   const prefix = Buffer.alloc(2);
-  const fd = await firstValueFrom(openFile(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)));
+  const fd = await firstValueFrom(openFile(file, "no-follow"));
   try {
     const { bytesRead } = await fd.read(prefix, 0, prefix.length, 0);
     return bytesRead === 2 && prefix.toString() === "#!";

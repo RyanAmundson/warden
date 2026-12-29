@@ -1,11 +1,11 @@
----
+# Warden dashboard
+
+```yaml
 version: 1
 slug: "web-index-html"
 primary_target: "web/index.html"
 related_targets: []
----
-
-# Warden dashboard
+```
 
 Scope: the whole daemon dashboard served at http://localhost:7419. Visitor mode: Operate.
 

@@ -1,4 +1,3 @@
-import * as constants from "node:constants";
 import { canonicalPath, existingLinkStatus } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { descriptorBytes, fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
@@ -100,7 +99,7 @@ export function scriptCommand(root: string, file: string, npmBin = false): strin
   const entry = toolFile(root, file);
   if (entry === undefined) return undefined;
   if (executable(entry.mode)) return `./${file}`;
-  const descriptor = readSnapshot(fileDescriptor(entry.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK));
+  const descriptor = readSnapshot(fileDescriptor(entry.path, "no-follow"));
   try {
     const header = Buffer.alloc(LAUNCHER_HEADER_BYTES);
     const length = readSnapshot(descriptorBytes(descriptor, header, header.length, 0));

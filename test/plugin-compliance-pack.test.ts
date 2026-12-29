@@ -143,6 +143,7 @@ describe("plugin-compliance pack", () => {
       "plugins/tags/plugin.json:1 plugins/tags: README.md is missing.",
       "plugins/tags/plugin.json:1 plugins/tags: CONTRACT.md is missing.",
       "plugins/tags/plugin.json:1 plugins/tags: CHANGELOG.md is missing.",
+      "plugins/tags/plugin.json:1 plugins/tags: plugin.ts is missing, so its manifest cannot be checked.",
     ]);
   }, 120_000);
 
@@ -236,6 +237,30 @@ describe("plugin-compliance pack", () => {
       { path: "plugins/notes/plugin.ts", check: "Adds to workspace", outcome: "failed", detail: "Not judged: 1 contribution on 'other.thing@1', whose owner declares no presentation; 1 services" },
       { path: "plugins/tags/plugin.ts", check: "Adds to workspace", outcome: "passed", detail: "Not judged: 1 contribution on 'notes.rule@1', whose owner declares no presentation" },
     ]);
+  }, 120_000);
+
+  it("reports a configured SDK directory that has no files", async () => {
+    await write("package.json", "{}");
+    const { set, guardrails } = await load('{ plugins: ["missing", "plugins/*"] }');
+    expect(await findings(set, guardrails, "warden-pq-sdk-1")).toEqual([
+      "package.json:1 No SDK plugin folder matches missing.",
+      "package.json:1 No SDK plugin folder matches plugins/*.",
+    ]);
+  });
+
+  it("reports missing SDK entry points even when a sibling has a valid manifest", async () => {
+    await docs("plugins/notes");
+    await write("plugins/present/plugin.ts", 'export const plugin = { manifest: { id: "present", features: [] }, main: () => 1 };');
+    const { set, guardrails } = await load();
+    const rules = guardrails.filter((rule) => rule.implementation.startsWith("module:"));
+    expect(rules).toHaveLength(11);
+    for (const [path, content] of Object.entries(adapters.get("module")!.emit(rules, set))) await write(path, content);
+    const results = await runGuardrails(set, rules, written, { root, generatedDir: join(root, ".warden/generated") });
+    expect(results).toHaveLength(rules.length);
+    for (const result of results) {
+      expect(result.status, result.guardrail).toBe("fail");
+      expect(result.violations.some((v) => v.message.startsWith("plugins/notes:")), result.guardrail).toBe(true);
+    }
   }, 120_000);
 
   it("fails every manifest row of a plugin whose plugin.ts does not load, naming the load error", async () => {

@@ -1,6 +1,5 @@
-import { canonicalPath, fileText, linkStatus, pathExists, processText, snapshot as readSnapshot } from "./dist/io.js";
+import { propertyCases as cases, canonicalPath, fileText, linkStatus, pathExists, processText, snapshot as readSnapshot } from "./dist/io.js";
 import { isAbsolute, join, relative, sep } from "node:path";
-import cases from "./cases.js";
 
 const { findSpecs, main } = cases;
 

@@ -104,7 +104,7 @@ export function evidenceProjects() {
 const tailOf = (file, bytes) => {
     let fd;
     try {
-        fd = readSnapshot(fileDescriptor(file, "r"));
+        fd = readSnapshot(fileDescriptor(file));
     }
     catch (cause) {
         if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
@@ -147,7 +147,7 @@ export function readEvidenceFrom(project, offset) {
     const size = sizeOf(evidenceFile(project));
     if (offset === 0 || size < offset)
         return { events: readEvidence(project), offset: size };
-    const fd = readSnapshot(fileDescriptor(evidenceFile(project), "r"));
+    const fd = readSnapshot(fileDescriptor(evidenceFile(project)));
     try {
         const buffer = Buffer.alloc(size - offset);
         readSnapshot(descriptorBytes(fd, buffer, buffer.length, offset));

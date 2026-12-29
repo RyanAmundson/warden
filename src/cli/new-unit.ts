@@ -1,7 +1,7 @@
-import { mkdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
+import { createExclusive, mkdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "../io/sinks/files.js";
 import { linkStatus } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { fileDescriptor, fileText, releaseDescriptor } from "../io/sources/file-contents.js";
+import { fileText, releaseDescriptor } from "../io/sources/file-contents.js";
 import { join, posix } from "node:path";
 import { parseDocument } from "yaml";
 import { RecordError, loadRecords, parseConfig, validateUnits } from "../records/load.js";
@@ -17,7 +17,7 @@ const requireDirectory = (dir: string): void => {
 
 function takeLock(lock: string): number {
   try {
-    return readSnapshot(fileDescriptor(lock, "wx"));
+    return readSnapshot(createExclusive(lock));
   } catch (cause) {
     if (errnoCode(cause) !== "EEXIST") throw cause;
     const owner = readSnapshot(fileText(lock, "utf8")).trim();
@@ -28,7 +28,7 @@ function takeLock(lock: string): number {
 
 function createDocument(doc: string): number {
   try {
-    return readSnapshot(fileDescriptor(doc, "wx"));
+    return readSnapshot(createExclusive(doc));
   } catch (cause) {
     if (errnoCode(cause) !== "EEXIST") throw cause;
     throw new Error(`A document already exists at ${doc}. Next action: declare this Unit in .warden/config.yaml to keep the existing document.`);
@@ -129,7 +129,7 @@ export async function runNewUnit(root: string, wardenRoot: string, unit: UnitDec
     const doc = join(root, documentPath);
 
     makeFolders(root, unit.folder, folders);
-    const stageFd = readSnapshot(fileDescriptor(temp, "wx", plan.mode));
+    const stageFd = readSnapshot(createExclusive(temp, plan.mode));
     stagedConfig = true;
     writeAndClose(stageFd, plan.output);
 

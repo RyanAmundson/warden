@@ -3,8 +3,8 @@
 ## Design record
 
 December 15, 2026. Replaces the dashboard in `web/`. The visual direction is in
-[`.impeccable/surfaces/web-index-html.md`](../../../.impeccable/surfaces/web-index-html.md);
-product facts are in [`PRODUCT.md`](../../../PRODUCT.md).
+[`docs/design-system/dashboard/README.md`](../../../docs/design-system/dashboard/README.md);
+product facts are in [`docs/design-system/product/README.md`](../../../docs/design-system/product/README.md).
 
 ### Why
 
