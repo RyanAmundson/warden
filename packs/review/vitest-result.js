@@ -24,7 +24,9 @@ function registeredAt(ts, callback, location) {
   if (!call || !ts.isCallExpression(call) || !call.arguments.includes(callback)) return false;
   const source = call.getSourceFile();
   const registered = sourcePosition(source, location);
-  return call.expression.getStart(source) <= registered && registered < call.expression.end;
+  if (call.expression.getStart(source) <= registered && registered < call.expression.end) return true;
+  const open = call.getChildren(source).find(token => token.kind === ts.SyntaxKind.OpenParenToken);
+  return open?.getStart(source) === registered;
 }
 
 // Hook and cleanup errors also attach to a test case. Only a frame inside its registered callback proves a body assertion.

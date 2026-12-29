@@ -10,6 +10,7 @@ const manifests = ["package.json", "package-lock.json", ".claude-plugin/plugin.j
 const data = manifests.map(file => JSON.parse(read(file)));
 const current = data[0].version;
 if (!/^\d+\.\d+\.\d+$/.test(version) || version === current) throw Error("Expected a new release version");
+if (data.some(m => m.name !== "warden") || data[1].packages[""].name !== "warden") throw Error("Unexpected package or plugin identity");
 if (data.some(m => m.version !== current) || data[1].packages[""].version !== current) throw Error("Release manifests disagree");
 const test = "test/cli/release.test.ts";
 function replaceOnce(path, prefix, suffix) {

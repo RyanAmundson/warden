@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -72,4 +72,24 @@ it("still asks for a test when uncommitted code sits on a release commit", async
   put("lib.mjs", "export const b = 1;\n");
   expect(await verify()).toMatchObject({ outcome: "failed", detail: "no changed test files" });
   expect(gate("candidate").status).toBe(1);
+});
+
+it("recognizes the assertion inside a parameterized release test on the previous package", async () => {
+  put(".gitignore", "node_modules\n");
+  symlinkSync(resolve(import.meta.dirname, "../node_modules"), join(root, "node_modules"));
+  release("1.2.4");
+  put("test/version.test.mjs", [
+    'import { it, expect } from "vitest";',
+    'import { readFileSync } from "node:fs";',
+    'it.each(["package.json", "plugin/plugin.json"])("release %s", file => {',
+    '  expect(JSON.parse(readFileSync(file, "utf8")).version).toBe("1.2.4");',
+    '});',
+  ].join("\n"));
+  commit();
+  const { verify } = await import(join(pack, "verify.js"));
+  const result = await verify({
+    project: root, head: git("rev-parse", "HEAD"), base: git("rev-parse", "HEAD^"),
+    settings: { ...settings, test: "npx vitest run --maxWorkers=2" }, budgetMs: 30_000, spawnBudgeted,
+  });
+  expect(result).toMatchObject({ outcome: "passed", checks: { base: { outcome: "passed" }, candidate: { outcome: "passed" } } });
 });
