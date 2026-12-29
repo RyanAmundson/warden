@@ -24,6 +24,8 @@ function outcome(g, review) {
     if (own?.outcome === "passed")
         return { ...base, status: "pass" };
     const detail = own?.detail ?? review.detail ?? "The review could not verify the selected tests.";
+    if (own?.outcome === "not-applicable")
+        return { ...base, status: "not-applicable", problem: detail };
     if (own?.timedOut)
         return { ...base, status: "killed", recovery: detail };
     if (own?.outcome === "failed")

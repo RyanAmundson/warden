@@ -21,10 +21,10 @@ export interface SharedPass {
 export type ReviewSide = "candidate" | "base";
 
 export interface ReviewVerification {
-  checks: Partial<Record<ReviewSide, { outcome: "passed" | "failed" | "incomplete"; detail?: string; timedOut?: boolean }>>;
+  checks: Partial<Record<ReviewSide, { outcome: "passed" | "failed" | "incomplete" | "not-applicable"; detail?: string; timedOut?: boolean }>>;
   base: string;
   head: string;
-  outcome: "passed" | "failed" | "incomplete";
+  outcome: "passed" | "failed" | "incomplete" | "not-applicable";
   detail?: string;
   ms: number;
   budgetMs: number;
