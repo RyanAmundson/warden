@@ -4,6 +4,7 @@ export const packDescriptions = {
     "collection-folders": { name: "Collection Folder Structure", description: "Checks collection naming, nesting, and that item folders share the same top-level shape." },
     core: { name: "Source Comments, Suppressions, and Skipped Tests", description: "Flags source comments, inline suppressions, and skipped tests in matching files." },
     "declarative-ui": { name: "React State and Rendering Rules", description: "Checks that views read changing state through bridge hooks, derive values during rendering, and avoid direct DOM changes." },
+    "e2e-coverage": { name: "End-to-end coverage", description: "Runs journeys and reports registered pages, commands and required workflows without passing execution evidence." },
     "e2e-integrity": { name: "End-to-end test integrity", description: "Flags disabled journeys, missing outcome checks, hidden failures, simulated responses, and repeated browser actions." },
     "folder-contents": { name: "Output-only Folders", description: "Flags scripts and source files in configured output folders, including files Git ignores." },
     "folder-json": { name: "JSON-shaped Folder Structures", description: "Checks folders beneath collections for the expected layout of files, subfolders, and leaves." },

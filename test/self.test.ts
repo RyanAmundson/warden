@@ -98,9 +98,15 @@ it("Warden checks its CLI, daemon and browser journeys with the E2E pack", async
   const pack = records.config.packs.find(({ id }) => id === "e2e-integrity");
   const practice = records.packs.find(({ id }) => id === pack?.id)?.practices.find(({ id }) => id === "e2e-journeys");
   if (!pack || !practice) throw new Error("Missing E2E journey checks");
+  const coverage = records.config.packs.find(({ id }) => id === "e2e-coverage");
+  expect(coverage?.settings).toMatchObject({
+    inventory: "test/cli/surfaces.mjs",
+    runner: "vitest",
+    suites: expect.arrayContaining(["test/cli/dashboard.e2e.test.ts", "test/cli/workflows.e2e.test.ts"]),
+  });
   const groups = pathGroups(practice.paths, pack.paths);
   const journeys = (await sourceFiles()).filter((file) => enabledOn(file, groups));
-  for (const suite of ["cli", "daemon", "dashboard"]) {
+  for (const suite of ["cli", "daemon", "dashboard", "workflows"]) {
     expect(journeys).toContain(`test/cli/${suite}.e2e.test.ts`);
   }
   const results = await runGuardrails(records, practice.guardrails, journeys, { root: repo, generatedDir: join(repo, ".warden/generated") });

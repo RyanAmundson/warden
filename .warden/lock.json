@@ -2,7 +2,7 @@
   "format": 3,
   "warden": "0.1.33",
   "sources": {
-    ".warden/config.yaml": "44f53d7bdd302aad8636fa6c50af2354d12710d087a39fbf7516066aeb9ddcf3",
+    ".warden/config.yaml": "f021a26221735ab21ff74cbb612df6efc808e5790c4368a0511761f67c24996f",
     ".warden/packs/warden-maintenance/pack.yaml": "7b91a61a6160308bdb944dfd5d6d2f615a350fd708ff3efaad46839564af70c3",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
     "packs/architecture/README.md": "159f3d47645e2232b70e9bb593bf13a719c956cefcf173f92fd8d2b9d4952583",
@@ -26,6 +26,11 @@
     "packs/declarative-ui/README.md": "fd94941a35b217ecb55e8d2762c6bd433dd05d2e7d69bb0be8d1fc741611d2e9",
     "packs/declarative-ui/eslint.js": "26ac1c294cac97c5ec5d238a9f9c1dc6acd3feac3a1905bef4092f6b16db32c6",
     "packs/declarative-ui/pack.yaml": "bc3de667e1830703cd6ca2110b6f74308e21bbe7cbc8ef324bac10ded87e1a66",
+    "packs/e2e-coverage/README.md": "bb033b5c154a5e34b7426f0b870f54881ff7df8098ea3bbc3d8bba850b26805b",
+    "packs/e2e-coverage/check.js": "98ea02894e09cfedca3a3e7d654ddd34f648fe32cdeffd9033e2f13ecda5b9b8",
+    "packs/e2e-coverage/dist/io.js": "273055974ea7da672cf0808bf52e7cf93022b562c0da2be649276f163316f40a",
+    "packs/e2e-coverage/pack.yaml": "e8ef15c014ec9f0aec0085c45af0d91682edb56605ee1486da690192dfd28960",
+    "packs/e2e-coverage/reporter.js": "3ac8dc9386fdc4529dc1e755e081c68b6d85f18a7657c34bed2dff25b0dd5193",
     "packs/e2e-integrity/README.md": "0ad324240564261d68accac17895bb6e64f8d971c96e6073b0cf29e51a9190e1",
     "packs/e2e-integrity/fs.js": "895637ecf4e6a4375710cb815dd70a46bd0bea0baafca486b9dbdbb3be0c9186",
     "packs/e2e-integrity/journeys.js": "1fcccfbe89c96ba614a509121000e0aecf8696f58c8a306c8a091da9fa1f8b27",
@@ -101,14 +106,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "cc4b602a8ccfd17f58b8de8b3f0fb2a661cbd42d77966a52e0b2359aed8d92ad",
-    ".warden/generated/fs.rules.json": "6c68aaf93573605230214e304f7a808c3353f03ccd102da65a49018338064a12",
-    ".warden/generated/graph.rules.json": "fddecd84c249894f30489b5510d9f560ea9c6a52ec74992bf613f9162a1f0f52",
-    ".warden/generated/hooks/glossary.json": "0b88bed8d4234ca222910111e19ff10097328f7feeba52ac4c51dcea126789d9",
-    ".warden/generated/hooks/pre-commit": "b8bb37561dc5f993ad6c06ffeecd5b29fa8db4d0bfe57ad8d73fcecbfd0c1853",
-    ".warden/generated/skills/change-review/SKILL.md": "aab3eab3c3f02d4335a0b976c3cec41512c7d533c28e6b948fb7079a81dea072",
-    ".warden/generated/skills/change-video/SKILL.md": "cb2c89f221224ce07cd637d766104c8c6fa84bcf7f4e6bac778021169b7efd80",
-    ".warden/generated/tsconfig.json": "5b1e751722c90e405b7931bd7c2d686a1fb6822159a5d9711abb2698148773f6"
+    ".warden/generated/eslint.rules.json": "b79651fcab6007fda6e3cd817ff0803ede9f8baaaf92441e48d8b712a4a2a131",
+    ".warden/generated/fs.rules.json": "4d1f471c72439c5051e74a9f929e14c538bfe39d6def20299201c752091c6525",
+    ".warden/generated/graph.rules.json": "4acb419158db314762808b0b77b12a99079d9da3dc7685953effac3a5ca4407f",
+    ".warden/generated/hooks/glossary.json": "32253f339323202f0f3067a8004564053906c42a08ca5e72d5937acce3452e70",
+    ".warden/generated/hooks/pre-commit": "9725a79aa574d5e1f583aba2b0706f5ce998978b3c976e17c2b417c64dbf3a60",
+    ".warden/generated/skills/change-review/SKILL.md": "64ba2993ee3e8e409bb16e0ca9a722f001c21997e6cb8f2728349030c475b5c2",
+    ".warden/generated/skills/change-video/SKILL.md": "f5fb495abe808e9932e1b587e949dde53cff1c8f2b36619dfd143418f4f4aac0",
+    ".warden/generated/tsconfig.json": "9345b20957075c0704704b3b9bf19b987a9f971fe52df6160c14006b4e2aa513"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -1216,6 +1221,42 @@
         "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
         "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
       ]
+    },
+    "e2e-coverage-run": {
+      "kind": "runtime",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "cmd:exec node \"$WARDEN_PACK_DIR/check.js\"",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/*"
+      ],
+      "settings": {
+        "inventory": "test/cli/surfaces.mjs",
+        "runner": "vitest",
+        "suites": [
+          "test/cli/dashboard.e2e.test.ts",
+          "test/cli/workflows.e2e.test.ts"
+        ],
+        "journeys": [
+          "opens the watched project from the dashboard ring and lists its active checks",
+          "streams a real failing check and its correction into the open run list",
+          "shows the specific unchecked commit and clears its alert after the requested check",
+          "saves project pack configuration and restores the saved selection after reload",
+          "shows the watched checkout, pack catalog, rule catalog and reference material",
+          "traces a failed check from the run receipt through project and cross-project reports",
+          "inspects the live project, audits core and reads the recorded checks",
+          "reports unsafe hook requests and unavailable integrations in an isolated home",
+          "creates a pack and unit and compiles their rules and capabilities",
+          "enrolls a branch and refuses unsigned publication, trust and candidate results",
+          "records a dispute and reads back the ruling in the learning report",
+          "briefs and records a review, then attributes two distinct findings",
+          "records the live project directory and attaches the video to its checked run"
+        ]
+      }
     },
     "e2e-execution": {
       "kind": "lint",

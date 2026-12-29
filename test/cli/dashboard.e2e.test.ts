@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { parse } from "yaml";
+import { visited } from "./coverage-events.js";
 import { buildApplication, clean, projectIn, temporary } from "./browser-project.js";
 
 let app: string;
@@ -40,7 +41,10 @@ afterAll(async () => {
 
 const openProject = async () => {
   await page.goto(url + "/projects");
-  await page.locator(".project-list").getByRole("link", { name: /orchard/ }).click();
+  const link = page.locator(".project-list").getByRole("link", { name: /orchard/ });
+  await link.waitFor();
+  visited(page);
+  await link.click();
   await page.getByRole("heading", { name: "orchard", exact: true }).waitFor();
 };
 
@@ -48,8 +52,11 @@ it("opens the watched project from the dashboard ring and lists its active check
   await page.goto(url);
   await page.getByRole("region", { name: "Warden is starting" }).waitFor({ state: "hidden" });
   const key = page.getByRole("link", { name: "orchard: no open alerts" });
+  await key.waitFor();
+  visited(page);
   await key.press("Enter");
   await page.getByRole("heading", { name: "orchard", exact: true }).waitFor();
+  visited(page);
   expect(new URL(page.url()).searchParams.get("project")).toBe("orchard");
   await page.getByRole("heading", { name: "core", exact: true }).waitFor();
   await page.getByText("No open tamper detections.").waitFor();
@@ -80,6 +87,7 @@ it("streams a real failing check and its correction into the open run list", asy
   expect(fixed.code, fixed.err + fixed.out).toBe(0);
   await row.getByText("Pass", { exact: true }).waitFor();
   expect(await page.locator("tbody tr").nth(1).innerText()).toContain("Failed");
+  visited(page);
   expect(navigations).toEqual([]);
 }, 45_000);
 
@@ -98,6 +106,7 @@ it("shows the specific unchecked commit and clears its alert after the requested
   const result = project.run("check", "--base", sha + "^");
   expect(result.code, result.err).toBe(0);
   await clear.waitFor();
+  visited(page);
   expect(await alert.count()).toBe(0);
 }, 60_000);
 
@@ -113,4 +122,34 @@ it("saves project pack configuration and restores the saved selection after relo
   expect(config.packs).toContainEqual(expect.objectContaining({ id: "performance" }));
   await page.reload();
   expect(await toggle.isChecked()).toBe(true);
+  visited(page);
 }, 45_000);
+
+async function inspect(path: string, content: string) {
+  await page.goto(url + "/" + path);
+  const match = page.getByRole("main").getByText(content, { exact: false }).first();
+  await match.waitFor();
+  expect(await match.innerText()).toContain(content);
+  visited(page);
+}
+
+it("shows the watched checkout, pack catalog, rule catalog and reference material", async () => {
+  await inspect("configuration", "Stop watching");
+  await inspect("pack-catalog", "End-to-end coverage");
+  await inspect("rule-catalog", "warden-no-comments");
+  await inspect("about", "How a rule runs");
+  await inspect("packs?project=orchard", "Checks and setup");
+  expect(await page.locator("#pack-info-core").innerText()).toContain("core");
+}, 60_000);
+
+it("traces a failed check from the run receipt through project and cross-project reports", async () => {
+  writeFileSync(join(project.root, "src/plum.ts"), "// Unexpected comment\nexport const plum = 3;\n");
+  const result = project.run("check", "--base", "main");
+  expect(result.out).toContain("FAIL src/plum.ts");
+  await inspect("run?project=orchard", "src/plum.ts");
+  await inspect("failures?project=orchard", "src/plum.ts");
+  await inspect("violations?project=orchard", "core");
+  await inspect("rule-strength?project=orchard", "Source files carry no comments.");
+  await inspect("determinism", "orchard");
+  await inspect("tamper", "No open tamper detections in any watched project.");
+}, 90_000);

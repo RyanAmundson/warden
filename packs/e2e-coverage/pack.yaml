@@ -1,0 +1,51 @@
+id: e2e-coverage
+layer: 24
+terms: []
+settings:
+  type: object
+  additionalProperties: false
+  properties:
+    inventory: { type: string, minLength: 1 }
+    runner: { enum: [node, vitest] }
+    suites: { type: array, minItems: 1, uniqueItems: true, items: { type: string, minLength: 1 } }
+    journeys: { type: array, minItems: 1, uniqueItems: true, items: { type: string, minLength: 1 } }
+  examples:
+    - inventory: routes.mjs
+      runner: node
+      suites: ["*.e2e.test.mjs"]
+      journeys: [list]
+practices:
+  - id: exercised-surfaces
+    statement: Every registered page and command and each required journey has passing end-to-end evidence on this revision.
+    terms: []
+    paths: []
+    conflictsWith: []
+    guardrails:
+      - id: e2e-coverage-run
+        kind: runtime
+        runs: [boundary]
+        budgetMs: 120000
+        version: 1
+        implementation: 'cmd:exec node "$WARDEN_PACK_DIR/check.js"'
+        mustFail:
+          routes.mjs: |
+            console.log(JSON.stringify({commands:["list","add"],routes:[]}));
+          files.mjs: &files |
+            import { readdirSync } from "node:fs";
+            if (process.argv[2] === "list") console.log(readdirSync("."));
+          list.e2e.test.mjs: &list |
+            import test from "node:test";
+            import assert from "node:assert/strict";
+            import { appendFileSync } from "node:fs";
+            import { execFileSync } from "node:child_process";
+            test("list", () => {
+              const args = ["list"];
+              const files = execFileSync(process.execPath, ["files.mjs", ...args], {encoding:"utf8"});
+              assert.match(files, /routes.mjs/);
+              appendFileSync(process.env.WARDEN_E2E_EVENTS, JSON.stringify({test:"list",command:args})+"\n");
+            });
+        mustPass:
+          routes.mjs: |
+            console.log(JSON.stringify({commands:["list"],routes:[]}));
+          files.mjs: *files
+          list.e2e.test.mjs: *list

@@ -5,6 +5,9 @@ import { defineConfig, rolldown } from "rolldown";
 // Command packs can be copied out of an installation. Bundle only the operations
 // each pack uses, including RxJS, inside its signed directory.
 const entries = {
+  "e2e-coverage": [
+    "fileBytes", "fileText", "linkStatus", "linkTarget", "pathExists", "processText", "rmSync", "snapshot", "temporaryDirectory",
+  ],
   "folder-contents": [
     "directoryItems", "existingLinkStatus", "firstValueFrom", "openFile", "snapshot",
   ],

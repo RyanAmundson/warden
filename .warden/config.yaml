@@ -17,6 +17,26 @@ packs:
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
   - id: declarative-ui
     paths: ["src/**/*.ts", "eslint-plugin/**/*.ts", "bin/**/*.js", "scripts/**/*", "web/**/*.js", "hooks/**/*", "menubar/**/*", "packs/*/*.js", "packs/*/*.mjs"]
+  - id: e2e-coverage
+    paths: ["**/*"]
+    settings:
+      inventory: test/cli/surfaces.mjs
+      runner: vitest
+      suites: [test/cli/dashboard.e2e.test.ts, test/cli/workflows.e2e.test.ts]
+      journeys:
+        - "opens the watched project from the dashboard ring and lists its active checks"
+        - "streams a real failing check and its correction into the open run list"
+        - "shows the specific unchecked commit and clears its alert after the requested check"
+        - "saves project pack configuration and restores the saved selection after reload"
+        - "shows the watched checkout, pack catalog, rule catalog and reference material"
+        - "traces a failed check from the run receipt through project and cross-project reports"
+        - "inspects the live project, audits core and reads the recorded checks"
+        - "reports unsafe hook requests and unavailable integrations in an isolated home"
+        - "creates a pack and unit and compiles their rules and capabilities"
+        - "enrolls a branch and refuses unsigned publication, trust and candidate results"
+        - "records a dispute and reads back the ruling in the learning report"
+        - "briefs and records a review, then attributes two distinct findings"
+        - "records the live project directory and attaches the video to its checked run"
   - id: e2e-integrity
     paths: ["**/*"]
   - id: folder-contents
@@ -180,6 +200,7 @@ units:
   - { id: collection-folders-pack, kind: pack, folder: packs/collection-folders }
   - { id: core-pack, kind: pack, folder: packs/core }
   - { id: declarative-ui-pack, kind: pack, folder: packs/declarative-ui }
+  - { id: e2e-coverage-pack, kind: pack, folder: packs/e2e-coverage }
   - { id: e2e-integrity-pack, kind: pack, folder: packs/e2e-integrity }
   - { id: folder-contents-pack, kind: pack, folder: packs/folder-contents }
   - { id: folder-json-pack, kind: pack, folder: packs/folder-json }

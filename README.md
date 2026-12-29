@@ -70,8 +70,10 @@ The command creates a Practice and a version 1 lint Guardrail with a 5,000 ms ed
 ### Run the end-to-end tests
 
 In Warden’s source checkout, run `npm ci` and `npx playwright install chromium` before the first test run.
-Use `npm test` for the full suite or `npx vitest run test/cli/dashboard.e2e.test.ts`
-for the browser journeys. They build the CLI and dashboard from source and
+The recording journey also needs `agent-browser` 0.26 or later and `jq` on PATH.
+Use `npm test` for the full suite. Run `warden audit --tier boundary --rule exercised-surfaces --base main`
+to compare the registered CLI commands and dashboard pages with fresh end-to-end results.
+The coverage journeys live in `test/cli/dashboard.e2e.test.ts` and `test/cli/workflows.e2e.test.ts`. They build the CLI and dashboard from source and
 start a loopback daemon with a separate home and Git repository for each test.
 
 ## Upgrade a project from Warden 0.1.7 or earlier
