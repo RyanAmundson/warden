@@ -32,7 +32,7 @@ practices:
             console.log(JSON.stringify({commands:["list","add"],routes:[]}));
           files.mjs: &files |
             import { readdirSync } from "node:fs";
-            if (process.argv[2] === "list") console.log(readdirSync("."));
+            if (process.argv[2] === "list") console.log(readdirSync(".").join("\n"));
           list.e2e.test.mjs: &list |
             import test from "node:test";
             import assert from "node:assert/strict";
