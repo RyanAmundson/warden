@@ -162,10 +162,10 @@ it("lists pages in the rail and leaves projects to the keys", async () => {
   const { Rail } = await load<{ Rail: Component }>("views/rail.js");
   const { Ring } = await load<{ Ring: Component }>("views/ring.js");
   const rail = renderToStaticMarkup(createElement(Rail, {}));
-  const [bar, more] = rail.split('id="more-pages"');
+  const [bar, menu] = rail.split('id="menu-pages"');
   expect([...bar!.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map(([, text]) => text)).toEqual(["Ring", "Projects"]);
-  expect([...more!.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map(([, text]) => text)).toEqual(["Tamper", "Determinism", "Settings", "Pack catalog", "Rule catalog", "About"]);
-  expect(rail).toContain('popoverTarget="more-pages"');
+  expect([...menu!.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map(([, text]) => text)).toEqual(["Tamper", "Determinism", "Settings", "Pack catalog", "Rule catalog", "About"]);
+  expect(rail).toContain('aria-label="Menu" popoverTarget="menu-pages"');
   expect(rail).not.toContain("agent-coupler");
   expect(renderToStaticMarkup(createElement(Ring, { compact: true }))).toContain("agent-coupler");
 });
