@@ -883,7 +883,20 @@ cannot make it. Run this in a terminal, in a checkout of the repository:
 warden trust <commit> --key ~/.ssh/warden_owner --reason "<why>"
 ```
 
-It signs the repository's Git common directory, the full commit id, the
+To review the daemon's unchecked commits for this repository, run
+`warden trust --pending --preview`. To approve the entire displayed set,
+run `warden trust --pending` in a terminal. Check the full IDs and subjects
+again, give one reason for the batch, and type the confirmation shown
+(for example, `APPROVE 18`). OpenSSH asks for the passphrase once.
+Use `--key <file>` for a key other than `~/.ssh/warden_owner` or
+`--reason <text>` to supply the reason up front. To approve a subset,
+use the single-commit command above.
+
+Warden checks the list again before signing and before saving. It verifies
+all signatures before writing any records. Each approval applies only to
+one commit. Future commits need their own checks or approvals.
+
+Each approval signs the repository's Git common directory, the full commit id, the
 reason, and the time with your key under the SSH signature namespace
 `warden-trust`, and writes the record to `$WARDEN_HOME/daemon/trust/`. The
 daemon stops judging that commit at its next scan, even if Evidence recorded

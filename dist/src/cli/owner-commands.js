@@ -1,14 +1,16 @@
 import { findWardenRoot } from "../records/load.js";
-import { runTrust } from "./trust.js";
+import { runTrustCommand } from "./trust.js";
 import { oneOf, root } from "./command-context.js";
 function trustCommand(program) {
     program
-        .command("trust <commit>")
-        .description("as the repository owner, sign that the daemon may stop flagging a commit; asks for your trust key's passphrase")
-        .requiredOption("--key <file>", "your passphrase-protected private key listed in Warden's trust_signers")
-        .requiredOption("--reason <text>", "why you trust the commit")
-        .action((commit, o) => {
-        process.exitCode = runTrust(root(), findWardenRoot(), { commit, key: o.key, reason: o.reason });
+        .command("trust [commit]")
+        .description("sign owner approval for one commit or the repository's pending unchecked commits")
+        .option("--pending", "review and approve all pending unchecked commits with one key unlock")
+        .option("--preview", "list pending commits without signing (requires --pending)")
+        .option("--key <file>", "owner key (defaults to ~/.ssh/warden_owner for --pending)")
+        .option("--reason <text>", "reason for approval (prompted for --pending if omitted)")
+        .action(async (commit, options) => {
+        process.exitCode = await runTrustCommand(root(), findWardenRoot(), { ...options, commit });
     });
 }
 function publishCommand(program) {

@@ -1,4 +1,4 @@
-import { rmSync, temporaryDirectory, writeFileSync } from "../io/sinks/files.js";
+import { linkSync, mkdirSync, rmSync, temporaryDirectory, writeFileSync } from "../io/sinks/files.js";
 import { processResult, processText } from "../io/sources/process-output.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { directoryNames, pathExists } from "../io/sources/paths.js";
@@ -60,17 +60,35 @@ export function signedBy(signers: string, namespace: string, text: string, signa
 
 export const signatureValid = (signers: string, t: Trust): boolean => signedBy(signers, TRUST_NAMESPACE, message(t), t.signature);
 
-export function signText(key: string, namespace: string, text: string, again: string): string {
+function signTexts(key: string, namespace: string, texts: string[], again: string): string[] {
+  if (!texts.length) return [];
   return inTemp((dir) => {
-    const file = join(dir, "signed");
-    writeFileSync(file, text);
-    const r = readSnapshot(processResult("ssh-keygen", ["-q", "-Y", "sign", "-f", key, "-n", namespace, file], { stdio: ["inherit", "ignore", "inherit"] }));
+    const files = texts.map((text, index) => {
+      const file = join(dir, String(index));
+      writeFileSync(file, text);
+      return file;
+    });
+    const r = readSnapshot(processResult("ssh-keygen", ["-q", "-Y", "sign", "-f", key, "-n", namespace, ...files], { stdio: ["inherit", "ignore", "inherit"] }));
     if (r.error !== undefined || r.status !== 0) throw new Error(`ssh-keygen could not sign with ${key}${r.error === undefined ? "" : `: ${r.error.message}`}. Next action: ${again} in a terminal and enter the key's passphrase`);
-    return readSnapshot(fileText(`${file}.sig`, "utf8"));
+    return files.map(file => readSnapshot(fileText(`${file}.sig`, "utf8")));
   });
 }
 
-export const signTrust = (key: string, t: Omit<Trust, "signature">): Trust => ({ ...t, signature: signText(key, TRUST_NAMESPACE, message(t), "run warden trust again") });
+function batchItem<T>(items: T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) throw new Error(`Missing item ${index + 1} from the signing batch. Next action: check the signing output and retry`);
+  return item;
+}
+
+export const signText = (key: string, namespace: string, text: string, again: string): string =>
+  batchItem(signTexts(key, namespace, [text], again), 0);
+
+export function signTrustBatch(key: string, entries: Omit<Trust, "signature">[]): Trust[] {
+  const signatures = signTexts(key, TRUST_NAMESPACE, entries.map(message), "run warden trust again");
+  return entries.map((entry, index) => ({ ...entry, signature: batchItem(signatures, index) }));
+}
+
+export const signTrust = (key: string, t: Omit<Trust, "signature">): Trust => batchItem(signTrustBatch(key, [t]), 0);
 
 const trustFile = (t: Pick<Trust, "repo" | "commit">): string => join(trustDir(), `${createHash("sha256").update(t.repo).digest("hex").slice(0, 12)}-${t.commit}.json`);
 
@@ -79,6 +97,25 @@ export const writeTrust = (t: Trust): string => {
   writeAtomic(file, `${JSON.stringify(t, null, 2)}\n`);
   return file;
 };
+
+export function writeTrustBatch(records: Trust[]): void {
+  const dir = trustDir();
+  mkdirSync(dir, { recursive: true });
+  const staging = readSnapshot(temporaryDirectory(join(dir, ".batch-")));
+  const targets = records.map(trustFile);
+  try {
+    const files = records.map((record, index) => {
+      const file = join(staging, String(index));
+      writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+      return file;
+    });
+    const existing = targets.find(file => readSnapshot(pathExists(file)));
+    if (existing) throw new Error(`Trust record already exists at ${existing}. Next action: review the existing record and refresh the pending list`);
+    files.forEach((file, index) => linkSync(file, batchItem(targets, index)));
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
