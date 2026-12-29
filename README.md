@@ -984,7 +984,9 @@ warden menubar install
 ```
 
 Click the shield to open the dashboard in a 1200 by 800 window, or a smaller
-one on a smaller screen. Press Command+R to reload it after a Warden upgrade.
+one on a smaller screen. After a Warden upgrade the window loads the new
+dashboard within about 10 seconds. While the page has unsaved pack changes it
+waits until you save or drop them. Command+R reloads it at any time.
 The number beside the shield is the count of open alerts. A slashed shield
 means the daemon is not running or not answering, and the window then shows the command
 that starts it. The item reads the daemon every 10 seconds and waits

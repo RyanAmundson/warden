@@ -53,3 +53,29 @@ it("discards unsaved edits only when the same link is clicked again with no edit
   };
   expect([reload(false), reload(true), reload(false)]).toEqual([0, 0, 1]);
 });
+
+it("loads the new dashboard after an upgrade, once, and only when the page has no unsaved edits", () => {
+  const asked: string[] = [];
+  const { followUpgrade, PAGE_SCRIPT: page } = runInNewContext(`${source}; ({ followUpgrade, PAGE_SCRIPT })`, { ObjC: { import: () => {} } }) as { followUpgrade: (app: object) => void; PAGE_SCRIPT: string };
+  const web = { evaluateJavaScriptCompletionHandler: (script: string, done: unknown) => { asked.push(script); expect(done).toBeTypeOf("function"); } };
+  const poll = (app: object): number => {
+    asked.length = 0;
+    followUpgrade({ web, committed: true, shownVersion: "0.1.37", state: { kind: "up", version: "0.1.38" }, ...app });
+    return asked.length;
+  };
+  expect(poll({})).toBe(1);
+  expect(asked).toEqual(["window.wardenUpgraded()"]);
+  expect(poll({ shownVersion: "0.1.38" })).toBe(0);
+  expect(poll({ committed: false })).toBe(0);
+  expect(poll({ state: { kind: "stopped" } })).toBe(0);
+
+  let reloads = 0;
+  let clean = false;
+  const window: { wardenUpgraded?: () => void } = {};
+  runInNewContext(page, { window, location: { reload: () => { reloads += 1; } }, dispatchEvent: () => clean, Event: class {}, addEventListener: () => {} });
+  window.wardenUpgraded?.();
+  expect(reloads).toBe(0);
+  clean = true;
+  window.wardenUpgraded?.();
+  expect(reloads).toBe(1);
+});

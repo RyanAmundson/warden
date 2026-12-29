@@ -1597,6 +1597,11 @@ it("menubar install writes one self-contained launchd plist and uninstall remove
   await writeFile(join(bin, "launchctl"), `#!/bin/sh\necho "$@" >> '${calls}'\nexit 0\n`);
   expect(warden(root, env, "menubar", "uninstall").code).toBe(0);
   expect(readFileSync(calls, "utf8").trimEnd().split("\n").at(-1)).toBe(`bootout gui/${uid}/warden.menubar`);
+  const tries = join(scratch, "bootstrap-tries");
+  await writeFile(join(bin, "launchctl"), `#!/bin/sh\n[ "$1" = bootstrap ] || exit 0\necho try >> '${tries}'\n[ "$(wc -l < '${tries}')" -ge 3 ] && exit 0\necho "Bootstrap failed: 5: Input/output error" >&2\nexit 5\n`);
+  const replaced = warden(root, env, "menubar", "install", "--port", "7555");
+  expect([replaced.code, replaced.err]).toEqual([0, ""]);
+  expect(readFileSync(tries, "utf8")).toBe("try\ntry\ntry\n");
   expect(warden(root, env, "menubar", "install", "--port", "0").err).toContain("--port must be an integer from 1 to 65535");
 });
 

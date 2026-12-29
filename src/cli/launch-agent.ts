@@ -51,18 +51,33 @@ const launchctl = (...args: string[]): { status: number | null; err: string } =>
 
 const loaded = (label: string): boolean => launchctl("print", `${domain()}/${label}`).status === 0;
 
+const REPLACE_TRIES = 40;
+const REPLACE_WAIT_MS = 250;
+
+const pause = (ms: number): void => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+const bootstrap = (file: string, tries: number): { status: number | null; err: string } => {
+  const out = launchctl("bootstrap", domain(), file);
+  if (out.status === 0 || tries <= 1) return out;
+  pause(REPLACE_WAIT_MS);
+  return bootstrap(file, tries - 1);
+};
+
 export function installAgent({ label, command }: LaunchAgent, text: string, result: string): number {
   const file = plistFile(label);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
-  if (loaded(label)) {
+  const replaces = loaded(label);
+  if (replaces) {
     const out = launchctl("bootout", `${domain()}/${label}`);
     if (out.status !== 0) {
       process.stderr.write(`launchctl bootout failed: ${out.err}. Next action: run launchctl bootout ${domain()}/${label}, then ${command} install\n`);
       return 2;
     }
   }
-  const out = launchctl("bootstrap", domain(), file);
+  const out = bootstrap(file, replaces ? REPLACE_TRIES : 1);
   if (out.status !== 0) {
     process.stderr.write(`launchctl bootstrap failed: ${out.err}. Next action: run launchctl bootstrap ${domain()} ${file} and fix the error it prints\n`);
     return 2;

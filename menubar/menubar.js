@@ -31,13 +31,14 @@ const PAGE_SCRIPT = `(() => {
     clicked = target.id + " " + target.value;
     if (clicked !== refused) asked = 0;
   }, true);
+  const clean = () => dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  window.wardenUpgraded = () => { if (clean()) location.reload(); };
   addEventListener("keydown", (event) => {
     if (!event.metaKey || event.key !== "r") return;
     event.preventDefault();
     if (event.repeat) return;
     clicked = "reload";
-    const clean = dispatchEvent(new Event("beforeunload", { cancelable: true }));
-    if (clean || confirm("Reload this page? Your unsaved pack changes will be lost.")) location.reload();
+    if (clean() || confirm("Reload this page? Your unsaved pack changes will be lost.")) location.reload();
   }, true);
   window.confirm = (question) => {
     if (Date.now() - asked < 8000 && clicked === refused) { asked = 0; return true; }
@@ -99,6 +100,17 @@ function unload(app) {
   app.committed = false;
 }
 
+function commit(app) {
+  app.committed = true;
+  app.shownVersion = app.state.version;
+  show(app, app.state);
+}
+
+function followUpgrade(app) {
+  const { committed, shownVersion, state, web } = app;
+  if (state.kind === "up" && committed && shownVersion !== state.version) web.evaluateJavaScriptCompletionHandler("window.wardenUpgraded()", () => {});
+}
+
 function show(app, next) {
   app.state = next;
   const { symbol, title, label, detail } = describe(app.state);
@@ -135,7 +147,8 @@ function healthReplied(app, task, error) {
     return;
   }
   const health = Number(task.response.statusCode) === 200 ? healthOf($.NSString.alloc.initWithDataEncoding(app.body, UTF8).js) : undefined;
-  show(app, health === undefined ? { kind: "silent" } : { kind: "up", openAlerts: health.openAlerts });
+  show(app, health === undefined ? { kind: "silent" } : { kind: "up", openAlerts: health.openAlerts, version: health.version });
+  followUpgrade(app);
 }
 
 function registerDelegate(app) {
@@ -145,7 +158,7 @@ function registerDelegate(app) {
     methods: {
       "URLSession:dataTask:didReceiveData:": { types: ["void", ["id", "id", "id"]], implementation: (_, __, data) => { app.body.appendData(data); } },
       "URLSession:task:didCompleteWithError:": { types: ["void", ["id", "id", "id"]], implementation: (_, task, error) => healthReplied(app, task, error) },
-      "webView:didCommitNavigation:": { types: ["void", ["id", "id"]], implementation: () => { app.committed = true; show(app, app.state); } },
+      "webView:didCommitNavigation:": { types: ["void", ["id", "id"]], implementation: () => commit(app) },
       "webView:didFailProvisionalNavigation:withError:": { types: ["void", ["id", "id", "id"]], implementation: () => unload(app) },
       "webView:didFailNavigation:withError:": { types: ["void", ["id", "id", "id"]], implementation: () => unload(app) },
       "webViewWebContentProcessDidTerminate:": { types: ["void", ["id"]], implementation: () => unload(app) },
