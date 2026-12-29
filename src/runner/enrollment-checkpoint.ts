@@ -26,7 +26,7 @@ export interface TierState {
   commit: string;
   at: number;
   digest?: string;
-  findings?: boolean;
+  findings?: string;
   completed?: string;
   failure?: TierFailure;
 }
@@ -47,6 +47,8 @@ const isFailure = (value: unknown): value is TierFailure =>
 
 const isTierState = (value: unknown): value is TierState => {
   if (!isRecord(value) || !isCommit(value.base) || !isCommit(value.commit) || !Number.isFinite(value.at)) return false;
+  if (value.findings !== undefined && typeof value.findings !== "string") return false;
+  if (value.digest !== undefined && typeof value.digest !== "string") return false;
   return (value.completed === undefined || isCommit(value.completed)) && (value.failure === undefined || isFailure(value.failure));
 };
 
@@ -113,12 +115,16 @@ export async function failedAudit(e: EnrolledProject): Promise<string | undefine
   const { tampered, tiers, queuedAt } = checkpoint;
   if (tampered !== undefined) return tamperedPolicy(e);
   const failure = TIERS.map((tier) => tiers[tier]).find((state) => state?.failure !== undefined && state.completed !== state.commit)?.failure?.next;
-  if (failure !== undefined) return failure;
+  const alerts: string[] = [];
+  if (failure !== undefined) alerts.push(failure);
   const missing = await missingReceipt(e, checkpoint) ?? await historicalGap(e, checkpoint);
-  if (missing !== undefined) return missing;
-  if (queuedAt !== undefined && await firstValueFrom(wallTime()) - queuedAt >= OVERDUE_MS) return "Main audit overdue at " + checkpoint.head + ". Inspect the audit queue and daemon logs";
-  const failed = TIERS.find(tier => tiers[tier]?.findings);
-  return failed === undefined ? undefined : "Review " + failed + " audit findings for " + checkpoint.head;
+  if (missing !== undefined) alerts.push(missing);
+  if (queuedAt !== undefined && await firstValueFrom(wallTime()) - queuedAt >= OVERDUE_MS) alerts.push("Main audit overdue at " + checkpoint.head + ". Inspect the audit queue and daemon logs");
+  for (const tier of TIERS) {
+    const state = tiers[tier];
+    if (state?.findings !== undefined) alerts.push("Review " + tier + " audit findings for " + state.commit + " in " + state.findings);
+  }
+  return alerts.length === 0 ? undefined : alerts.join(". ");
 }
 
 const repeatedFailure = (previous: TierState | undefined, commit: string, cause: string): Pick<TierState, "failure"> => {

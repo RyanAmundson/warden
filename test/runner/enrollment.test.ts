@@ -891,3 +891,24 @@ test("keeps hooks active and audits each main commit across polls and restarts",
   unlinkSync(receiptFile(enrolled, second, "edit"));
   expect(await failedAudit(enrolled)).toContain(second);
 });
+
+test("reports a real review failure even when the next main commit is overdue", async () => {
+  const f = fixture();
+  writeFileSync(join(f.root, ".warden", "config.yaml"), config.replace("packs: []", 'packs: [{ id: review, paths: ["**/*"] }]'));
+  f.commit("enrolled");
+  const { enrolled } = await enroll(f, ["node_modules"]);
+  signEnrollment(enrolled.dir, f.key);
+  const first = f.commit("change without tests");
+  f.git("update-ref", ref, f.commit("next change"));
+  symlinkSync(join(wardenRoot, "node_modules"), join(f.root, "node_modules"));
+  expect(await auditEnrollment(enrolled, { wardenRoot, signers: f.signers })).toBe(true);
+  const checkpoint = checkpointOf(enrolled.dir);
+  checkpoint.queuedAt -= 120_000;
+  writeFileSync(join(enrolled.dir, "checkpoint.json"), JSON.stringify(checkpoint));
+  const { failedAudit } = await import("../../src/runner/enrollment-checkpoint.js");
+  const alert = await failedAudit(enrolled);
+  expect(alert).toContain(first);
+  expect(alert).toContain("overdue");
+  expect(alert).toContain("review-candidate-tests");
+  expect(alert).toContain("review-regression-witness");
+});

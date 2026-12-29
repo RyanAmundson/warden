@@ -236,7 +236,7 @@ const auditTier = async (job: TierJob, tier: AuditTier, state: TierState): Promi
   if (done) {
     checkpoint.first ??= commit;
     state.digest = archiveReceipt(e, commit, tier, receipt);
-    state.findings = receipt.result === "fail";
+    if (receipt.result === "fail") state.findings = receipt.failedRules?.join(", ") || tier;
     state.completed = commit;
     delete state.failure;
     writeAtomic(path, `${JSON.stringify(checkpoint)}\n`);
