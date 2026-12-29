@@ -118,7 +118,7 @@ const repeatedFailure = (previous: TierState | undefined, commit: string, cause:
   return failure === undefined || previous?.commit !== commit || failure.cause !== cause ? {} : { failure };
 };
 
-export interface AuditAttempt {
+interface AuditAttempt {
   checkpoint: Checkpoint;
   path: string;
   commit: string;

@@ -70,7 +70,7 @@ const reasonOf = (cause: unknown): string => {
   return (lines.find((line) => /fatal|ENOTFOUND|ETIMEDOUT/.test(line)) ?? lines[0] ?? text).slice(0, 300);
 };
 
-export interface ReleaseOptions {
+interface ReleaseOptions {
   wardenRoot: string;
   releases?: string;
   signal?: AbortSignal;
