@@ -28,6 +28,7 @@ export interface Enrollment {
   ref: string;
   data: string[];
   links: string[];
+  keepLocal?: boolean;
   initialBase?: string;
   reportAdapters?: string[];
 }
@@ -86,7 +87,7 @@ const hasInitialBase = (value: Record<string, unknown>): boolean =>
   value.initialBase === undefined || (typeof value.initialBase === "string" && COMMIT.test(value.initialBase));
 
 const isEnrollment = (value: unknown): value is Enrollment =>
-  isRecord(value) && hasIdentity(value) && hasFiles(value) && hasAdapters(value) && hasInitialBase(value);
+  isRecord(value) && (value.keepLocal === undefined || typeof value.keepLocal === "boolean") && hasIdentity(value) && hasFiles(value) && hasAdapters(value) && hasInitialBase(value);
 
 export const readEnrollment = (dir: string): Enrollment => {
   const file = join(dir, "enrollment.json");

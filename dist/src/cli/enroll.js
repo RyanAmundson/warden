@@ -8,7 +8,7 @@ import { requireOwnerKey } from "./trust.js";
 const sign = (repo, ref) => `warden enroll sign ${repo} --ref ${ref} --key <your trust key>`;
 export async function runEnrollMigrate(repo, ref, options) {
     const { data, links, wardenRoot, from, initialBase } = options;
-    const m = await migrateEnrollment(repo, { ref, from: from ?? ref, data, links, initialBase }, wardenRoot);
+    const m = await migrateEnrollment(repo, { ref, from: from ?? ref, data, links, initialBase, keepLocal: options.keepLocal }, wardenRoot);
     process.stdout.write(`Enrolled ${m.project} in ${m.dir}. Its baseline holds ${m.gaps} gaps, the same as the repository's .warden/baseline.json. Next action: review the enrollment, then run ${sign(readSnapshot(canonicalPath(repo)), ref)} in a terminal.\n`);
     return 0;
 }

@@ -676,7 +676,10 @@ warden enroll migrate /path/to/repo --ref refs/remotes/origin/main \
 `--data` takes globs in the same syntax as pack paths. `--link` names
 working-tree paths, such as `node_modules`, that the audit checkout links to
 so that the module adapter can load `plugin.ts`. `--initial-base <commit>`
-starts the first comparison at an earlier commit. Running `migrate` again
+sets the exclusive start of the first-parent history. The default is the
+parent of the ref at enrollment, or the root commit if it has no parent.
+Use `--keep-local` to keep local hooks and checkout monitoring active while
+publishing main audits. The owner signs this choice with the policy. Running `migrate` again
 replaces the enrollment and its checkpoint.
 
 The daemon audits nothing until the owner signs the enrollment. Review the
@@ -702,13 +705,16 @@ keeps it. To move a policy to the running release and its newer checks,
 compile and sign it again.
 
 Every 10 seconds the daemon reads each enrolled ref from the repository's
-local Git objects. When the ref has advanced, it audits the new commit with
+local Git objects. When the ref has advanced, it audits each first-parent commit in order with
 the edit and boundary tiers in a temporary Git checkout. That checkout has
 no remote refs. Its commits are snapshots of the audited commit and its base.
 Each snapshot drops the repository's own `.warden/` and every file the data
 globs match, then holds the enrolled `policy/` as `.warden/` and the files in
-`data/`. Only the enrolled packs run. Each tier uses its last completed
-commit as the base, or the first audited commit's parent. A failed run
+`data/`. Only the enrolled packs run. The daemon resumes unfinished tiers before
+moving on to the next commit, even after a restart. Each completed tier writes
+a separate receipt under `$WARDEN_HOME/main-audits/<id>/<commit>/<tier>.json`
+outside the rotating log. The daemon verifies the current receipts and checks
+one earlier commit per poll, cycling through the archive. A failed run
 retries after one minute, then waits twice as long after each repeat, up to a
 day. It retries at once when the ref advances, the policy is signed again, or
 Warden is upgraded. Your existing fetch process keeps
@@ -720,8 +726,10 @@ tier, once per distinct message. While an update replaces Warden's own files,
 the daemon tries again every 10 seconds, and records an error only if they are
 still missing after a minute. While a main audit cannot run, or its policy
 does not match what the owner signed, the project has an open `main-audit-error`
-alert with the next action. The alert closes when an audit completes. Automatic hooks and checkout discovery skip
-every worktree of an enrolled repository.
+alert with the next action. Missing receipts, failed verdicts, and audits or queues outstanding
+for two minutes also raise alerts. The daemon continues checking later commits
+after a completed audit reports findings. By default automatic hooks and
+checkout discovery skip enrolled repositories unless enrolled with `--keep-local`.
 
 ### Review and sign a staged enrollment
 

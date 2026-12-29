@@ -106,6 +106,7 @@ export interface Daemon {
 }
 
 interface AuditRun {
+  startedAt?: number;
   abort: AbortController;
   done: Promise<void>;
 }
@@ -115,6 +116,7 @@ export interface Runtime {
   debounce: number;
   report: (cause: unknown) => void;
   projects: Map<string, Watched>;
+  enrollments: Map<string, AuditOnlyProject>;
   auditOnly: Map<string, AuditOnlyProject>;
   excludedRepos: ReadonlySet<string>;
   indexes: Map<string, Index>;

@@ -34,6 +34,7 @@ function enrollCommands(program) {
         .option("--from <commit>", "the commit whose .warden to copy; defaults to the ref")
         .option("--data <glob...>", "repository paths a pack reads as records, such as plugins/*/contracts.lock.json", [])
         .option("--link <path...>", "repository paths linked into the audit checkout from the working tree, such as node_modules", [])
+        .option("--keep-local", "continue local enforcement and hook checks alongside published audits")
         .option("--initial-base <commit>", "the commit the first audit compares against; defaults to the first audited commit's parent")
         .action(async (repo, o) => {
         const { runEnrollMigrate } = await import("./enroll.js");
@@ -41,6 +42,7 @@ function enrollCommands(program) {
             wardenRoot: findWardenRoot(),
             data: o.data,
             links: o.link,
+            keepLocal: o.keepLocal === true,
             ...(o.from === undefined ? {} : { from: o.from }),
             ...(o.initialBase === undefined ? {} : { initialBase: o.initialBase }),
         });

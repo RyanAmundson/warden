@@ -33,7 +33,7 @@ const hasFiles = (value) => Array.isArray(value.data) && value.data.every(isData
 const hasAdapters = (value) => value.reportAdapters === undefined || (Array.isArray(value.reportAdapters) &&
     new Set(value.reportAdapters).size === value.reportAdapters.length && value.reportAdapters.every(isAdapter));
 const hasInitialBase = (value) => value.initialBase === undefined || (typeof value.initialBase === "string" && COMMIT.test(value.initialBase));
-const isEnrollment = (value) => isRecord(value) && hasIdentity(value) && hasFiles(value) && hasAdapters(value) && hasInitialBase(value);
+const isEnrollment = (value) => isRecord(value) && (value.keepLocal === undefined || typeof value.keepLocal === "boolean") && hasIdentity(value) && hasFiles(value) && hasAdapters(value) && hasInitialBase(value);
 export const readEnrollment = (dir) => {
     const file = join(dir, "enrollment.json");
     let value;

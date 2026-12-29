@@ -88,6 +88,8 @@ export async function isAuditOnlyCheckout(root) {
         return false;
     const repo = commonDir(root);
     for (const project of projects.values()) {
+        if (project.keepLocal)
+            continue;
         try {
             if (commonDir(await firstValueFrom(canonicalCheckout(project.root))) === repo)
                 return true;

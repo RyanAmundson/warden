@@ -10,6 +10,7 @@ import { commonDir } from "./changed.js";
 import { exists, gitPath, isPaused, subscribeToDirectory, updateSettings } from "./daemon-runtime.js";
 import { discover, discoverCheckouts, discoverWorktrees, discoverInBackground, drop, schedule } from "./daemon-watching.js";
 import { auditEnrollment, recordAuditFailure } from "./enrollment-audit.js";
+import { OVERDUE_MS } from "./audit-history.js";
 import { failedAudit, failedAuditAction } from "./enrollment-checkpoint.js";
 import { wardenHome } from "./evidence.js";
 const evidenceOf = (rt, files) => {
@@ -119,8 +120,12 @@ const auditFailed = (rt, enrolled, abort, cause) => {
 export const auditEnrolled = (rt) => {
     if (rt.opts.enrolledAudits === false)
         return;
-    for (const enrolled of rt.auditOnly.values()) {
-        if (rt.audits.has(enrolled.project) || isPaused(rt, enrolled.project))
+    for (const enrolled of rt.enrollments.values()) {
+        const running = rt.audits.get(enrolled.project);
+        const startedAt = snapshot(wallTime());
+        if (running?.startedAt !== undefined && startedAt - running.startedAt >= OVERDUE_MS)
+            showAudit(rt, enrolled, "Main audit overdue. Inspect daemon logs for " + enrolled.ref);
+        if (running !== undefined || isPaused(rt, enrolled.project))
             continue;
         const abort = new AbortController();
         const done = auditEnrollment(enrolled, { wardenRoot: rt.opts.wardenRoot, signal: abort.signal })
@@ -133,7 +138,7 @@ export const auditEnrolled = (rt) => {
         })
             .catch((cause) => auditFailed(rt, enrolled, abort, cause))
             .finally(() => forgotten(rt, enrolled.project, abort));
-        rt.audits.set(enrolled.project, { abort, done });
+        rt.audits.set(enrolled.project, { abort, done, startedAt });
     }
 };
 export const withEnrollmentAudit = (rt, project, action) => {

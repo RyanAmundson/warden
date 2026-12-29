@@ -177,6 +177,9 @@ const watchRoots = async (rt, roots) => {
 };
 export const discoverCheckouts = (rt) => {
     const known = new Set([...discoverRoots(rt.auditOnly), ...Object.keys(rt.state.roots), ...rt.settings.added.map(({ root }) => root)]);
+    for (const entry of rt.enrollments.values())
+        if (entry.keepLocal)
+            known.add(entry.root);
     const run = watchRoots(rt, known).finally(() => rt.rootDiscovery.delete(run));
     rt.rootDiscovery.add(run);
     return run;

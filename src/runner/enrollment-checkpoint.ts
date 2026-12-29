@@ -1,16 +1,13 @@
 import { firstValueFrom } from "rxjs";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
+import { historicalGap, missingReceipt, OVERDUE_MS, type AuditTier, TIERS } from "./audit-history.js";
 import { policyAction } from "./audit-release.js";
 import { COMMIT, type EnrolledProject, SIGNED } from "./enrollment-record.js";
 import { writeAtomic } from "./evidence.js";
 import { wallTime } from "./sources/clock.js";
 import { optionalRecordText } from "./sources/record-files.js";
 import { runningVersion } from "./sources/watch-targets.js";
-
-export const TIERS = ["edit", "boundary"] as const;
-
-export type AuditTier = (typeof TIERS)[number];
 
 const RETRY_MS = 60_000;
 
@@ -28,11 +25,15 @@ export interface TierState {
   base: string;
   commit: string;
   at: number;
+  digest?: string;
+  findings?: boolean;
   completed?: string;
   failure?: TierFailure;
 }
 
 export interface Checkpoint {
+  first?: string;
+  queuedAt?: number;
   head?: string;
   base?: string;
   tampered?: string;
@@ -59,7 +60,7 @@ const hasTiers = (checkpoint: Record<string, unknown>): boolean =>
 
 const isCheckpoint = (value: object): value is Checkpoint => {
   if (!isRecord(value)) return false;
-  return hasHead(value) && hasTiers(value);
+  return (value.first === undefined || isCommit(value.first)) && hasHead(value) && hasTiers(value) && (value.queuedAt === undefined || Number.isFinite(value.queuedAt));
 };
 
 export const readCheckpoint = async (file: string): Promise<Checkpoint> => {
@@ -108,9 +109,16 @@ export const failedAuditAction = (e: Pick<EnrolledProject, "root" | "ref">, mess
 };
 
 export async function failedAudit(e: EnrolledProject): Promise<string | undefined> {
-  const { tampered, tiers } = await readCheckpoint(join(e.dir, "checkpoint.json"));
+  const checkpoint = await readCheckpoint(join(e.dir, "checkpoint.json"));
+  const { tampered, tiers, queuedAt } = checkpoint;
   if (tampered !== undefined) return tamperedPolicy(e);
-  return TIERS.map((tier) => tiers[tier]).find((state) => state?.failure !== undefined && state.completed !== state.commit)?.failure?.next;
+  const failure = TIERS.map((tier) => tiers[tier]).find((state) => state?.failure !== undefined && state.completed !== state.commit)?.failure?.next;
+  if (failure !== undefined) return failure;
+  const missing = await missingReceipt(e, checkpoint) ?? await historicalGap(e, checkpoint);
+  if (missing !== undefined) return missing;
+  if (queuedAt !== undefined && await firstValueFrom(wallTime()) - queuedAt >= OVERDUE_MS) return "Main audit overdue at " + checkpoint.head + ". Inspect the audit queue and daemon logs";
+  const failed = TIERS.find(tier => tiers[tier]?.findings);
+  return failed === undefined ? undefined : "Review " + failed + " audit findings for " + checkpoint.head;
 }
 
 const repeatedFailure = (previous: TierState | undefined, commit: string, cause: string): Pick<TierState, "failure"> => {

@@ -344,7 +344,7 @@ test("audits the enrolled ref in a temporary checkout that holds only the enroll
   writeFileSync(join(enrolled.dir, "policy", "config.yaml"), `${config}# enrolled\n`);
   writeFileSync(join(enrolled.dir, "data", "plugin", "contracts.lock.json"), '{"from":"warden home"}');
   signEnrollment(enrolled.dir, f.key);
-  const base = f.commit("base");
+  const base = f.git("rev-parse", "HEAD");
   writeFileSync(join(f.root, ".warden", "config.yaml"), "project: repo-policy\n");
   writeFileSync(join(f.root, "plugin", "contracts.lock.json"), '{"from":"repo edit"}');
   const first = f.commit("published");
@@ -579,7 +579,7 @@ test("makes an executable failure visible for both tiers and keeps missed change
   f.commit("enrolled");
   const { enrolled } = await enroll(f);
   signEnrollment(enrolled.dir, f.key);
-  const base = f.commit("base");
+  const base = f.git("rev-parse", "HEAD");
   const missed = f.commit("missed boundary");
   f.git("update-ref", ref, missed);
   const opts = { wardenRoot, executable: fakeAudit(scratch), signers: f.signers, once: true };
@@ -596,9 +596,11 @@ test("makes an executable failure visible for both tiers and keeps missed change
   const latest = f.commit("latest");
   f.git("update-ref", ref, latest);
   expect(await auditEnrollment(enrolled, opts)).toBe(true);
+  expect(await auditEnrollment(enrolled, opts)).toBe(true);
   expect(receipts().slice(2)).toMatchObject([
+    { tier: "boundary", exit: 0, base, commit: missed },
     { tier: "edit", exit: 0, base: missed, commit: latest },
-    { tier: "boundary", exit: 0, base, commit: latest },
+    { tier: "boundary", exit: 0, base: missed, commit: latest },
   ]);
 });
 
@@ -845,4 +847,47 @@ test("accepts only registered project adapters using the versioned report format
   expect(() => publish("project-check")).toThrow("does not match the checked snapshot");
   writeFileSync(report, JSON.stringify({ ...output, files: [] }));
   expect(() => publish("project-check")).toThrow("version 1 Warden report");
+});
+
+test("keeps hooks active and audits each main commit across polls and restarts", async () => {
+  const f = fixture();
+  const base = f.commit("base");
+  f.git("update-ref", ref, base);
+  const migrated = await migrateEnrollment(f.root, { ref, from: ref, links: [], data: [], initialBase: base, keepLocal: true }, wardenRoot);
+  signEnrollment(migrated.dir, f.key);
+  const enrolled = readEnrollments().get("sample");
+  if (!enrolled) throw new Error("Missing enrollment");
+  const { isAuditOnlyCheckout } = await import("../../src/runner/daemon-state.js");
+  expect(await isAuditOnlyCheckout(f.root)).toBe(false);
+  const first = f.commit("first");
+  const second = f.commit("second");
+  f.git("update-ref", ref, second);
+  const options = { wardenRoot, signers: f.signers };
+  await auditEnrollment(enrolled, options);
+  const { failedAudit } = await import("../../src/runner/enrollment-checkpoint.js");
+  const checkpoint = checkpointOf(enrolled.dir);
+  expect(checkpoint.queuedAt).toBeGreaterThan(0);
+  checkpoint.queuedAt -= 120_000;
+  writeFileSync(join(enrolled.dir, "checkpoint.json"), JSON.stringify(checkpoint));
+  expect(await failedAudit(enrolled)).toContain("overdue");
+  await auditEnrollment(enrolled, options);
+  expect(await failedAudit(enrolled)).toBeUndefined();
+  await auditEnrollment(enrolled, options);
+  const rows = receipts().filter(r => r.trigger === "main audit");
+  expect(rows.map(r => [r.commit, r.base, r.tier])).toEqual([
+    [first, base, "edit"], [first, base, "boundary"], [second, first, "edit"], [second, first, "boundary"],
+  ]);
+  const { receiptFile } = await import("../../src/runner/audit-history.js");
+  for (const row of rows) {
+    const file = receiptFile(enrolled, String(row.commit), row.tier === "edit" ? "edit" : "boundary");
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ run: row.run, ref, commit: row.commit });
+  }
+  const archive = receiptFile(enrolled, first, "boundary");
+  const original = readFileSync(archive);
+  unlinkSync(archive);
+  expect(await failedAudit(enrolled)).toContain(first);
+  writeFileSync(archive, original);
+  expect(await failedAudit(enrolled)).toBeUndefined();
+  unlinkSync(receiptFile(enrolled, second, "edit"));
+  expect(await failedAudit(enrolled)).toContain(second);
 });

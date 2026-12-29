@@ -1,6 +1,6 @@
 import { directoryCopy } from "../io/copy.js";
 import { mkdirSync, rmSync, writeFileSync } from "../io/sinks/files.js";
-import { canonicalPath } from "../io/sources/paths.js";
+import { canonicalPath, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { fileText } from "../io/sources/file-contents.js";
 import { firstValueFrom } from "rxjs";
@@ -22,6 +22,7 @@ export async function compileEnrollment(dir: string, wardenRoot: string): Promis
     if (outside.length > 0) throw new Error(`warden compile wrote ${outside.join(", ")} outside .warden, which an enrollment cannot hold. Next action: disable the packs that generate those files in ${join(dir, POLICY, "config.yaml")}, then run warden enroll compile again`);
     rmSync(join(dir, POLICY), { recursive: true, force: true });
     readSnapshot(directoryCopy(join(checkout, ".warden"), join(dir, POLICY)));
+    if (!readSnapshot(pathExists(join(dir, BASELINE)))) writeFileSync(join(dir, BASELINE), "{}\n");
     return { gaps: baselineGaps(readSnapshot(fileText(join(dir, BASELINE), "utf8")), join(dir, BASELINE)) };
   });
 }
@@ -46,15 +47,17 @@ interface MigrationJob {
   data: string[];
   links: string[];
   initialBase?: string | undefined;
+  keepLocal?: boolean | undefined;
 }
 
-type MigrationOptions = Pick<MigrationJob, "ref" | "data" | "links" | "initialBase"> & { from: string };
+type MigrationOptions = Pick<MigrationJob, "ref" | "data" | "links" | "initialBase" | "keepLocal"> & { from: string };
 
-export async function migrateEnrollment(repo: string, { ref, from, data, links, initialBase }: MigrationOptions, wardenRoot: string): Promise<Migration> {
+export async function migrateEnrollment(repo: string, { ref, from, data, links, initialBase, keepLocal }: MigrationOptions, wardenRoot: string): Promise<Migration> {
   const root = readSnapshot(canonicalPath(repo));
   if (await git(root, ["rev-parse", "--show-toplevel"]) !== root) throw new Error(`${repo} is not the top of a Git checkout. Next action: pass the repository's root folder`);
   const commit = await commitAt(root, from);
-  await commitAt(root, ref);
+  const tip = await commitAt(root, ref);
+  initialBase ??= (await git(root, ["rev-list", "--parents", "-1", tip])).split(" ")[1] ?? tip;
   const show = (path: string): Promise<Buffer> => firstValueFrom(enrolledBlob(root, `${commit}:${path}`, gitEnv()));
   const listed = (await git(root, ["ls-tree", "-r", "-z", "--name-only", commit])).split("\0").filter((file) => file !== "");
   const policy = listed.filter((file) => file.startsWith(".warden/"));
@@ -64,15 +67,15 @@ export async function migrateEnrollment(repo: string, { ref, from, data, links, 
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   try {
-    return await writeMigration({ dir, root, ref, commit, project: config.project, show, listed, policy, wardenRoot, data, links, ...(initialBase === undefined ? {} : { initialBase }) });
+    return await writeMigration({ dir, root, ref, commit, project: config.project, show, listed, policy, wardenRoot, data, links, ...(keepLocal ? { keepLocal } : {}), ...(initialBase === undefined ? {} : { initialBase }) });
   } catch (cause) {
     rmSync(dir, { recursive: true, force: true });
     throw cause;
   }
 }
 
-async function writeMigration({ dir, root, ref, commit, project, show, listed, policy, wardenRoot, data, links, initialBase }: MigrationJob): Promise<Migration> {
-  const enrollment: Enrollment = { project, root, ref, data, links, ...(initialBase === undefined ? {} : { initialBase }) };
+async function writeMigration({ dir, root, ref, commit, project, show, listed, policy, wardenRoot, data, links, initialBase, keepLocal }: MigrationJob): Promise<Migration> {
+  const enrollment: Enrollment = { project, root, ref, data, links, ...(keepLocal ? { keepLocal } : {}), ...(initialBase === undefined ? {} : { initialBase }) };
   writeFileSync(join(dir, "enrollment.json"), `${JSON.stringify(enrollment, null, 2)}\n`);
   const copy = async (path: string, to: string): Promise<void> => {
     mkdirSync(join(to, ".."), { recursive: true });

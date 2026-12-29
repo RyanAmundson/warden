@@ -31,16 +31,18 @@ const forgetExcluded = (rt: Runtime): boolean => {
 };
 
 const runtimeOf = async (opts: DaemonOptions): Promise<Runtime> => {
-  const auditOnly = await readAuditOnly();
-  for (const project of auditOnly.values()) project.root = await firstValueFrom(canonicalCheckout(project.root));
-  const auditRepos = new Map([...auditOnly.values()].map(({ project, root }) => [project, commonDir(root)]));
+  const enrollments = await readAuditOnly();
+  const auditOnly = new Map([...enrollments].filter(([, entry]) => !entry.keepLocal));
+  for (const project of enrollments.values()) project.root = await firstValueFrom(canonicalCheckout(project.root));
+  const auditRepos = new Map([...enrollments.values()].map(({ project, root }) => [project, commonDir(root)]));
   const rt: Runtime = {
     opts,
     debounce: opts.debounceMs ?? 200,
     report: (cause: unknown): void => (opts.onError ?? stderr)(cause instanceof Error ? cause : new Error(String(cause))),
     projects: new Map<string, Watched>(),
+    enrollments,
     auditOnly,
-    excludedRepos: new Set(auditRepos.values()),
+    excludedRepos: new Set([...auditOnly.values()].map(entry => commonDir(entry.root))),
     indexes: new Map<string, Index>(),
     state: await readState(),
     settings: readWatchSettings(),

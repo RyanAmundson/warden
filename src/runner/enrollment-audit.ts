@@ -5,11 +5,12 @@ import { firstValueFrom } from "rxjs";
 import { randomUUID } from "node:crypto";
 import { join, relative } from "node:path";
 import { canonicalJson } from "../compiler/lock.js";
+import { archiveReceipt, type AuditTier, nextCommit, TIERS } from "./audit-history.js";
 import { auditProgram } from "./audit-release.js";
 import { type Evidence, RUN_TOTAL, appendEvidence, withInputEvidence, writeAtomic } from "./evidence.js";
 import { type Checkout, commitAt, enrolledCheckout, checkoutGit as git, withScratch } from "./enrollment-checkout.js";
 import { DATA, POLICY, type EnrollmentTamper, type EnrolledProject, enrollmentTampering, readEnrollment } from "./enrollment-record.js";
-import { type AuditTier, type Checkpoint, TIERS, type TierState, failTier, failureCause, pendingTiers, readCheckpoint, startTier, tamperedPolicy } from "./enrollment-checkpoint.js";
+import { type Checkpoint, type TierState, failTier, failureCause, pendingTiers, readCheckpoint, startTier, tamperedPolicy } from "./enrollment-checkpoint.js";
 import { TRUST_SIGNERS } from "./trust.js";
 import { auditExecution } from "./sources/audit-execution.js";
 import { enabledAuditPacks } from "./sources/enrollment-policy.js";
@@ -233,6 +234,9 @@ const auditTier = async (job: TierJob, tier: AuditTier, state: TierState): Promi
   appendEvidence(e.project, receipt);
   const done = receipt.exit === 0 && (receipt.outcome === "ran" || receipt.outcome === "empty");
   if (done) {
+    checkpoint.first ??= commit;
+    state.digest = archiveReceipt(e, commit, tier, receipt);
+    state.findings = receipt.result === "fail";
     state.completed = commit;
     delete state.failure;
     writeAtomic(path, `${JSON.stringify(checkpoint)}\n`);
@@ -266,12 +270,17 @@ const auditTiers = async (job: TierPlan, pending: AuditTier[], opts: AuditOption
 export async function auditEnrollment(enrolled: EnrolledProject, opts: AuditOptions): Promise<boolean> {
   const { signal, once = false } = opts;
   const e: EnrolledProject = { ...readEnrollment(enrolled.dir), dir: enrolled.dir };
-  const commit = await commitAt(e.root, e.ref, signal);
+  const tip = await commitAt(e.root, e.ref, signal);
   const path = join(e.dir, "checkpoint.json");
   const checkpoint = await readCheckpoint(path);
-  const audit: Audit = { e, commit, path, checkpoint, signal };
-  await assertDescended(audit);
-  const cause = await failureCause(e, opts.wardenRoot);
+  const history = { e, commit: tip, path, checkpoint, signal };
+  await assertDescended(history);
+  const commit = await nextCommit(history);
+  if (commit === undefined) return true;
+  const audit: Audit = { ...history, commit };
+  if (commit !== tip) checkpoint.queuedAt ??= await firstValueFrom(wallTime());
+  else delete checkpoint.queuedAt;
+  const cause = canonicalJson([tip, await failureCause(e, opts.wardenRoot)]);
   const pending = pendingTiers(checkpoint, { commit, cause, once, now: await firstValueFrom(wallTime()) });
   if (pending.length === 0) return true;
   const base = await auditBase(e, commit, checkpoint, signal);

@@ -14,11 +14,12 @@ interface MigrationOptions {
   links: string[];
   from?: string;
   initialBase?: string;
+  keepLocal?: boolean;
 }
 
 export async function runEnrollMigrate(repo: string, ref: string, options: MigrationOptions): Promise<number> {
   const { data, links, wardenRoot, from, initialBase } = options;
-  const m = await migrateEnrollment(repo, { ref, from: from ?? ref, data, links, initialBase }, wardenRoot);
+  const m = await migrateEnrollment(repo, { ref, from: from ?? ref, data, links, initialBase, keepLocal: options.keepLocal }, wardenRoot);
   process.stdout.write(`Enrolled ${m.project} in ${m.dir}. Its baseline holds ${m.gaps} gaps, the same as the repository's .warden/baseline.json. Next action: review the enrollment, then run ${sign(readSnapshot(canonicalPath(repo)), ref)} in a terminal.\n`);
   return 0;
 }
