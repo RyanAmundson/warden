@@ -68,7 +68,7 @@
     "packs/proofs/dist/io.js": "7bee310b1cb600acb5bb373db345f5401d18e02813aeb39bdf116d8b21c0b596",
     "packs/proofs/pack.yaml": "5d81789740f8ce81132c7bfe592e77124421bcc778a2f721ceeb4c5bac4166ed",
     "packs/resource-discipline/README.md": "ad12466240758f1096ca10b7bce95b086afcb0ad160f93ad3d09af91b131f667",
-    "packs/resource-discipline/pack.yaml": "7404acf33fb4b7d9654ff37fa4483e1f29967844fc7e86667c961370e30c0c15",
+    "packs/resource-discipline/pack.yaml": "775493c544debd80f8dc3eaff657966502446780b44a9673bd8c37c009c61ed6",
     "packs/review/README.md": "262f0a3c360c5fd312361b6e1a47659ac648a9ee87136c0cdfbc82849556ebbe",
     "packs/review/case-worker.js": "e82017b696c2a20526a82fbeb6b6cc527180e0be8e3a78c2b1e8c8b7e332fb83",
     "packs/review/cases.js": "cb6cafc4283ea9742a44afb84a2d0c340126d3287f617219d781852188ef3392",
@@ -106,14 +106,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "febe1fa97ef3a827c7e1b3c0ce333aafde333fd9778f5052544f902688fe30f9",
-    ".warden/generated/fs.rules.json": "19bdca5ae0357344083035704e2965e85acd3262b67adcd3577f95724cfd9804",
-    ".warden/generated/graph.rules.json": "cb0205fb248ecdd2412a2729e999c428ea7d00c0978f018c23bbbce72ad06fd0",
-    ".warden/generated/hooks/glossary.json": "3605721c870febe594225e027675aefb83e04f4bf2058343010183bb6239f545",
-    ".warden/generated/hooks/pre-commit": "62db7dd489e8feda9dde88d3d6554b48fd1fba081ec586e83f128ec478a18838",
-    ".warden/generated/skills/change-review/SKILL.md": "fdf98d13f3c1f6ad3f81a1d0b2640f05d2765a21f73e2c9f838b3edd4d87b286",
-    ".warden/generated/skills/change-video/SKILL.md": "f9d48cce0803cec0ae754f25510ad8ce39e0888259f12649c4e7de470c3a9bf7",
-    ".warden/generated/tsconfig.json": "bb7d16fd3410a37ede8180c12bcbc3d92e223c7dc7c81b69fc2fa67cf2fb30fc"
+    ".warden/generated/eslint.rules.json": "b0ffee422d79a19a22ed61abd3f1e9eadb5ae76b057aa99cdfd06cc43ee416c2",
+    ".warden/generated/fs.rules.json": "c56d27a969de9d284e72b49c8dc219ab170c094d879bfb4fccc50443db381727",
+    ".warden/generated/graph.rules.json": "3af02b39ce7d32d5ef1c33fa7a93968100f990d1557baeb6c5cd7fcd3b3d97a5",
+    ".warden/generated/hooks/glossary.json": "37526eb7ad77337987cf26e12f16a1c201100e925ef3b58788fee1b56042e373",
+    ".warden/generated/hooks/pre-commit": "8a86ac018f3a010062dced8db773bbcd0acd4b885538dc2a41764455b46a54bc",
+    ".warden/generated/skills/change-review/SKILL.md": "8c58b7698cb63aef4000e64105d2ada61a1a90c1f9cf24d01182b2ce6f2a8eec",
+    ".warden/generated/skills/change-video/SKILL.md": "f3b7094c8bec4fb4553b2fb327c47a9a0519900010d5cdaa858c9682c839d594",
+    ".warden/generated/tsconfig.json": "885feaba7981336e49b9b98d7db2f8db20c949df056378dfddd0451bbffa1ccc"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -1827,7 +1827,8 @@
           "--spec",
           "-g",
           "--grep",
-          "-k"
+          "-k",
+          "--dry-run"
         ],
         "configFlags": [
           "-c",

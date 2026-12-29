@@ -200,6 +200,7 @@ describe("the daemon serves the web UI", () => {
     const rule = (id: string) => ruleCatalog.rules.find((entry) => entry.id === id) as Rule;
     expect(ruleLocations(rule("warden-no-comments"))).toBe("Agent edit hooks, Git pre-commit hook, Published branch audit");
     expect(ruleLocations(rule("review-candidate-tests"))).toBe("Published branch audit");
+    expect(ruleLocations(rule("resource-full-test-suite"))).toBe("Agent command hooks in selected projects");
     expect(ruleLocations(rule("typescript-strict-null"))).toBe("Git pre-commit hook");
     const activationPacks = ruleCatalog.rules
       .filter((entry) => "activationCheck" in entry && entry.activationCheck === true)

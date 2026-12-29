@@ -68,6 +68,7 @@ describe("the full test suite rule", () => {
     "P=(npx playwright test --project=storybook)\n$P e2e/a.spec.ts",
     "npx playwright test --grep Login",
     "npx playwright test --list",
+    "npm test -- --dry-run",
     "npx vitest --version",
     "FULL_SUITE=1 npx vitest run",
     "env FULL_SUITE=1 npm test",

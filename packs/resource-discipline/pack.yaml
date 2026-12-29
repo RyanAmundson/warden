@@ -23,7 +23,7 @@ practices:
         options:
           runners: [vitest, jest, playwright test, cypress run, pytest, cargo test, flutter test, dart test]
           scripts: "^(test|tests|e2e)(:(all|ci|coverage|e2e|integration|run|unit))?$"
-          focusFlags: ["--changed", "--related", "--findRelatedTests", "--onlyChanged", "-o", "--last-failed", "--lf", "--spec", "-g", "--grep", "-k"]
+          focusFlags: ["--changed", "--related", "--findRelatedTests", "--onlyChanged", "-o", "--last-failed", "--lf", "--spec", "-g", "--grep", "-k", "--dry-run"]
           configFlags: ["-c", "--config"]
           valueFlags: ["--project", "-t", "--testNamePattern", "-m", "--reporter", "--outputFile", "--output", "--pool", "--environment", "--mode", "--browser", "-n", "--tb", "--trace"]
           subcommands: [run, watch, dev, related, bench]

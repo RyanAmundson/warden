@@ -24,6 +24,7 @@ const Topic = ({ title, id, children }) => h("section", { "aria-labelledby": id 
 
 const TIMING = [
   ["Edit", "Trusted Claude Code edit hooks and the Codex patch hook run ", c("edit"), " rules. For example, ESLint can flag comments, inline suppressions, and skipped tests in matching source files."],
+  ["Agent command", "In projects selected with ", c('"commands": "report"'), " in ", c("resource-discipline.json"), ", the Claude Code and Codex command hooks run ", c("command"), " rules before an agent's shell command. They report to the agent, and the command always runs."],
   ["Commit", "The Git pre-commit hook runs ", c("commit"), " rules for the proposed commit. For example, the TypeScript Compiler reports type diagnostics."],
   ["Boundary", "Run ", c("warden audit --tier boundary"), " to evaluate ", c("boundary"), " rules. Packs can run tests, validate project structure, check a model, or request a judgment. For a signed enrollment, ", c("warden candidate"), " evaluates one boundary rule against exact base and candidate commits."],
   ["Published branch", "When an enrolled ref such as ", c("origin/main"), " advances locally, the daemon runs ", c("edit"), " and ", c("boundary"), " rules from the signed policy in a temporary checkout. Each receipt identifies the ref, commit, base, and enabled packs."],

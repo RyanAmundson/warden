@@ -5,7 +5,7 @@ import { navigate, pathFor } from "../store/route.js";
 import { Empty, Held, Link, PageHead, Section } from "./common.js";
 import { num, plural, titleCase } from "../../dashboard-format.js";
 
-const TIERS = { edit: "Edit", commit: "Commit", boundary: "Boundary" };
+const TIERS = { edit: "Edit", commit: "Commit", boundary: "Boundary", command: "Agent command" };
 
 const ACTIVITIES = {
   check: { label: "Rule", adapterType: "adapter" },
@@ -148,7 +148,7 @@ export const ruleLocations = (rule) => {
   if (!runs.length) return "No executable check";
   const edit = runs.includes("edit");
   return [
-    ...(edit ? ["Agent edit hooks"] : []),
+    ...(runs.includes("command") ? ["Agent command hooks in selected projects"] : []), ...(edit ? ["Agent edit hooks"] : []),
     ...(runs.includes("commit") ? ["Git pre-commit hook"] : []),
     ...(edit || runs.includes("boundary") ? ["Published branch audit"] : []),
   ].join(", ");
@@ -157,7 +157,7 @@ export const ruleLocations = (rule) => {
 const ruleOtherEntryPoints = (rule) => {
   const runs = ruleCheckRuns(rule);
   if (!runs.length) return "";
-  return ["Manual CLI check", ...(runs.includes("boundary") ? ["Signed candidate check"] : []), ...(rule.activationCheck ? ["Pack activation in Project Checks"] : [])].join(", ");
+  return [...(runs.some((tier) => tier !== "command") ? ["Manual CLI check"] : []), ...(runs.includes("boundary") ? ["Signed candidate check"] : []), ...(rule.activationCheck ? ["Pack activation in Project Checks"] : [])].join(", ");
 };
 
 const ruleScope = (rule) => (rule.scope === "project" ? "Project" : "Matching files");
