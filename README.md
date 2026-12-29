@@ -462,6 +462,8 @@ Run `warden packs verify` to exercise each enabled rule on its passing and faili
 
 Run `warden audit-packs --base <ref>` to check all enabled packs in one Warden process. Each pack keeps its configured paths and rule budgets. Edit and boundary rules scan the pack snapshot. Commit-only rules check the comparison with the base. Warden prints each scope with its findings and records the rule timings.
 
+On a clean checkout with review enabled, if the configured base branch resolves to the exact commit under review, `warden audit-packs`, boundary review checks and `warden review verify` compare that commit with its first parent. A distinct upstream commit stays the base. For a series, specify the commit before the first change. The gate requires a passing candidate and a regression witness for the same two distinct commits. It never searches backward for a change with a passing test.
+
 ## Check plugin compliance
 
 The `plugin-compliance` pack checks plugins built on the plugin SDK's

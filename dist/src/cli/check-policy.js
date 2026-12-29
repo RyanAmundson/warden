@@ -103,11 +103,22 @@ const removedRun = (a, requested) => {
     closeStep(live, "fail");
     return finish(a, { project, outcome: "tampered", files: [], judged: { set: removed.set, notes } }, report({ failures: [], set: removed.set, opts, notes, audit: false, advisory }));
 };
+const comparisonPurpose = ({ live, opts }, set) => {
+    if (!set.packs.some((pack) => pack.id === "review"))
+        return "change";
+    if (opts.onAuditOutcomes)
+        return "review";
+    if (live.tier !== "boundary" || opts.hook)
+        return "change";
+    if (opts.snapshotPack && opts.snapshotPack !== "review")
+        return "change";
+    return opts.rule === undefined || opts.rule.startsWith("review-") ? "review" : "change";
+};
 const compared = (a, requested, set) => {
     const { live, root, opts } = a;
     const started = readSnapshot(monotonicTime());
     try {
-        const comparison = verifyCheckBase(root, requested ?? (opts.hook === "claude" ? hookBase(root) : undefined), set.config.base);
+        const comparison = verifyCheckBase(root, requested ?? (opts.hook === "claude" ? hookBase(root) : undefined), set.config.base, comparisonPurpose(a, set));
         live.base = { base: comparison.name, mergeBase: mergeBase(root, comparison) };
         return { comparison, mergeBase: live.base.mergeBase };
     }

@@ -518,3 +518,12 @@ it.each(["change", "base"])("removes scratch abandoned during %s tests", async (
   expect(worktrees()).toEqual([`worktree ${root}`]);
   expect(existsSync(scratch!)).toBe(false);
 });
+
+it("verifies clean main against its first parent and refuses a following untested commit", async () => {
+  const base = await exhaustiveFixture();
+  const report = verifyCommit("main");
+  expect(report).toMatchObject({ outcome: "passed", base, head: git("rev-parse", "HEAD").trim() });
+  put("other.mjs", "export const other = true;\n");
+  const missing = verifyCommit("main");
+  expect(missing).toMatchObject({ outcome: "failed", base: report.head, detail: "no changed test files" });
+}, 60000);

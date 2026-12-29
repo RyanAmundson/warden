@@ -3,7 +3,7 @@ import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join } from "node:path";
 import { LOCK_PATH, readLock } from "../compiler/lock.js";
 import { RecordError } from "../records/load.js";
-import { checkBaseAction, containsHead, verifyBase } from "../runner/changed.js";
+import { checkBaseAction, cleanHead, commitOf, containsHead, verifyBase } from "../runner/changed.js";
 import { recordedBases } from "../runner/tamper.js";
 
 const requireBase = (base: string | undefined, configured: string): string => {
@@ -26,8 +26,11 @@ const refuseOwnBranch = (root: string, comparison: ReturnType<typeof verifyBase>
   throw new RecordError("", "/base", `--base ${base} already contains this work, so the merge-base lock would compare with itself; ${next}`);
 };
 
-export function verifyCheckBase(root: string, requested: string | undefined, configured: string): ReturnType<typeof verifyBase> {
+export function verifyCheckBase(root: string, requested: string | undefined, configured: string, purpose: "change" | "review" = "change"): ReturnType<typeof verifyBase> {
   const comparison = verifyBase(root, requireBase(requested, configured), checkBaseAction);
   refuseOwnBranch(root, comparison);
-  return comparison;
+  if (purpose !== "review" || comparison.name !== configured || cleanHead(root) !== comparison.commit) return comparison;
+  const parent = commitOf(root, comparison.commit + "^1");
+  if (!parent) throw new RecordError("", "/base", "the review candidate has no first parent. Next action: supply an earlier reachable base or fetch the missing history before reviewing");
+  return { name: comparison.commit + "^1", commit: parent };
 }

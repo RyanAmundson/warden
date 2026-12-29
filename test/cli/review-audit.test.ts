@@ -81,6 +81,8 @@ async function checkReviewerReplies({ runner, calls, run }: Fixture, head: strin
   const gates = { "review-regression-witness": checked, "review-candidate-tests": checked };
   expect(gatesCheckedComparison(gates, head, base)).toBe(true);
   expect(gatesCheckedComparison(gates, base, base)).toBe(false);
+  const self = { ...checked, comparison: { head, base: head, committed: true } };
+  expect(gatesCheckedComparison({ "review-regression-witness": self, "review-candidate-tests": self }, head, head)).toBe(false);
   expect(gatesCheckedComparison({ ...gates, "review-candidate-tests": { ...checked, comparison: { head, base, committed: false } } }, head, base)).toBe(false);
   expect(prompt).toContain("Users need two results.");
   expect(prompt).toContain("Provide one résultat");
@@ -222,3 +224,24 @@ it("runs the independent reviewer after the test gate and records findings, erro
     rmSync(fixture.scratch, { recursive: true, force: true });
   }
 }, 120000);
+
+it("audits clean main from its parent and retains a distinct upstream comparison", () => {
+  const fixture = projectFixture();
+  const { git, root, run } = fixture;
+  const audit = () => run("audit-packs", "--base", "main");
+  try {
+    initializeProject(fixture);
+    const base = git("rev-parse", "HEAD");
+    commitCandidate(fixture);
+    expect(audit()).toContain("Warden audit reported 0 findings");
+    writeFileSync(join(root, "other.mjs"), "export const other = true;\n");
+    expect(audit()).toContain("no changed test files");
+    git("add", ".");
+    git("commit", "-qm", "Change without a test");
+    expect(audit()).toContain("no changed test files");
+    git("update-ref", "refs/remotes/origin/main", base);
+    expect(audit()).toContain("Warden audit reported 0 findings");
+  } finally {
+    rmSync(fixture.scratch, { recursive: true, force: true });
+  }
+}, 60000);

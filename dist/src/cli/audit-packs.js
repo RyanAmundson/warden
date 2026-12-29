@@ -22,6 +22,8 @@ function packScopes(pack) {
     return scopes.concat(pack.practices.flatMap(commitScopes));
 }
 export function gatesCheckedComparison(outcomes, head, base) {
+    if (head === base)
+        return false;
     return ["review-candidate-tests", "review-regression-witness"].every(id => {
         const rule = outcomes[id];
         return rule?.status === "pass" && rule.comparison?.committed && rule.comparison.head === head && rule.comparison.base === base;
@@ -69,7 +71,7 @@ export async function auditPacks(root, wardenRoot, base) {
                         if (pack.id !== capability?.pack || scope.tier !== "boundary")
                             return;
                         const passed = gatesCheckedComparison(outcomes, head, mergeBase);
-                        gate = { base: mergeBase, head, checks, ready: sameHead && complete && (passed || head === mergeBase) };
+                        gate = { base: mergeBase, head, checks, ready: sameHead && complete && passed };
                     } });
                 verdict = Math.max(verdict, result);
             }

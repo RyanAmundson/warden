@@ -26,7 +26,7 @@ export async function runReviewVerify(root, wardenRoot, requestedBase) {
         if (head === undefined)
             throw new Error("the candidate has no commit");
         const set = await loadRecords(root, wardenRoot);
-        const comparison = verifyCheckBase(root, requestedBase, set.config.base);
+        const comparison = verifyCheckBase(root, requestedBase, set.config.base, "review");
         base = comparison.commit;
         const pack = set.packs.find((p) => p.id === "review" && p.file === join(wardenRoot, "packs/review/pack.yaml"));
         const rule = pack?.practices.flatMap((practice) => practice.guardrails).find((g) => g.id === "review-candidate-tests");
