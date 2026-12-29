@@ -1,29 +1,47 @@
 import { computed, signal } from "@angular/core";
-import { afterDelay } from "../../../src/runner/sources/clock.ts";
+import { takeWhile } from "rxjs";
+import { frameSeconds } from "../../../src/io/sources/animation-frames.ts";
 import { lost } from "./live.js";
 import { resource } from "./resources.js";
+import { DOCKED, DOCKS, ENDS, LANDS, SETTLES, sceneAt } from "./scene.js";
+import { jangle, settle } from "./sway.js";
 
 const SEEN = "warden-splash";
-const LONGEST = 3400;
+const LONGEST_FRAME = 0.05;
 
-const held = signal("done");
-const rested = signal(false);
+const playing = signal(false);
+const seconds = signal(0);
+const hurried = signal(false);
 
-const answered = computed(() => {
+const answered = () => {
   const { data, error } = resource("/api/projects?view=cards")();
   return data !== undefined || error !== undefined || lost();
-});
+};
 
-export const splash = computed(() => (held() === "playing" && answered() && rested() ? "opening" : held()));
+export const splash = computed(() => playing());
 
-export const rest = () => rested.set(true);
+export const scene = computed(() => (playing() ? sceneAt(seconds()) : DOCKED));
 
-export const finish = () => held.set("done");
+const swing = (before, now) => {
+  if (before < LANDS && now >= LANDS) jangle();
+  if (before < SETTLES && now >= SETTLES) settle();
+};
+
+const play = (passed) => {
+  if (!answered()) return;
+  const before = seconds();
+  const next = before + Math.min(passed, LONGEST_FRAME);
+  const now = hurried() ? Math.max(next, DOCKS) : next;
+  seconds.set(now);
+  swing(before, now);
+  if (now >= ENDS) playing.set(false);
+};
+
+export const skip = () => hurried.set(true);
 
 export const startSplash = ({ page, seen, still }) => {
-  if (page !== "overview" || seen.getItem(SEEN) !== null) return;
+  if (still || page !== "overview" || seen.getItem(SEEN) !== null) return;
   seen.setItem(SEEN, "shown");
-  held.set("playing");
-  if (still) rest();
-  else afterDelay(LONGEST).subscribe(rest);
+  playing.set(true);
+  frameSeconds().pipe(takeWhile(() => playing())).subscribe(play);
 };

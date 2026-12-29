@@ -3,10 +3,11 @@ import { useResource } from "../bridges/use-resource.js";
 import { useSignal } from "../bridges/use-signal.js";
 import { currentTime } from "../store/live.js";
 import { needsYou, ringOrder } from "../store/ring-order.js";
+import { scene, splash } from "../store/splash.js";
 import { brush, sway } from "../store/sway.js";
 import { Link } from "./common.js";
 import { Key, TEETH, capColor } from "./key.js";
-import { LoopBehind, LoopThrough, hangingPoints } from "./loop.js";
+import { LoopBehind, LoopThrough, Peg, hangingPoints, loopShape } from "./loop.js";
 import { outcome, outcomeWord } from "../../run-outcome.js";
 import { plural, short, shortDay } from "../../dashboard-format.js";
 
@@ -66,27 +67,35 @@ const brushed = (project) => (event) => {
 
 const radians = (angle) => `${angle.toFixed(4)}rad`;
 
-const Hanger = ({ project, at, children }) => {
+const Hanger = ({ project, order, count, children }) => {
   const { loop, keys } = useSignal(sway);
+  const { docked } = useSignal(scene);
   const angle = keys.find((key) => key.name === project)?.angle ?? 0;
-  return h("li", { style: { ...at, "--swing": radians(angle - loop.angle) }, onPointerMove: brushed(project) }, children);
+  const point = hangingPoints(count, loopShape(count, docked))[order];
+  return h("li", { style: { ...place(point, order), "--swing": radians(angle - loop.angle) }, onPointerMove: brushed(project) }, children);
 };
 
-const Loop = ({ width, children }) => {
+const HangingLoop = ({ count, children }) => {
   const { loop } = useSignal(sway);
-  return h("div", { className: "loop", style: { "--loop": `${width}px`, "--sway": radians(loop.angle) } }, children);
+  const { drop, docked } = useSignal(scene);
+  const shape = loopShape(count, docked);
+  const turn = { "--sway": radians(loop.angle), "--drop": `${drop}px`, "--pivot": `${docked < 1 ? shape.cy - shape.ry : shape.cy}px` };
+  return h("div", { className: "loop-place", style: { "--loop": `${shape.width}px`, "--wall": `${shape.wall}px` } },
+    docked < 1 ? h(Peg, { shape }) : null,
+    h("div", { className: "loop", style: turn },
+      h(LoopBehind, { shape }),
+      children,
+      h(LoopThrough, { shape, count })));
 };
 
 export const Ring = ({ compact }) => {
   const directory = useDirectory();
+  const opening = useSignal(splash);
   const projects = directory.data?.projects ?? [];
-  if (projects.length === 0) return null;
+  if (projects.length === 0 && !opening) return null;
   const names = projectNames(projects);
-  const { width, points } = hangingPoints(projects.length);
   return h("nav", { className: `ring${compact ? " ring-compact" : ""}`, "aria-label": "Project keys" },
-    h(Loop, { width },
-      h(LoopBehind),
-      h("ul", null, ringOrder(projects).map((entry, i) => h(Hanger, { key: entry.project, project: entry.project, at: place(points[i], i) },
-        h(RingKey, { entry, color: capColor(entry.project, names) })))),
-      h(LoopThrough, { points })));
+    h(HangingLoop, { count: projects.length },
+      h("ul", null, ringOrder(projects).map((entry, order) => h(Hanger, { key: entry.project, project: entry.project, order, count: projects.length },
+        h(RingKey, { entry, color: capColor(entry.project, names) }))))));
 };

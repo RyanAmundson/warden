@@ -14,7 +14,7 @@ import { route } from "./daemon-api.js";
 import { dashboardEvidence, projectsOf } from "./daemon-projects.js";
 import { sendError, sendJson } from "./daemon-http.js";
 import { type Settings, applyPackChange, changeProjectPacks, changeWatch, signPolicy } from "./daemon-settings.js";
-import { assetOf, sendAsset, sendFile, splashFile, videoFile } from "./daemon-web.js";
+import { assetOf, sendAsset, sendFile, videoFile } from "./daemon-web.js";
 import { type LaunchAgent, agentPlist, installAgent, uninstallAgent } from "./launch-agent.js";
 import { recoverPackInstallations } from "./pack-activation.js";
 
@@ -90,11 +90,6 @@ const answer = (x: Exchange): void => {
   const asset = assetOf(x.url.pathname);
   if (asset !== undefined) {
     sendAsset(x.res, x.wardenRoot, asset);
-    return;
-  }
-  const media = splashFile(x.url.pathname, x.wardenRoot);
-  if (media !== undefined) {
-    sendFile(x.req, x.res, media).catch((cause: unknown) => sendError(x.res, cause));
     return;
   }
   if (x.url.pathname === "/api/events") {

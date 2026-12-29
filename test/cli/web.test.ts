@@ -334,14 +334,6 @@ loopBreakerRepeats: 3
     expect(res.body).toContain(text);
   });
 
-  it("serves the splash video in byte ranges, as Safari requires", async () => {
-    const res = await fetch(`http://127.0.0.1:${served.port}/splash.mp4`, { headers: { range: "bytes=4-7" } });
-    expect(res.status).toBe(206);
-    expect(res.headers.get("content-type")).toBe("video/mp4");
-    expect(await res.text()).toBe("ftyp");
-    for (const path of ["/splash-start.webp", "/splash-rest.webp"]) expect((await get(path)).type, path).toBe("image/webp");
-  });
-
   it("serves the dashboard as one bundle with no font or module requests", async () => {
     const [page, css] = await Promise.all([get("/"), get("/app.css")]);
     expect(page.body).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);

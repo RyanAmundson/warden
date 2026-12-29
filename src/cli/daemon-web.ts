@@ -34,8 +34,6 @@ export const sendAsset = (res: ServerResponse, wardenRoot: string, asset: Asset)
   );
 };
 
-const SPLASH: Record<string, string> = { "/splash.mp4": "video/mp4", "/splash-start.webp": "image/webp", "/splash-rest.webp": "image/webp" };
-
 interface VideoFile {
   file: string;
   type: string;
@@ -60,11 +58,6 @@ export const videoFile = async (daemon: Daemon, url: URL): Promise<VideoFile> =>
   const file = join(videosRoot(project), run, name);
   if (!(await isPresent(file))) throw new HttpError(404, `run ${run} of ${project} has no recorded ${name}`, "take run and file from a run's video in GET /api/runs");
   return { file, type: mediaType(name) };
-};
-
-export const splashFile = (pathname: string, wardenRoot: string): VideoFile | undefined => {
-  const type = Object.hasOwn(SPLASH, pathname) ? SPLASH[pathname] : undefined;
-  return type === undefined ? undefined : { file: join(wardenRoot, "web/media", pathname.slice(1)), type };
 };
 
 type ByteRange = { kind: "full" } | { kind: "none" } | { kind: "part"; start: number; end: number };

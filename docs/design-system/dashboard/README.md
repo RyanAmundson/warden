@@ -25,7 +25,7 @@ FORM: Pinned by Ryan on December 15, 2026 (key ring, one key per project, each w
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 
-REVISION: Ryan, December 28, 2026, replaced the straight ring line with a janitor's key loop: "a loop coming out from the top, probably, which has the keys swinging on it", hung vertically, with the label on the bow, the lower half of each key hidden, and a Blender splash. Where the first viewport above differs, [the design system](../README.md) wins.
+REVISION: Ryan, December 28, 2026, replaced the straight ring line with a janitor's key loop: "a loop coming out from the top, probably, which has the keys swinging on it", hung vertically, with the label on the bow, the lower half of each key hidden, and a splash in which the same loop drops in and slides up into place. Where the first viewport above differs, [the design system](../README.md) wins.
 
 ## Unresolved decisions
 

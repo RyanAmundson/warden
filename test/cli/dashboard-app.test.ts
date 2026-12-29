@@ -115,18 +115,34 @@ it("hangs the projects that need you first on the ring", async () => {
   expect(ringOrder(projects).map((entry) => entry.project)).toEqual(["c", "b", "a"]);
 });
 
+type Shape = { cy: number; ry: number; lean: number; wall: number; width: number };
+type LoopView = { loopShape: (count: number, docked?: number) => Shape; hangingPoints: (count: number, shape: Shape) => { left: number; top: number; lean: number }[] };
+
 it("hangs every key on the loop, lowest in the middle, and widens the loop as keys are added", async () => {
-  const { hangingPoints } = await load<{ hangingPoints: (count: number) => { width: number; points: { left: number; top: number; lean: number }[] } }>("views/loop.js");
-  const { points, width } = hangingPoints(5);
+  const { hangingPoints, loopShape } = await load<LoopView>("views/loop.js");
+  const hang = (count: number) => hangingPoints(count, loopShape(count));
+  const points = hang(5);
   expect(points).toHaveLength(5);
   expect(points[2]).toMatchObject({ left: 50, top: 44 });
   expect(points[0]?.top).toBeCloseTo(points[4]?.top ?? 0);
   expect(points[0]?.top).toBeLessThan(points[1]?.top ?? 0);
-  expect(hangingPoints(1).points).toMatchObject([{ left: 50, top: 44 }]);
+  expect(hang(1)).toMatchObject([{ left: 50, top: 44 }]);
   for (const count of [2, 8, 20]) {
-    for (const point of hangingPoints(count).points) expect(point.top).toBeGreaterThan(0);
+    for (const point of hang(count)) expect(point.top).toBeGreaterThan(0);
   }
-  expect(hangingPoints(8).width).toBeGreaterThan(width);
+  expect(loopShape(8).width).toBeGreaterThan(loopShape(5).width);
+});
+
+it("drops the loop onto the peg, then slides it into the band in one move", async () => {
+  const { DOCKED, DOCKS, ENDS, LANDS, sceneAt } = await load<{ DOCKED: object; DOCKS: number; ENDS: number; LANDS: number; sceneAt: (seconds: number) => { drop: number; docked: number } }>("store/scene.js");
+  expect(sceneAt(0).drop).toBeLessThan(-700);
+  expect(sceneAt(LANDS).drop).toBeCloseTo(0);
+  expect(sceneAt(DOCKS).docked).toBe(0);
+  const slide = Array.from({ length: 21 }, (_, i) => sceneAt(DOCKS + ((ENDS - DOCKS) * i) / 20).docked);
+  expect(slide).toEqual([...slide].sort((a, b) => a - b));
+  expect(sceneAt(ENDS).docked).toBe(1);
+  expect(Math.abs(sceneAt(ENDS).drop)).toBeLessThan(0.01);
+  expect(DOCKED).toEqual({ drop: 0, docked: 1 });
 });
 
 it("prints each project's name, last result, and open alerts on its key", async () => {
@@ -144,7 +160,7 @@ it("prints each project's name, last result, and open alerts on its key", async 
 
 type Body = { angle: number; speed: number };
 type Hanging = { loop: Body; keys: (Body & { name: string })[] };
-type Pendulum = { atRest: (names: string[]) => Hanging; push: (state: Hanging, name: string, speed: number) => Hanging; advance: (state: Hanging, seconds: number) => Hanging; isStill: (state: Hanging) => boolean };
+type Pendulum = { atRest: (names: string[]) => Hanging; push: (state: Hanging, name: string, speed: number) => Hanging; advance: (state: Hanging, seconds: number) => Hanging; steady: (state: Hanging) => Hanging; isStill: (state: Hanging) => boolean };
 
 const swingFor = ({ advance }: Pendulum, state: Hanging, seconds: number): Hanging[] => {
   const frames = [state];
@@ -164,6 +180,16 @@ it("swings a pushed key past its rest point, knocks its neighbour, and settles",
   expect(last !== undefined && pendulum.isStill(last)).toBe(true);
 });
 
+it("brings the keys to rest soon after they arrive, and lets a later push swing them freely", async () => {
+  const pendulum = await load<Pendulum>("store/pendulum.js");
+  const swinging = swingFor(pendulum, pendulum.push(pendulum.atRest(["a", "b"]), "a", -3), 0.5).at(-1) ?? pendulum.atRest([]);
+  const restsAfter = (state: Hanging) => swingFor(pendulum, state, 8).findIndex((frame) => pendulum.isStill(frame)) / 60;
+  const arriving = restsAfter(pendulum.steady(swinging));
+  expect(arriving).toBeGreaterThan(0);
+  expect(arriving).toBeLessThan(1.5);
+  expect(restsAfter(pendulum.push(pendulum.steady(swinging), "a", -3))).toBeGreaterThan(2 * arriving);
+});
+
 it("leaves the keys still under reduced motion", async () => {
   replies["/api/projects?view=cards"] = { body: { projects: [{ project: "warden", openAlerts: 0, unwired: [] }] } };
   const { refreshResource } = await load<{ refreshResource: (path: string) => Promise<void> }>("store/resources.js");
@@ -179,39 +205,62 @@ it("leaves the keys still under reduced motion", async () => {
   expect(sway().keys[0]?.speed).toBeLessThan(0);
 });
 
-type SplashStore = { splash: () => string; rest: () => void; finish: () => void; startSplash: (at: { page: string; seen: Pick<Storage, "getItem" | "setItem">; still: boolean }) => void };
+type SplashStore = { splash: () => boolean; scene: () => { drop: number; docked: number }; skip: () => void; startSplash: (at: { page: string; seen: Pick<Storage, "getItem" | "setItem">; still: boolean }) => void };
 
 const tab = (): Pick<Storage, "getItem" | "setItem"> => {
   const kept = new Map<string, string>();
   return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value) };
 };
 
-it("holds the splash until the video rests and the daemon answers, once per tab", async () => {
-  replies["/api/projects?view=cards"] = { body: { projects: [] } };
-  const { splash, rest, finish, startSplash } = await load<SplashStore>("store/splash.js");
+const frames = (): ((count: number) => Promise<void>) => {
+  const queued: ((time: number) => void)[] = [];
+  vi.stubGlobal("requestAnimationFrame", (run: (time: number) => void) => queued.push(run));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  return async (count) => {
+    for (let i = 0; i < count; i++) {
+      await vi.advanceTimersByTimeAsync(20);
+      for (const run of queued.splice(0)) run(performance.now());
+    }
+  };
+};
+
+it("waits on the wall until the daemon answers, plays once per tab, and leaves the ring docked", async () => {
+  const pass = frames();
+  const { splash, scene, startSplash } = await load<SplashStore>("store/splash.js");
   const seen = tab();
+  replies["/api/projects?view=cards"] = () => ({ status: 503, body: { error: "starting", next: "wait" } });
   startSplash({ page: "overview", seen, still: false });
-  expect(splash()).toBe("playing");
-  rest();
-  expect(splash()).toBe("playing");
+  expect(splash()).toBe(true);
+  expect(scene().drop).toBeLessThan(-700);
   await settle();
-  expect(splash()).toBe("opening");
-  finish();
-  expect(splash()).toBe("done");
+  await pass(30);
+  expect(scene().drop).toBeGreaterThan(-700);
+  await pass(90);
+  expect(splash()).toBe(false);
+  expect(scene()).toEqual({ drop: 0, docked: 1 });
   startSplash({ page: "overview", seen, still: false });
-  expect(splash()).toBe("done");
+  expect(splash()).toBe(false);
 });
 
-it("opens without the video's end event, and never plays the splash over a linked page", async () => {
+it("skips ahead to the slide", async () => {
+  const pass = frames();
   replies["/api/projects?view=cards"] = { body: { projects: [] } };
+  const { splash, scene, skip, startSplash } = await load<SplashStore>("store/splash.js");
+  startSplash({ page: "overview", seen: tab(), still: false });
+  await pass(2);
+  await settle();
+  skip();
+  await pass(30);
+  expect(scene().docked).toBeGreaterThan(0.3);
+  await pass(35);
+  expect(splash()).toBe(false);
+});
+
+it("opens at once on a linked page and under reduced motion", async () => {
   const { splash, startSplash } = await load<SplashStore>("store/splash.js");
   startSplash({ page: "run", seen: tab(), still: false });
-  expect(splash()).toBe("done");
-  startSplash({ page: "overview", seen: tab(), still: false });
-  await settle();
-  expect(splash()).toBe("playing");
-  await vi.advanceTimersByTimeAsync(3400);
-  expect(splash()).toBe("opening");
+  startSplash({ page: "overview", seen: tab(), still: true });
+  expect(splash()).toBe(false);
 });
 
 it("shares one request per resource and keeps held data when a refresh fails", async () => {

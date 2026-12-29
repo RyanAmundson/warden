@@ -12,9 +12,10 @@ import bpy
 ROOT = sys.argv[sys.argv.index("--") + 1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-from blender_bench import (BLADE_LENGTH, BLADE_WIDTH, BOW_HEIGHT, BOW_WIDTH, BRASS, CAPS, S, blade_plates, bow_plates, lamp, material, reset, sky)
+from blender_bench import (BLADE_LENGTH, BLADE_WIDTH, BOW_HEIGHT, BOW_WIDTH, BRASS, CAPS, S, blade_plates, bow_plates, circle, lamp, material, plate, reset, sky)
 
 DENSITY = 3
+PEG_SIZE = 64
 STOPS = [(0.0, 0.04), (0.3, 0.12), (0.47, 0.62), (0.56, 0.98), (1.0, 0.75)]
 
 
@@ -52,6 +53,15 @@ def blade():
     return render(scene, "blade")
 
 
+def peg():
+    scene = bench(0, 0, PEG_SIZE, PEG_SIZE)
+    brass = material("brass", BRASS, 1.0, 0.24)
+    middle = PEG_SIZE / 2
+    plate([circle(middle, middle, 27, 96)], 2, 3, brass)
+    plate([circle(middle, middle, 11, 96)], 14, 3, brass, z=12)
+    return render(scene, "peg")
+
+
 def to_webp(path):
     image = bpy.data.images.load(path)
     settings = bpy.context.scene.render.image_settings
@@ -64,7 +74,8 @@ def to_webp(path):
 
 OUT = tempfile.mkdtemp(prefix="warden-key-art-")
 blade_uri = to_webp(blade())
+peg_uri = to_webp(peg())
 bows = ", ".join(f'"{color}": "{to_webp(bow(color))}"' for color in CAPS)
 with open(os.path.join(ROOT, "web/app/views/art.js"), "w") as handle:
-    handle.write(f'export const BLADE = "{blade_uri}";\nexport const BLADE_LENGTH = {BLADE_LENGTH};\nexport const BOWS = {{ {bows} }};\n')
+    handle.write(f'export const BLADE = "{blade_uri}";\nexport const BLADE_LENGTH = {BLADE_LENGTH};\nexport const BOWS = {{ {bows} }};\nexport const PEG = "{peg_uri}";\n')
 print("art written; renders in", OUT)

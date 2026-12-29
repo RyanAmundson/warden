@@ -299,7 +299,7 @@ Soft, machined corners in a small graduated set: 3 px on caps, chips, and inline
 Every finding ends in a next action: a Next Wash box with a 6 px radius, an uppercase "Next action" label, the text with commands and paths set in mono, and a quiet Copy button. A detected command stays whole as one code span.
 
 ### The Key (signature)
-- **Construction:** an SVG that places Blender renders of the bow (a rubber cap in the project's colour, set in a brass rim with a collar) and the brushed brass blade, then masks one cut per run for the last 16 runs, newest at the bow. `scripts/render-keys.py` renders them into `web/app/views/art.js`; re-run it after changing a cap colour or the brass.
+- **Construction:** an SVG that places Blender renders of the bow (a rubber cap in the project's colour, set in a brass rim with a collar) and the brushed brass blade, then masks one cut per run for the last 16 runs, newest at the bow. `scripts/render-keys.py` renders them, and the splash's peg, into `web/app/views/art.js`; re-run it after changing a cap colour or the brass.
 - **Cut depth by outcome:** no result 1.5 px, pass or no changes 4.5 px, findings or failure 10 px, error 16 px, open alert or tamper 22 px, in a 36 px blade.
 - **Hanging key:** 96 px wide on the loop, with a label plate: the project name in up to three lines, then the last result and its time in the outcome's ink ("Error 20:48"). The compact ring and the phone show the name only.
 - **Lying key:** the same drawing turned on its side with no plate, 58 px tall in the project list and 84 px on the project page.
@@ -315,10 +315,10 @@ Every finding ends in a next action: a Next Wash box with a 6 px radius, an uppe
 - **Motion:** when a run arrives, its cut opens (0.7 s), the other cuts step along (0.6 s), and the key swings. Runs already present at mount never animate. Under `prefers-reduced-motion: reduce`, every animation and transition stops.
 
 ### The Splash
-- **Scene:** a Blender animation of a key loop dropped onto a brass peg on an enamel wall, its keys swinging to rest in 2.4 s. `scripts/render-splash.sh` renders it into `web/media/`.
-- **When:** the first time a tab opens the ring. Reloads and links to other pages open at once.
-- **Leaving:** it lifts away when the video has come to rest and the daemon has answered, whichever is later, while the dashboard's own loop drops in with its keys swinging. A click or any key skips the video.
-- **Reduced motion:** a still of the loop at rest, only until the daemon answers.
+- **One move:** the dashboard's own loop, with the real project keys, drops onto a brass peg (0.42 s), hangs for a beat (0.6 s), then slides up into the band (1 s) while the page rises over the lower half of the keys and the rail slides in. There is no second loop and no cut. Ryan, December 28, 2026: "it just naturally moves in".
+- **One wall:** the splash is the ring band grown to the whole window, so the background behind the keys never changes colour. The enamel green stays on the rail.
+- **How:** `web/app/store/scene.js` turns seconds into a drop and a docked share from 0 to 1. That share sets the loop's shape in `web/app/views/loop.js`, the band's height, and the rail's offset. The keys swing through `pendulum.js` during the slide. From 0.35 s before the end the swing is damped harder, so the keys are at rest about a second after they arrive and nothing keeps animating.
+- **When:** the first time a tab opens the ring. The peg waits on the wall until the daemon answers. Reloads, links to other pages, and reduced motion open at once. A click or any key skips to the slide.
 
 ## Do's and Don'ts
 
