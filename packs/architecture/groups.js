@@ -20,6 +20,7 @@ const ancestorsIn = (path, collection) => {
       dir: `${base}/${name}`,
       port: `${base}/${collection.port.replaceAll("{name}", name)}`,
       suffix: collection.suffix,
+      suiteSuffix: collection.suiteSuffix ?? "conformance",
       term: name.endsWith(collection.suffix) ? name.slice(0, name.length - collection.suffix.length) : undefined,
     });
   }
@@ -50,7 +51,7 @@ export const groupsIn = (files, settings, { allAncestors = false } = {}) => {
 
 export const groupOf = (file, settings) => groupAncestors(file, settings).next().value;
 
-export const conformanceOf = (group) => `${stem(group.port)}.conformance.ts`;
+export const conformanceOf = (group) => `${stem(group.port)}.${group.suiteSuffix}.ts`;
 
 const matchesPath = (file, glob) => (glob.startsWith("!") ? !matchesGlob(file, glob.slice(1)) : matchesGlob(file, glob));
 

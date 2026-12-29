@@ -9,7 +9,6 @@ import { recoverPackInstallations } from "../../src/cli/pack-activation.js";
 import { type Evidence, appendEvidence, evidenceFile, readEvidence, withInputEvidence } from "../../src/runner/evidence.js";
 import { auditExecution } from "../../src/runner/sources/audit-execution.js";
 import { auditEnrollment } from "../../src/runner/enrollment-audit.js";
-import { failedAudit } from "../../src/runner/enrollment-checkpoint.js";
 import { checkCandidate } from "../../src/runner/enrollment-candidate.js";
 import { enrollmentTampering, enrollmentManifest, readEnrollments, signEnrollment, writeEnrollmentSignature } from "../../src/runner/enrollment-record.js";
 import { compileEnrollment, migrateEnrollment } from "../../src/runner/enrollment-migration.js";
@@ -631,7 +630,11 @@ test("names the signing release and the owner's steps when that release cannot b
   f.git("update-ref", ref, f.commit("published"));
   const opts = { wardenRoot, releases: `git+file://${join(scratch, "missing")}`, signers: f.signers };
   await expect(auditEnrollment(enrolled, opts)).rejects.toThrow("Warden 0.1.1 compiled this signed policy and could not be installed");
-  const next = await failedAudit(enrolled);
+  const { edit, boundary } = checkpointOf(enrolled.dir).tiers;
+  const next = edit.failure.next;
+  expect(boundary.failure.next).toEqual(next);
+  const { failedAudit } = await import("../../src/runner/enrollment-checkpoint.js");
+  expect(await failedAudit(enrolled)).toEqual(next);
   expect(next).toContain(`run warden enroll compile ${f.root} --ref ${ref}`);
   expect(next).toContain(`run warden enroll sign ${f.root} --ref ${ref}`);
   expect(next).not.toContain("run warden compile");
@@ -663,7 +666,10 @@ test("waits longer after each repeat of a failure, and tries at once when the co
       if (now > before) tried.push(minutes);
     }
     expect(tried).toEqual([0, 1, 3, 7, 15, 31]);
-    expect(await failedAudit(enrolled)).toContain("fixture refused");
+    const next = checkpointOf(enrolled.dir).tiers.boundary.failure.next;
+    expect(next).toContain("fixture refused");
+    const { failedAudit } = await import("../../src/runner/enrollment-checkpoint.js");
+    expect(await failedAudit(enrolled)).toEqual(next);
     writeFileSync(join(enrolled.dir, "policy", "config.yaml"), `${readFileSync(join(enrolled.dir, "policy", "config.yaml"), "utf8")}# reviewed\n`);
     signEnrollment(enrolled.dir, f.key);
     expect(await attempts()).toBe(7);

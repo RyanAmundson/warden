@@ -42,6 +42,7 @@ settings:
         properties:
           collection: { type: string, minLength: 1 }
           suffix: { type: string, default: "" }
+          suiteSuffix: { type: string, enum: [conformance, contract] }
           port: { type: string, pattern: "\\{name\\}", default: "{name}/{name}.ts" }
     technicalCollections: { type: array, items: { type: string, minLength: 1 }, default: [] }
     compositionRoots: { type: array, items: { type: string, minLength: 1 }, default: [] }
@@ -246,7 +247,7 @@ practices:
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "fs:architecture/conformance-present"
         mustFail:
           "src/[services]/git-service/git-service.ts": "export type GitStatus = number;\n"
@@ -259,7 +260,7 @@ practices:
         kind: lint
         runs: [commit, boundary]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "graph:architecture/runs-conformance"
         mustFail:
           "src/[services]/git-service/git-service.conformance.ts": "export const runGitConformance = (create: () => number): boolean => create() === 1;\n"

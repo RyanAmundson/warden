@@ -4,6 +4,8 @@
 
 Scope the pack to your source tree. Use `groupCollections` to identify groups and their ports. Use `world` and `sinkModules` to describe external dependencies.
 
+Each group collection requires a suite beside its port. The default name is `<port>.conformance.ts`. When the proofs pack uses that suffix for executable model specifications, set `suiteSuffix: contract` on the collection. Both the file check and the factory test import check then require `<port>.contract.ts`.
+
 ## What the checks report
 
 Warden checks reads and writes across source and sink boundaries. For configured groups, it also checks ports, adapters, conformance tests, and dependency cycles.

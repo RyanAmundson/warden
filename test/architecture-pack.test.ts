@@ -460,6 +460,23 @@ describe("architecture pack tree checks", () => {
     ]);
   });
 
+  it("ARCH-5 requires the configured port contract even when a proof specification exists", async () => {
+    await expect(configure(['groupCollections: [{ collection: "[services]", suiteSuffix: contract }]'])).resolves.toBeUndefined();
+    const dir = "src/[services]/git-service";
+    const tree = {
+      [port]: types,
+      [dir + "/git-service.conformance.ts"]: "export default { model: ['lean'] };",
+      [dir + "/create.ts"]: "export const create = () => 1;",
+      [dir + "/create.test.ts"]: 'import { create } from "./create"; import spec from "./git-service.conformance";',
+    };
+    expect((await runOn("architecture-conformance-present", tree))?.status).toBe("fail");
+    const contract = { ...tree, [dir + "/git-service.contract.ts"]: "export const run = (create) => create();" };
+    expect((await runOn("architecture-conformance-present", contract))?.status).toBe("pass");
+    expect((await runOn("architecture-runs-conformance", contract))?.status).toBe("fail");
+    contract[dir + "/create.test.ts"] = 'import { create } from "./create"; import { run } from "./git-service.contract"; run(create);';
+    expect((await runOn("architecture-runs-conformance", contract))?.status).toBe("pass");
+  });
+
   it("ARCH-5 reports an adapter whose test does not run the conformance suite", async () => {
     const suite = "src/[services]/git-service/git-service.conformance.ts";
     const tree = {

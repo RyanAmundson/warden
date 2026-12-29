@@ -2,16 +2,16 @@
   "format": 3,
   "warden": "0.1.34",
   "sources": {
-    ".warden/config.yaml": "f021a26221735ab21ff74cbb612df6efc808e5790c4368a0511761f67c24996f",
+    ".warden/config.yaml": "703bf74d942872204b95fb788b6fbc46a046b6ddbcb2c0c5bbd745f5396a1352",
     ".warden/packs/warden-maintenance/pack.yaml": "7b91a61a6160308bdb944dfd5d6d2f615a350fd708ff3efaad46839564af70c3",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
-    "packs/architecture/README.md": "159f3d47645e2232b70e9bb593bf13a719c956cefcf173f92fd8d2b9d4952583",
+    "packs/architecture/README.md": "6d781e92ecac25c14b8934eccd04e2fa1a0a0edf3a7ce62fff85f526964bd688",
     "packs/architecture/eslint.js": "bfd80f963c832e6d450cdcac890c88face4382329f59807722618b72260a9c6c",
     "packs/architecture/filesystem.js": "ffebcb2fc59a59b8112a1434cec388ceef9d83131f915da7a648a368d092216d",
     "packs/architecture/fs.js": "ac9ebd516d0bcd91a0fa9d378500db8c6eca6d1a8e8bae8215c774c5665737f7",
     "packs/architecture/graph.js": "9ebddf231ae86172601d978e8f3d42f12c4e9daa351380ea108be3a9142dc6f9",
-    "packs/architecture/groups.js": "627eb4330a01ab5fa505201cffa752d35d5c8a254a56c01b02fffe47206e65e3",
-    "packs/architecture/pack.yaml": "9ecf96701b510875e14f9d30f9c6fbfad6c8d4d061035835c9627f8192badea1",
+    "packs/architecture/groups.js": "0d8ae6b26eb0730c26cdda59678fb04cdc8a12ffa6e29933994234686b2f0fe3",
+    "packs/architecture/pack.yaml": "39bc25026067693a106873b25b613126f2112647e59e828f02fdf65675ae31ee",
     "packs/architecture/syntax.js": "360729e55f87351f7c44a983376a918070ecd5e8ab2b761c7581ed96b5b95712",
     "packs/change-video/README.md": "8d0d66aeaf9c907b66f3abdaad21e741dfd4ca42f282b0ac1072e40f90fba347",
     "packs/change-video/pack.yaml": "b12c90a2bc74c2ecbe8191367bdfefc8c3bfa497434444ed0870a8994c12e764",
@@ -106,14 +106,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "b19e18af4b647bd7debe6a03d0c57ee45b0be1a0951c0496e77253974a89972a",
-    ".warden/generated/fs.rules.json": "0aede6bcd300ead0a61b67c075e0d16051e755dd2dd1e6020b42ba80a10bb01c",
-    ".warden/generated/graph.rules.json": "80dbf0088b2ead86941e79aaaf184d921ceb88915e62d49946e9058adbb8dfc9",
-    ".warden/generated/hooks/glossary.json": "d76e339d57fb8087fdee5f56d57c6e0ac4b01646af98ff658b9a06c0b5ec2400",
-    ".warden/generated/hooks/pre-commit": "d1468294d4f76b4151a358f3ac08efed3b6ec0ca284d3912a1df216f44afe6bb",
-    ".warden/generated/skills/change-review/SKILL.md": "c8c52f795b22d76e67430fceaca168d391dbfd06e4411cec82c29ceb8175b07b",
-    ".warden/generated/skills/change-video/SKILL.md": "52ef90102709712899362907b8d0072c0da7587ad466e4fd6d4f7228c555a2c0",
-    ".warden/generated/tsconfig.json": "eec58486b376b0570d3b1582ff9ee12ca269a26e031e545e4a067f51f8e4497b"
+    ".warden/generated/eslint.rules.json": "dc6506c459407e255802763910cf3dc5eeba43415d2ab680e156ad86f267111a",
+    ".warden/generated/fs.rules.json": "b2f73f1db20b2fd0f06cf240ce526b54a7811a6d72049d1c8f15b88368e3e5f3",
+    ".warden/generated/graph.rules.json": "89229542d90785f4ca40516a794c05d166d7be9b783d9ddea49cc2e6eeb5dff8",
+    ".warden/generated/hooks/glossary.json": "5a41843957101427855fee8d3cc3473e135b766c4d3cc879d199ecc37d556b42",
+    ".warden/generated/hooks/pre-commit": "c33b684da374c5e4661f034abb33e97dd4a97a590f23053160d9cca72c49755c",
+    ".warden/generated/skills/change-review/SKILL.md": "813740740019b4ea8f9ea0c8cdfdf82a54c1d37c057705d02ec04b4cfdeaf5e2",
+    ".warden/generated/skills/change-video/SKILL.md": "36b07fbdaa9dd0393589bc37a3adf5b861958018d79874f340e28dbf663909a5",
+    ".warden/generated/tsconfig.json": "c6f099d4b487590224fd86ca7fb83f26c7511a41990a75931238918b70821e2a"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -150,6 +150,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -206,6 +207,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -236,7 +238,7 @@
     "architecture-conformance-present": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 1,
+      "version": 2,
       "implementation": "fs:architecture/conformance-present",
       "options": null,
       "runs": [
@@ -267,6 +269,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -328,6 +331,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -389,6 +393,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -450,6 +455,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -511,6 +517,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -572,6 +579,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -602,7 +610,7 @@
     "architecture-runs-conformance": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 1,
+      "version": 2,
       "implementation": "graph:architecture/runs-conformance",
       "options": null,
       "runs": [
@@ -633,6 +641,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -697,6 +706,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -753,6 +763,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -809,6 +820,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -865,6 +877,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -921,6 +934,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -982,6 +996,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -1038,6 +1053,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
@@ -1094,6 +1110,7 @@
           {
             "collection": "src/checks",
             "suffix": "-adapter",
+            "suiteSuffix": "contract",
             "port": "{name}/{name}.ts"
           }
         ],
