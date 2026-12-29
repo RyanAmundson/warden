@@ -2,7 +2,7 @@
   "format": 3,
   "warden": "0.1.32",
   "sources": {
-    ".warden/config.yaml": "79772f2ca3d8223203e6ca7356fad4b9c41bdfd9b01a770a7c8ec6b29016e429",
+    ".warden/config.yaml": "130682064dd7a2b4a7610b2134a84509c1e8891c661bd56fafb0f4e186012900",
     ".warden/packs/warden-maintenance/pack.yaml": "7b91a61a6160308bdb944dfd5d6d2f615a350fd708ff3efaad46839564af70c3",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
     "packs/architecture/README.md": "9f26277977c4caa6961d833991f07d7620e90baa93ef120ef55b9e94f8b0106e",
@@ -28,6 +28,11 @@
     "packs/declarative-ui/README.md": "fd94941a35b217ecb55e8d2762c6bd433dd05d2e7d69bb0be8d1fc741611d2e9",
     "packs/declarative-ui/eslint.js": "26ac1c294cac97c5ec5d238a9f9c1dc6acd3feac3a1905bef4092f6b16db32c6",
     "packs/declarative-ui/pack.yaml": "bc3de667e1830703cd6ca2110b6f74308e21bbe7cbc8ef324bac10ded87e1a66",
+    "packs/e2e-integrity/README.md": "0ad324240564261d68accac17895bb6e64f8d971c96e6073b0cf29e51a9190e1",
+    "packs/e2e-integrity/fs.js": "895637ecf4e6a4375710cb815dd70a46bd0bea0baafca486b9dbdbb3be0c9186",
+    "packs/e2e-integrity/journeys.js": "1fcccfbe89c96ba614a509121000e0aecf8696f58c8a306c8a091da9fa1f8b27",
+    "packs/e2e-integrity/pack.yaml": "8343a688cd6e8e1251d0cd4754142f38a41325082e48909ffa270b82a37acd56",
+    "packs/e2e-integrity/shared-steps.js": "b594bbc476d69233375990e0962e05debecceadd81ecaa1a72a34838306bfd95",
     "packs/folder-contents/README.md": "81647066ec60af80ee50428adb6e3547534c3db3862c15ab7a63a20f16f2a180",
     "packs/folder-contents/check.js": "2943dbd461574f6f033899ec7935bc542fead9674eec4b50a07f3194a074e882",
     "packs/folder-contents/dist/io.js": "be07999c0b3aa0cdd1d6b20dce56340ad46afd87e4eda37b46de6ccaef7ab35a",
@@ -51,6 +56,12 @@
     "packs/performance/README.md": "853f5c3c98fe4add4ae90db4bc09efeae46cd5153e406ef544d052a0bd1c06c3",
     "packs/performance/eslint.js": "41f2c396869403b695732e45e7eb4b6f37c909288f96c4a6a77cecfda9230461",
     "packs/performance/pack.yaml": "867e57b386bb907e6ea65dde7eee1483b5e211dab91c49128e0e526bf0fccb03",
+    "packs/plugin-compliance/README.md": "d065db2d64d4c0d78d8cc2f86d6eb9d2d0c6da363163c52c2df26a9c95cfa221",
+    "packs/plugin-compliance/fs.js": "8dd7b9f312a9400b6ee0fd500cfb08350b407adb14e0f4231c18206cb2491f49",
+    "packs/plugin-compliance/module.js": "1ac65bdbd26204ad6bb11c207134d07fd4191f26cb5199313e7b8902182baeb4",
+    "packs/plugin-compliance/pack.yaml": "96996dd87932b3e389a132e671ed80221ee0c58507df87d7be6a39badd5ba5a2",
+    "packs/plugin-compliance/rules.js": "bcde25d13b90e1af63bba19d96338f5c41cd82d898a4428d9a1f40d081b78a22",
+    "packs/plugin-compliance/workspace.js": "274bbc052eead94e78868d60721f02132dc875f8da5443d81a817c88d04cc1fd",
     "packs/principles/README.md": "f4f1c19fa474f6fdc5327807af2032a9d9532ac97eee206fa6dd9b6a74f13e5d",
     "packs/principles/code.js": "7517eb7c52be7ba3ecf30fa4f99a8bb1b1a85b7105990270a44837d36103d597",
     "packs/principles/eslint.js": "74703982660f4cda7d097673874657f5dbd99a606a55a2c80f18e05aea60ca75",
@@ -63,6 +74,8 @@
     "packs/proofs/conformance.js": "09e30ddf58161135d07d2e160cac841f71362158941467c27f0131a572971c2d",
     "packs/proofs/dist/io.js": "3a0bb3cefd240b550f1310342114c0248cf874566ae2064ce188ebba7321e171",
     "packs/proofs/pack.yaml": "5d81789740f8ce81132c7bfe592e77124421bcc778a2f721ceeb4c5bac4166ed",
+    "packs/resource-discipline/README.md": "9cdb475d05d8fd5be88ad7240f7bc581e132a0052ef6b3c4ff145ce1d07f6acc",
+    "packs/resource-discipline/pack.yaml": "176f3588e246645c89e18c205e6326e8dedc507f91154a771e5aba33b9152275",
     "packs/review/README.md": "262f0a3c360c5fd312361b6e1a47659ac648a9ee87136c0cdfbc82849556ebbe",
     "packs/review/case-worker.js": "e82017b696c2a20526a82fbeb6b6cc527180e0be8e3a78c2b1e8c8b7e332fb83",
     "packs/review/cases.js": "cb6cafc4283ea9742a44afb84a2d0c340126d3287f617219d781852188ef3392",
@@ -100,14 +113,15 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "ae71df4a772b7c240645e68b228360f5055dcbcf444a35a5b811893a03c41d88",
-    ".warden/generated/fs.rules.json": "52f5af1a1a93dfef33cc2c27a1fee8a4326ea23c11a48237119cffe9fa95ae7f",
-    ".warden/generated/graph.rules.json": "39b222aaf98a08f2b1cee9df2cd7ece772c9e7915339548c9a9b857a62a26174",
-    ".warden/generated/hooks/glossary.json": "7f0f560b2a532ce5355f4a7e8e2fa1ecb01cb7a695f798897836c931933dde9b",
-    ".warden/generated/hooks/pre-commit": "c3c0c473650a352dfbe8be807978e625af0013e4404cf7a673f32a1332b32bf4",
-    ".warden/generated/skills/change-review/SKILL.md": "b51634cadd886e025bf8a4311c32cec61f073631f4ce8e38d3b4b5611d0199b1",
-    ".warden/generated/skills/change-video/SKILL.md": "eb4dee9e2e0940a9a77fb0eb57ee8291bbbdf7b4356764b8bf5c37c767436671",
-    ".warden/generated/tsconfig.json": "c490edfe96540a0e15ed422134c8f34154480772c8a77110e0554e2251e78011"
+    ".warden/generated/eslint.rules.json": "24817c1db22cf79832f60d2f4954b44d934323d06acdf08fd83e5f21293e1d8c",
+    ".warden/generated/fs.rules.json": "0af72614f180dcc079e09492dd01ccc2ae171461dc47befe7b874a1775405a12",
+    ".warden/generated/graph.rules.json": "dc482442e7d1d1966044d0c1cc08b58a3aff282e21082e347e5a8d6080c870e4",
+    ".warden/generated/hooks/glossary.json": "bf0196824b3a373ce9cad40e4f07c5b6a7bbc7c223fa5432bd4ef5e88eef2eb4",
+    ".warden/generated/hooks/pre-commit": "9a9200cadf3ec1ece92855f9c3304fb0676aaea4521554f6c8713e9ad114429e",
+    ".warden/generated/module.rules.json": "4550672c7a85b284f62a421319db7e6980a6f5dce89c7523596d248dda3b1dcd",
+    ".warden/generated/skills/change-review/SKILL.md": "ba30c619fc37716055008c44254edfb5aaf1eb2bd486ab579876a0f0c3b110fb",
+    ".warden/generated/skills/change-video/SKILL.md": "277c259df08bcd8f48aa81034b334a7754972d444ade3a542e09a306e8e9ec6a",
+    ".warden/generated/tsconfig.json": "6a8e60d48428839211069b6260b218ae21bf585db00744103c09d64a8c81ba3e"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -144,16 +158,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -201,16 +212,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -263,16 +271,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -325,16 +330,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -387,16 +389,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -449,16 +448,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -511,16 +507,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -573,16 +566,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -635,16 +625,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -700,16 +687,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -757,16 +741,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -814,16 +795,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -871,16 +849,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -928,16 +903,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -990,16 +962,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -1047,16 +1016,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -1104,16 +1070,13 @@
             "port": "{name}/{name}.ts"
           }
         ],
-        "compositionRoots": [
-          "src/runner/run.ts"
-        ],
         "technicalCollections": [
           "src/io/bridges"
         ],
         "sinkModules": [
           "fs"
         ],
-        "filesystemWritesOnly": true,
+        "compositionRoots": [],
         "world": [
           "fs",
           "fs/promises",
@@ -1233,6 +1196,80 @@
         "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
       ]
     },
+    "e2e-execution": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:e2e-integrity/execution",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "**/*.{cy,e2e,e2e.spec,e2e.test}.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*",
+        "**/{e2e,playwright}/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*"
+      ]
+    },
+    "e2e-hidden-failure": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:e2e-integrity/hidden-failure",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "**/*.{cy,e2e,e2e.spec,e2e.test}.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*",
+        "**/{e2e,playwright}/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*"
+      ]
+    },
+    "e2e-mock": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:e2e-integrity/mock",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "**/*.{cy,e2e,e2e.spec,e2e.test}.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*",
+        "**/{e2e,playwright}/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*"
+      ]
+    },
+    "e2e-outcome": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:e2e-integrity/outcome",
+      "options": null,
+      "runs": [
+        "boundary",
+        "commit"
+      ],
+      "paths": [
+        "**/*.{cy,e2e,e2e.spec,e2e.test}.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*",
+        "**/{e2e,playwright}/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*"
+      ]
+    },
+    "e2e-shared-steps": {
+      "kind": "lint",
+      "budgetMs": 5000,
+      "version": 1,
+      "implementation": "fs:e2e-integrity/shared-steps",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/*.{cy,e2e,e2e.spec,e2e.test}.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*",
+        "**/{e2e,playwright}/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts} & **/*"
+      ]
+    },
     "no-unregistered-tools": {
       "kind": "lint",
       "budgetMs": 5000,
@@ -1300,9 +1337,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1327,9 +1361,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1354,9 +1385,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1388,9 +1416,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1422,9 +1447,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1454,9 +1476,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1484,9 +1503,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1516,9 +1532,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1543,9 +1556,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1570,9 +1580,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1603,9 +1610,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1630,9 +1634,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1662,9 +1663,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1694,9 +1692,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -1722,9 +1717,6 @@
         "**/*.{ts,tsx,mts,cts,js,mjs,cjs} & web/**/*.js"
       ],
       "settings": {
-        "generatedPaths": [
-          "packs/proofs/cases.js"
-        ],
         "contractExports": []
       }
     },
@@ -2597,6 +2589,582 @@
         ]
       }
     },
+    "warden-pq-docs-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 2,
+      "implementation": "module:plugin-compliance/documents",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-effects-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 3,
+      "implementation": "fs:plugin-compliance/git-writes",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-interop-1": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/namespaced",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-interop-11": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/recorded",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-interop-12": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/contributions",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-interop-2": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/presented",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-interop-3": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 2,
+      "implementation": "module:plugin-compliance/peers-listed",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-interop-4": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/peers-absent",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-interop-5": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/commands",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-interop-8": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/keyed",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-interop-9": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/documented",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-logs-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 2,
+      "implementation": "fs:plugin-compliance/console",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-sdk-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 2,
+      "implementation": "fs:plugin-compliance/declaration",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-sdk-2": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 1,
+      "implementation": "fs:plugin-compliance/isolation",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-sdk-3": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 1,
+      "implementation": "fs:plugin-compliance/legacy",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-workspace-1": {
+      "kind": "lint",
+      "budgetMs": 120000,
+      "version": 1,
+      "implementation": "module:plugin-compliance/adds-listed",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-world-1": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 2,
+      "implementation": "fs:plugin-compliance/world",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
+    "warden-pq-world-2": {
+      "kind": "lint",
+      "budgetMs": 30000,
+      "version": 2,
+      "implementation": "fs:plugin-compliance/polling",
+      "options": null,
+      "runs": [
+        "boundary"
+      ],
+      "paths": [
+        "**/* & **/*"
+      ],
+      "needs": [
+        {
+          "file": "{plugins}/plugin.ts"
+        }
+      ],
+      "settings": {
+        "plugins": [
+          "."
+        ],
+        "sharedCode": [],
+        "hostImports": [],
+        "legacyImports": [],
+        "worldModules": [],
+        "consoleFolders": [],
+        "nonProduction": [],
+        "skipFolders": [],
+        "contractLock": "contracts.lock.json",
+        "hostSlots": []
+      }
+    },
     "warden-proof-build": {
       "kind": "model",
       "budgetMs": 60000,
@@ -2792,13 +3360,7 @@
           "unitLayout": true
         }
       ],
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     },
     "warden-unit-document-links": {
       "kind": "lint",
@@ -2811,13 +3373,7 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     },
     "warden-unit-document-sections": {
       "kind": "lint",
@@ -2830,13 +3386,7 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     },
     "warden-unit-documented-exports": {
       "kind": "lint",
@@ -2849,13 +3399,7 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     },
     "warden-unit-interfaces-section": {
       "kind": "lint",
@@ -2868,13 +3412,7 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     },
     "warden-unit-one-document": {
       "kind": "lint",
@@ -2887,13 +3425,7 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     },
     "warden-unit-ownership": {
       "kind": "lint",
@@ -2906,13 +3438,7 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     },
     "warden-unit-public-entry": {
       "kind": "lint",
@@ -2925,13 +3451,7 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     },
     "warden-unit-public-module": {
       "kind": "lint",
@@ -2944,13 +3464,7 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     },
     "warden-unit-term-definitions": {
       "kind": "lint",
@@ -2963,13 +3477,7 @@
       ],
       "paths": [],
       "scope": "project",
-      "settings": {
-        "impeccableDocuments": [
-          "PRODUCT.md",
-          "DESIGN.md",
-          ".impeccable/surfaces/web-index-html.md"
-        ]
-      }
+      "settings": {}
     }
   },
   "config": {

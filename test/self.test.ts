@@ -5,7 +5,6 @@ import { expect, it } from "vitest";
 import { eslintAdapter } from "../src/adapters/eslint.js";
 import { readLock } from "../src/compiler/lock.js";
 import { loadRecords, readBundledPacks } from "../src/records/load.js";
-import { projectFiles } from "../src/runner/baseline.js";
 import { runGuardrails } from "../src/runner/run.js";
 
 const repo = resolve(import.meta.dirname, "..");
@@ -60,21 +59,21 @@ it("Warden source passes its own core pack", async () => {
   }
 });
 
-it("enables and compiles every bundled pack with applicable repository rules", async () => {
+it("enables and compiles every bundled pack without project exemptions", async () => {
   const bundled = await readBundledPacks(repo);
   const records = await loadRecords(repo, repo);
   const enabled = new Set(records.packs.map((pack) => pack.id));
-  const withRules = bundled.filter((pack) => pack.practices.some((practice) => practice.guardrails.length > 0));
-  const disabled = withRules.filter((pack) => !enabled.has(pack.id));
-  const journeys = disabled.find((pack) => pack.id === "e2e-integrity");
-  if (journeys) {
-    const paths = journeys.practices.flatMap((practice) => practice.paths);
-    expect(projectFiles(repo, paths, false), "Enable e2e-integrity for Warden's journeys").toEqual([]);
-  }
-  expect(disabled.filter((pack) => pack !== journeys).map((pack) => pack.id)).toEqual(["plugin-compliance"]);
+  expect(bundled.filter((pack) => !enabled.has(pack.id)).map((pack) => pack.id)).toEqual([]);
   const lock = readLock(repo);
-  expect(lock.generated).not.toHaveProperty(".warden/generated/module.rules.json");
-  expect(await readdir(join(repo, ".warden/generated"))).not.toContain("module.rules.json");
+  expect(Object.keys(lock.generated)).toContain(".warden/generated/module.rules.json");
+  expect(await readdir(join(repo, ".warden/generated"))).toContain("module.rules.json");
+  for (const rule of Object.values(lock.guardrails)) {
+    const settings = rule.settings ?? {};
+    expect(settings.compositionRoots ?? []).toEqual([]);
+    expect(settings.filesystemWritesOnly).toBeFalsy();
+    expect(settings.generatedPaths ?? []).toEqual([]);
+    expect(settings.impeccableDocuments ?? []).toEqual([]);
+  }
   const locked = lock.guardrails;
   const rules = records.packs.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails));
   expect(rules.filter((rule) => !(rule.id in locked)).map((rule) => rule.id)).toEqual([]);
