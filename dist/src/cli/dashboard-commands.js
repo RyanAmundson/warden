@@ -24,8 +24,14 @@ function serviceCommands(program, entry) {
     program.command("resources")
         .description("show current Resource Discipline findings from the local daemon")
         .option("--json", "include the measured processes and their owners")
+        .option("--commands", "show the agent commands that command rules reported")
         .option("--port <n>", "local daemon port", String(DEFAULT_PORT))
         .action(async (options) => {
+        if (options.commands === true) {
+            const { commandReport } = await import("./command-rules.js");
+            process.stdout.write(await commandReport(options.json === true));
+            return;
+        }
         const { firstValueFrom } = await import("rxjs");
         const { readResources } = await import("./sources/resource-sample.js");
         const { resourceText } = await import("./resource-discipline.js");

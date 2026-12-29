@@ -67,8 +67,8 @@
     "packs/proofs/conformance.js": "f7e4a6281d093c4627ace287c704e8da1537a5f85b0dcb9b50788951712378a7",
     "packs/proofs/dist/io.js": "7bee310b1cb600acb5bb373db345f5401d18e02813aeb39bdf116d8b21c0b596",
     "packs/proofs/pack.yaml": "5d81789740f8ce81132c7bfe592e77124421bcc778a2f721ceeb4c5bac4166ed",
-    "packs/resource-discipline/README.md": "9cdb475d05d8fd5be88ad7240f7bc581e132a0052ef6b3c4ff145ce1d07f6acc",
-    "packs/resource-discipline/pack.yaml": "176f3588e246645c89e18c205e6326e8dedc507f91154a771e5aba33b9152275",
+    "packs/resource-discipline/README.md": "ad12466240758f1096ca10b7bce95b086afcb0ad160f93ad3d09af91b131f667",
+    "packs/resource-discipline/pack.yaml": "872cc87ee73f8e4b6c4da728b7e72953b4c18252b11ee31ca3e3394dc8c20658",
     "packs/review/README.md": "262f0a3c360c5fd312361b6e1a47659ac648a9ee87136c0cdfbc82849556ebbe",
     "packs/review/case-worker.js": "e82017b696c2a20526a82fbeb6b6cc527180e0be8e3a78c2b1e8c8b7e332fb83",
     "packs/review/cases.js": "cb6cafc4283ea9742a44afb84a2d0c340126d3287f617219d781852188ef3392",
@@ -106,14 +106,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "3aaa67121e5fff2771fd99cb78e6b65f8a0587c32104e75fb3c9ad46716979cc",
-    ".warden/generated/fs.rules.json": "0d08e306b3597ad01df6e5269a2d087275b321a83020c40ad737e4c2a95b9278",
-    ".warden/generated/graph.rules.json": "6ed1b47e4b690d1c50f9243689fcea9443bacfa5beffb64496f3d0aacb9624eb",
-    ".warden/generated/hooks/glossary.json": "2f4f5e8047940b0414d118cc21ff4951db7a2439e73e43d8bd5ca24d0c423a40",
-    ".warden/generated/hooks/pre-commit": "0b0e98c1df867a9db55de436ae6b29349241ead87ed7bcb7a03faf906edd16dd",
-    ".warden/generated/skills/change-review/SKILL.md": "72d6105d13b5a797e782445c54963cca1d8bc54457fac0c49ed4bf531b339ea7",
-    ".warden/generated/skills/change-video/SKILL.md": "4e7bdbad756f060f1be85fed54d2ca3f25fb3acde75fa1d6d3c591800a6aaadb",
-    ".warden/generated/tsconfig.json": "f70fafa48e7e5aa37c1ebc9aae8aee45796ba25c7211e536f8630e4ba5ece466"
+    ".warden/generated/eslint.rules.json": "8264470cdf86bedb886c1f1d6e3cba8ee647a4c1ff05590488681d9154b7adbc",
+    ".warden/generated/fs.rules.json": "3d458def1bfb0173cad1bdf1e1379e550728b0ec22c6a9ff0dfaba10d636680d",
+    ".warden/generated/graph.rules.json": "b5e8a4fd51890dd4f595e0b9d3656c19865e1503a43c263bea004218c8051fdb",
+    ".warden/generated/hooks/glossary.json": "5b17a85a71fbf014f9fef1f7c26f9d9de97af9537767f55df0fe2f1bfda9f5f8",
+    ".warden/generated/hooks/pre-commit": "44d6db84a1a7b389b95687949b0c1b90de4471cdac34853fef59d33a95703dd7",
+    ".warden/generated/skills/change-review/SKILL.md": "738b7d97f7879b6995abe4ebf884717169db4ac0d877a55dff1cd36bb3b4010c",
+    ".warden/generated/skills/change-video/SKILL.md": "37737f15e8f93405386222b320e8276efcb97786c0805f1b6a017c8d002c923c",
+    ".warden/generated/tsconfig.json": "060534f5736b47fb964c5d39824c86d4ebab9fe42ac1fff46c95e29e4ccae434"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -1798,6 +1798,77 @@
       "settings": {
         "contractExports": []
       }
+    },
+    "resource-full-test-suite": {
+      "kind": "lint",
+      "budgetMs": 2000,
+      "version": 1,
+      "implementation": "shell:unfocused-run",
+      "options": {
+        "runners": [
+          "vitest",
+          "jest",
+          "playwright test",
+          "cypress run",
+          "pytest",
+          "cargo test",
+          "flutter test",
+          "dart test"
+        ],
+        "scripts": "^(test|tests|e2e)(:(all|ci|coverage|e2e|integration|run|unit))?$",
+        "focusFlags": [
+          "--changed",
+          "--related",
+          "--findRelatedTests",
+          "--onlyChanged",
+          "-o",
+          "--last-failed",
+          "--lf",
+          "--spec",
+          "-g",
+          "--grep",
+          "-k"
+        ],
+        "configFlags": [
+          "-c",
+          "--config"
+        ],
+        "valueFlags": [
+          "--project",
+          "-t",
+          "--testNamePattern",
+          "-m",
+          "--reporter",
+          "--outputFile",
+          "--output",
+          "--pool",
+          "--environment",
+          "--mode",
+          "--browser",
+          "-n",
+          "--tb",
+          "--trace"
+        ],
+        "subcommands": [
+          "run",
+          "watch",
+          "dev",
+          "related",
+          "bench"
+        ],
+        "everything": [
+          ".",
+          "./"
+        ],
+        "escape": "FULL_SUITE=1",
+        "advice": "Run only the tests that cover your change, such as npx vitest related --run <changed files> or npx vitest run <path>. Leave the whole suite to CI or a remote worker. If the user asked for the full suite here, put FULL_SUITE=1 in front of the command."
+      },
+      "runs": [
+        "command"
+      ],
+      "paths": [
+        "**/*.sh & **/*"
+      ]
     },
     "review-candidate-tests": {
       "kind": "runtime",

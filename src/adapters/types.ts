@@ -81,6 +81,7 @@ export interface RunContext {
   eslintBenchmarkScope?: object;
   projectInventory?: { nonRegular: string[]; discoveryMs: number };
   toolCommands?: string[];
+  agentCommand?: string;
   unitStructure?: { units: (Unit & { kindRecord: UnitKind })[]; ignoreCase: boolean; termDefinitions?: Pick<Term, "id" | "definition">[] };
   isolate?: boolean;
   onGroup?: (adapter: string, guardrails: string[]) => void;

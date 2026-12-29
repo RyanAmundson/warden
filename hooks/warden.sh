@@ -2,9 +2,18 @@
 # Warden never blocks a tool call (Ryan, 2026-11-24: "warden should not be
 # blocking anything ever"). Every path reports on stderr or as agent context
 # and exits 0.
+machine="${WARDEN_HOME:-$HOME/.warden}/daemon/resource-discipline.json"
+command_rules() {
+  [ -f "$machine" ] && grep -q '"commands"' "$machine" || return 0
+  case $1 in *test*|*jest*|*e2e*|*cypress*) ;; *) return 0 ;; esac
+  printf '%s' "$1" | warden command-rules
+}
 root=$(pwd -P)
 until [ -f "$root/.warden/config.yaml" ]; do
-  [ "$root" = / ] && exit 0
+  if [ "$root" = / ]; then
+    [ "$1" != guard ] || ! command -v warden >/dev/null 2>&1 || command_rules "$(cat)"
+    exit 0
+  fi
   root=$(dirname "$root")
 done
 if [ "$1" = glossary ] || [ "$1" = glossary-feedback ] || [ "$1" = glossary-start ]; then
@@ -32,9 +41,17 @@ fi
 case $1 in
   guard)
     if [ -f "$policy" ]; then
-      printf '%s' "$input" | warden guard --compiled-replacements
+      note=$(printf '%s' "$input" | warden guard --compiled-replacements)
     else
-      printf '%s' "$input" | warden guard
+      note=$(printf '%s' "$input" | warden guard)
+    fi
+    code=$?
+    if [ -n "$note" ]; then
+      printf '%s\n' "$note"
+    elif [ "$code" -eq 0 ]; then
+      command_rules "$input"
+    else
+      (exit "$code")
     fi
     ;;
   check) printf '%s' "$input" | warden check --format agent --hook claude ;;

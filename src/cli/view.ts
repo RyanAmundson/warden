@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
 import { bundledTools } from "../compiler/lock.js";
 import { RecordError, loadRecords } from "../records/load.js";
-import { type Kind, type Tier } from "../records/types.js";
+import { type Kind, type RunPoint } from "../records/types.js";
 import { type Evidence, evidenceProjects, readEvidence } from "../runner/evidence.js";
 import { describeRules } from "../runner/rule-details.js";
 import { listPacks } from "./packs.js";
@@ -46,7 +46,7 @@ interface LayerRule {
   practice: string;
   kind: Kind;
   adapter: string;
-  runs: Tier[];
+  runs: RunPoint[];
   median: string;
 }
 

@@ -15,7 +15,22 @@ are excluded at the next sample. Published audits keep their signed scope.
 Sampling uses the registered local roots and nested worktrees under
 '.claude/worktrees/' or 'worktrees/'. Other checkouts need their own watched root.
 
+Add `"commands": "report"` to the same file to judge agents' shell commands in
+the selected projects before they run. The Claude Code and Codex plugins pass a
+command to `warden command-rules` only when its text mentions tests, so other
+commands never start Warden. Linked worktrees belong to their project. A
+repository with a published audit is included, and nothing is written to it.
+
 ## What the checks report
+
+`resource-full-test-suite` reports a command that starts a whole test suite:
+a test runner or a test script with no file, folder, name filter, changed-file
+flag, or config of its own. It reads the parsed command, so quoted text,
+here-documents, files piped through `xargs`, and commands saved in a variable
+are not reported. `FULL_SUITE=1` in front of the command says the user asked
+for the full run. The finding goes to the agent as context and to the project's
+evidence, with the test command but not the rest of the line. The command always
+runs. Run `warden resources --commands` for the findings.
 
 Run 'warden resources' for current advisories or 'warden resources --json'
 for the last sample. The dashboard shows open project alerts. The daemon

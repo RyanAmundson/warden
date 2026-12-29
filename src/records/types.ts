@@ -4,6 +4,7 @@ export const KIND_LADDER: readonly (readonly Kind[])[] = [["type", "lint"], ["ru
 
 export const kindRank = (kind: Kind): number => KIND_LADDER.findIndex((tier) => tier.includes(kind));
 export type Tier = "edit" | "commit" | "boundary";
+export type RunPoint = Tier | "command";
 
 export interface Term {
   id: string;
@@ -18,7 +19,7 @@ export type Need = { file: string } | { env: string } | { command: string } | { 
 export interface Guardrail {
   id: string;
   kind: Kind;
-  runs: Tier[];
+  runs: RunPoint[];
   budgetMs: number;
   version: number;
   implementation: string;

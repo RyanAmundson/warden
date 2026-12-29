@@ -17,7 +17,9 @@ Warden reports; it never refuses. This is the contract every path follows:
 - The generated pre-commit hook exits 0, even when `warden` is missing or
   exits nonzero, so every commit goes through.
 - The Claude Code and Codex hooks exit 0. They hand findings to the agent as
-  `additionalContext` and never return a deny or block decision.
+  `additionalContext` and never return a deny or block decision. That includes
+  the command rules in `packs/resource-discipline/README.md`, which report what
+  an agent is about to run.
 - No next action asks anyone to reset, delete, or rewrite Git history.
 
 Where this README says that a check refuses or fails, it means the verdict
@@ -557,12 +559,12 @@ replaces:
   - command: ./scripts/old-report.sh --summary
 ```
 
-The Claude Code and Codex Warden hooks deny that complete request, allowing
+The Claude Code and Codex Warden hooks report that complete request, allowing
 extra spaces or tabs between words. Use unquoted command words and arguments.
 Compound commands, aliases, and commands run inside scripts are outside this
-matching contract. The compiler rejects replacements that would deny a
+matching contract. The compiler rejects replacements that would report a
 registered Capability command, including commands that fill in
-`<argument>` or variadic `<arguments...>` placeholders. Each denied
+`<argument>` or variadic `<arguments...>` placeholders. Each reported
 replacement records `tampered` Evidence for the Capability.
 
 The Agent Skill Generator renders a Practice, Guardrail, or skill Capability

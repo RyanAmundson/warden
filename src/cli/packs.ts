@@ -3,7 +3,7 @@ import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { join } from "node:path";
 import { VERDICT_BEHAVIORS, type NamedAdapter, type VerdictBehavior } from "../adapters/metadata.js";
 import { skillGenerationAdapter } from "../compiler/skills.js";
-import { KIND_LADDER, type Guardrail, type Kind, type Pack, type Tier } from "../records/types.js";
+import { KIND_LADDER, type Guardrail, type Kind, type Pack, type RunPoint } from "../records/types.js";
 import { parseConfig, readBundledPacks, readPack, readText } from "../records/load.js";
 import { builtInReviewAdapters } from "../review/adapter.js";
 import { describeRule } from "../runner/rule-details.js";
@@ -51,7 +51,7 @@ interface VerdictEntry {
   adapter?: string | undefined;
   behavior: CatalogBehavior;
   description: string;
-  runs?: Tier[] | undefined;
+  runs?: RunPoint[] | undefined;
   when?: string;
 }
 

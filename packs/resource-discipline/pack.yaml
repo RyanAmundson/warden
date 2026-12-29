@@ -4,7 +4,69 @@ terms:
   - id: resource-discipline
     definition: Keeping local checks and test applications proportional to their work while sessions share a machine.
     bans: []
-practices: []
+practices:
+  - id: focused-local-tests
+    statement: On a shared machine, run the tests that cover the change. Leave whole suites to CI or a remote worker.
+    terms: [resource-discipline]
+    paths: ["**/*.sh"]
+    conflictsWith: []
+    guardrails:
+      - id: resource-full-test-suite
+        kind: lint
+        runs: [command]
+        budgetMs: 2000
+        version: 1
+        implementation: "shell:unfocused-run"
+        options:
+          runners: [vitest, jest, playwright test, cypress run, pytest, cargo test, flutter test, dart test]
+          scripts: "^(test|tests|e2e)(:(all|ci|coverage|e2e|integration|run|unit))?$"
+          focusFlags: ["--changed", "--related", "--findRelatedTests", "--onlyChanged", "-o", "--last-failed", "--lf", "--spec", "-g", "--grep", "-k"]
+          configFlags: ["-c", "--config"]
+          valueFlags: ["--project", "-t", "--testNamePattern", "-m", "--reporter", "--outputFile", "--output", "--pool", "--environment", "--mode", "--browser", "-n", "--tb", "--trace"]
+          subcommands: [run, watch, dev, related, bench]
+          everything: [".", "./"]
+          escape: "FULL_SUITE=1"
+          advice: "Run only the tests that cover your change, such as npx vitest related --run <changed files> or npx vitest run <path>. Leave the whole suite to CI or a remote worker. If the user asked for the full suite here, put FULL_SUITE=1 in front of the command."
+        mustFail:
+          "agent-command.sh": |
+            cd app && npx vitest run --reporter=dot 2>&1 | tail -20
+        mutations:
+          package-script:
+            "agent-command.sh": "npm run test:run\n"
+          configured-project:
+            "agent-command.sh": "npx vitest run --config vitest.config.ts --project unit\n"
+          background-subshell:
+            "agent-command.sh": "(nohup npm test > out.log 2>&1 &)\n"
+          nested-shell:
+            "agent-command.sh": "bash -lc 'npx playwright test'\n"
+          whole-folder:
+            "agent-command.sh": "npx jest .\n"
+        mustPass:
+          "changed-files.sh": |
+            npx vitest related --run src/a.ts
+          "one-file.sh": |
+            npx vitest run "src/[plugins]/git-hooks/a.test.ts" --config vitest.config.ts
+          "asked-for.sh": |
+            FULL_SUITE=1 npm test
+          "quoted-text.sh": |
+            git commit -m "fix npm test && npx vitest run"
+          "written-file.sh": |
+            cat > run.sh <<'SCRIPT'
+            npx vitest run
+            SCRIPT
+          "other-check.sh": |
+            npm run typecheck:electron-tests && npm run -s test-timeouts:lint
+          "file-name.sh": |
+            npx vitest run CompactMenuButton.test --maxWorkers=2
+          "own-config.sh": |
+            npx vitest run --config "$SCRATCH/one-file.config.ts"
+          "piped-files.sh": |
+            git diff --name-only main | grep test.ts | xargs npx vitest run --maxWorkers=2
+          "saved-command.sh": |
+            RUN=(npx vitest run --maxWorkers=2)
+            "${RUN[@]}" src/a.test.ts
+          "remote-worker.sh": |
+            remote-compute auto-submit --wait -- npx vitest run
 capabilities:
   - id: inspect-local-resources
     kind: tool

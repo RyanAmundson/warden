@@ -106,6 +106,36 @@ describe("the plugin hooks", { timeout: 60_000 }, () => {
     }
   });
 
+  it("report an agent's full test run without denying it, only where command rules are on", () => {
+    const home = mkdtempSync(join(tmpdir(), "warden-command-rules-"));
+    const guard = (input: object) => run("sh", [join(warden, "hooks/warden.sh"), "guard"], { input: JSON.stringify(input), env: { WARDEN_HOME: home } });
+    const settings = (value: object) => {
+      mkdirSync(join(home, "daemon"), { recursive: true });
+      writeFileSync(join(home, "daemon/resource-discipline.json"), JSON.stringify(value));
+    };
+    const project = /^project: (\S+)/m.exec(readFileSync(join(root, ".warden/config.yaml"), "utf8"))?.[1]?.replaceAll('"', "");
+    try {
+      expect(guard(bash("npx vitest run")).stdout).toBe("");
+      settings({ projects: [project] });
+      expect(guard(bash("npx vitest run")).stdout).toBe("");
+      settings({ projects: ["another-project"], commands: "report" });
+      expect(guard(bash("npx vitest run")).stdout).toBe("");
+      settings({ projects: [project], commands: "report" });
+      expect(guard(bash("npx vitest run src/a.test.ts")).stdout).toBe("");
+      const reported = guard(bash("cd src && npx vitest run"));
+      expect([reported.status, blocking(reported.stdout)], reported.stderr).toEqual([0, false]);
+      expect(JSON.parse(reported.stdout).hookSpecificOutput.additionalContext).toContain("Warden only reports this, so the command continues");
+      const listed = cli(["resources", "--commands", "--json"], { env: { WARDEN_HOME: home } });
+      expect(JSON.parse(listed.stdout)).toEqual([expect.objectContaining({ project, rule: "resource-full-test-suite", message: "npx vitest run runs every test." })]);
+      writeFileSync(join(home, "daemon/resource-discipline.json"), '{"commands": "report", ');
+      const broken = guard(bash("npx vitest run"));
+      expect([broken.status, broken.stdout]).toEqual([0, ""]);
+      expect(broken.stderr).toContain("Warden never blocks a tool call");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("exit 0 when warden itself fails", () => {
     const r = run("sh", [join(warden, "hooks/warden.sh"), "guard"], { input: "not json" });
     expect(r.status).toBe(0);

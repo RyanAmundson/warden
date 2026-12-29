@@ -46,6 +46,7 @@ it("reports unsafe hook requests and unavailable integrations in an isolated hom
   const { input, ok, reject, url } = await start(context);
   const hook = input(JSON.stringify({ tool_name: "Bash", tool_input: { command: "git commit -n" } }), "guard");
   expect(hook.out + hook.err).toContain("skips the pre-commit hook");
+  expect(input(JSON.stringify({ tool_name: "Bash", tool_input: { command: "npm test" } }), "command-rules")).toMatchObject({ code: 0, out: "" });
   const stop = JSON.stringify({ session_id: "orchard", last_assistant_message: "The orchard is ready." });
   expect(input(stop, "glossary", "claude")).toMatchObject({ code: 0, out: "" });
   expect(input(JSON.stringify({ session_id: "orchard", hook_event_name: "SessionEnd" }), "session-end")).toMatchObject({ code: 0, out: "" });

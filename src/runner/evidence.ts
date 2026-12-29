@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import type { Kind, Tier } from "../records/types.js";
 import type { RunResult } from "../adapters/types.js";
 
-const eventKinds = ["disputed", "fired", "resolved", "cost", "tampered", "stalled", "scaling", "step", "registered", "plugin", "commit", "change", "gate-off", "mutation", "hollow", "coverage", "audit-review"] as const;
+const eventKinds = ["disputed", "fired", "resolved", "cost", "tampered", "stalled", "scaling", "step", "registered", "plugin", "commit", "change", "gate-off", "mutation", "hollow", "coverage", "audit-review", "command"] as const;
 
 export interface RuleOutcome {
   comparison?: { head: string; base: string; committed: boolean };

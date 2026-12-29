@@ -157,6 +157,14 @@ function agentCommands(program) {
         if (finding !== undefined)
             process.stdout.write(agentNote("PreToolUse", finding));
     });
+    program.command("command-rules")
+        .description("judge an agent's shell command by the machine's command rules and report what it finds; read input on stdin")
+        .action(async () => {
+        const { commandFinding } = await import("./command-rules.js");
+        const finding = await commandFinding(process.cwd(), findWardenRoot(), readSnapshot(fileText(0, "utf8")));
+        if (finding !== undefined)
+            process.stdout.write(agentNote("PreToolUse", finding));
+    });
     program.command("reviewers")
         .description("prepare and report available primary and standby reviewers")
         .option("--refresh", "check capacity again now")

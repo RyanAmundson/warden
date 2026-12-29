@@ -10,6 +10,7 @@ const EXEC_FLAGS = { valued: new Set(["-a"]), bool: new Set(["-c", "-l", "-p"]) 
 const WRAPPERS = new Map([
     ["nice", { valued: new Set(["-n", "--adjustment"]), bool: new Set(), extra: (a) => /^-\d+$/.test(a) }],
     ["nohup", NO_FLAGS],
+    ["caffeinate", { valued: new Set(["-t", "-w"]), bool: new Set(["-d", "-i", "-m", "-s", "-u"]) }],
     ["xargs", { valued: XARGS_VALUE, bool: XARGS_BOOL }],
     ["timeout", { valued: TIMEOUT_VALUE, bool: TIMEOUT_BOOL }],
     ["env", { valued: ENV_VALUE, bool: new Set(["-i", "-", "--ignore-environment"]) }],

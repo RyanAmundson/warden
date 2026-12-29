@@ -4,7 +4,7 @@ import { cmdAdapter } from "../adapters/cmd.js";
 import { eslintAdapter } from "../adapters/eslint.js";
 import { fsAdapter, graphAdapter, moduleAdapter } from "../adapters/tree.js";
 import { tscAdapter } from "../adapters/tsc.js";
-import { createSystemOneAdapter, createToolRegistrationAdapter } from "./check-adapters.js";
+import { createShellAdapter, createSystemOneAdapter, createToolRegistrationAdapter } from "./check-adapters.js";
 import { PARSE_ERROR } from "../adapters/types.js";
 import { RecordError } from "../records/load.js";
 import { declaredUnits } from "../records/units.js";
@@ -16,6 +16,7 @@ export const builtInAdapters = [
     [graphAdapter, "Import Dependency Analysis", "Static analyzer", "Builds the import graph and passes it to pack checks for relationships such as cycles, shared dependencies, and unused exports.", "Deterministic"],
     [moduleAdapter, "Module Loading and Contract Checks", "Runtime checker", "Loads project modules and passes their exported values to pack checks for declarations and contract conformance.", "Depends on the check"],
     [createSystemOneAdapter(), "Jev and Laya Model Judgment", "Model evaluator", "Sends a question and selected inputs to a pinned Jev or Laya model through System One. Rule thresholds determine the verdict.", "Judgment-based"],
+    [createShellAdapter(), "Agent Command Inspection", "Static analyzer", "Parses the shell command an agent is about to run and reports the ones a rule describes. It never runs or changes the command.", "Deterministic"],
     [createToolRegistrationAdapter(), "Script and CLI Registration Check", "Static analyzer", "Compares npm scripts, bin entries, and standalone launchers with the base commit and reports new commands without a tool Capability.", "Deterministic"],
 ];
 export const adapters = new Map(builtInAdapters.map(([adapter]) => [adapter.id, adapter]));
