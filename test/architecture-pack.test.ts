@@ -335,15 +335,13 @@ describe("architecture pack flow and stores", () => {
     expect(await check(rule, "import type { S } from \"../sources/status\";\nexport type T = S;\n", "src/g/sinks/a.ts")).toBe("pass");
   });
 
-  it("distinguishes named filesystem reads from writes only when configured", async () => {
+  it("reports every filesystem value import outside sinks when fs is a store", async () => {
     const rule = "architecture-store-writes";
     const file = "src/g/sources/files.ts";
     const reads = 'import { readFile as load, type FileHandle } from "node:fs/promises";';
     const settings = ["sinkModules: [fs, rxdb]"];
     await configure(settings);
     expect(await check(rule, reads, file)).toBe("fail");
-    await configure([...settings, "filesystemWritesOnly: true"]);
-    expect(await check(rule, reads, file)).toBe("pass");
     expect(await check(rule, 'import type { Stats } from "fs";', file)).toBe("pass");
     for (const source of [
       'import { readFile, writeFile as save } from "node:fs/promises";',
@@ -352,6 +350,10 @@ describe("architecture pack flow and stores", () => {
       'const fs = require("fs");', 'const fs = import("node:fs");', 'export * from "fs";',
       'import { readFile } from "rxdb";',
     ]) expect(await check(rule, source, file), source).toBe("fail");
+  });
+
+  it.each(["copyFileSync", "cp", "cpSync"])("flags %s in a sink because copying also reads", async (name) => {
+    expect(await check(modules, `import { ${name} } from "node:fs";`, "src/g/sinks/files.ts")).toBe("fail");
   });
 
   it("fails a store write outside sinks and skips sinks and composition roots", async () => {

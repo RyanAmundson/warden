@@ -24,7 +24,7 @@ it("reads each linked Unit document once, even when its own links refer to ancho
   expect(reads).toEqual(["one/UNIT.md", "two/UNIT.md"]);
 });
 
-it("recognizes only configured regular Impeccable inputs and keeps checking their links", async () => {
+it("reports every additional project document even with legacy Impeccable settings", async () => {
   const { default: pack } = await import(resolve(import.meta.dirname, "../../packs/unit-layout/fs.js"));
   const brief = ".impeccable/surfaces/dashboard.md";
   const impeccableDocuments = ["PRODUCT.md", "DESIGN.md", brief];
@@ -38,9 +38,9 @@ it("recognizes only configured regular Impeccable inputs and keeps checking thei
     terms: [],
   };
   const extras = (overrides: object): string[] => pack["one-document"]({ ...input, ...overrides }).map(({ file }: { file: string }) => file);
-  expect(extras({})).toEqual(files.slice(4));
+  expect(extras({})).toEqual(files.slice(1));
   expect(extras({ settings: {} })).toEqual(files.slice(1));
-  expect(extras({ nonRegular: [brief] })).toEqual(files.slice(3));
+  expect(extras({ nonRegular: [brief] })).toEqual(files.slice(1));
   expect(extras({ files: files.slice(1) })).toContain("");
   expect(pack["document-links"](input)).toEqual([expect.objectContaining({ file: brief })]);
 });
