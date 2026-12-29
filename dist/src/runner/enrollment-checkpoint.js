@@ -13,12 +13,11 @@ const LONGEST_RETRY_MS = 86_400_000;
 const isRecord = (value) => typeof value === "object" && value !== null;
 const isCommit = (value) => typeof value === "string" && COMMIT.test(value);
 const isFailure = (value) => isRecord(value) && typeof value.cause === "string" && Number.isInteger(value.count) && Number(value.count) > 0 && typeof value.next === "string";
+const optionalString = (value) => value === undefined || typeof value === "string";
 const isTierState = (value) => {
     if (!isRecord(value) || !isCommit(value.base) || !isCommit(value.commit) || !Number.isFinite(value.at))
         return false;
-    if (value.findings !== undefined && typeof value.findings !== "string")
-        return false;
-    if (value.digest !== undefined && typeof value.digest !== "string")
+    if (!optionalString(value.findings) || !optionalString(value.digest))
         return false;
     return (value.completed === undefined || isCommit(value.completed)) && (value.failure === undefined || isFailure(value.failure));
 };
@@ -44,11 +43,11 @@ const retryDelay = (failures) => Math.min(RETRY_MS * 2 ** (failures - 1), LONGES
 const isPending = (state, { commit, cause, once, now }) => {
     if (state?.completed === commit)
         return false;
-    if (once || state?.commit !== commit)
+    if (once || state?.commit !== commit || state.failure === undefined)
         return true;
-    if (state.failure !== undefined && state.failure.cause !== cause)
+    if (state.failure.cause !== cause)
         return true;
-    return now - state.at >= retryDelay(state.failure?.count ?? 1);
+    return now - state.at >= retryDelay(state.failure.count);
 };
 export const pendingTiers = (checkpoint, attempt) => TIERS.filter((tier) => isPending(checkpoint.tiers[tier], attempt));
 export const failureCause = async (e, wardenRoot) => sha256(canonicalJson([await firstValueFrom(optionalRecordText(join(e.dir, SIGNED))) ?? "", String(await firstValueFrom(runningVersion(wardenRoot)))]));
@@ -63,26 +62,28 @@ export const failedAuditAction = (e, message) => {
         return `fix what the audit reported, and the daemon audits again: ${message}`;
     return `${action}. The audit reported: ${message.slice(0, at).trim()}`;
 };
+const tierAlert = ({ head, tiers }, tier) => {
+    const state = tiers[tier];
+    if (head === undefined)
+        return undefined;
+    if (state?.completed !== head)
+        return state?.failure?.next ?? "Missing " + tier + " audit for " + head + ". Check the daemon retry";
+    if (state.findings === undefined)
+        return undefined;
+    return "Review " + tier + " audit findings for " + state.commit + " in " + state.findings;
+};
 export async function failedAudit(e) {
     const checkpoint = await readCheckpoint(join(e.dir, "checkpoint.json"));
-    const { tampered, tiers, queuedAt } = checkpoint;
+    const { tampered, queuedAt } = checkpoint;
     if (tampered !== undefined)
         return tamperedPolicy(e);
-    const failure = TIERS.map((tier) => tiers[tier]).find((state) => state?.failure !== undefined && state.completed !== state.commit)?.failure?.next;
-    const alerts = [];
-    if (failure !== undefined)
-        alerts.push(failure);
+    const alerts = new Set(TIERS.map(tier => tierAlert(checkpoint, tier)).filter(alert => alert !== undefined));
     const missing = await missingReceipt(e, checkpoint) ?? await historicalGap(e, checkpoint);
     if (missing !== undefined)
-        alerts.push(missing);
+        alerts.add(missing);
     if (queuedAt !== undefined && await firstValueFrom(wallTime()) - queuedAt >= OVERDUE_MS)
-        alerts.push("Main audit overdue at " + checkpoint.head + ". Inspect the audit queue and daemon logs");
-    for (const tier of TIERS) {
-        const state = tiers[tier];
-        if (state?.findings !== undefined)
-            alerts.push("Review " + tier + " audit findings for " + state.commit + " in " + state.findings);
-    }
-    return alerts.length === 0 ? undefined : alerts.join(". ");
+        alerts.add("Main audit overdue at " + checkpoint.head + ". Inspect the audit queue and daemon logs");
+    return alerts.size === 0 ? undefined : [...alerts].join(". ");
 }
 const repeatedFailure = (previous, commit, cause) => {
     const failure = previous?.failure;

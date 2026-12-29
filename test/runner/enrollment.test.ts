@@ -912,3 +912,27 @@ test("reports a real review failure even when the next main commit is overdue", 
   expect(alert).toContain("review-candidate-tests");
   expect(alert).toContain("review-regression-witness");
 });
+
+test("audits immediately after signing and recovers a missing tier after interruption", async () => {
+  const f = fixture();
+  f.commit("enrolled");
+  const { enrolled } = await enroll(f);
+  const commit = f.commit("published");
+  f.git("update-ref", ref, commit);
+  const options = { wardenRoot, signers: f.signers };
+  expect(await auditEnrollment(enrolled, options)).toBe(false);
+  signEnrollment(enrolled.dir, f.key);
+  expect(await auditEnrollment(enrolled, options)).toBe(true);
+  const checkpoint = checkpointOf(enrolled.dir);
+  expect(checkpoint.tiers.boundary.completed).toBe(commit);
+  const { receiptFile } = await import("../../src/runner/audit-history.js");
+  const { failedAudit } = await import("../../src/runner/enrollment-checkpoint.js");
+  unlinkSync(receiptFile(enrolled, commit, "boundary"));
+  const { base, at } = checkpoint.tiers.boundary;
+  checkpoint.tiers.boundary = { base, at, commit };
+  writeFileSync(join(enrolled.dir, "checkpoint.json"), JSON.stringify(checkpoint));
+  expect(await failedAudit(enrolled)).toContain("Missing boundary audit");
+  expect(await auditEnrollment(enrolled, options)).toBe(true);
+  expect(await failedAudit(enrolled)).toBeUndefined();
+  expect(receipts().filter(row => row.outcome === "ran").map(row => row.tier)).toEqual(["edit", "boundary", "boundary"]);
+});

@@ -45,10 +45,11 @@ const isCommit = (value: unknown): value is string => typeof value === "string" 
 const isFailure = (value: unknown): value is TierFailure =>
   isRecord(value) && typeof value.cause === "string" && Number.isInteger(value.count) && Number(value.count) > 0 && typeof value.next === "string";
 
+const optionalString = (value: unknown): boolean => value === undefined || typeof value === "string";
+
 const isTierState = (value: unknown): value is TierState => {
   if (!isRecord(value) || !isCommit(value.base) || !isCommit(value.commit) || !Number.isFinite(value.at)) return false;
-  if (value.findings !== undefined && typeof value.findings !== "string") return false;
-  if (value.digest !== undefined && typeof value.digest !== "string") return false;
+  if (!optionalString(value.findings) || !optionalString(value.digest)) return false;
   return (value.completed === undefined || isCommit(value.completed)) && (value.failure === undefined || isFailure(value.failure));
 };
 
@@ -86,9 +87,9 @@ const retryDelay = (failures: number): number => Math.min(RETRY_MS * 2 ** (failu
 
 const isPending = (state: TierState | undefined, { commit, cause, once, now }: Attempt): boolean => {
   if (state?.completed === commit) return false;
-  if (once || state?.commit !== commit) return true;
-  if (state.failure !== undefined && state.failure.cause !== cause) return true;
-  return now - state.at >= retryDelay(state.failure?.count ?? 1);
+  if (once || state?.commit !== commit || state.failure === undefined) return true;
+  if (state.failure.cause !== cause) return true;
+  return now - state.at >= retryDelay(state.failure.count);
 };
 
 export const pendingTiers = (checkpoint: Checkpoint, attempt: Attempt): AuditTier[] =>
@@ -110,21 +111,23 @@ export const failedAuditAction = (e: Pick<EnrolledProject, "root" | "ref">, mess
   return `${action}. The audit reported: ${message.slice(0, at).trim()}`;
 };
 
+const tierAlert = ({ head, tiers }: Checkpoint, tier: AuditTier): string | undefined => {
+  const state = tiers[tier];
+  if (head === undefined) return undefined;
+  if (state?.completed !== head) return state?.failure?.next ?? "Missing " + tier + " audit for " + head + ". Check the daemon retry";
+  if (state.findings === undefined) return undefined;
+  return "Review " + tier + " audit findings for " + state.commit + " in " + state.findings;
+};
+
 export async function failedAudit(e: EnrolledProject): Promise<string | undefined> {
   const checkpoint = await readCheckpoint(join(e.dir, "checkpoint.json"));
-  const { tampered, tiers, queuedAt } = checkpoint;
+  const { tampered, queuedAt } = checkpoint;
   if (tampered !== undefined) return tamperedPolicy(e);
-  const failure = TIERS.map((tier) => tiers[tier]).find((state) => state?.failure !== undefined && state.completed !== state.commit)?.failure?.next;
-  const alerts: string[] = [];
-  if (failure !== undefined) alerts.push(failure);
+  const alerts = new Set(TIERS.map(tier => tierAlert(checkpoint, tier)).filter(alert => alert !== undefined));
   const missing = await missingReceipt(e, checkpoint) ?? await historicalGap(e, checkpoint);
-  if (missing !== undefined) alerts.push(missing);
-  if (queuedAt !== undefined && await firstValueFrom(wallTime()) - queuedAt >= OVERDUE_MS) alerts.push("Main audit overdue at " + checkpoint.head + ". Inspect the audit queue and daemon logs");
-  for (const tier of TIERS) {
-    const state = tiers[tier];
-    if (state?.findings !== undefined) alerts.push("Review " + tier + " audit findings for " + state.commit + " in " + state.findings);
-  }
-  return alerts.length === 0 ? undefined : alerts.join(". ");
+  if (missing !== undefined) alerts.add(missing);
+  if (queuedAt !== undefined && await firstValueFrom(wallTime()) - queuedAt >= OVERDUE_MS) alerts.add("Main audit overdue at " + checkpoint.head + ". Inspect the audit queue and daemon logs");
+  return alerts.size === 0 ? undefined : [...alerts].join(". ");
 }
 
 const repeatedFailure = (previous: TierState | undefined, commit: string, cause: string): Pick<TierState, "failure"> => {
