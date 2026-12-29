@@ -3,11 +3,13 @@ import { useResource } from "../bridges/use-resource.js";
 import { useSignal } from "../bridges/use-signal.js";
 import { currentTime } from "../store/live.js";
 import { needsYou, ringOrder } from "../store/ring-order.js";
+import { currentRoute } from "../store/route.js";
+import { held, hold, release } from "../store/held.js";
 import { scene, splash } from "../store/splash.js";
 import { brush, sway } from "../store/sway.js";
 import { Link } from "./common.js";
 import { Key, TEETH, capColor } from "./key.js";
-import { LoopBehind, LoopThrough, Peg, hangingPoints, loopShape } from "./loop.js";
+import { LoopBehind, LoopThrough, Peg, hangingPoints, loopShape, pitchOf } from "./loop.js";
 import { outcome, outcomeWord } from "../../run-outcome.js";
 import { plural, short, shortDay } from "../../dashboard-format.js";
 
@@ -47,12 +49,14 @@ const KeyPlate = ({ entry }) => {
 const labelOf = (entry) => `${entry.project}: ${needsYou(entry) ? plural(entry.openAlerts || entry.unwired.length, "open alert") : "no open alerts"}`;
 
 const RingKey = ({ entry, color }) => {
+  const here = useSignal(currentRoute).project === entry.project;
   const runs = useResource(`/api/runs?project=${encodeURIComponent(entry.project)}&limit=${TEETH}&view=list`);
   const label = labelOf(entry);
-  return h(Link, { page: "project", params: { project: entry.project }, className: "ring-key", "aria-label": label },
-    h(Key, { color, runs: runs.data?.runs, label }),
-    h(KeyPlate, { entry }),
-    h(KeyTag, { entry }));
+  return h(Link, { page: "project", params: { project: entry.project }, className: "ring-key", "aria-label": label, ...(here ? { "aria-current": "true" } : {}) },
+    h("span", { className: "ring-swing" },
+      h(Key, { color, runs: runs.data?.runs, label }),
+      h(KeyPlate, { entry }),
+      h(KeyTag, { entry })));
 };
 
 const place = ({ left, top, lean }, order) => ({ zIndex: `calc(var(--front) - ${order})`, left: `${left}%`, "--top": `${top}px`, "--lean": `${lean}deg` });
@@ -67,25 +71,30 @@ const brushed = (project) => (event) => {
 
 const radians = (angle) => `${angle.toFixed(4)}rad`;
 
+const holding = (project) => ({ onPointerEnter: () => hold(project), onPointerLeave: () => release(project), onFocus: () => hold(project), onBlur: () => release(project) });
+
 const Hanger = ({ project, order, count, children }) => {
+  const front = useSignal(held) === project;
   const { loop, keys } = useSignal(sway);
   const { docked } = useSignal(scene);
   const angle = keys.find((key) => key.name === project)?.angle ?? 0;
   const point = hangingPoints(count, loopShape(count, docked))[order];
-  return h("li", { style: { ...place(point, order), "--swing": radians(angle - loop.angle) }, onPointerMove: brushed(project) }, children);
+  return h("li", { className: front ? "held" : undefined, ...holding(project), style: { ...place(point, order), "--swing": radians(angle - loop.angle) }, onPointerMove: brushed(project) }, children);
 };
 
-const HangingLoop = ({ count, children }) => {
+const HangingLoop = ({ names, children }) => {
+  const count = names.length;
+  const front = names.indexOf(useSignal(held));
   const { loop } = useSignal(sway);
   const { drop, docked } = useSignal(scene);
   const shape = loopShape(count, docked);
   const turn = { "--sway": radians(loop.angle), "--drop": `${drop}px`, "--pivot": `${docked < 1 ? shape.cy - shape.ry : shape.cy}px` };
-  return h("div", { className: "loop-place", style: { "--loop": `${shape.width}px`, "--wall": `${shape.wall}px` } },
+  return h("div", { className: "loop-place", style: { "--loop": `${shape.width}px`, "--wall": `${shape.wall}px`, "--pitch": `${pitchOf(count)}cqw` } },
     docked < 1 ? h(Peg, { shape }) : null,
     h("div", { className: "loop", style: turn },
       h(LoopBehind, { shape }),
       children,
-      h(LoopThrough, { shape, count })));
+      h(LoopThrough, { shape, count, front })));
 };
 
 export const Ring = ({ compact }) => {
@@ -94,8 +103,9 @@ export const Ring = ({ compact }) => {
   const projects = directory.data?.projects ?? [];
   if (projects.length === 0 && !opening) return null;
   const names = projectNames(projects);
+  const hung = ringOrder(projects);
   return h("nav", { className: `ring${compact ? " ring-compact" : ""}`, "aria-label": "Project keys" },
-    h(HangingLoop, { count: projects.length },
-      h("ul", null, ringOrder(projects).map((entry, order) => h(Hanger, { key: entry.project, project: entry.project, order, count: projects.length },
+    h(HangingLoop, { names: projectNames(hung) },
+      h("ul", null, hung.map((entry, order) => h(Hanger, { key: entry.project, project: entry.project, order, count: projects.length },
         h(RingKey, { entry, color: capColor(entry.project, names) }))))));
 };

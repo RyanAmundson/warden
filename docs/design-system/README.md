@@ -152,11 +152,6 @@ components:
     backgroundColor: "{colors.enamel-current}"
     textColor: "{colors.signal-ink}"
     padding: "7px 8px"
-  rail-count:
-    backgroundColor: "{colors.signal}"
-    textColor: "{colors.signal-ink}"
-    rounded: "{rounded.pill}"
-    padding: "1px 6px"
   next-action:
     backgroundColor: "{colors.next-wash}"
     textColor: "{colors.ink}"
@@ -202,8 +197,8 @@ A cool nickel-and-enamel workshop palette with brass for the keys, one signal or
 - **Nickel** (`nickel`): the key loop, the unknown-project cap, and the probed bar segment.
 
 ### Tertiary
-- **Signal Orange** (`signal`): need, and nothing else. The key tag, the rail alert count, the tamper tag, the open count beside an alert, a lost heartbeat, a failed checklist mark, and new violations.
-- **Cap colours** (`cap-magenta`, `cap-blue`, `cap-yellow`, `cap-violet`, `cap-teal`): one rubber key cap per project, assigned by the project's position in the alphabetically sorted project list, cycling after five. A project outside the list gets **Nickel**. Caps appear on the key bow, the rail entry, and the 10 px chip beside a project name in tables.
+- **Signal Orange** (`signal`): need, and nothing else. The key tag, the tamper tag, the open count beside an alert, a lost heartbeat, a failed checklist mark, and new violations.
+- **Cap colours** (`cap-magenta`, `cap-blue`, `cap-yellow`, `cap-violet`, `cap-teal`): one rubber key cap per project, assigned by the project's position in the alphabetically sorted project list, cycling after five. A project outside the list gets **Nickel**. Caps appear on the key bow and the 10 px chip beside a project name in tables.
 
 ### Neutral
 - **Nickel Ground** (`ground`): the page background.
@@ -291,7 +286,7 @@ Soft, machined corners in a small graduated set: 3 px on caps, chips, and inline
 - **Toggle:** a 30 by 18 px switch, Line when off and Enamel when on.
 
 ### Navigation
-- **Rail:** enamel, 232 px. Items pad 7 px by 8 px at weight 500; hover fills Enamel Hover; the current page fills Enamel Current with a 2 px brass bar on its left edge. Project entries lead with their cap and end with a signal pill when alerts are open. Settings, catalogs, and About sit quieter at the foot above the heartbeat (a green dot that turns signal orange when the daemon stops answering).
+- **Rail:** enamel, 232 px. Items pad 7 px by 8 px at weight 500; hover fills Enamel Hover; the current page fills Enamel Current with a 2 px brass bar on its left edge. The rail lists pages, never projects: the keys are the project list, on every page and at every width. Ryan, December 28, 2026: "There's no need to have all the projects across the top if we already have the keys". Settings, catalogs, and About sit quieter at the foot above the heartbeat (a green dot that turns signal orange when the daemon stops answering).
 - **Tabs:** muted 550-weight links; the current tab is Enamel with a 2 px Enamel underline.
 - **Mobile:** the rail becomes a scrolling top bar; see Layout.
 
@@ -309,7 +304,7 @@ Every finding ends in a next action: a Next Wash box with a 6 px radius, an uppe
 
 ### The Loop and the Key Tag (signature)
 - **Loop:** the bottom arc of a nickel hoop that leaves through the top of a sticky band. `web/app/views/loop.js` places the keys along it, lowest in the middle, each leaning slightly away from the centre. The loop is drawn behind the keys and again over the left rim of each hole, so it passes through them. Keys sort needs-you first.
-- **Crowding:** the loop widens by 112 px for each key until it fills the page; after that, keys overlap as they do on a real ring, needs-you keys in front, and hover or focus lifts one above its neighbours.
+- **Crowding:** the loop widens by 112 px for each key until it fills the page; after that, keys overlap as they do on a real ring, needs-you keys in front. The key under the pointer or focus comes to the front, whole and readable, inside the band. Each key answers to the sliver of it that shows, so sliding along the ring brings up every key in turn, even at 30 keys. On a project's own page its key stays in front with its name underlined. The wire is drawn only through holes that show.
 - **Tag:** shown only when a project has open alerts or unwired setup: a signal card with the count in 11 px bold mono on the bow's right shoulder.
 - **Swing:** each key is a damped pendulum about its hole (`web/app/store/pendulum.js`), stepped only while something moves. The pointer pushes a key by how far it travels and how low on the key it touches; neighbours knock into each other, and the loop sways under their weight and carries the rest.
 - **Motion:** when a run arrives, its cut opens (0.7 s), the other cuts step along (0.6 s), and the key swings. Runs already present at mount never animate. Under `prefers-reduced-motion: reduce`, every animation and transition stops.
@@ -324,7 +319,7 @@ Every finding ends in a next action: a Next Wash box with a 6 px radius, an uppe
 
 ### Do:
 - **Do** put every project on the one ring as a key, with depth by outcome as above, before adding any other per-project summary.
-- **Do** assign cap colours through the shared sorted-list assignment so a project keeps its colour on the ring, the rail, and every table chip.
+- **Do** assign cap colours through the shared sorted-list assignment so a project keeps its colour on the ring and every table chip.
 - **Do** end every finding, alert, and problem with a next action and a Copy button.
 - **Do** keep tables dense and aligned: 11 px uppercase headers, 7 px by 12 px cells, right-aligned mono durations.
 - **Do** animate only arrivals after mount, and honour reduced motion.

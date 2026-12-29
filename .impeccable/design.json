@@ -647,8 +647,8 @@
       "name": "Rail Navigation",
       "kind": "nav",
       "refersTo": "rail",
-      "description": "Enamel rail with cap-coloured project entries and an alert pill.",
-      "html": "<nav class=\"ds-rail\"><a aria-current=\"page\">Ring</a><a>Projects</a><a><i class=\"ds-cap\" style=\"background:#6A3FB5\"></i><span>warden</span><small>37</small></a><a><i class=\"ds-cap\" style=\"background:#C2378B\"></i><span>agent-coupler</span></a></nav>",
+      "description": "Enamel rail of pages. Projects are on the key ring, not here.",
+      "html": "<nav class=\"ds-rail\"><a aria-current=\"page\">Ring</a><a>Projects</a></nav>",
       "css": ".ds-rail { display: grid; gap: 1px; width: 232px; padding: 16px 12px; background: #0F3B2E; font: 500 13px/18px -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; } .ds-rail a { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 6px; color: #DCE9E2; cursor: pointer; } .ds-rail a span { flex: 1; } .ds-rail a:hover { background: #164A3A; color: #FFFFFF; } .ds-rail a[aria-current] { background: #1E5A47; color: #FFFFFF; box-shadow: inset 2px 0 0 #C29A3F; border-radius: 0 6px 6px 0; } .ds-cap { width: 10px; height: 10px; border-radius: 3px; } .ds-rail small { min-width: 20px; padding: 1px 6px; border-radius: 9px; background: #E2412A; color: #FFFFFF; font-size: 11px; font-weight: 700; text-align: center; }"
     },
     {
@@ -712,7 +712,7 @@
     ],
     "dos": [
       "**Do** put every project on the one ring as a key, with depth by outcome as above, before adding any other per-project summary.",
-      "**Do** assign cap colours through the shared sorted-list assignment so a project keeps its colour on the ring, the rail, and every table chip.",
+      "**Do** assign cap colours through the shared sorted-list assignment so a project keeps its colour on the ring and every table chip.",
       "**Do** end every finding, alert, and problem with a next action and a Copy button.",
       "**Do** keep tables dense and aligned: 11 px uppercase headers, 7 px by 12 px cells, right-aligned mono durations.",
       "**Do** animate only arrivals after mount, and honour reduced motion.",

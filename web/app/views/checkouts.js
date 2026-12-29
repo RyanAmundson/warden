@@ -1,5 +1,4 @@
 import { h } from "../h.js";
-import { useResource } from "../bridges/use-resource.js";
 import { Link, Section, Tag } from "./common.js";
 import { plural } from "../../dashboard-format.js";
 
@@ -53,23 +52,4 @@ export const CheckoutSwitcher = ({ checks, project }) => {
   return h(Section, { id: "checkouts", title: "Watched checkouts", aside: plural(checks.checkouts.length, "checkout") },
     h("ul", { className: "checkout-list" }, checks.checkouts.map((checkout) => h(CheckoutLink, { key: checkout.root, checkout, project, selected: checks.checkout, enabled }))),
     h(Comparison, { checks, enabled }));
-};
-
-const isMain = (entry, root) => entry.repositories?.some(({ repo }) => repo === `${root}/.git`);
-
-const byMainFirst = (entry) => (a, b) => Number(isMain(entry, b)) - Number(isMain(entry, a)) || a.localeCompare(b);
-
-const CheckoutItem = ({ entry, root, selected }) => {
-  const main = isMain(entry, root);
-  const current = main ? !selected : root === selected;
-  return h("li", null, h(Link, { page: "project", params: main ? { project: entry.project } : { project: entry.project, root }, title: root, ...(current ? { "aria-current": "page" } : {}) },
-    main ? "main checkout" : root.split("/").at(-1)));
-};
-
-export const CheckoutNav = ({ project, selected }) => {
-  const state = useResource("/api/projects?view=directory");
-  const entry = state.data?.projects?.find((p) => p.project === project);
-  if (!entry || entry.roots.length < 2) return null;
-  return h("ul", { className: "checkout-nav", "aria-label": `${project} checkouts` },
-    [...entry.roots].sort(byMainFirst(entry)).map((root) => h(CheckoutItem, { key: root, entry, root, selected })));
 };

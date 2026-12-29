@@ -133,6 +133,40 @@ it("hangs every key on the loop, lowest in the middle, and widens the loop as ke
   expect(loopShape(8).width).toBeGreaterThan(loopShape(5).width);
 });
 
+it("overlaps keys once the loop fills the page, and threads the wire only through holes that show", async () => {
+  const { LoopThrough, loopShape, pitchOf } = await load<{ LoopThrough: Component; loopShape: (count: number) => Shape; pitchOf: (count: number) => number }>("views/loop.js");
+  for (const count of [4, 14, 30]) expect((pitchOf(count) * loopShape(count).width) / 100).toBeCloseTo(112, 0);
+  const grips = (count: number, front: number) => [...renderToStaticMarkup(createElement(LoopThrough, { shape: loopShape(count), count, front }))
+    .matchAll(/transparent calc\([\d.]+% - (16px|clamp)/g)].map((match) => match[1]).slice(0, count);
+  expect(grips(4, -1)).toEqual(["16px", "clamp", "clamp", "clamp"]);
+  expect(grips(4, 2)).toEqual(["clamp", "clamp", "16px", "clamp"]);
+});
+
+it("holds the pointed key in front, then the page's own project", async () => {
+  moveTo("/project?project=warden");
+  const { held, hold, release } = await load<{ held: () => string | undefined; hold: (project: string) => void; release: (project: string) => void }>("store/held.js");
+  expect(held()).toBe("warden");
+  hold("agent-coupler");
+  hold("context-manager");
+  release("agent-coupler");
+  expect(held()).toBe("context-manager");
+  release("context-manager");
+  expect(held()).toBe("warden");
+});
+
+it("lists pages in the rail and leaves projects to the keys", async () => {
+  const directory = { projects: [{ project: "agent-coupler", openAlerts: 2, unwired: [] }] };
+  replies["/api/projects?view=cards"] = { body: directory };
+  const { refreshResource } = await load<{ refreshResource: (path: string) => Promise<void> }>("store/resources.js");
+  await refreshResource("/api/projects?view=cards");
+  const { Rail } = await load<{ Rail: Component }>("views/rail.js");
+  const { Ring } = await load<{ Ring: Component }>("views/ring.js");
+  const rail = renderToStaticMarkup(createElement(Rail, {}));
+  expect(rail).toContain("Tamper");
+  expect(rail).not.toContain("agent-coupler");
+  expect(renderToStaticMarkup(createElement(Ring, { compact: true }))).toContain("agent-coupler");
+});
+
 it("drops the loop onto the peg, then slides it into the band in one move", async () => {
   const { DOCKED, DOCKS, ENDS, LANDS, sceneAt } = await load<{ DOCKED: object; DOCKS: number; ENDS: number; LANDS: number; sceneAt: (seconds: number) => { drop: number; docked: number } }>("store/scene.js");
   expect(sceneAt(0).drop).toBeLessThan(-700);

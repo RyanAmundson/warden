@@ -6,6 +6,7 @@ const BAND = { cy: -44, ry: 100, lean: -4, pitch: 112 };
 const WALL = { cy: 218, ry: 164, lean: -26, pitch: 72 };
 const HOLE = 12;
 const GRIP = 16;
+const COVER = 60;
 const WIRE = 8.5;
 const PEG_SIZE = 64;
 const PEG_RADIUS = 14;
@@ -17,6 +18,8 @@ const spreadOf = (count) => Math.min(0.75, 0.55 + 0.05 * Math.max(0, count - 4))
 const stepOf = (count) => (2 * spreadOf(count)) / (Math.max(count, 3) - 1);
 
 const widthFor = (pitch, count) => Math.round((pitch * 100) / (LOOP.rx * stepOf(count)));
+
+export const pitchOf = (count) => LOOP.rx * stepOf(count);
 
 export const loopShape = (count, docked = 1) => ({
   cy: mix(WALL.cy, BAND.cy, docked),
@@ -46,8 +49,18 @@ const Loop = ({ shape, className, style }) => {
 
 export const LoopBehind = ({ shape }) => h(Loop, { shape, className: "loop-wire" });
 
-export const LoopThrough = ({ shape, count }) => {
-  const windows = hangingPoints(count, shape).map(({ left }) => `transparent calc(${left}% - ${GRIP}px), #000 calc(${left}% - ${GRIP}px), #000 ${left}%, transparent ${left}%`).join(", ");
+const clearOf = (gap) => `clamp(0px, ${gap}% - ${COVER}px, ${GRIP}px)`;
+
+const gripOf = (order, count, front) => {
+  if (order === front || (order === 0 && front < 0)) return `${GRIP}px`;
+  return clearOf(pitchOf(count) * (order === 0 ? front : 1));
+};
+
+export const LoopThrough = ({ shape, count, front }) => {
+  const windows = hangingPoints(count, shape).map(({ left }, order) => {
+    const from = `calc(${left}% - ${gripOf(order, count, front)})`;
+    return `transparent ${from}, #000 ${from}, #000 ${left}%, transparent ${left}%`;
+  }).join(", ");
   const maskImage = `linear-gradient(90deg, ${windows || "transparent, transparent"})`;
   return h(Loop, { shape, className: "loop-wire loop-through", style: { maskImage, WebkitMaskImage: maskImage } });
 };
