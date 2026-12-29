@@ -312,6 +312,7 @@ it("flags unchecked commits from another worktree and from a fast-forward of a c
   const plumbed = git(root, "commit-tree", tree, "-p", "HEAD", "-m", "plumbing").trim();
   git(root, "merge", "-q", "--ff-only", plumbed);
   await until("the fast-forwarded commit is flagged", () => unchecked(s).includes(plumbed));
+  expect(unchecked(s)).toEqual(expect.arrayContaining([inWorktree, plumbed]));
 });
 
 it("a working-copy drift in one worktree refuses commits only there, and a hook problem refuses every worktree", async () => {
@@ -448,7 +449,7 @@ const downgrade = async (): Promise<string> => {
   return git(root, "rev-parse", "HEAD").trim();
 };
 
-const soleHolder = async (hold: (sha: string) => string, release: () => void): Promise<void> => {
+const soleHolder = async (hold: (sha: string) => string, release: () => void): Promise<string> => {
   const s = await start();
   const down = await downgrade();
   await until("the downgrade is flagged", () => unchecked(s).includes(down));
@@ -459,6 +460,7 @@ const soleHolder = async (hold: (sha: string) => string, release: () => void): P
   release();
   await s.daemon.rescan();
   expect(unchecked(s)).not.toContain(down);
+  return down;
 };
 
 it("flags a commit that downgrades its lock, names its branch, and closes once the branch drops it", async () => {
@@ -471,17 +473,18 @@ it("flags a commit that downgrades its lock, names its branch, and closes once t
 });
 
 it("names a tag that holds an unstampable commit, and closes once the tag is deleted", async () => {
-  await soleHolder(
+  const released = await soleHolder(
     (sha) => {
       git(root, "tag", "kept", sha);
       return "refs/tags/kept";
     },
     () => git(root, "tag", "-d", "kept"),
   );
+  expect((await openAlerts(root)).map((alert) => alert.file)).not.toContain(released);
 });
 
 it("names a stash that holds an unstampable commit, and closes once the stash is dropped", async () => {
-  await soleHolder(
+  const released = await soleHolder(
     (sha) => {
       writeFileSync(join(root, "src/stashed.ts"), `export const stashed = "${sha}";\n`);
       git(root, "stash", "-q", "--include-untracked");
@@ -489,17 +492,19 @@ it("names a stash that holds an unstampable commit, and closes once the stash is
     },
     () => git(root, "stash", "drop", "-q"),
   );
+  expect((await openAlerts(root)).map((alert) => alert.file)).not.toContain(released);
 });
 
 it("names a detached worktree that holds an unstampable commit, and closes once it is removed", async () => {
   const detached = join(scratch, "detached");
-  await soleHolder(
+  const released = await soleHolder(
     (sha) => {
       git(root, "worktree", "add", "-q", "--detach", detached, sha);
       return `the detached HEAD of worktree ${detached}`;
     },
     () => git(root, "worktree", "remove", "--force", detached),
   );
+  expect((await openAlerts(root)).map((alert) => alert.file)).not.toContain(released);
 });
 
 it("a malformed lock in history stays flagged in every worktree and never stops the history scan", async () => {
@@ -731,6 +736,7 @@ it("flags a commit again when it returns after removal and its Evidence is gone,
   s = await start();
   git(root, "reset", "-q", "--hard", back);
   await until("the restored commit is flagged again", () => unchecked(s).includes(back));
+  expect((await openAlerts(root)).map((alert) => alert.file)).toContain(back);
 });
 
 it("keeps a flagged commit inside the boundary flagged after its Evidence is gone", async () => {
@@ -803,6 +809,7 @@ it("an orphan worktree or a broken ref never stops detection, and a failing sour
   git(root, "config", "core.hooksPath", "elsewhere");
   await until("the hook change is still detected", () => openOf(s).some((d) => d.detail === "hook-unwired"));
   await until("the failing history source raises an alert", () => openOf(s).some((d) => d.detail === "scan-error" && d.file === "git history"));
+  expect(openOf(s)).toEqual(expect.arrayContaining([expect.objectContaining({ detail: "hook-unwired" }), expect.objectContaining({ detail: "scan-error", file: "git history" })]));
 });
 
 it("drops a removed worktree's root and hands commit judging to a live root without a restart", async () => {

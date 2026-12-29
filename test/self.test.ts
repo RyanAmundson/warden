@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { eslintAdapter } from "../src/adapters/eslint.js";
 import { readLock } from "../src/compiler/lock.js";
 import { loadRecords, readBundledPacks } from "../src/records/load.js";
+import { enabledOn, pathGroups } from "../src/records/paths.js";
 import { runGuardrails } from "../src/runner/run.js";
 
 const repo = resolve(import.meta.dirname, "..");
@@ -90,6 +91,21 @@ it("accepts a bundled font and flags a source file misplaced in Warden's font co
   const misplaced = "web/fonts/renderer.ts";
   const results = await runGuardrails(records, rules, ["web/fonts/Archivo.woff2", misplaced], { root: repo, generatedDir: join(repo, ".warden/generated") });
   expect(results.map((result) => result.violations.map((finding) => finding.file))).toEqual([[misplaced]]);
+});
+
+it("Warden checks its CLI, daemon and browser journeys with the E2E pack", async () => {
+  const records = await loadRecords(repo, repo);
+  const pack = records.config.packs.find(({ id }) => id === "e2e-integrity");
+  const practice = records.packs.find(({ id }) => id === pack?.id)?.practices.find(({ id }) => id === "e2e-journeys");
+  if (!pack || !practice) throw new Error("Missing E2E journey checks");
+  const groups = pathGroups(practice.paths, pack.paths);
+  const journeys = (await sourceFiles()).filter((file) => enabledOn(file, groups));
+  for (const suite of ["cli", "daemon", "dashboard"]) {
+    expect(journeys).toContain(`test/cli/${suite}.e2e.test.ts`);
+  }
+  const results = await runGuardrails(records, practice.guardrails, journeys, { root: repo, generatedDir: join(repo, ".warden/generated") });
+  expect(results).toHaveLength(5);
+  for (const result of results) expect(result, result.guardrail).toMatchObject({ status: "pass", violations: [] });
 });
 
 it("both review checks discover adapter contracts and conventional tests", async () => {

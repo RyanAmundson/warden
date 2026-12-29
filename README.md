@@ -67,6 +67,13 @@ warden new rule check-debugger --pack my-pack \
 
 The command creates a Practice and a version 1 lint Guardrail with a 5,000 ms edit-tier budget. Use `--practice` to add a Guardrail to an existing Practice, or `--bundled` to edit a pack in Warden’s source checkout. For multi-file examples, map file paths to contents under each example key. Select the pack and run `warden compile` to execute its examples.
 
+### Run the end-to-end tests
+
+In Warden’s source checkout, run `npm ci` and `npx playwright install chromium` before the first test run.
+Use `npm test` for the full suite or `npx vitest run test/cli/dashboard.e2e.test.ts`
+for the browser journeys. They build the CLI and dashboard from source and
+start a loopback daemon with a separate home and Git repository for each test.
+
 ## Upgrade a project from Warden 0.1.7 or earlier
 
 Warden 0.1.7 and earlier wrote Claude Code hooks and deny rules into the
