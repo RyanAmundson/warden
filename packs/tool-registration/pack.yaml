@@ -25,7 +25,7 @@ settings:
       scriptFolders: [fixture/scripts]
 practices:
   - id: register-project-tools
-    statement: Register each new project tool under a single discoverable Capability.
+    statement: Register each project tool under a single discoverable Capability.
     terms: []
     paths: []
     conflictsWith: []
@@ -35,7 +35,7 @@ practices:
         scope: project
         runs: [boundary]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: tool:registration
         needs:
           - file: "{manifests}"

@@ -71,6 +71,7 @@ export interface RunContext {
   mergeBase?: string;
   comparisonCommit?: string;
   checkPaths?: readonly string[];
+  audit?: boolean;
   snapshotGlobs?: readonly string[];
   selectedGuardrails?: readonly Guardrail[];
   settingsOf?: (g: Guardrail) => Record<string, unknown> | undefined;

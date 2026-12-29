@@ -56,6 +56,8 @@ const globWidens = (now, was) => {
 };
 export const widens = (now, was) => {
     const [a, b] = [now.split(" & "), was.split(" & ")];
+    if (a.length === 1 && b.length === 2)
+        return b.includes(now);
     return a.length === b.length && a.every((glob, i) => globWidens(glob, partOf(b, i)));
 };
 const KINDS = KIND_LADDER.flat();
@@ -111,8 +113,19 @@ const lostProjectScope = (now, was) => was.scope === "project" && now.scope !== 
 const needsChanged = (now, was, local) => local && ((now.needs !== undefined && canonicalJson(now.needs) !== canonicalJson(was.needs ?? null)) ||
     (now.target !== undefined && canonicalJson(now.target) !== canonicalJson(was.target ?? null)));
 const becameBenchmark = (now, was) => was.benchmark === undefined && now.benchmark === "fixed-input";
+const preservesOptions = (now, was) => {
+    if (canonicalJson(now.options) === canonicalJson(was.options))
+        return true;
+    if (was.implementation !== "eslint:no-restricted-syntax")
+        return false;
+    const previous = was.options;
+    const current = now.options;
+    if (!Array.isArray(previous) || !Array.isArray(current) || current.length <= previous.length)
+        return false;
+    return canonicalJson(current.slice(0, previous.length)) === canonicalJson(previous);
+};
 const differentlyBuilt = (now, was, settings) => now.implementation !== was.implementation ||
-    canonicalJson(now.options) !== canonicalJson(was.options) ||
+    !preservesOptions(now, was) ||
     canonicalJson(now.settings ?? null) !== canonicalJson(settings);
 const weaker = (now, was, expected) => now.budgetMs > was.budgetMs ||
     noLongerRuns(now, was) ||

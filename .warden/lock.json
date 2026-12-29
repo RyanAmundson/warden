@@ -3,7 +3,7 @@
   "warden": "0.1.41",
   "sources": {
     ".warden/config.yaml": "703bf74d942872204b95fb788b6fbc46a046b6ddbcb2c0c5bbd745f5396a1352",
-    ".warden/packs/warden-maintenance/pack.yaml": "7b91a61a6160308bdb944dfd5d6d2f615a350fd708ff3efaad46839564af70c3",
+    ".warden/packs/warden-maintenance/pack.yaml": "f2a6a583f1e20c735bc97e1c455a7a83aeba25c410d6f8bbbb8c2de38f98ef19",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
     "packs/architecture/README.md": "6d781e92ecac25c14b8934eccd04e2fa1a0a0edf3a7ce62fff85f526964bd688",
     "packs/architecture/eslint.js": "bfd80f963c832e6d450cdcac890c88face4382329f59807722618b72260a9c6c",
@@ -23,9 +23,9 @@
     "packs/core/fixtures/skip-fail.test.ts": "ba0d6052b5430ccba1be91aca70f3ee276d2909da5857e0fb508af9494ad370d",
     "packs/core/fixtures/suppression-fail.ts": "9898b90158d301da945ac358c8d846d559fc9fea4dcfab5401bbb180e070039e",
     "packs/core/pack.yaml": "ccca80eb6ea5ba6e1ce4186115fef5bdfbefd35facefea34fbaf4d8b8d0569bd",
-    "packs/declarative-ui/README.md": "fd94941a35b217ecb55e8d2762c6bd433dd05d2e7d69bb0be8d1fc741611d2e9",
-    "packs/declarative-ui/eslint.js": "26ac1c294cac97c5ec5d238a9f9c1dc6acd3feac3a1905bef4092f6b16db32c6",
-    "packs/declarative-ui/pack.yaml": "bc3de667e1830703cd6ca2110b6f74308e21bbe7cbc8ef324bac10ded87e1a66",
+    "packs/declarative-ui/README.md": "55e51d86226aef8973f7160ba195874c65cbec13671e617bd2fa48c9c72c83b2",
+    "packs/declarative-ui/eslint.js": "18e13f50a490453a33e416118f2563609a1552a8a7b80956e84cc06a249cb414",
+    "packs/declarative-ui/pack.yaml": "c4ae8333d5c3388b6203643a70728cd25f49098ab44ca0f23df241106fde4016",
     "packs/e2e-coverage/README.md": "bb033b5c154a5e34b7426f0b870f54881ff7df8098ea3bbc3d8bba850b26805b",
     "packs/e2e-coverage/check.js": "79ab2d6ff68f01fb39f827d773fc32e13ad28c433b29263c97abd37f1c926183",
     "packs/e2e-coverage/dist/io.js": "273055974ea7da672cf0808bf52e7cf93022b562c0da2be649276f163316f40a",
@@ -90,8 +90,8 @@
     "packs/tla/check.js": "8cad2df2ef590e5bbaa5673425335bf4cebccecea876658d7a653b2b6b68d4f1",
     "packs/tla/dist/io.js": "8142f28ae9fd920e1e010f88807b44de3d767f30f2292f099599b87fbc0fc0a0",
     "packs/tla/pack.yaml": "ff8dc074447716780386f737c9f161eaf812e6d474cc734f6f9e7f75b551dd92",
-    "packs/tool-registration/README.md": "1726328e1e8fa1d77908f9ccea48175da8d18bba85914de228fd7a328b44d834",
-    "packs/tool-registration/pack.yaml": "52b053ac4e33f622967b3ee14259d7c00cf53fdcc6b668e1492baf0643806678",
+    "packs/tool-registration/README.md": "7e450fb0e6a6754459080d445a9a24356e534bd1db0ef09bd629b4a55da188ba",
+    "packs/tool-registration/pack.yaml": "883984d3ef1331283e35e6178978bdf430d9bae73e866ad212a67d11c4538305",
     "packs/typescript/README.md": "8d16c343bc16204f112319d55e44a7b8ac18a98649587ba1b2be53b207710096",
     "packs/typescript/pack.yaml": "9b019ab580885a74b2be2b1b0a2ae7692565aa828641434fe01d27f59c7d7a70",
     "packs/unit-layout/README.md": "81dd3f81e38400f89ce5fac7659fe60d7b777c379c2d34b4b3a14c6b7b71c221",
@@ -106,14 +106,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "b9739ba3aa5aead125e1f0c7e8aad258b7c14b6fec2f647ee910254f43950369",
-    ".warden/generated/fs.rules.json": "8af577923331fdf6d4dc7b191e3f1109fdb1353f56cf7c5eac6a6cb788228440",
-    ".warden/generated/graph.rules.json": "41b002688c0408802fe2f352f58a8ba4ecd2e79fde949d1f06aa9659f196e462",
-    ".warden/generated/hooks/glossary.json": "d6b631bbfaad05b2fb462ffd6cb4ab1afc97948beb39a590ada411a019f59936",
-    ".warden/generated/hooks/pre-commit": "fbf63a2c912c3877ebc4223c1523489c9a739128844aed2c2bc24e435691a61b",
-    ".warden/generated/skills/change-review/SKILL.md": "451f65d483a221e8b99d856ff6aa4b7d6bedfcb9196b61520ec2dc902b71b801",
-    ".warden/generated/skills/change-video/SKILL.md": "6b060ce46a21670810741e59c6200a6a7b9e7db969ee85dffb09d93504981ece",
-    ".warden/generated/tsconfig.json": "b749cde5ae3bb445a56b70e6def55c4ff0d1a7d555672cade6cae8b09da5a9c1"
+    ".warden/generated/eslint.rules.json": "080f17a6dcdefa456ebc651205de093bedff7d6547ffb09be5e9f78e24df2f30",
+    ".warden/generated/fs.rules.json": "0cc7d7becd04858964d9c4f11dbbf94e77beb6cff64f5de4776bcbda91bd9834",
+    ".warden/generated/graph.rules.json": "04bb8062140283382bf47fcd01ae5f4e4e47b973bb1d6cf042753b0801f46bdd",
+    ".warden/generated/hooks/glossary.json": "2a8c58c2940085f1166099091412c0e0edc172199f032279285564da01975e86",
+    ".warden/generated/hooks/pre-commit": "baed5244901ea09748e12b450936b030fb371879b842c1306560bf034c783a46",
+    ".warden/generated/skills/change-review/SKILL.md": "b8f7ade84d5f9151a8863f962e8dc4cd862a9a6980dc763322ab5f8744c94f6c",
+    ".warden/generated/skills/change-video/SKILL.md": "dcdfbb51b13517e1f3ae1d1b07e9e96ec24ef29a0d6882ceffc266c41eee8ffa",
+    ".warden/generated/tsconfig.json": "b84c2707fbaa1d37574d9874b3f1b8c83bf5fe196e2cd850fe176ea84f5c99d7"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -1141,7 +1141,7 @@
     "declarative-ui-no-dom-queries": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 1,
+      "version": 2,
       "implementation": "eslint:declarative-ui/dom-queries",
       "options": null,
       "runs": [
@@ -1149,21 +1149,21 @@
         "edit"
       ],
       "paths": [
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
       ]
     },
     "declarative-ui-no-dom-writes": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 1,
+      "version": 2,
       "implementation": "eslint:declarative-ui/dom-writes",
       "options": null,
       "runs": [
@@ -1171,21 +1171,21 @@
         "edit"
       ],
       "paths": [
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
       ]
     },
     "declarative-ui-set-in-effect": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 2,
+      "version": 3,
       "implementation": "eslint:declarative-ui/set-in-effect",
       "target": {
         "selector": "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/])",
@@ -1197,21 +1197,21 @@
         "edit"
       ],
       "paths": [
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
       ]
     },
     "declarative-ui-subscribe-in-effect": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 2,
+      "version": 3,
       "implementation": "eslint:no-restricted-syntax",
       "target": {
         "selector": "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/])",
@@ -1221,6 +1221,10 @@
         {
           "selector": "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/]) CallExpression[callee.property.name='subscribe']",
           "message": "A react-effect never subscribes. Read the observable with a bridge-hook such as useObservableState."
+        },
+        {
+          "selector": "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/]) CallExpression[callee.property.value='subscribe']",
+          "message": "A react-effect never subscribes. Read the observable with a bridge-hook such as useObservableState."
         }
       ],
       "runs": [
@@ -1228,15 +1232,15 @@
         "edit"
       ],
       "paths": [
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & bin/**/*.js",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & eslint-plugin/**/*.ts",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & hooks/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & menubar/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.js",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & packs/*/*.mjs",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & scripts/**/*",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & src/**/*.ts",
-        "!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**} & web/**/*.js"
+        "bin/**/*.js",
+        "eslint-plugin/**/*.ts",
+        "hooks/**/*",
+        "menubar/**/*",
+        "packs/*/*.js",
+        "packs/*/*.mjs",
+        "scripts/**/*",
+        "src/**/*.ts",
+        "web/**/*.js"
       ]
     },
     "e2e-coverage-run": {
@@ -1352,7 +1356,7 @@
     "no-unregistered-tools": {
       "kind": "lint",
       "budgetMs": 5000,
-      "version": 1,
+      "version": 2,
       "implementation": "tool:registration",
       "options": null,
       "runs": [

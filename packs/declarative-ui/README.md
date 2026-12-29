@@ -2,7 +2,7 @@
 
 ## Configure the pack
 
-Apply `declarative-ui` to React views and hooks. Read changing external values through a bridge hook and derive display values during rendering.
+Apply `declarative-ui` to React views and hooks. The same checks apply inside bridge hooks throughout the configured source paths. Read changing external values through a bridge hook and derive display values during rendering.
 
 ## What the checks report
 

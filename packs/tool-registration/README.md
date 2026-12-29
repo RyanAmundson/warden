@@ -6,4 +6,4 @@ List the package manifests under `settings.manifests` and standalone launcher fo
 
 ## What the checks report
 
-Warden compares newly added scripts, executables, and launchers with the declared tool Capabilities and reports missing registrations.
+Boundary checks compare newly added npm scripts, npm binaries, and standalone launchers with the declared tool Capabilities. Boundary audits check every current tool in the configured manifests and script folders, including tools that predate the comparison base.

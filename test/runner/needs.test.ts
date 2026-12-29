@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { runCheck } from "../../src/cli/check.js";
+import { runAuditScope, runCheck } from "../../src/cli/check.js";
 import { PackSettingsError, packSettings, packSetup, savePackSettings } from "../../src/cli/pack-settings.js";
 import * as changed from "../../src/runner/changed.js";
 import { compile } from "../../src/compiler/compile.js";
@@ -266,4 +266,23 @@ it("keeps an empty or cached ESLint target out of the pass count", async () => {
   write("src/a.ts", "declare function useEffect(fn: () => void): void;\nuseEffect(() => {});\n");
   expect(await verdict()).toEqual({ status: "pass" });
   expect(await verdict()).toEqual({ status: "pass" });
+});
+
+it.each([
+  ["npm script", '{"scripts":{"report":"node report.js"}}'],
+  ["npm bin", '{"bin":{"report":"report.js"}}'],
+  ["standalone launcher", "{}"],
+])("audits an unchanged unregistered %s in the project inventory", async (kind, manifest) => {
+  await switchOn("tool-registration");
+  write("package.json", manifest);
+  write("report.js", "console.log('report');\n");
+  if (kind === "standalone launcher") write("scripts/report.sh", "#!/bin/sh\necho report\n");
+  expect((await compile(root, wardenRoot)).findings).toEqual([]);
+  commit();
+  const outcomes: string[] = [];
+  await runAuditScope({
+    root, wardenRoot, tier: "boundary", format: "json", base: "main", snapshotPack: "tool-registration",
+    onAuditOutcomes: (_, results) => outcomes.push(results["no-unregistered-tools"]?.status ?? "missing"),
+  });
+  expect(outcomes).toEqual(["fail"]);
 });

@@ -91,7 +91,7 @@ describe("declarative-ui pack", () => {
   });
 
   it.each([
-    ["declarative-ui-subscribe-in-effect", "src/ui/bridges/useN.ts", subscribing],
+    ["declarative-ui-set-in-effect", "src/ui/bridges/useScroll.ts", hook("  useEffect(() => window.scrollTo(0, n), [n]);")],
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => {\n    const id = setInterval(() => setD(1), 10);\n    return () => clearInterval(id);\n  }, []);")],
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => {\n    setTimeout(() => undefined, 10);\n  }, []);")],
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => setInterval(() => undefined, 10), []);")],
@@ -102,6 +102,10 @@ describe("declarative-ui pack", () => {
   });
 
   it.each([
+    ["declarative-ui-subscribe-in-effect", "src/ui/bridges/useN.ts", subscribing, subscribeMessage],
+    ["declarative-ui-set-in-effect", "src/ui/bridges/useD.ts", hook("  useEffect(() => setD(n), [n]);"), setMessage],
+    ["declarative-ui-no-dom-queries", "src/ui/bridges/find.ts", "export const find = () => document.querySelector('main');", "Read view elements through the framework instead of querying the document."],
+    ["declarative-ui-no-dom-writes", "src/ui/bridges/show.ts", "export const show = (el: HTMLElement) => { el.className = 'on'; };", domMessage],
     ["declarative-ui-subscribe-in-effect", "src/ui/useN.tsx", subscribing, subscribeMessage],
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => setD(1), []);"), setMessage],
     ["declarative-ui-set-in-effect", "src/ui/useD.ts", hook("  useEffect(() => {\n    setD(n * 2);\n  }, [n]);"), setMessage],
@@ -116,7 +120,7 @@ describe("declarative-ui pack", () => {
 
   it.each([
     ["declarative-ui-subscribe-in-effect", "import { useEffect } from \"react\";\nimport type { Observable } from \"rxjs\";\nconst start = (n$: Observable<number>) => {\n  const s = n$.subscribe();\n  return () => s.unsubscribe();\n};\nexport const useStart = (n$: Observable<number>): void => {\n  useEffect(() => start(n$), [n$]);\n};\n", "pass"],
-    ["declarative-ui-subscribe-in-effect", "import type { Observable } from \"rxjs\";\nexport const useClick = (n$: Observable<number>) => () => {\n  const s = n$.subscribe();\n  s.unsubscribe();\n};\n", "pass"],
+    ["declarative-ui-subscribe-in-effect", "import type { Observable } from \"rxjs\";\nexport const useClick = (n$: Observable<number>) => () => {\n  const s = n$.subscribe();\n  s.unsubscribe();\n};\n", "not-applicable"],
     ["declarative-ui-set-in-effect", hook("  useEffect(() => {\n    queueMicrotask(() => setD(n * 2));\n  }, [n]);"), "pass"],
     ["declarative-ui-no-dom-writes", "import { useEffect, useRef } from \"react\";\nexport const useMark = () => {\n  const ref = useRef<HTMLDivElement>(null);\n  useEffect(() => {\n    ref.current?.setAttribute(\"a\", \"b\");\n  }, []);\n  return ref;\n};\n", "pass"],
     ["declarative-ui-no-dom-writes", "export const mount = (node: Node): void => {\n  document.body.append(node);\n};\n", "pass"],
@@ -127,7 +131,7 @@ describe("declarative-ui pack", () => {
   it.each([
     ["declarative-ui-subscribe-in-effect", "import { useEffect } from \"react\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>, f: (n: number) => void): void => {\n  useEffect(() => {\n    const s = n$[\"subscribe\"](f);\n    return () => s.unsubscribe();\n  }, [n$, f]);\n};\n"],
     ["declarative-ui-set-in-effect", hook("  useEffect(() => {\n    if (n > 0) setD(1);\n  }, [n]);")],
-  ])("telemetry pins the known misses: %s on case %#", async (id, source) => {
-    expect(await status(id, source)).toBe("pass");
+  ])("catches computed subscriptions and conditional updates: %s on case %#", async (id, source) => {
+    expect(await status(id, source)).toBe("fail");
   });
 });

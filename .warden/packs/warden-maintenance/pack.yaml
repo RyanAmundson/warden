@@ -5,7 +5,7 @@ terms:
     definition: The model service that evaluates a project question against selected files.
     bans: []
   - id: tool-registration
-    definition: The check that compares new commands with the tools declared by the project.
+    definition: The check that compares commands with the tools declared by the project.
     bans: []
   - id: warden-release
     definition: A distributable build of Warden and the checks used to prepare it.
@@ -27,12 +27,15 @@ capabilities:
   - upholds: []
     replaces: []
     serves: warden-release
-    purpose: Compile the Warden distribution.
-    when: Building the CLI or its bundled adapters.
+    purpose: Build, typecheck, test, and run the Warden distribution.
+    when: Preparing and verifying a local release candidate.
     id: build-warden
     kind: tool
     commands:
       - npm run build:dist
+      - npm run test
+      - npm run typecheck
+      - ./bin/warden.js
   - upholds: []
     replaces: []
     serves: origin-boundary
@@ -59,6 +62,7 @@ capabilities:
     id: release-warden
     kind: tool
     commands:
+      - npm run release
       - ./scripts/release.sh
   - upholds: []
     replaces: []

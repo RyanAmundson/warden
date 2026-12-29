@@ -13,4 +13,4 @@ startLive();
 followHistory();
 allowSway(() => !still.matches);
 startSplash({ page: currentRoute().page, seen: sessionStorage, still: still.matches });
-mount(h(StrictMode, null, h(App)));
+mount(h(StrictMode, null, h("div", { id: "app" }, h(App))));

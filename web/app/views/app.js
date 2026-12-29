@@ -32,12 +32,12 @@ const Shell = ({ children }) => {
 
 export const App = () => {
   const at = useSignal(currentRoute);
-  useHashTarget(at);
+  const main = useHashTarget(at);
   const Page = PAGES[at.page];
   return h(Fragment, null,
     h(Shell, null,
       h(Rail),
-      h("main", { className: "main", id: "main" },
+      h("main", { className: "main", id: "main", ref: main },
         h(Ring, { compact: at.page !== "overview" }),
         h(LostBanner),
         Page ? h(Page, { at }) : h(Unknown, { page: at.page }))),

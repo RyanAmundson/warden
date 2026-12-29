@@ -17,7 +17,7 @@ practices:
   - id: declarative-ui-reads-through-bridge-hooks
     statement: A view reads changing state through a bridge-hook; a react-effect never calls subscribe.
     terms: [view, bridge-hook, react-effect]
-    paths: ["!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**}"]
+    paths: []
     conflictsWith: []
     guardrails:
       - id: declarative-ui-subscribe-in-effect
@@ -25,17 +25,19 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 2
+        version: 3
         implementation: "eslint:no-restricted-syntax"
         options:
           - selector: "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/]) CallExpression[callee.property.name='subscribe']"
+            message: "A react-effect never subscribes. Read the observable with a bridge-hook such as useObservableState."
+          - selector: "CallExpression:matches([callee.name=/^use(Layout)?Effect$/], [callee.property.name=/^use(Layout)?Effect$/]) CallExpression[callee.property.value='subscribe']"
             message: "A react-effect never subscribes. Read the observable with a bridge-hook such as useObservableState."
         mustFail: "import { useEffect, useState } from \"react\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>): number => {\n  const [n, setN] = useState(0);\n  useEffect(() => {\n    const s = n$.subscribe(setN);\n    return () => s.unsubscribe();\n  }, [n$]);\n  return n;\n};\n"
         mustPass: "import { useEffect } from \"react\";\nexport const useTick = (tick: () => void) => useEffect(tick, [tick]);\nimport { useObservableState } from \"observable-hooks\";\nimport type { Observable } from \"rxjs\";\nexport const useN = (n$: Observable<number>): number => useObservableState(n$, 0);\n"
   - id: declarative-ui-derives-while-rendering
     statement: A react-effect never sets view-state directly in its body; a value derived from inputs is computed while rendering.
     terms: [react-effect, view-state]
-    paths: ["!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**}"]
+    paths: []
     conflictsWith: []
     guardrails:
       - id: declarative-ui-set-in-effect
@@ -43,21 +45,21 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 2
+        version: 3
         implementation: "eslint:declarative-ui/set-in-effect"
         mustFail: "import { useEffect, useState } from \"react\";\nexport const useDouble = (n: number): number => {\n  const [d, setD] = useState(0);\n  useEffect(() => {\n    setD(n * 2);\n  }, [n]);\n  return d;\n};\n"
         mustPass: "import { useEffect } from \"react\";\nexport const useDouble = (n: number): number => n * 2;\nexport const useTick = (tick: () => void): void => {\n  useEffect(() => {\n    setTimeout(tick, 10);\n  }, [tick]);\n};\n"
   - id: declarative-ui-dom-by-rendering
     statement: A view never queries the document and never writes markup or classes on an element directly.
     terms: [view]
-    paths: ["!**/{bridges/**,*.test.*,*.spec.*,*.stories.*,test/**,tests/**,__tests__/**,e2e/**}"]
+    paths: []
     conflictsWith: []
     guardrails:
       - id: declarative-ui-no-dom-queries
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "eslint:declarative-ui/dom-queries"
         mustFail: "export const get = () => document.querySelector(\"a\");\n"
         mustPass: "export const mark = (on: boolean): string => (on ? \"on\" : \"off\");\n"
@@ -65,7 +67,7 @@ practices:
         kind: lint
         runs: [edit, commit]
         budgetMs: 5000
-        version: 1
+        version: 2
         implementation: "eslint:declarative-ui/dom-writes"
         mustFail: "export const set = (el) => { el.className = \"on\"; };\n"
         mustPass: "export const mark = (on: boolean): string => (on ? \"on\" : \"off\");\n"

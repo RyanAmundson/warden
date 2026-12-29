@@ -187,7 +187,7 @@ const groupNote = (live, groups, files) => (adapter, ids) => {
 const runContext = (s, onGroup) => {
     const { working } = s;
     const locked = working === undefined ? {} : { lockedTscConfig: { generated: working.generated[GENERATED_TSCONFIG], sources: Object.fromEntries(Object.entries(working.sources).filter(([name]) => name.startsWith(TSC_CONFIG_SOURCE))) } };
-    return { root: s.root, generatedDir: join(s.root, ".warden/generated"), base: s.base, comparisonCommit: s.comparison.commit, mergeBase: s.mergeBase, isolate: true, onGroup, ...locked };
+    return { root: s.root, audit: s.audit, generatedDir: join(s.root, ".warden/generated"), base: s.base, comparisonCommit: s.comparison.commit, mergeBase: s.mergeBase, isolate: true, onGroup, ...locked };
 };
 const coverageRulesOf = (s, guardrails) => {
     const { audit, live, opts } = s;

@@ -7,9 +7,11 @@ const calledName = (call) => {
 };
 
 const inEffectBody = (call) => {
-  let at = call.parent;
-  if (at.type === "ExpressionStatement") at = at.parent.type === "BlockStatement" ? at.parent.parent : undefined;
-  return at !== undefined && FUNCTIONS.has(at.type) && /^use(Layout)?Effect$/.test(calledName(at.parent) ?? "") && at.parent.arguments[0] === at;
+  for (let at = call.parent; at; at = at.parent) {
+    if (at.type === "FunctionDeclaration") return false;
+    if (FUNCTIONS.has(at.type)) return /^use(Layout)?Effect$/.test(calledName(at.parent) ?? "") && at.parent.arguments[0] === at;
+  }
+  return false;
 };
 
 const variableOf = (scope, name) => {

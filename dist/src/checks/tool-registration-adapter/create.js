@@ -19,16 +19,16 @@ const report = (scene, file, tool, command) => {
         return;
     reported.add(command);
     violations.push({
-        guardrail: guardrail.id, file, line: 1, message: `New ${tool} has no tool Capability.`,
+        guardrail: guardrail.id, file, line: 1, message: `${scene.ctx.audit ? "Unregistered" : "New"} ${tool} has no tool Capability.`,
         doThis: `Register ${command} in an enabled tool Capability, then compile and sign the policy.`,
     });
 };
-const newManifestTools = async (scene, at, file) => {
+const checkManifestTools = async (scene, at, file) => {
     const { ctx } = scene;
     const manifest = toolFile(ctx.root, file);
     if (manifest === undefined)
         throw new RecordError(file, "", "A monitored npm manifest must be a regular file in the checkout. Next action: restore the regular file and rerun the check.");
-    const before = new Set(declaredTools(file, showAtCommit(ctx.root, at, file)).map(({ kind, name }) => `${kind}/${name}`));
+    const before = new Set(declaredTools(file, at === undefined ? undefined : showAtCommit(ctx.root, at, file)).map(({ kind, name }) => `${kind}/${name}`));
     const tools = declaredTools(file, readSnapshot(fileText(manifest.path, "utf8")));
     for (const entry of tools) {
         const { kind, name } = entry;
@@ -40,7 +40,7 @@ const newManifestTools = async (scene, at, file) => {
         report(scene, file, `npm ${kind} ${name}`, command);
     }
 };
-const newLauncher = async (scene, file, before) => {
+const checkLauncher = async (scene, file, before) => {
     const { ctx } = scene;
     if (before?.mode === "100755")
         return;
@@ -54,24 +54,29 @@ const newLauncher = async (scene, file, before) => {
     report(scene, file, "standalone script", command);
 };
 const scopedBy = (files, folders) => files.filter((file) => folders.some((folder) => file.startsWith(`${folder}/`)));
-const scopeOf = async (registry, g) => {
-    const { ctx } = registry;
+const comparison = (ctx) => {
+    if (ctx.audit)
+        return undefined;
     if (ctx.base === undefined)
         throw new RecordError("", "/base", "Tool registration needs a comparison base. Next action: supply --base to warden check.");
-    const at = ctx.mergeBase ?? mergeBase(ctx.root, ctx.base);
+    return ctx.mergeBase ?? mergeBase(ctx.root, ctx.base);
+};
+const scopeOf = async (registry, g) => {
+    const { ctx } = registry;
+    const at = comparison(ctx);
     const settings = ctx.settingsOf?.(g);
     const manifests = listOr("manifests", settings?.manifests, ["package.json"]);
     const folders = listOr("scriptFolders", settings?.scriptFolders, ["scripts"]);
     const scoped = scopedBy(registry.files, folders);
-    return { at, manifests, scoped, baseFiles: scoped.length === 0 ? undefined : await treeBlobsAt(ctx.root, at, folders) };
+    return { at, manifests, scoped, baseFiles: at === undefined || scoped.length === 0 ? undefined : await treeBlobsAt(ctx.root, at, folders) };
 };
 const judge = async (scene, { at, manifests, scoped, baseFiles }) => {
     for (const file of manifests) {
         if (scene.available.has(file))
-            await newManifestTools(scene, at, file);
+            await checkManifestTools(scene, at, file);
     }
     for (const file of scoped)
-        await newLauncher(scene, file, baseFiles?.get(file));
+        await checkLauncher(scene, file, baseFiles?.get(file));
 };
 const finished = (scene, start) => ({
     guardrail: scene.guardrail.id, status: scene.violations.length === 0 ? "pass" : "fail", violations: scene.violations,
@@ -83,7 +88,7 @@ const check = async (registry, g) => {
     const scene = { checked: 0, guardrail: g, ctx: registry.ctx, available: registry.available, registrations: registry.registrations, violations: [], reported: new Set() };
     await judge(scene, scope);
     const result = finished(scene, start);
-    return scene.checked ? result : { ...result, status: "not-applicable", problem: "No new tool was introduced in the comparison." };
+    return scene.checked ? result : { ...result, status: "not-applicable", problem: scene.ctx.audit ? "No tools found in the configured manifests or script folders." : "No new tool was introduced in the comparison." };
 };
 export const create = () => ({
     id: "tool",
