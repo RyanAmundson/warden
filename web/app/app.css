@@ -99,7 +99,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .ring-key:hover .blade, .project-row:hover .blade { filter: brightness(1.12); }
 .ring-key:hover .key-plate strong, .ring-key[aria-current] .key-plate strong { color: var(--enamel); text-decoration: underline; }
 .key-plate { position: absolute; left: 7px; top: 34px; width: 82px; height: 53px; padding: 2px 1px; display: flex; flex-direction: column; justify-content: center; text-align: center; background: var(--surface); border-radius: 6px 6px 11px 11px; box-shadow: inset 0 1px 2px #16201C59, 0 1px 0 #FFFFFF59; }
-.key-plate strong { flex: none; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 11px; line-height: 12px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.key-plate strong { flex: none; margin: 0 3px; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 11px; line-height: 12px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .key-plate small { overflow: hidden; flex: none; height: 12px; font-size: 10px; line-height: 12px; font-weight: 600; letter-spacing: -.02em; color: var(--muted); }
 .key-plate .plate-pass { color: var(--pass-ink); }
 .key-plate :is(.plate-err, .plate-block, .plate-tamper) { color: var(--err-ink); }
