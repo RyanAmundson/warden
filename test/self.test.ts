@@ -59,14 +59,21 @@ it("Warden source passes its own core pack", async () => {
   }
 });
 
-it("enables and compiles every bundled pack without project exemptions", async () => {
+it("ships SDK checks separately and compiles exactly the packs selected for Warden", async () => {
   const bundled = await readBundledPacks(repo);
   const records = await loadRecords(repo, repo);
-  const enabled = new Set(records.packs.map((pack) => pack.id));
-  expect(bundled.filter((pack) => !enabled.has(pack.id)).map((pack) => pack.id)).toEqual([]);
+  expect(bundled.map((pack) => pack.id)).toContain("plugin-compliance");
+  const selected = records.config.packs.map((pack) => pack.id);
+  expect(selected).not.toContain("plugin-compliance");
+  expect(records.packs.map((pack) => pack.id).sort()).toEqual(selected.sort());
   const lock = readLock(repo);
-  expect(Object.keys(lock.generated)).toContain(".warden/generated/module.rules.json");
-  expect(await readdir(join(repo, ".warden/generated"))).toContain("module.rules.json");
+  const manifests = Object.keys(lock.sources).filter((file) => file.endsWith("/pack.yaml"));
+  expect(manifests.sort()).toEqual(records.packs.map((pack) => relative(repo, pack.file)).sort());
+  const rules = records.packs.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails));
+  expect(Object.keys(lock.guardrails).sort()).toEqual(rules.map((rule) => rule.id).sort());
+  const usesModules = rules.some((rule) => rule.implementation.startsWith("module:"));
+  expect(Object.hasOwn(lock.generated, ".warden/generated/module.rules.json")).toBe(usesModules);
+  expect((await readdir(join(repo, ".warden/generated"))).includes("module.rules.json")).toBe(usesModules);
   for (const rule of Object.values(lock.guardrails)) {
     const settings = rule.settings ?? {};
     if (settings.compositionRoots !== undefined) expect(settings.compositionRoots).toEqual(["src/runner/check-adapters.ts"]);
@@ -74,9 +81,6 @@ it("enables and compiles every bundled pack without project exemptions", async (
     expect(settings.generatedPaths ?? []).toEqual([]);
     expect(settings.impeccableDocuments ?? []).toEqual([]);
   }
-  const locked = lock.guardrails;
-  const rules = records.packs.flatMap((pack) => pack.practices.flatMap((practice) => practice.guardrails));
-  expect(rules.filter((rule) => !(rule.id in locked)).map((rule) => rule.id)).toEqual([]);
 });
 
 it("accepts a bundled font and flags a source file misplaced in Warden's font collection", async () => {
