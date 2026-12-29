@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join, matchesGlob, relative, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { eslintAdapter } from "../src/adapters/eslint.js";
 import { readLock } from "../src/compiler/lock.js";
@@ -87,4 +87,15 @@ it("accepts a bundled font and flags a source file misplaced in Warden's font co
   const misplaced = "web/fonts/renderer.ts";
   const results = await runGuardrails(records, rules, ["web/fonts/Archivo.woff2", misplaced], { root: repo, generatedDir: join(repo, ".warden/generated") });
   expect(results.map((result) => result.violations.map((finding) => finding.file))).toEqual([[misplaced]]);
+});
+
+it("both review checks discover adapter contracts and conventional tests", async () => {
+  const { guardrails } = readLock(repo);
+  const files = (await sourceFiles()).filter((file) => file.endsWith(".test.ts"));
+  expect(files.some((file) => file.startsWith("src/checks/"))).toBe(true);
+  for (const id of ["review-candidate-tests", "review-regression-witness"]) {
+    const patterns = guardrails[id]?.settings?.tests;
+    if (!Array.isArray(patterns)) throw new Error(`Missing test paths for ${id}`);
+    expect(files.filter((file) => !patterns.some((pattern) => matchesGlob(file, pattern))), id).toEqual([]);
+  }
 });

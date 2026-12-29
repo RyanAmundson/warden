@@ -2,7 +2,7 @@
   "format": 3,
   "warden": "0.1.32",
   "sources": {
-    ".warden/config.yaml": "319939ae9e3c0bcc18d40d837bc54cebaa20eea0fe3d9f5b8bd7ace0afe2af69",
+    ".warden/config.yaml": "79772f2ca3d8223203e6ca7356fad4b9c41bdfd9b01a770a7c8ec6b29016e429",
     ".warden/packs/warden-maintenance/pack.yaml": "7b91a61a6160308bdb944dfd5d6d2f615a350fd708ff3efaad46839564af70c3",
     "allowed_signers": "44f0e698f518b31dbccfd1c7763a60827646fcb7e7ff2c3add820f240d9650e3",
     "packs/architecture/README.md": "9f26277977c4caa6961d833991f07d7620e90baa93ef120ef55b9e94f8b0106e",
@@ -100,14 +100,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "d7e69a2d31acb5caa43ace8134ed93f77d27ba31065bcd7392efd61ca027c415",
-    ".warden/generated/fs.rules.json": "7c1f38fdc8e26c0cf59225066d0c0c6bfa850c0fe191c953303ef3359f234afd",
-    ".warden/generated/graph.rules.json": "8dd54e24e791e4567dd230e3320ed142855e2417102a8494a80adc302f2ab570",
-    ".warden/generated/hooks/glossary.json": "de9fba080754294823713121e7b26aaa0ca686076a622cf1ed10b4824c30efc8",
-    ".warden/generated/hooks/pre-commit": "69693e77ec9ebdd24557becff97406cc60c1a56c7df01270f1140f2f169b5d90",
-    ".warden/generated/skills/change-review/SKILL.md": "abf51c1f5c665cf5a909e9477202b2d973ace4242258bc3144604f2c9342dee7",
-    ".warden/generated/skills/change-video/SKILL.md": "02c3497f9e6aedb00ded6a50201150f8157427f84487987073f26a449bbc8b31",
-    ".warden/generated/tsconfig.json": "dd6ae557095d9a0d7b0def708ea1a8146224e827829d617e7b264b4b5b0ae30e"
+    ".warden/generated/eslint.rules.json": "ae71df4a772b7c240645e68b228360f5055dcbcf444a35a5b811893a03c41d88",
+    ".warden/generated/fs.rules.json": "52f5af1a1a93dfef33cc2c27a1fee8a4326ea23c11a48237119cffe9fa95ae7f",
+    ".warden/generated/graph.rules.json": "39b222aaf98a08f2b1cee9df2cd7ece772c9e7915339548c9a9b857a62a26174",
+    ".warden/generated/hooks/glossary.json": "7f0f560b2a532ce5355f4a7e8e2fa1ecb01cb7a695f798897836c931933dde9b",
+    ".warden/generated/hooks/pre-commit": "c3c0c473650a352dfbe8be807978e625af0013e4404cf7a673f32a1332b32bf4",
+    ".warden/generated/skills/change-review/SKILL.md": "b51634cadd886e025bf8a4311c32cec61f073631f4ce8e38d3b4b5611d0199b1",
+    ".warden/generated/skills/change-video/SKILL.md": "eb4dee9e2e0940a9a77fb0eb57ee8291bbbdf7b4356764b8bf5c37c767436671",
+    ".warden/generated/tsconfig.json": "c490edfe96540a0e15ed422134c8f34154480772c8a77110e0554e2251e78011"
   },
   "guardrails": {
     "architecture-acyclic-groups": {
@@ -1741,6 +1741,10 @@
         "**/*"
       ],
       "settings": {
+        "tests": [
+          "test/**/*.test.ts",
+          "src/checks/**/create.test.ts"
+        ],
         "auditRequirements": [
           "packs/review/README.md",
           "packs/principles/README.md"
@@ -1749,9 +1753,6 @@
           "command": "npm run -s build:dist",
           "output": "dist/src"
         },
-        "tests": [
-          "test/**/*.test.ts"
-        ],
         "test": "npx vitest run --maxWorkers=2"
       }
     },
@@ -1768,6 +1769,10 @@
         "**/*"
       ],
       "settings": {
+        "tests": [
+          "test/**/*.test.ts",
+          "src/checks/**/create.test.ts"
+        ],
         "auditRequirements": [
           "packs/review/README.md",
           "packs/principles/README.md"
@@ -1776,9 +1781,6 @@
           "command": "npm run -s build:dist",
           "output": "dist/src"
         },
-        "tests": [
-          "test/**/*.test.ts"
-        ],
         "test": "npx vitest run --maxWorkers=2"
       }
     },
