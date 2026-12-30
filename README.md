@@ -30,7 +30,7 @@ that Warden reports. `test/never-blocks.test.ts` enforces the contract.
 Install Node.js 25 or later and Git. Install Warden from a release tag:
 
 ```bash
-npm install -g git+https://github.com/RyanAmundson/warden.git#v0.1.44
+npm install -g git+https://github.com/RyanAmundson/warden.git#v0.1.45
 warden --version
 ```
 
