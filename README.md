@@ -706,7 +706,9 @@ compile and sign it again.
 
 Every 10 seconds the daemon reads each enrolled ref from the repository's
 local Git objects. When the ref has advanced, it audits each first-parent commit in order with
-the edit and boundary tiers in a temporary Git checkout. That checkout has
+the edit and boundary tiers in a temporary Git checkout. When a merge puts the last
+audited commit on a side branch, the audits continue at that merge, compared with
+the last audited commit. That checkout has
 no remote refs. Its commits are snapshots of the audited commit and its base.
 Each snapshot drops the repository's own `.warden/` and every file the data
 globs match, then holds the enrolled `policy/` as `.warden/` and the files in
@@ -715,9 +717,12 @@ moving on to the next commit, even after a restart. Each completed tier writes
 a separate receipt under `$WARDEN_HOME/main-audits/<id>/<commit>/<tier>.json`
 outside the rotating log. The daemon verifies the current receipts and checks
 one earlier commit per poll, cycling through the archive. A failed run
-retries after one minute, then waits twice as long after each repeat, up to a
-day. It retries at once when the ref advances, the policy is signed again, or
-Warden is upgraded. Your existing fetch process keeps
+retries one minute after it ends, then waits twice as long after each repeat, up to a
+day. It retries at once when the policy is signed again or Warden is upgraded.
+When a tier runs three times on a commit without finishing and a later commit is
+waiting, the daemon moves on. That tier's next audit still compares with the last
+commit it finished, so it covers the changes it moved past, and the alert names
+those commits until it finishes. An audit that cannot start never moves on. Your existing fetch process keeps
 remote-tracking refs current. Each receipt records the repository, ref,
 commit, base, and enabled packs, and the dashboard shows the receipts for the
 enrolled ref. A run that cannot start, for example because the ref no longer

@@ -10,7 +10,7 @@ import { auditProgram } from "./audit-release.js";
 import { type Evidence, RUN_TOTAL, appendEvidence, withInputEvidence, writeAtomic } from "./evidence.js";
 import { type Checkout, commitAt, enrolledCheckout, checkoutGit as git, withScratch } from "./enrollment-checkout.js";
 import { DATA, POLICY, type EnrollmentTamper, type EnrolledProject, enrollmentTampering, readEnrollment } from "./enrollment-record.js";
-import { type Checkpoint, type TierState, failTier, failureCause, pendingTiers, readCheckpoint, startTier, tamperedPolicy } from "./enrollment-checkpoint.js";
+import { type Checkpoint, type TierState, carriedTo, failTier, failureCause, pendingTiers, readCheckpoint, startTier, tamperedPolicy } from "./enrollment-checkpoint.js";
 import { TRUST_SIGNERS } from "./trust.js";
 import { auditExecution } from "./sources/audit-execution.js";
 import { enabledAuditPacks } from "./sources/enrollment-policy.js";
@@ -187,7 +187,8 @@ interface Tampering extends Audit {
 const markPending = (audit: Tampering, pending: AuditTier[], now: number): void => {
   for (const tier of pending) {
     const previous = audit.checkpoint.tiers[tier];
-    audit.checkpoint.tiers[tier] = { ...previous, base: previous?.completed ?? previous?.base ?? audit.base, commit: audit.commit, at: now };
+    const kept = previous?.commit === audit.commit ? previous : carriedTo(previous, audit.commit);
+    audit.checkpoint.tiers[tier] = { ...kept, base: previous?.completed ?? previous?.base ?? audit.base, commit: audit.commit, at: now };
   }
 };
 
@@ -222,7 +223,7 @@ const recordingFailure = async <T>(job: TierPlan, states: TierState[], run: () =
   try {
     return await run();
   } catch (cause) {
-    if (job.signal?.aborted !== true) for (const state of states) failTier(job, state, messageOf(cause));
+    if (job.signal?.aborted !== true) for (const state of states) failTier(job, state, { message: messageOf(cause), ended: false });
     throw cause;
   }
 };
@@ -239,9 +240,10 @@ const auditTier = async (job: TierJob, tier: AuditTier, state: TierState): Promi
     if (receipt.result === "fail") state.findings = receipt.failedRules?.join(", ") || tier;
     state.completed = commit;
     delete state.failure;
+    delete state.unfinished;
     writeAtomic(path, `${JSON.stringify(checkpoint)}\n`);
   } else {
-    failTier(job, state, receipt.next ?? `the ${tier} audit ended with ${receipt.outcome}`);
+    failTier(job, state, { message: receipt.next ?? `the ${tier} audit ended with ${receipt.outcome}`, ended: true });
   }
   return done;
 };
@@ -280,7 +282,7 @@ export async function auditEnrollment(enrolled: EnrolledProject, opts: AuditOpti
   const audit: Audit = { ...history, commit };
   if (commit !== tip) checkpoint.queuedAt ??= await firstValueFrom(wallTime());
   else delete checkpoint.queuedAt;
-  const cause = canonicalJson([tip, await failureCause(e, opts.wardenRoot)]);
+  const cause = await failureCause(e, opts.wardenRoot);
   const pending = pendingTiers(checkpoint, { commit, cause, once, now: await firstValueFrom(wallTime()) });
   if (pending.length === 0) return true;
   const base = await auditBase(e, commit, checkpoint, signal);

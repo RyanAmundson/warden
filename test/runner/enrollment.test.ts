@@ -645,7 +645,7 @@ test("names the signing release and the owner's steps when that release cannot b
   expect(checkpointOf(enrolled.dir).tiers.edit.failure.count).toBe(1);
 });
 
-test("waits longer after each repeat of a failure, and tries at once when the commit or the policy changes", { timeout: 120_000 }, async () => {
+test("waits longer after each repeat of a failure, and tries at once when the policy changes", { timeout: 120_000 }, async () => {
   const f = fixture();
   f.commit("enrolled");
   const { enrolled } = await enroll(f);
@@ -677,10 +677,10 @@ test("waits longer after each repeat of a failure, and tries at once when the co
     expect(await attempts()).toBe(7);
     expect(await attempts()).toBe(7);
     f.git("update-ref", ref, f.commit("next"));
-    expect(await attempts()).toBe(8);
+    expect(await attempts()).toBe(7);
     delete process.env.WARDEN_TEST_FAILED_TIER;
     minutes += 1;
-    expect(await attempts()).toBe(9);
+    expect(await attempts()).toBe(8);
     expect(await failedAudit(enrolled)).toBeUndefined();
     expect(checkpointOf(enrolled.dir).tiers.boundary.failure).toBeUndefined();
   } finally {

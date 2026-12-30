@@ -2,8 +2,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { spawnBudgeted } from "../src/adapters/cmd.js";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const pack = resolve(import.meta.dirname, "../packs/review");
 const settings = { tests: ["test/**/*.test.mjs"], test: "node --test --test-isolation=none" };

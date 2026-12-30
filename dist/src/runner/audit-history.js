@@ -6,25 +6,29 @@ import { wardenHome, writeAtomic } from "./evidence.js";
 import { optionalRecordText } from "./sources/record-files.js";
 export const TIERS = ["edit", "boundary"];
 export const OVERDUE_MS = 120_000;
+export const TRIES = 3;
 export const receiptFile = (e, commit, tier) => join(wardenHome(), "main-audits", basename(e.dir), commit, tier + ".json");
 export const archiveReceipt = (e, commit, tier, receipt) => {
     const text = JSON.stringify(receipt) + "\n";
     writeAtomic(receiptFile(e, commit, tier), text);
     return sha256(text);
 };
-export async function nextCommit({ e, checkpoint, commit, signal }) {
+const isSettled = (state, commit) => state?.completed === commit || (state?.commit === commit && (state.failure?.ended ?? 0) >= TRIES);
+const added = async ({ e, commit, signal }, start, walk) => (await checkoutGit(e.root, ["rev-list", walk, "--reverse", start + ".." + commit], signal)).split("\n").filter(line => line !== "");
+export async function nextCommit(history) {
+    const { e, checkpoint, commit } = history;
     const { head } = checkpoint;
-    if (head !== undefined && TIERS.some(tier => checkpoint.tiers[tier]?.completed !== head))
+    if (head !== undefined && !TIERS.every(tier => isSettled(checkpoint.tiers[tier], head)))
         return head;
     const start = head ?? e.initialBase;
     if (start === undefined)
         return commit;
     if (start === commit)
         return head;
-    const log = await checkoutGit(e.root, ["rev-list", "--first-parent", "--reverse", "--parents", start + ".." + commit], signal);
-    const [next, parent] = log.split("\n", 1)[0]?.split(" ") ?? [];
-    if (!next || parent !== start)
-        throw new Error(e.ref + " no longer descends from " + start + " on its first-parent history. Next action: inspect the ref and the signed enrollment");
+    const descendants = new Set(await added(history, start, "--ancestry-path"));
+    const next = (await added(history, start, "--first-parent")).find(line => descendants.has(line));
+    if (next === undefined)
+        throw new Error(e.ref + " no longer descends from " + start + ". Next action: inspect the ref and the signed enrollment");
     return next;
 }
 export async function missingReceipt(e, checkpoint) {
@@ -40,28 +44,31 @@ export async function missingReceipt(e, checkpoint) {
     return undefined;
 }
 const cursors = new Map();
-const matchesReceipt = (value, expected) => {
-    if (typeof value !== "object" || value === null)
-        return false;
-    return Object.entries(expected).every(([key, field]) => Object.getOwnPropertyDescriptor(value, key)?.value === field);
+const isRecord = (value) => typeof value === "object" && value !== null;
+const auditedBase = async (e, commit, tier) => {
+    const text = await firstValueFrom(optionalRecordText(receiptFile(e, commit, tier)));
+    const receipt = text === undefined ? undefined : JSON.parse(text);
+    if (!isRecord(receipt) || typeof receipt.base !== "string")
+        return undefined;
+    const expected = { tier, commit, ref: e.ref, root: e.root, exit: 0, trigger: "main audit" };
+    return Object.entries(expected).every(([key, field]) => receipt[key] === field) ? receipt.base : undefined;
+};
+const tierGap = async (e, checkpoint, tier) => {
+    const { first, base: start, tiers } = checkpoint;
+    const cursor = join(e.dir, tier);
+    const commit = cursors.get(cursor) ?? tiers[tier]?.completed;
+    if (first === undefined || commit === undefined)
+        return undefined;
+    const base = await auditedBase(e, commit, tier);
+    if (base === undefined || (commit !== first && base !== start))
+        cursors.set(cursor, base ?? commit);
+    else
+        cursors.delete(cursor);
+    return base === undefined ? "Missing or damaged historical audit for " + commit + ". Restore " + receiptFile(e, commit, tier) : undefined;
 };
 export async function historicalGap(e, checkpoint) {
-    const { first, head } = checkpoint;
-    if (first === undefined || head === undefined || head === first)
-        return undefined;
-    const cursor = cursors.get(e.dir) ?? head;
-    const commit = await checkoutGit(e.root, ["rev-parse", "--verify", cursor + "^"]);
-    for (const tier of TIERS) {
-        const file = receiptFile(e, commit, tier);
-        const text = await firstValueFrom(optionalRecordText(file));
-        if (text === undefined || !matchesReceipt(JSON.parse(text), { tier, commit, ref: e.ref, root: e.root, exit: 0, trigger: "main audit" })) {
-            cursors.set(e.dir, cursor);
-            return "Missing or damaged historical audit for " + commit + ". Restore " + file;
-        }
-    }
-    if (commit === first)
-        cursors.delete(e.dir);
-    else
-        cursors.set(e.dir, commit);
-    return undefined;
+    const gaps = [];
+    for (const tier of TIERS)
+        gaps.push(await tierGap(e, checkpoint, tier));
+    return gaps.find(gap => gap !== undefined);
 }

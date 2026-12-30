@@ -1,7 +1,8 @@
+import { snapshot } from "../io/bridges/snapshot.js";
 import { firstValueFrom } from "rxjs";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "../compiler/lock.js";
-import { historicalGap, missingReceipt, OVERDUE_MS, type AuditTier, TIERS } from "./audit-history.js";
+import { historicalGap, missingReceipt, OVERDUE_MS, type AuditTier, TIERS, TRIES } from "./audit-history.js";
 import { policyAction } from "./audit-release.js";
 import { COMMIT, type EnrolledProject, SIGNED } from "./enrollment-record.js";
 import { writeAtomic } from "./evidence.js";
@@ -18,6 +19,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 interface TierFailure {
   cause: string;
   count: number;
+  ended?: number;
   next: string;
 }
 
@@ -28,6 +30,7 @@ export interface TierState {
   digest?: string;
   findings?: string;
   completed?: string;
+  unfinished?: string[];
   failure?: TierFailure;
 }
 
@@ -42,15 +45,21 @@ export interface Checkpoint {
 
 const isCommit = (value: unknown): value is string => typeof value === "string" && COMMIT.test(value);
 
+const isCount = (value: unknown): boolean => value === undefined || (Number.isInteger(value) && Number(value) >= 0);
+
+const isCommits = (value: unknown): boolean => value === undefined || (Array.isArray(value) && value.every(isCommit));
+
 const isFailure = (value: unknown): value is TierFailure =>
-  isRecord(value) && typeof value.cause === "string" && Number.isInteger(value.count) && Number(value.count) > 0 && typeof value.next === "string";
+  isRecord(value) && isCount(value.ended) && typeof value.cause === "string" && Number.isInteger(value.count) && Number(value.count) > 0 && typeof value.next === "string";
 
 const optionalString = (value: unknown): boolean => value === undefined || typeof value === "string";
 
+const hasProgress = (value: Record<string, unknown>): boolean =>
+  optionalString(value.findings) && optionalString(value.digest) && isCommits(value.unfinished) && (value.completed === undefined || isCommit(value.completed));
+
 const isTierState = (value: unknown): value is TierState => {
   if (!isRecord(value) || !isCommit(value.base) || !isCommit(value.commit) || !Number.isFinite(value.at)) return false;
-  if (!optionalString(value.findings) || !optionalString(value.digest)) return false;
-  return (value.completed === undefined || isCommit(value.completed)) && (value.failure === undefined || isFailure(value.failure));
+  return hasProgress(value) && (value.failure === undefined || isFailure(value.failure));
 };
 
 const isTier = (value: string): value is AuditTier => TIERS.some((tier) => tier === value);
@@ -119,11 +128,17 @@ const tierAlert = ({ head, tiers }: Checkpoint, tier: AuditTier): string | undef
   return "Review " + tier + " audit findings for " + state.commit + " in " + state.findings;
 };
 
+const unfinishedAlert = ({ tiers }: Checkpoint, tier: AuditTier): string | undefined => {
+  const commits = tiers[tier]?.unfinished;
+  if (commits === undefined) return undefined;
+  return `The ${tier} audit of ${commits.join(", ")} did not finish in ${TRIES} tries. See the project's runs for the reason. The next ${tier} audit that finishes also checks those changes`;
+};
+
 export async function failedAudit(e: EnrolledProject): Promise<string | undefined> {
   const checkpoint = await readCheckpoint(join(e.dir, "checkpoint.json"));
   const { tampered, queuedAt } = checkpoint;
   if (tampered !== undefined) return tamperedPolicy(e);
-  const alerts = new Set(TIERS.map(tier => tierAlert(checkpoint, tier)).filter(alert => alert !== undefined));
+  const alerts = new Set(TIERS.flatMap(tier => [tierAlert(checkpoint, tier), unfinishedAlert(checkpoint, tier)]).filter(alert => alert !== undefined));
   const missing = await missingReceipt(e, checkpoint) ?? await historicalGap(e, checkpoint);
   if (missing !== undefined) alerts.add(missing);
   if (queuedAt !== undefined && await firstValueFrom(wallTime()) - queuedAt >= OVERDUE_MS) alerts.add("Main audit overdue at " + checkpoint.head + ". Inspect the audit queue and daemon logs");
@@ -133,6 +148,13 @@ export async function failedAudit(e: EnrolledProject): Promise<string | undefine
 const repeatedFailure = (previous: TierState | undefined, commit: string, cause: string): Pick<TierState, "failure"> => {
   const failure = previous?.failure;
   return failure === undefined || previous?.commit !== commit || failure.cause !== cause ? {} : { failure };
+};
+
+export const carriedTo = (previous: TierState | undefined, commit: string): Pick<TierState, "completed" | "unfinished"> => {
+  if (previous === undefined) return {};
+  const { completed, unfinished = [] } = previous;
+  const passed = previous.commit === commit || completed === previous.commit ? unfinished : [...unfinished, previous.commit];
+  return { ...(completed === undefined ? {} : { completed }), ...(passed.length === 0 ? {} : { unfinished: passed }) };
 };
 
 interface AuditAttempt {
@@ -148,17 +170,18 @@ const save = ({ path, checkpoint }: Pick<AuditAttempt, "path" | "checkpoint">): 
 export const startTier = async (attempt: AuditAttempt, tier: AuditTier): Promise<TierState> => {
   const { checkpoint, commit, cause } = attempt;
   const previous = checkpoint.tiers[tier];
-  const completed = previous?.completed;
   const state: TierState = {
-    ...(completed === undefined ? {} : { completed }),
-    base: completed ?? previous?.base ?? attempt.base, commit, at: await firstValueFrom(wallTime()), ...repeatedFailure(previous, commit, cause),
+    ...carriedTo(previous, commit),
+    base: previous?.completed ?? previous?.base ?? attempt.base, commit, at: await firstValueFrom(wallTime()), ...repeatedFailure(previous, commit, cause),
   };
   checkpoint.tiers[tier] = state;
   save(attempt);
   return state;
 };
 
-export const failTier = (attempt: AuditAttempt & { e: EnrolledProject }, state: TierState, message: string): void => {
-  state.failure = { cause: attempt.cause, count: (state.failure?.count ?? 0) + 1, next: failedAuditAction(attempt.e, message) };
+export const failTier = (attempt: AuditAttempt & { e: EnrolledProject }, state: TierState, { message, ended }: { message: string; ended: boolean }): void => {
+  const { count = 0, ended: before = 0 } = state.failure ?? {};
+  state.at = snapshot(wallTime());
+  state.failure = { cause: attempt.cause, count: count + 1, ended: before + Number(ended), next: failedAuditAction(attempt.e, message) };
   save(attempt);
 };
