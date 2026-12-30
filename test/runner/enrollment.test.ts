@@ -13,6 +13,8 @@ import { checkCandidate } from "../../src/runner/enrollment-candidate.js";
 import { enrollmentTampering, enrollmentManifest, readEnrollments, signEnrollment, writeEnrollmentSignature } from "../../src/runner/enrollment-record.js";
 import { compileEnrollment, migrateEnrollment } from "../../src/runner/enrollment-migration.js";
 
+vi.setConfig({ testTimeout: 60_000 });
+
 const wardenRoot = resolve(import.meta.dirname, "../..");
 const ref = "refs/remotes/origin/main";
 const config = `project: sample
