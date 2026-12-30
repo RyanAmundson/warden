@@ -13,14 +13,18 @@ const commandEnvironment = (overrides) => {
 };
 const killGroup = (pid) => {
     if (pid === undefined)
-        return;
+        return true;
     try {
         process.kill(-pid, "SIGKILL");
     }
     catch (cause) {
-        if (codeOf(cause) !== "ESRCH")
+        const code = codeOf(cause);
+        if (code === "EPERM")
+            return false;
+        if (code !== "ESRCH")
             throw cause;
     }
+    return true;
 };
 export const commandExecution = (file, args, shell, options) => new Observable((subscriber) => {
     options.signal?.throwIfAborted();
@@ -41,8 +45,7 @@ export const commandExecution = (file, args, shell, options) => new Observable((
     const timer = options.budgetMs === undefined
         ? undefined
         : setTimeout(() => {
-            killed = true;
-            killGroup(child.pid);
+            killed = killGroup(child.pid);
         }, options.budgetMs);
     let closed = false;
     const abort = () => subscriber.error(options.signal?.reason);

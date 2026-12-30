@@ -31,13 +31,16 @@ const commandEnvironment = (overrides: SpawnOptions["env"]): NodeJS.ProcessEnv =
   return { ...env, ...overrides };
 };
 
-const killGroup = (pid: number | undefined): void => {
-  if (pid === undefined) return;
+const killGroup = (pid: number | undefined): boolean => {
+  if (pid === undefined) return true;
   try {
     process.kill(-pid, "SIGKILL");
   } catch (cause) {
-    if (codeOf(cause) !== "ESRCH") throw cause;
+    const code = codeOf(cause);
+    if (code === "EPERM") return false;
+    if (code !== "ESRCH") throw cause;
   }
+  return true;
 };
 
 export const commandExecution = (file: string, args: string[], shell: boolean, options: SpawnOptions): Observable<Spawned> =>
@@ -61,8 +64,7 @@ export const commandExecution = (file: string, args: string[], shell: boolean, o
       options.budgetMs === undefined
         ? undefined
         : setTimeout(() => {
-            killed = true;
-            killGroup(child.pid);
+            killed = killGroup(child.pid);
           }, options.budgetMs);
     let closed = false;
     const abort = (): void => subscriber.error(options.signal?.reason);
