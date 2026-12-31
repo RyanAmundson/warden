@@ -6,14 +6,55 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     }
     return path;
 };
-import { writeSync } from "../io/sinks/files.js";
+import { mkdirSync, renameSync, writeFileSync, writeSync } from "../io/sinks/files.js";
 import { fileText } from "../io/sources/file-contents.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
-import { registerHooks } from "node:module";
+import { createHash, randomUUID } from "node:crypto";
+import { createRequire, registerHooks } from "node:module";
+import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript";
 const TS = /\.[cm]?tsx?$/;
 const RELATIVE = /^\.\.?\//;
+const [, , file, transpiled] = process.argv;
+const require = createRequire(import.meta.url);
+const { version } = require("typescript/package.json");
+const readTranspiled = (path) => {
+    try {
+        return readSnapshot(fileText(path, "utf8"));
+    }
+    catch {
+        return undefined;
+    }
+};
+const transpile = (name, text) => {
+    const ts = require("typescript");
+    return ts.transpileModule(text, {
+        fileName: name,
+        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText;
+};
+const TRANSPILE_OPTIONS_ID = "esnext-es2022-react-jsx-interop";
+const javascriptOf = (name) => {
+    const text = readSnapshot(fileText(name, "utf8"));
+    if (transpiled === undefined)
+        return transpile(name, text);
+    const key = createHash("sha256").update(JSON.stringify([TRANSPILE_OPTIONS_ID, version, extname(name), text])).digest("hex");
+    const kept = join(transpiled, `${key}.js`);
+    const known = readTranspiled(kept);
+    if (known !== undefined)
+        return known;
+    const output = transpile(name, text);
+    try {
+        mkdirSync(transpiled, { recursive: true });
+        const temp = `${kept}.${randomUUID()}.tmp`;
+        writeFileSync(temp, output);
+        renameSync(temp, kept);
+    }
+    catch (cause) {
+        process.stderr.write(`Warden could not keep the JavaScript for ${name}, so the next load repeats the work: ${String(cause)}\n`);
+    }
+    return output;
+};
 const bundlerCandidates = (specifier) => {
     const withoutJs = specifier.replace(/\.[cm]?jsx?$/, "");
     const sourceExtension = specifier.endsWith(".mjs") ? ".mts" : specifier.endsWith(".cjs") ? ".cts" : ".ts";
@@ -41,12 +82,7 @@ registerHooks({
     load(url, context, next) {
         if (!url.startsWith("file:") || !TS.test(new URL(url).pathname))
             return next(url, context);
-        const file = fileURLToPath(url);
-        const { outputText } = ts.transpileModule(readSnapshot(fileText(file, "utf8")), {
-            fileName: file,
-            compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-        });
-        return { format: "module", source: outputText, shortCircuit: true };
+        return { format: "module", source: javascriptOf(fileURLToPath(url)), shortCircuit: true };
     },
 });
 const isCallable = (value) => typeof value === "function";
@@ -76,7 +112,6 @@ const exportsAsData = (value, path = new Set()) => {
         return typeof value === "symbol" ? undefined : value;
     return walk(value, path);
 };
-const file = process.argv[2];
 if (file === undefined)
     throw new Error("module-loader needs the absolute path of the module to load");
 const exported = await import(__rewriteRelativeImportExtension(pathToFileURL(file).href));

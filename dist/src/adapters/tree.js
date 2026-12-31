@@ -4,6 +4,7 @@ import { processText } from "../io/sources/process-output.js";
 import { readFileText } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { fileText } from "../io/sources/file-contents.js";
+import { wardenHome } from "../runner/evidence.js";
 import { monotonicTime } from "../runner/sources/clock.js";
 import { extname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,7 +101,7 @@ const moduleLoader = (root) => {
     return (file) => {
         let result = loaded.get(file);
         if (result === undefined) {
-            const child = readSnapshot(processText(process.execPath, [LOADER, join(root, file)], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: LOAD_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe", "pipe"] }));
+            const child = readSnapshot(processText(process.execPath, [LOADER, join(root, file), join(wardenHome(), "transpiled")], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: LOAD_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe", "pipe"] }));
             const written = typeof child.output[3] === "string" ? child.output[3] : "";
             if (child.error !== undefined)
                 result = { error: `${file} did not load: ${child.error.message}` };

@@ -3,7 +3,7 @@ import { posix } from "node:path";
 
 const TEST_FILE = /\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/;
 const MARKER = /\[bhv:([^\]\s]+)\]/g;
-const COMMENT = /@behavior\s+([\w.-]+)/g;
+const COMMENT = /@behavior\s+([\w-]+(?:\.[\w-]+)*)/g;
 const CLAIMS = new Set(["tested", "verified"]);
 const TITLED = new Set(["it", "test", "describe", "suite"]);
 const OFF = new Set(["skip", "todo", "fixme"]);
@@ -49,13 +49,56 @@ function calleeParts(ts, node) {
   return [...(off ? [off, "skip"] : [at.text]), ...parts.reverse()];
 }
 
-// A call that gives a test or a group its title. `test.step` and `test.skip(condition)` in a body give none.
+const bodyOf = (ts, node) => node.arguments.find((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument))?.body;
+
+// `it("title", { skip: true }, run)`. A condition may be false, so only a plain yes or a reason turns the test off.
+const offByOption = (ts, node) => node.arguments.slice(1).filter(ts.isObjectLiteralExpression).some(({ properties }) => properties.some((property) =>
+  ts.isPropertyAssignment(property) && OFF.has(property.name.getText())
+  && (property.initializer.kind === ts.SyntaxKind.TrueKeyword || ts.isStringLiteralLike(property.initializer))));
+
+// `test.skip()` or `test.skip(true, "why")` as a statement of a body, which turns off the test or group around it.
+const offInBody = (ts, body) => body !== undefined && ts.isBlock(body) && body.statements.some((statement) => {
+  if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression)) return false;
+  const [root, ...rest] = calleeParts(ts, statement.expression);
+  const [condition] = statement.expression.arguments;
+  return (root === "test" || root === "it") && rest.some((part) => OFF.has(part)) && (condition === undefined || condition.kind === ts.SyntaxKind.TrueKeyword);
+});
+
+// A group is off when it is empty, or when it holds tests and none of them runs. Tests made by a helper can't be seen, so they count as running.
+function groupIsOff(ts, body) {
+  if (body === undefined || !ts.isBlock(body)) return false;
+  if (body.statements.length === 0) return true;
+  let tests = 0;
+  const runs = (node) => {
+    const call = titledCall(ts, node);
+    if (!call) return ts.forEachChild(node, runs) === true;
+    tests += 1;
+    return !call.off;
+  };
+  return !body.statements.some(runs) && tests > 0;
+}
+
+// `it("title")`: a title with no body is a test still to be written. `it.each(rows)` also has one argument, and gives no title.
+const isUnwritten = (ts, node, rest) => node.arguments.length === 1 && rest.at(-1) !== "each"
+  && textOf(ts, ts.isTemplateExpression(node.arguments[0]) ? node.arguments[0].head : node.arguments[0]) !== undefined;
+
+// `test.skip(condition, "why")`, whose second argument is the reason.
+const isConditionalSkip = (ts, node) => node.arguments[1] !== undefined && ts.isStringLiteralLike(node.arguments[1]);
+
+const givesTitle = (ts, node, [root, ...rest]) => TITLED.has(root) && !rest.includes("step") && !isConditionalSkip(ts, node)
+  && (node.arguments.length > 1 || rest.includes("todo") || isUnwritten(ts, node, rest));
+
+const isGroup = ([root, ...rest]) => root === "describe" || root === "suite" || rest.includes("describe");
+
+// A call that gives a test or a group its title. `test.step` gives none.
 function titledCall(ts, node) {
   if (!ts.isCallExpression(node)) return undefined;
-  const [root, ...rest] = calleeParts(ts, node);
-  if (!TITLED.has(root) || rest.includes("step")) return undefined;
-  if (node.arguments.length < 2 && !rest.includes("todo")) return undefined;
-  return { off: rest.some((part) => OFF.has(part)), group: root === "describe" || root === "suite" || rest.includes("describe") };
+  const parts = calleeParts(ts, node);
+  if (!givesTitle(ts, node, parts)) return undefined;
+  const group = isGroup(parts);
+  const body = bodyOf(ts, node);
+  const markedOff = parts.slice(1).some((part) => OFF.has(part)) || isUnwritten(ts, node, parts.slice(1)) || offByOption(ts, node);
+  return { off: markedOff || offInBody(ts, body) || (group && groupIsOff(ts, body)), group };
 }
 
 const textOf = (ts, node) => ts.isStringLiteralLike(node) || node.kind === ts.SyntaxKind.TemplateHead
@@ -119,8 +162,9 @@ function linksIn(ts, file, text) {
 function resolve(candidates, file) {
   if (candidates === undefined) return "unknown";
   const around = candidates.filter((item) => item.folder !== undefined && holds(file, item.folder));
-  const depth = Math.max(...around.map((item) => item.folder.length));
-  const nearest = around.filter((item) => item.folder.length === depth);
+  const depthOf = ({ folder }) => (folder === "." ? 0 : folder.length);
+  const depth = Math.max(...around.map(depthOf));
+  const nearest = around.filter((item) => depthOf(item) === depth);
   if (nearest.length === 1) return nearest[0];
   return nearest.length === 0 && candidates.length === 1 ? candidates[0] : "shared";
 }
@@ -153,6 +197,7 @@ function linkTests(ts, texts, records) {
   return { loose, named };
 }
 
+const sameFiles = (before, now) => before.size === now.length && now.every((file) => before.has(file));
 const sameTexts = (before, now) => before.length === now.length && before.every(([file, text], index) => file === now[index][0] && text === now[index][1]);
 
 // Both rules ask for the same reading, so the second one reuses it when nothing changed.
@@ -162,7 +207,7 @@ function linked({ ts, read, settings, files, all }) {
   const texts = files
     .filter((file) => (isRecord(file) || TEST_FILE.test(file)) && !file.split("/").some((part) => skipped.has(part)))
     .map((file) => [file, read(file)]);
-  if (last && sameTexts(last.texts, texts)) return last;
+  if (last && sameTexts(last.texts, texts) && sameFiles(last.all, all)) return last;
   const { records, broken } = readRecords(texts);
   last = { texts, records, broken, ...linkTests(ts, texts, records), all: new Set(all) };
   return last;

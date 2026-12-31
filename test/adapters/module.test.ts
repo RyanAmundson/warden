@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { moduleAdapter } from "../../src/adapters/tree.js";
+import { wardenHome } from "../../src/runner/evidence.js";
 import { conformance } from "./conformance.js";
 import { shippedPack, treeGuardrail, treeSet } from "./tree-pack.js";
 
@@ -85,6 +86,32 @@ describe("module adapter", () => {
     await write("src/entry.ts", "process.exit(0);\nexport const value = 1;\n");
     const [result] = await run("exports", ["src/entry.ts"]);
     expect(result?.violations.map((v) => v.message)).toEqual(["error: src/entry.ts did not load: it exited before Warden's loader wrote its exports"]);
+  });
+
+  it("keeps a file's JavaScript for the next load, and never uses it for changed text or another kind of file", async () => {
+    const kept = async (): Promise<string[]> => (await readdir(join(wardenHome(), "transpiled"))).sort();
+    const values = async (file: string): Promise<string[] | undefined> => (await run("exports", [file]))[0]?.violations.map((v) => v.message);
+    await write("src/entry.ts", "export const value: string = `first ${import.meta.url.length > 0}`;\n");
+    expect(await values("src/entry.ts")).toEqual(['{"value":"first true"}']);
+    const once = await kept();
+    expect(await values("src/entry.ts")).toEqual(['{"value":"first true"}']);
+    expect(await kept()).toEqual(once);
+    await write("src/entry.ts", "export const value: string = \"second\";\n");
+    expect(await values("src/entry.ts")).toEqual(['{"value":"second"}']);
+    expect((await kept()).length).toBe(once.length + 1);
+    await write("src/b.entry.ts", "export const twice = <T>(x: T) => [x, x];\nexport const value = twice<number>(1);\n");
+    expect(await values("src/b.entry.ts")).toEqual(['{"twice":{"$function":"twice"},"value":[1,1]}']);
+  });
+
+  it("uses the kept JavaScript instead of starting TypeScript", async () => {
+    await write("src/entry.ts", "export const value: string = \"compiled\";\n");
+    await run("exports", ["src/entry.ts"]);
+    const dir = join(wardenHome(), "transpiled");
+    for (const name of await readdir(dir)) {
+      const text = await readFile(join(dir, name), "utf8");
+      if (text.includes('"compiled"')) await writeFile(join(dir, name), text.replace("compiled", "kept"));
+    }
+    expect((await run("exports", ["src/entry.ts"]))[0]?.violations.map((v) => v.message)).toEqual(['{"value":"kept"}']);
   });
 
   it("refuses to load a file that links outside the worktree", async () => {

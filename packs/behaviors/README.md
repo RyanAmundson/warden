@@ -29,4 +29,6 @@ An id means the behavior in the nearest feature folder that holds the test, or e
 - **Claims hold** reports a behavior marked `tested` or `verified` that no test names, that only a skipped test names, that shares its id with the record its tests mean, or whose `testRef` gives the wrong file.
 - **Names exist** reports a test that names a behavior nobody recorded, or one that several records share.
 
+A test counts as skipped when it is marked `skip`, `todo`, or `fixme`, when it has no body, or when its group is skipped, empty, or holds only skipped tests. A skip that depends on a condition doesn't count.
+
 A name shows what a test is about. It doesn't show that the test would fail if the behavior broke.

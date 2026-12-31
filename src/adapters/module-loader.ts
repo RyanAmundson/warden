@@ -1,12 +1,54 @@
-import { writeSync } from "../io/sinks/files.ts";
+import { mkdirSync, renameSync, writeFileSync, writeSync } from "../io/sinks/files.ts";
 import { fileText } from "../io/sources/file-contents.ts";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.ts";
-import { registerHooks } from "node:module";
+import { createHash, randomUUID } from "node:crypto";
+import { createRequire, registerHooks } from "node:module";
+import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript";
 
 const TS = /\.[cm]?tsx?$/;
 const RELATIVE = /^\.\.?\//;
+
+const [, , file, transpiled] = process.argv;
+const require = createRequire(import.meta.url);
+const { version }: { version: string } = require("typescript/package.json");
+
+const readTranspiled = (path: string): string | undefined => {
+  try {
+    return readSnapshot(fileText(path, "utf8"));
+  } catch {
+    return undefined;
+  }
+};
+
+const transpile = (name: string, text: string): string => {
+  const ts: typeof import("typescript") = require("typescript");
+  return ts.transpileModule(text, {
+    fileName: name,
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText;
+};
+
+const TRANSPILE_OPTIONS_ID = "esnext-es2022-react-jsx-interop";
+
+const javascriptOf = (name: string): string => {
+  const text = readSnapshot(fileText(name, "utf8"));
+  if (transpiled === undefined) return transpile(name, text);
+  const key = createHash("sha256").update(JSON.stringify([TRANSPILE_OPTIONS_ID, version, extname(name), text])).digest("hex");
+  const kept = join(transpiled, `${key}.js`);
+  const known = readTranspiled(kept);
+  if (known !== undefined) return known;
+  const output = transpile(name, text);
+  try {
+    mkdirSync(transpiled, { recursive: true });
+    const temp = `${kept}.${randomUUID()}.tmp`;
+    writeFileSync(temp, output);
+    renameSync(temp, kept);
+  } catch (cause) {
+    process.stderr.write(`Warden could not keep the JavaScript for ${name}, so the next load repeats the work: ${String(cause)}\n`);
+  }
+  return output;
+};
 
 const bundlerCandidates = (specifier: string): string[] => {
   const withoutJs = specifier.replace(/\.[cm]?jsx?$/, "");
@@ -32,12 +74,7 @@ registerHooks({
   },
   load(url, context, next) {
     if (!url.startsWith("file:") || !TS.test(new URL(url).pathname)) return next(url, context);
-    const file = fileURLToPath(url);
-    const { outputText } = ts.transpileModule(readSnapshot(fileText(file, "utf8")), {
-      fileName: file,
-      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-    });
-    return { format: "module", source: outputText, shortCircuit: true };
+    return { format: "module", source: javascriptOf(fileURLToPath(url)), shortCircuit: true };
   },
 });
 
@@ -67,7 +104,6 @@ const exportsAsData = (value: unknown, path = new Set<object>()): unknown => {
   return walk(value, path);
 };
 
-const file = process.argv[2];
 if (file === undefined) throw new Error("module-loader needs the absolute path of the module to load");
 const exported: Record<string, unknown> = await import(pathToFileURL(file).href);
 const RESULT_FD = 3;
