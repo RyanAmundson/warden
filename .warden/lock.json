@@ -1,6 +1,6 @@
 {
   "format": 3,
-  "warden": "0.1.45",
+  "warden": "0.1.46",
   "sources": {
     ".warden/config.yaml": "de0c81ef792f757b7ba634af8f1a4da9b76031fc1354f3623f0f6a21425ac493",
     ".warden/packs/warden-maintenance/pack.yaml": "f2a6a583f1e20c735bc97e1c455a7a83aeba25c410d6f8bbbb8c2de38f98ef19",
@@ -107,14 +107,14 @@
     "typescript": "5.9.3"
   },
   "generated": {
-    ".warden/generated/eslint.rules.json": "d7f326d3e77b53ed34df0fffaf5fb28330100700b1ebe50ee575c02745b2cf17",
-    ".warden/generated/fs.rules.json": "855f7f48d023435914f0a1990bb61c219ef4a1aa07168d14d606448c23216985",
-    ".warden/generated/graph.rules.json": "d516de6071b01fb13842b6cdfe9e3e92590770404e315f5e58423b3c43c01dba",
-    ".warden/generated/hooks/glossary.json": "bd42530f66ec8917088ce6dd439b907952462cfa6ce970504e598d4246eec3dc",
-    ".warden/generated/hooks/pre-commit": "0325bcd80f42371dd268d644781fe123e2807b8c291f0d1e0373cacf2a44bdad",
-    ".warden/generated/skills/change-review/SKILL.md": "7848de61390dbc89bc95e43365f9e85c54636eeee32dcb0a5c2fd582529f0525",
-    ".warden/generated/skills/change-video/SKILL.md": "783bfce85dbd1e9c0a4d47b7d5456ff057acc905a59ab35bcabef9849710eaf4",
-    ".warden/generated/tsconfig.json": "7233582ae1f2200122ea44640f2f7b7281f878d9b9a041649bea88d96e153a1a"
+    ".warden/generated/eslint.rules.json": "5b7525c67aa8a1d1542023b97fd5e834f41f1500236a1313f30032d129ff43d3",
+    ".warden/generated/fs.rules.json": "fbc95c72a815308e99b20cacbb63935717f35aad3e070d76a52e93fa17fddb34",
+    ".warden/generated/graph.rules.json": "2631c4ab279f150789d5c9aacf209bd0e50f2c448c7fd33b5f9671f31648b373",
+    ".warden/generated/hooks/glossary.json": "850aa92a38ff719a88e7f225e2b869ea55492b11b4bdbc2bc5294640a9c34d95",
+    ".warden/generated/hooks/pre-commit": "bc96886fcf5ff41f4a6e240afe5d931b03634f6a8e2b4f515bedf082087829de",
+    ".warden/generated/skills/change-review/SKILL.md": "6cb6292ebf5555f247484e90b9164d6fa32628f2fc2e14671d4a5e12a000dbd2",
+    ".warden/generated/skills/change-video/SKILL.md": "d92b5c7421ca893c82015a1df49483c63b0d5ff7024f727535673d08b15b0300",
+    ".warden/generated/tsconfig.json": "1cddfc06d6be012503a7f55b24cb970b99feeb47872dfae6e275aecb49047c13"
   },
   "guardrails": {
     "architecture-acyclic-groups": {

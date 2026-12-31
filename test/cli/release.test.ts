@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 
 const root = resolve(import.meta.dirname, "../..");
-const release = "0.1.45";
+const release = "0.1.46";
 const metadata = ["package.json", "package-lock.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"];
 const read = (dir: string, path: string) => readFileSync(join(dir, path), "utf8");
 
