@@ -197,6 +197,7 @@ units:
   - { id: proofs-pack, kind: proofs-pack, folder: packs/proofs }
   - { id: tla-pack, kind: tla-pack, folder: packs/tla }
   - { id: architecture-pack, kind: pack, folder: packs/architecture }
+  - { id: behaviors-pack, kind: pack, folder: packs/behaviors }
   - { id: collection-folders-pack, kind: pack, folder: packs/collection-folders }
   - { id: core-pack, kind: pack, folder: packs/core }
   - { id: declarative-ui-pack, kind: pack, folder: packs/declarative-ui }
