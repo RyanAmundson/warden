@@ -7,6 +7,7 @@ export const packDescriptions: Partial<Record<string, PackDescription>> = {
   architecture: { name: "Architecture Boundaries and Dependency Rules", description: "Checks source and sink isolation, typed ports, adapter boundaries, conformance tests, and dependency cycles." },
   "change-video": { name: "UI Change Recording and Verification", description: "Generates an agent skill for recording a UI change and verifying it with assertions and keyframes." },
   "collection-folders": { name: "Collection Folder Structure", description: "Checks collection naming, nesting, and that item folders share the same top-level shape." },
+  behaviors: { name: "Behavior Records and Their Tests", description: "Flags behaviors marked as tested that no running test names, and tests that name a behavior nobody recorded." },
   core: { name: "Source Comments, Suppressions, and Skipped Tests", description: "Flags source comments, inline suppressions, and skipped tests in matching files." },
   "declarative-ui": { name: "React State and Rendering Rules", description: "Checks that views read changing state through bridge hooks, derive values during rendering, and avoid direct DOM changes." },
   "e2e-coverage": { name: "End-to-end coverage", description: "Runs journeys and reports registered pages, commands and required workflows without passing execution evidence." },

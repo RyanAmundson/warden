@@ -1,0 +1,64 @@
+id: behaviors
+layer: 25
+terms: []
+settings:
+  type: object
+  additionalProperties: false
+  properties:
+    skipFolders:
+      description: Folder names whose behavior records and tests are left out, such as an archive of old code.
+      type: array
+      uniqueItems: true
+      items: { type: string, minLength: 1 }
+      default: []
+  examples:
+    - skipFolders: [archive]
+practices:
+  - id: behavior-claims-hold
+    statement: A behavior record says "tested" only while a test that runs names that behavior, and a test names only behaviors that are recorded.
+    terms: []
+    paths:
+      - "**/.feature.json"
+      - "**/behaviors/*.json"
+      - "**/*.{test,spec,e2e}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+    conflictsWith: []
+    guardrails:
+      - id: warden-behavior-claims-hold
+        kind: lint
+        scope: project
+        runs: [boundary]
+        budgetMs: 10000
+        version: 1
+        implementation: fs:behaviors/claims-hold
+        mustPass:
+          cart/.feature.json: |
+            { "behaviors": [
+              { "id": "cart-total", "status": "tested" },
+              { "id": "cart-tax", "status": "implemented" }
+            ] }
+          cart/cart.test.ts: |
+            it("adds up the cart [bhv:cart-total]", () => { expect(total([2, 3])).toBe(5); });
+        mustFail:
+          cart/.feature.json: |
+            { "behaviors": [
+              { "id": "cart-total", "status": "tested", "testRef": "cart/cart.test.ts#cart-total" }
+            ] }
+          cart/cart.test.ts: |
+            it("adds up the cart", () => { expect(total([2, 3])).toBe(5); });
+      - id: warden-behavior-names-exist
+        kind: lint
+        scope: project
+        runs: [boundary]
+        budgetMs: 10000
+        version: 1
+        implementation: fs:behaviors/names-exist
+        mustPass:
+          cart/.feature.json: |
+            { "behaviors": [{ "id": "cart-total", "status": "tested" }] }
+          cart/cart.test.ts: |
+            it("adds up the cart [bhv:cart-total]", () => { expect(total([2, 3])).toBe(5); });
+        mustFail:
+          cart/.feature.json: |
+            { "behaviors": [{ "id": "cart-total", "status": "tested" }] }
+          cart/cart.test.ts: |
+            it("adds up the cart [bhv:cart-totals]", () => { expect(total([2, 3])).toBe(5); });
