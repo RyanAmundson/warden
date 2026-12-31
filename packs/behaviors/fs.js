@@ -18,27 +18,18 @@ const lineOfId = (text, id) => {
   return at === -1 ? 1 : text.slice(0, at).split("\n").length;
 };
 
+// Every `behaviors` list in a value, at any depth.
+const behaviorLists = (value) => {
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, child]) => [...(key === "behaviors" && Array.isArray(child) ? [child] : []), ...behaviorLists(child)]);
+};
+
 function recordsIn(file, text) {
-  const found = [];
   // A .feature.json describes its own folder. A shared behaviors folder describes no one place.
   const folder = posix.basename(file) === ".feature.json" ? posix.dirname(file) : undefined;
-  const walk = (value) => {
-    if (Array.isArray(value)) {
-      value.forEach(walk);
-      return;
-    }
-    if (typeof value !== "object" || value === null) return;
-    for (const [key, child] of Object.entries(value)) {
-      if (key === "behaviors" && Array.isArray(child)) {
-        for (const item of child) {
-          if (typeof item?.id === "string") found.push({ id: item.id, file, folder, line: lineOfId(text, item.id), status: item.status, testRef: item.testRef, tests: [] });
-        }
-      }
-      walk(child);
-    }
-  };
-  walk(JSON.parse(text));
-  return found;
+  return behaviorLists(JSON.parse(text)).flat()
+    .filter((item) => typeof item?.id === "string")
+    .map(({ id, status, testRef }) => ({ id, file, folder, line: lineOfId(text, id), status, testRef, tests: [] }));
 }
 
 // `it.skip.each(rows)` as ["it", "skip", "each"].
@@ -134,6 +125,36 @@ function resolve(candidates, file) {
   return nearest.length === 0 && candidates.length === 1 ? candidates[0] : "shared";
 }
 
+// Every readable record, and a finding for each file that does not parse.
+function readRecords(texts) {
+  const records = [];
+  const broken = [];
+  for (const [file, text] of texts.filter(([name]) => isRecord(name))) {
+    try {
+      records.push(...recordsIn(file, text));
+    } catch (cause) {
+      broken.push({ file, line: 1, message: `This file does not parse, so its behaviors cannot be checked: ${cause.message}`, doThis: `Fix the JSON in ${file}.` });
+    }
+  }
+  return { records, broken };
+}
+
+// Gives each record the tests that name it. Returns every id a test names, and the names that mean no one record.
+function linkTests(ts, texts, records) {
+  const byId = Map.groupBy(records, (record) => record.id);
+  const loose = [];
+  const named = new Set();
+  for (const link of texts.filter(([name]) => !isRecord(name)).flatMap(([file, text]) => linksIn(ts, file, text))) {
+    named.add(link.id);
+    const target = resolve(byId.get(link.id), link.file);
+    if (typeof target === "string") loose.push({ ...link, why: target });
+    else target.tests.push(link);
+  }
+  return { loose, named };
+}
+
+const sameTexts = (before, now) => before.length === now.length && before.every(([file, text], index) => file === now[index][0] && text === now[index][1]);
+
 // Both rules ask for the same reading, so the second one reuses it when nothing changed.
 let last;
 function linked({ ts, read, settings, files, all }) {
@@ -141,34 +162,9 @@ function linked({ ts, read, settings, files, all }) {
   const texts = files
     .filter((file) => (isRecord(file) || TEST_FILE.test(file)) && !file.split("/").some((part) => skipped.has(part)))
     .map((file) => [file, read(file)]);
-  if (last?.texts.length === texts.length && last.texts.every(([file, text], index) => file === texts[index][0] && text === texts[index][1])) return last;
-  const records = [];
-  const broken = [];
-  for (const [file, text] of texts) {
-    if (!isRecord(file)) continue;
-    try {
-      records.push(...recordsIn(file, text));
-    } catch (cause) {
-      broken.push({ file, line: 1, message: `This file does not parse, so its behaviors cannot be checked: ${cause.message}`, doThis: `Fix the JSON in ${file}.` });
-    }
-  }
-  const byId = new Map();
-  for (const record of records) {
-    if (!byId.has(record.id)) byId.set(record.id, []);
-    byId.get(record.id).push(record);
-  }
-  const loose = [];
-  const named = new Set();
-  for (const [file, text] of texts) {
-    if (isRecord(file)) continue;
-    for (const link of linksIn(ts, file, text)) {
-      named.add(link.id);
-      const target = resolve(byId.get(link.id), file);
-      if (typeof target === "string") loose.push({ ...link, why: target });
-      else target.tests.push(link);
-    }
-  }
-  last = { texts, records, broken, loose, named, all: new Set(all) };
+  if (last && sameTexts(last.texts, texts)) return last;
+  const { records, broken } = readRecords(texts);
+  last = { texts, records, broken, ...linkTests(ts, texts, records), all: new Set(all) };
   return last;
 }
 
