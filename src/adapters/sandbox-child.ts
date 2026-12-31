@@ -1,7 +1,7 @@
 import { sandboxReplies } from "./sinks/sandbox-replies.ts";
 import { targetPlugin } from "./eslint-target.ts";
 import { sandboxTransport } from "./sources/sandbox-transport.ts";
-import { monotonicTime } from "../runner/sources/clock.ts";
+import { cpuShareSince, monotonicTime, threadCpuTime, workTime } from "../runner/sources/clock.ts";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.ts";
 import { createRequire } from "node:module";
 import { extname, join } from "node:path";
@@ -25,6 +25,7 @@ interface Entry {
 interface TreeJob {
   scope: string;
   kind: "tree";
+  cpuTime?: boolean;
   entry: Entry;
   input: Record<string, unknown> & { imports?: [string, unknown][]; loads?: boolean };
 }
@@ -89,7 +90,7 @@ const isFinding = (f: unknown): boolean => {
 let treeScope: string | undefined;
 let treeCache = new Map<string, unknown>();
 
-const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) => void): Promise<unknown> => {
+const tree = async ({ entry, input, scope, cpuTime }: TreeJob, reply: (value: unknown) => void): Promise<unknown> => {
   const check = await load(entry);
   if (typeof check !== "function") fail(entry, `${entry.implementation} in ${entry.file} is not a function`);
   const ask = (kind: "read" | "load", file: string): Record<string, unknown> => {
@@ -107,7 +108,7 @@ const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) =>
     if (answer.error !== undefined || !Object.hasOwn(answer, "value")) throw new Error(String(answer.error ?? `no value for ${file}`));
     return answer.value;
   };
-  const start = readSnapshot(monotonicTime());
+  const start = readSnapshot(workTime(cpuTime));
   let found: unknown;
   let problem: string | undefined;
   let noTarget: string | undefined;
@@ -127,7 +128,7 @@ const tree = async ({ entry, input, scope }: TreeJob, reply: (value: unknown) =>
   } catch (cause) {
     fail(entry, `${entry.implementation} in ${entry.file} threw: ${causeOf(cause)}`);
   }
-  const ms = readSnapshot(monotonicTime()) - start;
+  const ms = readSnapshot(workTime(cpuTime)) - start;
   if (!Array.isArray(found) || !found.every(isFinding)) {
     fail(entry, `${entry.implementation} in ${entry.file} returned ${Array.isArray(found) ? "a list with an item" : typeof found} that is not a finding of the form { file, message, line?, endLine?, doThis? }`);
   }
@@ -171,6 +172,7 @@ const lint = async ({ root, entries, config, texts }: LintJob): Promise<unknown>
       return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
     },
   };
+  const begun = readSnapshot(threadCpuTime());
   const active = new Set<string>();
   const plugins = await pluginsOf(entries, active);
   const linter = new Linter({ cwd: root });
@@ -188,6 +190,7 @@ const lint = async ({ root, entries, config, texts }: LintJob): Promise<unknown>
     const filePath = join(root, file);
     const options = { filename: filePath, fix: false, stats: true, allowInlineConfig: false };
     let messages: ESLintTypes.LintMessage[] = [];
+    const at = { wall: readSnapshot(monotonicTime()), cpu: readSnapshot(threadCpuTime()) };
     try {
       messages = linter.verifyAndFix(text, configs, options).messages;
     } catch (cause) {
@@ -195,10 +198,11 @@ const lint = async ({ root, entries, config, texts }: LintJob): Promise<unknown>
       if (e === undefined) throw cause;
       fail(e, `${e.implementation} in ${e.file} threw while linting ${file}: ${causeOf(cause)}`);
     }
+    const cpuShare = readSnapshot(cpuShareSince(at));
     if (messages.some((m) => m.ruleId === null && m.fatal !== true && m.message.startsWith("No matching configuration found"))) continue;
-    results.push({ filePath, messages, activeRules: [...active], source: messages.length > 0 ? text : undefined, stats: { times: linter.getTimes() } });
+    results.push({ filePath, messages, cpuShare, activeRules: [...active], source: messages.length > 0 ? text : undefined, stats: { times: linter.getTimes() } });
   }
-  return { results };
+  return { results, cpuMs: readSnapshot(threadCpuTime()) - begun };
 };
 
 const isMessage = (value: unknown): value is Message =>

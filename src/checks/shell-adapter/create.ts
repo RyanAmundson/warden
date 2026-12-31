@@ -1,6 +1,6 @@
 import { fileText } from "../../io/sources/file-contents.js";
 import { snapshot as readSnapshot } from "../../io/bridges/snapshot.js";
-import { monotonicTime } from "../../runner/sources/clock.js";
+import { workTime } from "../../runner/sources/clock.js";
 import { RecordError } from "../../records/load.js";
 import { type SimpleCommand, simpleCommands } from "../../adapters/shell-commands.js";
 import { basename, join } from "node:path";
@@ -142,12 +142,12 @@ const judge = (g: Guardrail, options: Options, file: string, command: string): V
   unfocused(command, options).map((words) => ({ guardrail: g.id, file, line: file === "" ? 0 : 1, message: `${words} runs every test.`, doThis: options.advice }));
 
 const check = (g: Guardrail, files: string[], ctx: RunContext): RunResult => {
-  const start = readSnapshot(monotonicTime());
+  const start = readSnapshot(workTime(ctx.cpuTime));
   const options = optionsOf(g);
   const violations = ctx.agentCommand === undefined
     ? files.filter((file) => file.endsWith(".sh")).flatMap((file) => judge(g, options, file, readSnapshot(fileText(join(ctx.root, file), "utf8"))))
     : judge(g, options, "", ctx.agentCommand);
-  return { guardrail: g.id, status: violations.length === 0 ? "pass" : "fail", violations, ms: readSnapshot(monotonicTime()) - start };
+  return { guardrail: g.id, status: violations.length === 0 ? "pass" : "fail", violations, ms: readSnapshot(workTime(ctx.cpuTime)) - start };
 };
 
 export const create: CreateShellAdapter = () => ({

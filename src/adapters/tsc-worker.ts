@@ -1,6 +1,8 @@
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { workerRequests } from "./sources/worker-requests.ts";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.ts";
+import { threadCpuTime } from "../runner/sources/clock.ts";
 import ts from "typescript";
 import type { TscRequest, TscReply } from "./tsc-config.js";
 
@@ -44,7 +46,7 @@ const programOf = (config: ts.ParsedCommandLine, host: ts.CompilerHost): ts.Prog
 let reusedFor = "";
 const parsed = new Map<string, { text: string; file: ts.SourceFile }>();
 
-const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize }: TscRequest): TscReply => {
+const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize }: TscRequest): Omit<TscReply, "cpuMs"> => {
   const format = (ds: readonly ts.Diagnostic[]): string =>
     ts.formatDiagnostics(ds, { getCanonicalFileName: (f) => f, getCurrentDirectory: () => cwd, getNewLine: () => "\n" });
   let parsedConfig: ReturnType<typeof readTscConfig>;
@@ -88,4 +90,8 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
   return { stdout: format(diagnostics) + files, roots: program.getRootFileNames().length, code: diagnostics.some((d) => d.category === ts.DiagnosticCategory.Error) ? 1 : 0, parameters };
 };
 
-workerRequests<TscRequest>().subscribe(({ request, reply }) => reply(check(request)));
+workerRequests<TscRequest>().subscribe(({ request, reply }) => {
+  const start = readSnapshot(threadCpuTime());
+  const checked = check(request);
+  reply({ ...checked, cpuMs: readSnapshot(threadCpuTime()) - start } satisfies TscReply);
+});

@@ -226,6 +226,42 @@ least-squares slope of `log(ms − f)` against `log(files)` over the four sizes.
 Subtracting `f` stops startup time, such as ESLint or `tsc` launching, from
 making a linear Guardrail look sublinear.
 
+**CPU time (December 31, 2026).** Examples and benchmarks compare CPU time with
+the budgets and thresholds, not time on the clock. On December 30, at a load
+average of 50 to 104, two runs of the same release check failed 6 packs and
+then 2. `machines` failed only the second run, and the rules measured again by
+CPU time were linear. Each kind of rule is measured where it runs:
+
+| Kind | What is counted |
+|---|---|
+| `fs`, `graph`, `module` | The sandbox's thread, plus Warden's thread while it serves files, plus each process that loads a module, even if the load fails |
+| `eslint` | ESLint's own time for each rule, times the share of that file's time the thread was really running |
+| `tsc` | The compiler's thread |
+| `cmd` | The command and every process it starts and waits for |
+| `tool`, `system-one` | Still the clock: most of the time is Git or a model |
+
+A rule that only waits is not charged, so waiting is reported as a warning
+instead. The release check prints a pack's clock time beside its CPU time.
+Compile and the release check warn when a rule's clock time is over its budget
+and its CPU time is under it. They also warn when the clock time grows faster
+than the files, the CPU time does not, and the clock time grew at least three
+times as much. A busy computer can cause either warning, so a growth warning is
+measured again on the next compile instead of being remembered. A wait that has
+grown by less than `minMarginalMs` at the largest size measured gives no
+warning, even if it would matter in a larger project.
+
+Three kinds of work are not counted: garbage collection on helper threads, for
+rules that run inside Warden; a command's child that nothing waits for; and
+programs that a project module starts while it loads.
+The clock limit cannot interrupt ESLint's core rules or Warden's own ones,
+because they block the thread that holds the timer; the pack's limit of 60
+minutes stops them in the release check.
+
+The clock stops one run after 10 minutes, and one module load after 2 minutes,
+and reports that the rule did not finish. If Warden can't read the CPU time of a
+module load that was killed, it charges the clock time. A `tool` example over its budget runs once more
+on its own, and then fails as unfinished.
+
 **Verdict.** The thresholds below are settings in `config.yaml` (`bench:` with
 `baseFiles`, `maxFiles`, `minMarginalMs`, `linearMax`, `sublinearMax`,
 `constantMs`). The values are Ryan's

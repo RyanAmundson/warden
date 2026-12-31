@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const TS = /\.[cm]?tsx?$/;
 const RELATIVE = /^\.\.?\//;
 
-const [, , file, transpiled] = process.argv;
+const [, , file, transpiled, cpuFd] = process.argv;
 const require = createRequire(import.meta.url);
 const { version }: { version: string } = require("typescript/package.json");
 
@@ -105,6 +105,12 @@ const exportsAsData = (value: unknown, path = new Set<object>()): unknown => {
 };
 
 if (file === undefined) throw new Error("module-loader needs the absolute path of the module to load");
+if (cpuFd !== undefined) {
+  process.on("exit", () => {
+    const { user, system } = process.cpuUsage();
+    writeSync(Number(cpuFd), `\n${(user + system) / 1000}`);
+  });
+}
 const exported: Record<string, unknown> = await import(pathToFileURL(file).href);
 const RESULT_FD = 3;
 const result = Buffer.from(JSON.stringify(exportsAsData({ ...exported })));

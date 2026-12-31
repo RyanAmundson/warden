@@ -9,7 +9,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
 import { sandboxReplies } from "./sinks/sandbox-replies.js";
 import { targetPlugin } from "./eslint-target.js";
 import { sandboxTransport } from "./sources/sandbox-transport.js";
-import { monotonicTime } from "../runner/sources/clock.js";
+import { cpuShareSince, monotonicTime, threadCpuTime, workTime } from "../runner/sources/clock.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { createRequire } from "node:module";
 import { extname, join } from "node:path";
@@ -48,7 +48,7 @@ const isFinding = (f) => {
 };
 let treeScope;
 let treeCache = new Map();
-const tree = async ({ entry, input, scope }, reply) => {
+const tree = async ({ entry, input, scope, cpuTime }, reply) => {
     const check = await load(entry);
     if (typeof check !== "function")
         fail(entry, `${entry.implementation} in ${entry.file} is not a function`);
@@ -69,7 +69,7 @@ const tree = async ({ entry, input, scope }, reply) => {
             throw new Error(String(answer.error ?? `no value for ${file}`));
         return answer.value;
     };
-    const start = readSnapshot(monotonicTime());
+    const start = readSnapshot(workTime(cpuTime));
     let found;
     let problem;
     let noTarget;
@@ -90,7 +90,7 @@ const tree = async ({ entry, input, scope }, reply) => {
     catch (cause) {
         fail(entry, `${entry.implementation} in ${entry.file} threw: ${causeOf(cause)}`);
     }
-    const ms = readSnapshot(monotonicTime()) - start;
+    const ms = readSnapshot(workTime(cpuTime)) - start;
     if (!Array.isArray(found) || !found.every(isFinding)) {
         fail(entry, `${entry.implementation} in ${entry.file} returned ${Array.isArray(found) ? "a list with an item" : typeof found} that is not a finding of the form { file, message, line?, endLine?, doThis? }`);
     }
@@ -127,6 +127,7 @@ const lint = async ({ root, entries, config, texts }) => {
             return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
         },
     };
+    const begun = readSnapshot(threadCpuTime());
     const active = new Set();
     const plugins = await pluginsOf(entries, active);
     const linter = new Linter({ cwd: root });
@@ -144,6 +145,7 @@ const lint = async ({ root, entries, config, texts }) => {
         const filePath = join(root, file);
         const options = { filename: filePath, fix: false, stats: true, allowInlineConfig: false };
         let messages = [];
+        const at = { wall: readSnapshot(monotonicTime()), cpu: readSnapshot(threadCpuTime()) };
         try {
             messages = linter.verifyAndFix(text, configs, options).messages;
         }
@@ -153,11 +155,12 @@ const lint = async ({ root, entries, config, texts }) => {
                 throw cause;
             fail(e, `${e.implementation} in ${e.file} threw while linting ${file}: ${causeOf(cause)}`);
         }
+        const cpuShare = readSnapshot(cpuShareSince(at));
         if (messages.some((m) => m.ruleId === null && m.fatal !== true && m.message.startsWith("No matching configuration found")))
             continue;
-        results.push({ filePath, messages, activeRules: [...active], source: messages.length > 0 ? text : undefined, stats: { times: linter.getTimes() } });
+        results.push({ filePath, messages, cpuShare, activeRules: [...active], source: messages.length > 0 ? text : undefined, stats: { times: linter.getTimes() } });
     }
-    return { results };
+    return { results, cpuMs: readSnapshot(threadCpuTime()) - begun };
 };
 const isMessage = (value) => isRecord(value) && typeof value.tag === "string" && isRecord(value.job) && (value.job.kind === "tree" || value.job.kind === "eslint");
 for (let line = nextLine(); line !== undefined; line = nextLine()) {

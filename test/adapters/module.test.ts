@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { LoadStopped, moduleLoader } from "../../src/adapters/module-loading.js";
 import { moduleAdapter } from "../../src/adapters/tree.js";
 import { wardenHome } from "../../src/runner/evidence.js";
 import { conformance } from "./conformance.js";
@@ -118,6 +119,22 @@ describe("module adapter", () => {
       await rm(outside, { recursive: true, force: true });
     }
   });
+
+  it("a load stopped by its time limit ends a measured run, even when the pack code catches the error", async () => {
+    const g = treeGuardrail("module:local/caught", pack.dir);
+    await writeFile(join(pack.dir, "module.js"), "export default { caught: ({ files, load }) => files.flatMap((file) => { try { load(file); return []; } catch { return [{ file, message: \"caught\" }]; } }) };\n");
+    await write("src/endless.ts", "for (;;);\n");
+    for (const [path, content] of Object.entries(moduleAdapter.emit([g], treeSet(g)))) await write(path, content);
+    const ctx = { root, generatedDir: join(root, ".warden/generated"), hangMs: 1500 };
+    await expect(moduleAdapter.run([g], ["src/endless.ts"], { ...ctx, cpuTime: true })).rejects.toBeInstanceOf(LoadStopped);
+    expect(await moduleAdapter.run([g], ["src/endless.ts"], ctx)).toMatchObject([{ status: "fail", violations: [{ message: "caught" }] }]);
+  }, 60_000);
+
+  it("a module that writes a newline to Warden's result channel still loads", async () => {
+    await write("newline.mjs", "import { writeSync } from \"node:fs\";\nwriteSync(3, \"\\n\");\nexport const a = 1;\n");
+    expect(moduleLoader({ root, generatedDir: "" }, { cpuMs: 0 })("newline.mjs")).toEqual({ a: 1 });
+    expect(moduleLoader({ root, generatedDir: "", cpuTime: true }, { cpuMs: 0 })("newline.mjs")).toEqual({ a: 1 });
+  }, 60_000);
 
   it("reports a module that does not load as an error the pack code can catch", async () => {
     await write("src/entry.ts", "import { missing } from \"./absent.js\";\nexport const value = missing;\n");

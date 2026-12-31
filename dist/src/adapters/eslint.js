@@ -1,4 +1,4 @@
-import { monotonicTime } from "../runner/sources/clock.js";
+import { cpuShareSince, monotonicTime, threadCpuTime, workTime } from "../runner/sources/clock.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { fileText } from "../io/sources/file-contents.js";
 import { readFileText } from "../io/sources/async-files.js";
@@ -58,6 +58,25 @@ const emit = (gs, set) => {
     return { [RULES_PATH]: `${JSON.stringify({ entries }, null, 2)}\n` };
 };
 const shippedRule = (g) => isPluginRule(targetOf(g)) && !targetOf(g).startsWith("warden/");
+const evidenceProcessor = (root) => {
+    const inputShas = new Map();
+    const cpuShares = new Map();
+    let at = { wall: 0, cpu: 0 };
+    const processor = {
+        meta: { name: "warden-input-evidence" },
+        supportsAutofix: true,
+        preprocess(source, filename) {
+            inputShas.set(relative(root, filename), sha256(source));
+            at = { wall: readSnapshot(monotonicTime()), cpu: readSnapshot(threadCpuTime()) };
+            return [source];
+        },
+        postprocess(messages, filename) {
+            cpuShares.set(filename, readSnapshot(cpuShareSince(at)));
+            return messages.flat();
+        },
+    };
+    return { processor, inputShas, cpuShares };
+};
 const makeLinter = async (gs, entries, ctx) => {
     const [{ ESLint: Linting }, { default: tseslint }, { plugin }, { builtinRules }] = await Promise.all([import("eslint"), import("typescript-eslint"), import("../../eslint-plugin/index.js"), import("eslint/use-at-your-own-risk")]);
     const require = createRequire(import.meta.url);
@@ -79,18 +98,7 @@ const makeLinter = async (gs, entries, ctx) => {
         }
         plugins[g.id] = { rules: { [target]: core } };
     }
-    const inputShas = new Map();
-    const processor = {
-        meta: { name: "warden-input-evidence" },
-        supportsAutofix: true,
-        preprocess(source, filename) {
-            inputShas.set(relative(ctx.root, filename), sha256(source));
-            return [source];
-        },
-        postprocess(messages) {
-            return messages.flat();
-        },
-    };
+    const { processor, inputShas, cpuShares } = evidenceProcessor(ctx.root);
     const eslint = new Linting({
         cwd: ctx.root,
         overrideConfigFile: true,
@@ -101,32 +109,29 @@ const makeLinter = async (gs, entries, ctx) => {
             { linterOptions: { noInlineConfig: true } },
             { ignores: ["!**/node_modules/"] },
             ...entries,
-            ...(ctx.captureLintSource === true ? [{ processor }] : []),
+            ...(ctx.captureLintSource === true || ctx.cpuTime === true ? [{ processor }] : []),
         ],
         allowInlineConfig: false,
         warnIgnored: false,
         stats: true,
     });
-    return { eslint, inputShas };
+    return { eslint, inputShas, cpuShares };
 };
 const benchmarkLinters = new WeakMap();
 const lintInProcess = async (gs, entries, files, ctx) => {
     const scope = ctx.captureLintSource === true ? undefined : ctx.eslintBenchmarkScope;
-    let eslint = scope === undefined ? undefined : benchmarkLinters.get(scope);
-    let inputShas;
-    if (eslint === undefined) {
-        ({ eslint, inputShas } = await makeLinter(gs, entries, ctx));
-        if (scope !== undefined)
-            benchmarkLinters.set(scope, eslint);
-    }
+    const made = (scope === undefined ? undefined : benchmarkLinters.get(scope)) ?? await makeLinter(gs, entries, ctx);
+    if (scope !== undefined)
+        benchmarkLinters.set(scope, made);
+    const { eslint, inputShas, cpuShares } = made;
     const results = [];
     let ms = 0;
     for (let i = 0; i < files.length; i += BATCH_FILES) {
-        const start = readSnapshot(monotonicTime());
+        const start = readSnapshot(workTime(ctx.cpuTime));
         results.push(...(await eslint.lintFiles(files.slice(i, i + BATCH_FILES))));
-        ms += readSnapshot(monotonicTime()) - start;
+        ms += readSnapshot(workTime(ctx.cpuTime)) - start;
     }
-    return { results, ms, ...(ctx.captureLintSource === true ? { inputShas } : {}) };
+    return { results, ms, ...(ctx.cpuTime === true ? { cpuShares } : {}), ...(ctx.captureLintSource === true ? { inputShas } : {}) };
 };
 const lintInSandbox = async (gs, entries, files, ctx) => {
     const codes = await Promise.all(gs.map((g) => packEntry(g, "eslint")));
@@ -137,7 +142,8 @@ const lintInSandbox = async (gs, entries, files, ctx) => {
     const byPack = new Map();
     for (const c of codes)
         byPack.set(c.packDir, [...(byPack.get(c.packDir) ?? []), c]);
-    const start = readSnapshot(monotonicTime());
+    const start = readSnapshot(workTime(ctx.cpuTime));
+    let childMs = 0;
     const results = [];
     for (const pack of byPack.values()) {
         const first = pack[0];
@@ -145,11 +151,14 @@ const lintInSandbox = async (gs, entries, files, ctx) => {
             continue;
         const ids = new Set(pack.map((c) => `${c.namespace}/${c.name}`));
         const config = entries.filter((e) => Object.keys(e.rules ?? {}).filter((id) => !isProbe(id)).every((r) => ids.has(r)));
-        results.push(...(await inSandbox(first, { kind: "eslint", root: ctx.root, entries: pack, config, texts }, unread, { signal: ctx.signal })).results);
+        const linted = await inSandbox(first, { kind: "eslint", root: ctx.root, entries: pack, config, texts }, unread, { signal: ctx.signal });
+        results.push(...linted.results);
+        childMs += linted.cpuMs;
     }
-    const ms = readSnapshot(monotonicTime()) - start;
+    const ms = readSnapshot(workTime(ctx.cpuTime)) - start + (ctx.cpuTime === true ? childMs : 0);
+    const cpuShares = ctx.cpuTime === true ? new Map(results.map((r) => [r.filePath, r.cpuShare])) : undefined;
     const inputShas = ctx.captureLintSource === true ? new Map(Object.entries(texts).map(([file, source]) => [file, sha256(source)])) : undefined;
-    return { results, ms, ...(inputShas === undefined ? {} : { inputShas }) };
+    return { results, ms, ...(cpuShares === undefined ? {} : { cpuShares }), ...(inputShas === undefined ? {} : { inputShas }) };
 };
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isSeverity = (value) => value === "error" || value === "warn" || value === "off" || value === 0 || value === 1 || value === 2;
@@ -188,10 +197,10 @@ function eligibleFile(tally, result, id) {
         return false;
     return !tally.targeted.has(id) || result.messages.some((m) => m.ruleId === probeId(bucket.guardrail) || m.ruleId === id);
 }
-const judge = (tally, result, file, sha) => {
+const judge = (tally, { result, cpuShare }, file, sha) => {
     for (const pass of result.stats?.times.passes ?? []) {
         for (const [id, t] of Object.entries(pass.rules ?? {})) {
-            tally.ruleMs.set(id, (tally.ruleMs.get(id) ?? 0) + t.total);
+            tally.ruleMs.set(id, (tally.ruleMs.get(id) ?? 0) + t.total * cpuShare);
             if (!eligibleFile(tally, result, id))
                 continue;
             tally.eligible.add(id);
@@ -222,9 +231,10 @@ const addViolation = (tally, lined, m) => {
         ...doThisFor(rewrite(lined.source, m, id) ?? shippedDoThis(tally.namespaces, id, m.message)),
     });
 };
-const collect = (tally, ctx, result, inputShas) => {
+const collect = (tally, ctx, timed, inputShas) => {
+    const { result } = timed;
     const file = relative(ctx.root, result.filePath);
-    judge(tally, result, file, shaOf(result, inputShas, file));
+    judge(tally, timed, file, shaOf(result, inputShas, file));
     if (result.messages.length > 0 && result.source === undefined)
         throw new Error(`eslint returned messages for ${result.filePath} without its source`);
     const lined = { result, file, source: (result.source ?? "").replace(BOM, "") };
@@ -247,11 +257,11 @@ const run = async (gs, files, ctx) => {
     const localRun = local.length === 0 ? undefined : await lintInProcess(local, entriesFor(all, local), files, ctx);
     const shippedRun = shipped.length === 0 ? undefined : await lintInSandbox(shipped, entriesFor(all, shipped), files, ctx);
     const runs = [localRun, shippedRun].filter((r) => r !== undefined);
-    const results = runs.flatMap(({ results, inputShas }) => results.map((result) => ({ result, inputShas })));
+    const results = runs.flatMap(({ results, inputShas, cpuShares }) => results.map((result) => ({ result, inputShas, cpuShare: cpuShares?.get(result.filePath) ?? 1 })));
     const ms = runs.reduce((sum, r) => sum + r.ms, 0);
     const tally = tallyOf(gs, shipped);
-    for (const { result, inputShas } of results)
-        collect(tally, ctx, result, inputShas);
+    for (const { inputShas, ...timed } of results)
+        collect(tally, ctx, timed, inputShas);
     const shared = { id: "eslint", guardrails: gs.length, members: gs.map((g) => g.id) };
     const out = gs.map((g) => {
         const id = ruleId(g);

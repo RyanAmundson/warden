@@ -9,6 +9,7 @@ import { RecordError, findWardenRoot } from "../records/load.js";
 import { tlcEnvironment } from "../runner/tlc.js";
 import { sharedPackCommand } from "./pack-commands.js";
 import { targetOf } from "./pack-code.js";
+import { limitedByClock } from "./types.js";
 export const spawnBudgeted = (file, args, shell, options) => lastValueFrom(commandExecution(file, args, shell, options));
 export const runInProcess = (words, options) => lastValueFrom(workerExecution(words, options));
 const PACK_SCRIPT = /^node "\$WARDEN_PACK_DIR\/([\w.-]+)"((?: [\w./=:@%+,-]+)*)$/;
@@ -41,7 +42,8 @@ const tail = (output) => output.trimEnd().split("\n").filter((l) => l !== "").sl
 const isBundledReview = (g) => ["review-candidate-tests", "review-regression-witness"].includes(g.id) && g.packDir === join(findWardenRoot(), "packs", "review");
 const spawnOptions = (g, ctx) => ({
     cwd: ctx.root,
-    budgetMs: ctx.unbudgeted === true ? undefined : g.budgetMs,
+    budgetMs: limitedByClock(ctx) ? g.budgetMs : undefined,
+    cpuTime: ctx.cpuTime,
     env: {
         ...tlcEnvironment(g),
         ...(g.packDir === undefined ? {} : { [PACK_DIR]: g.packDir }),
@@ -55,7 +57,7 @@ const spawnOptions = (g, ctx) => ({
 const execute = (run, g, ctx) => {
     const command = withPackDir(run, g.packDir);
     const options = spawnOptions(g, ctx);
-    const words = bundledScript(run, g.packDir);
+    const words = ctx.cpuTime === true ? undefined : bundledScript(run, g.packDir);
     const ran = words === undefined ? spawnBudgeted(run, [], true, options) : runInProcess(words, options);
     return ran.then((result) => ({ command, ...result }));
 };

@@ -52,7 +52,13 @@ origin=$(git remote get-url origin) || fail "this checkout has no origin remote.
 current=$(node -p 'require("./package.json").version') || fail "node cannot read package.json." "install Node.js, then $again"
 
 echo "release: 0/6 admit every bundled pack: its examples and its scaling"
-npx vitest run --project scaling test/bundled-packs.scaling.test.ts || fail "a bundled pack failed admission." "fix the rule the test names, then $again"
+timings=$(mktemp "${TMPDIR:-/tmp}/warden-timings.XXXXXX") || exit 2
+admitted=0
+WARDEN_TIMING_SUMMARY=$timings npx vitest run --reporter=verbose --project scaling test/bundled-packs.scaling.test.ts || admitted=$?
+echo "release: timing warnings from every pack"
+if [ -s "$timings" ]; then cat "$timings"; else echo "The pack check stopped before it recorded any."; fi
+rm -f "$timings"
+[ "$admitted" = 0 ] || fail "a bundled pack failed admission." "fix the rule the test names, then $again"
 
 echo "release: 1/6 prepare the package, release test, and compiled policy together"
 paths="package.json package-lock.json .claude-plugin/plugin.json .codex-plugin/plugin.json README.md test/cli/release.test.ts .warden/lock.json .warden/generated"

@@ -5,7 +5,8 @@ import { firstValueFrom } from "rxjs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { missingTools } from "../runner/needs.js";
-import { adapters, prefixOf, runGuardrails, unknownAdapters } from "../runner/run.js";
+import { adapters, prefixOf, unknownAdapters } from "../runner/run.js";
+import { DidNotFinish, runOnCpuTime } from "./cpu-run.js";
 import { enabledOn, literalOf, pathGroups } from "../records/paths.js";
 import { exampleSet, isFields } from "../records/load.js";
 import { PARSE_ERROR } from "../adapters/types.js";
@@ -116,15 +117,21 @@ const unsafeExample = (g, label, path, then) => ({
     code: "example-unsafe", record: g.id,
     message: `Guardrail ${g.id} ${label} example writes ${path}, which Warden's example project owns (node_modules, .warden, package.json, tsconfig.json, and emitted configs). Next action: move ${path} to another path in the ${label} example of Guardrail ${g.id} ${then}`,
 });
+const CODES = { "over-budget": "over-budget", "did-not-finish": "did-not-finish", "out-of-time": "did-not-finish" };
 const outcomeFinding = (check, label, want, status) => {
     const { g, packFile } = check.checked;
     const message = status === "parse-error"
         ? `Guardrail ${g.id} ${label} example does not parse. Next action: fix the syntax of the ${label} example of Guardrail ${g.id} ${check.then}`
         : status === "over-budget"
-            ? `Guardrail ${g.id} ran longer than its ${g.budgetMs} ms budget on its ${label} example. Next action: make the ${label} example of Guardrail ${g.id} finish within ${g.budgetMs} ms ${check.then}`
-            : `Guardrail ${g.id} ${label} example did not ${want}. Next action: change the ${label} example of Guardrail ${g.id} in ${packFile} so ${g.implementation} ${want === "pass" ? "passes" : "fails"} on it, then run warden compile.`;
-    return { code: status === "over-budget" ? "over-budget" : "example-failed", record: g.id, message };
+            ? `Guardrail ${g.id} used more than its ${g.budgetMs} ms budget of ${g.implementation.startsWith("system-one:") ? "time" : "CPU time"} on its ${label} example. Next action: make the ${label} example of Guardrail ${g.id} finish within ${g.budgetMs} ms ${check.then}`
+            : status === "did-not-finish"
+                ? `Guardrail ${g.id} did not finish its ${label} example, so Warden stopped it. Next action: find what Guardrail ${g.id} waits for or repeats, and fix it ${check.then}`
+                : status === "out-of-time"
+                    ? `Guardrail ${g.id} did not finish its ${label} example within its ${g.budgetMs} ms budget by the clock, in two tries. Next action: run the same command again, and if it repeats, make the ${label} example of Guardrail ${g.id} finish within ${g.budgetMs} ms ${check.then}`
+                    : `Guardrail ${g.id} ${label} example did not ${want}. Next action: change the ${label} example of Guardrail ${g.id} in ${packFile} so ${g.implementation} ${want === "pass" ? "passes" : "fails"} on it, then run warden compile.`;
+    return { code: CODES[status] ?? "example-failed", record: g.id, message };
 };
+const outOfTime = (status) => (status === "over-budget" ? "out-of-time" : status);
 const checkLabel = async (check, [label, want]) => {
     const { g, file } = check.checked;
     const source = g[label];
@@ -133,8 +140,10 @@ const checkLabel = async (check, [label, want]) => {
     const unsafe = typeof source === "string" ? undefined : Object.keys(source).find(check.audit.owned);
     if (unsafe !== undefined)
         return [unsafeExample(g, label, unsafe, check.then)];
-    const { set, ctx } = check.audit;
-    const status = await runExample({ set, g, emitted: check.adapter.emit([g], set), source, file, ctx });
+    const { set, ctx, options } = check.audit;
+    const run = () => runExample({ set, g, emitted: check.adapter.emit([g], set), source, file, ctx, options });
+    const first = await run();
+    const status = first === "over-budget" && prefixOf(g) === "tool" ? outOfTime(await run()) : first;
     return status === want ? [] : [outcomeFinding(check, label, want, status)];
 };
 const checkGuardrail = async (audit, checked, then) => {
@@ -160,7 +169,12 @@ const checkPacks = async (audit) => {
             await checkPractice(audit, pack, practice);
 };
 const conflictsWith = (first, other) => other.g !== first.g && !(first.known && other.known) && !other.g.implementation.startsWith("cmd:") && other.g.scope !== "project" && enabledOn(first.file, other.groups);
-const crossFindings = async (set, checked, ctx) => {
+const crossUnfinished = (code, first, { g, packFile }) => {
+    const what = code === "over-budget" ? `went over its ${g.budgetMs} ms budget on` : "did not finish on";
+    const then = code === "over-budget" ? "" : ", so Warden stopped it";
+    return { code, record: g.id, message: `Guardrail ${g.id} ${what} the mustPass example of Guardrail ${first.g.id}${then}. Next action: find what Guardrail ${g.id} waits for or repeats, and fix it in ${packFile}, then run warden compile.` };
+};
+const crossFindings = async (set, checked, ctx, options) => {
     const findings = [];
     for (const first of checked) {
         const source = first.g.mustPass;
@@ -170,14 +184,16 @@ const crossFindings = async (set, checked, ctx) => {
             if (!conflictsWith(first, other))
                 continue;
             const adapter = adapterOf(other.g);
-            const status = await runExample({ set, g: other.g, emitted: adapter.emit([other.g], set), source, file: first.file, ctx });
+            const status = await runExample({ set, g: other.g, emitted: adapter.emit([other.g], set), source, file: first.file, ctx, options });
+            if (status === "did-not-finish" || status === "over-budget")
+                findings.push(crossUnfinished(status, first, other));
             if (status === "fail")
                 findings.push({ code: "example-conflict", record: first.g.id, message: `Guardrail ${first.g.id} mustPass example fails Guardrail ${other.g.id}. Next action: change the mustPass example of Guardrail ${first.g.id} in ${first.packFile} so it also passes ${other.g.id}, then run warden compile.` });
         }
     }
     return findings;
 };
-export async function runExamples(project, admitted = () => false) {
+export async function runExamples(project, admitted = () => false, options = {}) {
     const set = exampleSet(project);
     const unknown = unknownAdapters(set).map(({ code, record, message }) => ({ code, record, message }));
     if (unknown.length > 0)
@@ -186,9 +202,9 @@ export async function runExamples(project, admitted = () => false) {
         return [];
     const findings = [];
     await withExampleProject(async (root, base) => {
-        const audit = { set, admitted, owned: emittedOwnership(set), ctx: { root, generatedDir: join(root, ".warden/generated"), base }, findings, checked: [] };
+        const audit = { set, admitted, owned: emittedOwnership(set), ctx: { root, generatedDir: join(root, ".warden/generated"), base }, options, findings, checked: [] };
         await checkPacks(audit);
-        findings.push(...(await crossFindings(set, audit.checked, audit.ctx)));
+        findings.push(...(await crossFindings(set, audit.checked, audit.ctx, options)));
     });
     return findings;
 }
@@ -217,15 +233,22 @@ const statusOf = (g, own) => {
         return "over-budget";
     return own.judgment?.verdict === "needs-review" ? "needs-review" : own.status;
 };
-export async function runExample({ set, g, emitted, source, file, ctx }) {
+export async function runExample({ set, g, emitted, source, file, ctx, options }) {
     const tree = exampleTree(source, file);
     const made = [];
     try {
         await writeExample(ctx.root, emitted, tree, made);
-        const results = await runGuardrails(withExampleUnits(set, g, [""]), [g], Object.keys(tree), g.exampleToolCommands ? { ...ctx, toolCommands: g.exampleToolCommands } : ctx);
+        const { results, clockMs } = await runOnCpuTime(withExampleUnits(set, g, [""]), g, Object.keys(tree), { ctx: g.exampleToolCommands ? { ...ctx, toolCommands: g.exampleToolCommands } : ctx, hangMs: options?.hangMs });
         if (results.some((r) => r.guardrail === PARSE_ERROR && r.status === "fail"))
             return "parse-error";
-        return statusOf(g, results.find((r) => r.guardrail === g.id));
+        const own = results.find((r) => r.guardrail === g.id);
+        options?.onTime?.({ guardrail: g.id, budgetMs: g.budgetMs, cpuMs: own?.ms ?? 0, clockMs });
+        return statusOf(g, own);
+    }
+    catch (cause) {
+        if (cause instanceof DidNotFinish)
+            return "did-not-finish";
+        throw cause;
     }
     finally {
         await removeExample(ctx.root, tree, made);

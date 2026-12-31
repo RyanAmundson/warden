@@ -12,7 +12,8 @@ import { type BenchSettings, type Guardrail, type Pack, type RecordSet, benchSet
 import { readBenchCache, writeBenchCache } from "../runner/cache.js";
 import { missingTools } from "../runner/needs.js";
 import type { Measurement, Verdict } from "../runner/evidence.js";
-import { adapters, prefixOf, runGuardrails } from "../runner/run.js";
+import { adapters, prefixOf } from "../runner/run.js";
+import { DidNotFinish, runOnCpuTime } from "./cpu-run.js";
 
 const RUNS = 3;
 
@@ -77,6 +78,7 @@ interface BenchQuery {
   cfg: BenchSettings;
   rerun: BenchCommand;
   signal?: AbortSignal | undefined;
+  hangMs?: number | undefined;
 }
 
 interface BenchRun {
@@ -86,11 +88,14 @@ interface BenchRun {
   rerun: BenchCommand;
   systemOne: boolean;
   signal: AbortSignal | undefined;
+  hangMs: number | undefined;
   root: string;
   files: string[];
   folders: string[];
   copies: number;
   seen: Map<number, number[]>;
+  clock: Map<number, number>;
+  cpu: Map<number, number>;
   ctx: RunContext;
 }
 
@@ -133,13 +138,23 @@ const refuseFailed = (b: BenchRun, bad: RunResult | undefined): void => {
 const refuseSlow = (b: BenchRun, own: RunResult): void => {
   const { s } = b;
   if (own.overBudget === true || (b.systemOne && (own.judgment?.liveMs ?? 0) > s.g.budgetMs)) {
-    throw new RecordError(s.pack.file, `/guardrails/${s.g.id}/budgetMs`, `Guardrail ${s.g.id} exceeded its ${s.g.budgetMs} ms budget. Next action: make the mustPass example finish within budget, then run ${b.rerun}.`);
+    throw new RecordError(s.pack.file, `/guardrails/${s.g.id}/budgetMs`, `Guardrail ${s.g.id} used more than its ${s.g.budgetMs} ms budget of ${s.g.implementation.startsWith("system-one:") ? "time" : "CPU time"}. Next action: make the mustPass example finish within budget, then run ${b.rerun}.`);
   }
 };
 
 const liveTime = (b: BenchRun, own: RunResult): number => {
   if (b.systemOne && own.judgment === undefined) throw new Error(`no model timing for guardrail ${b.s.g.id}`);
   return own.judgment?.liveMs ?? b.s.time(own);
+};
+
+const finished = async (b: BenchRun, scenario: RecordSet): ReturnType<typeof runOnCpuTime> => {
+  const { s, ctx } = b;
+  try {
+    return await runOnCpuTime(scenario, s.g, b.files, { ctx: s.g.exampleToolCommands ? { ...ctx, toolCommands: s.g.exampleToolCommands } : ctx, hangMs: b.hangMs });
+  } catch (cause) {
+    if (!(cause instanceof DidNotFinish)) throw cause;
+    throw new RecordError(s.pack.file, `/guardrails/${s.g.id}/mustPass`, `${cause.message} It was checking ${b.files.length} copies of its mustPass example. Next action: find what Guardrail ${s.g.id} waits for or repeats, then run ${b.rerun}.`);
+  }
 };
 
 const timed = async (b: BenchRun, n: number, count: number): Promise<number[]> => {
@@ -149,13 +164,15 @@ const timed = async (b: BenchRun, n: number, count: number): Promise<number[]> =
   const times: number[] = [];
   for (let i = 0; i < count; i++) {
     b.signal?.throwIfAborted();
-    const results = await runGuardrails(scenario, [b.s.g], b.files, b.s.g.exampleToolCommands ? { ...b.ctx, toolCommands: b.s.g.exampleToolCommands } : b.ctx);
+    const { results, clockMs } = await finished(b, scenario);
     b.signal?.throwIfAborted();
     refuseFailed(b, results.find((r) => r.status !== "pass"));
     const own = results.find((r) => r.guardrail === b.s.g.id);
     if (own === undefined) throw new Error(`no result for guardrail ${b.s.g.id}`);
     refuseSlow(b, own);
     times.push(liveTime(b, own));
+    b.clock.set(n, Math.min(clockMs, b.clock.get(n) ?? Infinity));
+    b.cpu.set(n, Math.min(own.ms, b.cpu.get(n) ?? Infinity));
   }
   return times;
 };
@@ -198,6 +215,18 @@ const scalingMeasurement = async (b: BenchRun): Promise<Measurement> => {
   return { verdict: k > cfg.linearMax ? "superlinear" : k < cfg.sublinearMax ? "sublinear" : "linear", k, points, f };
 };
 
+const WAIT_RATIO = 3;
+
+const withWaits = (b: BenchRun, m: Measurement): Measurement => {
+  const largest = m.points.at(-1)?.[0] ?? 1;
+  const grown = (times: Map<number, number>): number => (times.get(largest) ?? 0) - (times.get(1) ?? 0);
+  if (m.verdict === "superlinear" || grown(b.clock) < Math.max(b.cfg.minMarginalMs, WAIT_RATIO * grown(b.cpu))) return m;
+  const points = m.points.map(([n]): [number, number] => [n, b.clock.get(n) ?? 0]);
+  const k = slope(points, b.clock.get(1) ?? 0);
+  if (k <= b.cfg.linearMax) return m;
+  return { ...m, waits: { k, files: largest, clockMs: b.clock.get(largest) ?? 0, cpuMs: b.cpu.get(largest) ?? 0 } };
+};
+
 const startRun = async (q: BenchQuery, root: string, commit: string | undefined): Promise<Measurement> => {
   const { project, s } = q;
   const set = exampleSet(project);
@@ -205,9 +234,9 @@ const startRun = async (q: BenchQuery, root: string, commit: string | undefined)
   const fixedInput = systemOne || s.g.benchmark === "fixed-input";
   const adapter = adapters.get(prefixOf(s.g));
   if (adapter === undefined) throw new Error(`Adapter ${prefixOf(s.g)} is not registered`);
-  const b: BenchRun = { set, s, cfg: q.cfg, rerun: q.rerun, systemOne, signal: q.signal, root, files: [], folders: [], copies: 0, seen: new Map(), ctx: contextOf(q, root, commit, fixedInput) };
+  const b: BenchRun = { set, s, cfg: q.cfg, rerun: q.rerun, systemOne, signal: q.signal, hangMs: q.hangMs, root, files: [], folders: [], copies: 0, seen: new Map(), clock: new Map(), cpu: new Map(), ctx: contextOf(q, root, commit, fixedInput) };
   await writeTree(root, adapter.emit([s.g], set));
-  return fixedInput ? fixedMeasurement(b) : scalingMeasurement(b);
+  return fixedInput ? fixedMeasurement(b) : withWaits(b, await scalingMeasurement(b));
 };
 
 const measure = (q: BenchQuery): Promise<Measurement> => {
@@ -216,9 +245,9 @@ const measure = (q: BenchQuery): Promise<Measurement> => {
   return q.rerun === "warden compile" && (prefix === "eslint" || prefix === "tsc") ? withExampleScaffold(run) : withExampleProject(run);
 };
 
-export const benchSubject = async (set: RecordSet, s: Subject, cfg: BenchSettings, { rerun, signal }: { rerun: BenchCommand; signal?: AbortSignal | undefined }): Promise<Measurement & { previous?: Measurement }> => {
+export const benchSubject = async (set: RecordSet, s: Subject, cfg: BenchSettings, { rerun, signal, hangMs }: { rerun: BenchCommand; signal?: AbortSignal | undefined; hangMs?: number | undefined }): Promise<Measurement & { previous?: Measurement }> => {
   refuseUnmatched(s, rerun);
-  const q: BenchQuery = { project: set, s, cfg, rerun, signal };
+  const q: BenchQuery = { project: set, s, cfg, rerun, signal, hangMs };
   const first = await measure(q);
   if (first.verdict !== "superlinear") return first;
   return { ...(await measure(q)), previous: first };
@@ -236,6 +265,11 @@ export const subjectsOf = (set: RecordSet, gs: Guardrail[]): Subject[] =>
 
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 
+export const waitsText = (id: string, m: Measurement): string | undefined =>
+  m.waits === undefined
+    ? undefined
+    : `Guardrail ${id} is superlinear in files by the clock (k=${m.waits.k.toFixed(2)}), but not by CPU time (${m.k === undefined ? m.verdict : `k=${m.k.toFixed(2)}`}); on ${m.waits.files} files it took ${r1(m.waits.clockMs)}ms by the clock and ${r1(m.waits.cpuMs)}ms of CPU time. Either this computer is busy or the rule waits. Next action: if this repeats, find what ${id} waits for.`;
+
 export const pointsText = (m: Measurement): string => `${m.points.map(([n, ms]) => `${n} files ${r1(ms)}ms`).join(", ")}; fixed ${r1(m.f)}ms`;
 
 const packCode = async (dir: string | undefined): Promise<string[][]> => {
@@ -248,7 +282,7 @@ const packCode = async (dir: string | undefined): Promise<string[][]> => {
 export async function benchKey(s: Subject, warden: string, cfg: BenchSettings): Promise<string> {
   const code = await packCode(s.g.packDir);
   const mode = s.g.benchmark === undefined ? [] : [s.g.benchmark];
-  return sha256(canonicalJson(["bench", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
+  return sha256(canonicalJson(["bench-cpu", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
 }
 
 const slopeOf = (id: string, m: Measurement): number => {
@@ -256,11 +290,12 @@ const slopeOf = (id: string, m: Measurement): number => {
   return m.k;
 };
 
-export async function admit(set: RecordSet, warden: string, admitted: (pack: Pack) => boolean = () => false): Promise<{ findings: Finding[]; notices: string[] }> {
+export async function admit(set: RecordSet, warden: string, admitted: (pack: Pack) => boolean = () => false): Promise<{ findings: Finding[]; notices: string[]; warnings: string[] }> {
   const cfg = benchSettings(set.config);
   const gs = set.packs.filter((p) => !admitted(p)).flatMap((p) => p.practices.flatMap((x) => x.guardrails.filter((g) => g.kind !== "instruction" && missingTools(g).length === 0)));
   const findings: Finding[] = [];
   const notices: string[] = [];
+  const warnings: string[] = [];
   for (const s of subjectsOf(set, gs)) {
     const key = await benchKey(s, warden, cfg);
     let m = readBenchCache(key);
@@ -272,9 +307,11 @@ export async function admit(set: RecordSet, warden: string, admitted: (pack: Pac
       continue;
     }
     if (m.verdict === "superlinear") {
-      notices.push(`Guardrail ${s.g.id} is superlinear in files (k=${slopeOf(s.g.id, m).toFixed(2)}, measured twice); points: ${pointsText(m)}. Next action: run warden bench --rule ${s.g.id} on an idle machine, and make ${s.g.id} linear in files if it agrees.`);
+      notices.push(`Guardrail ${s.g.id} is superlinear in files (k=${slopeOf(s.g.id, m).toFixed(2)}, measured twice); points: ${pointsText(m)}. Next action: run warden bench --rule ${s.g.id}, and make ${s.g.id} linear in files if it agrees.`);
     }
-    writeBenchCache(key, m);
+    const waits = waitsText(s.g.id, m);
+    if (waits === undefined) writeBenchCache(key, m);
+    else warnings.push(waits);
   }
-  return { findings, notices };
+  return { findings, notices, warnings };
 }

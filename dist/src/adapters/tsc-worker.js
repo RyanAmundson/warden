@@ -9,6 +9,8 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { workerRequests } from "./sources/worker-requests.js";
+import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { threadCpuTime } from "../runner/sources/clock.js";
 import ts from "typescript";
 const { readTscConfig, TscConfigError } = await import(__rewriteRelativeImportExtension(new URL(`./tsc-config${extname(fileURLToPath(import.meta.url))}`, import.meta.url).href));
 const isTypeParameters = (value) => Array.isArray(value);
@@ -89,4 +91,8 @@ const check = ({ cwd, project, parameterCodes, lockedConfig, includeProgramSize 
     const parameters = diagnostics.filter((d) => parameterCodes.includes(d.code) && atParameter(d)).map((d) => format([d]).slice(0, format([d]).indexOf("): ") + 1));
     return { stdout: format(diagnostics) + files, roots: program.getRootFileNames().length, code: diagnostics.some((d) => d.category === ts.DiagnosticCategory.Error) ? 1 : 0, parameters };
 };
-workerRequests().subscribe(({ request, reply }) => reply(check(request)));
+workerRequests().subscribe(({ request, reply }) => {
+    const start = readSnapshot(threadCpuTime());
+    const checked = check(request);
+    reply({ ...checked, cpuMs: readSnapshot(threadCpuTime()) - start });
+});

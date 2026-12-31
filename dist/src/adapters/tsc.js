@@ -7,7 +7,7 @@ import { compilerReply } from "../io/sources/compiler-reply.js";
 import { RecordError } from "../records/load.js";
 import { targetOf } from "./pack-code.js";
 import { GENERATED_TSCONFIG } from "./tsc-config.js";
-import { checkedTarget, PARSE_ERROR } from "./types.js";
+import { checkedTarget, PARSE_ERROR, limitedByClock } from "./types.js";
 const BASELINE = "baseline-errors";
 const BASELINE_ID = `tsc:${BASELINE}`;
 const DIAGNOSTIC = /^((.+)\((\d+),\d+\)): error TS(\d+): (.*)$/;
@@ -169,7 +169,7 @@ const resultsOf = (r, ms, roots) => {
     return [...r.byGuardrail].map(([guardrail, violations]) => ({ guardrail, ...checkedTarget(violations, roots > 0, "The TypeScript project includes no source files."), violations, ms, ...size }));
 };
 const run = async (gs, _files, ctx) => {
-    const budgetMs = ctx.unbudgeted === true ? undefined : Math.min(...gs.map((g) => g.budgetMs));
+    const budgetMs = limitedByClock(ctx) ? Math.min(...gs.map((g) => g.budgetMs)) : undefined;
     const project = join(relative(ctx.root, ctx.generatedDir), "tsconfig.json");
     const { reply, ms } = await firstValueFrom(compilerReply({
         cwd: ctx.root,
@@ -188,6 +188,6 @@ const run = async (gs, _files, ctx) => {
     if (reply.code !== 0 && !parsed) {
         throw new Error(`tsc exited with ${reply.code} and printed no diagnostics`);
     }
-    return resultsOf(r, ms, reply.roots);
+    return resultsOf(r, ctx.cpuTime === true ? reply.cpuMs : ms, reply.roots);
 };
 export const tscAdapter = { id: "tsc", needs: [{ file: "tsconfig.json" }], emit, run };
