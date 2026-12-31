@@ -40,6 +40,10 @@ if [ -f "$root/tsconfig.json" ]; then
       exit 1
     fi
   fi
+  if [ -f "$work/staged/rolldown.config.mjs" ] && ! (cd "$work/staged" && node rolldown.config.mjs); then
+    echo "self-check: a staged bundle in sandbox-dist or packs differs from a fresh build. Next action: run npm run build:dist, stage sandbox-dist and packs, then commit." >&2
+    exit 1
+  fi
   for dir in $(git -C "$root" ls-files dist | cut -d/ -f2 | sort -u); do
     if ! diff -r "$work/staged/dist/$dir" "$work/fresh/$dir" >/dev/null 2>&1; then
       echo "self-check: the staged dist/$dir differs from a fresh compile of the source. Next action: run npm run build:dist, stage dist, then commit." >&2

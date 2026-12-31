@@ -3,6 +3,13 @@
   "version": "0.1.46",
   "private": true,
   "type": "module",
+  "imports": {
+    "#lint-tools": "./sandbox-dist/lint.cjs",
+    "#sandbox-io": {
+      "types": "./src/adapters/sandbox-io.ts",
+      "default": "./sandbox-dist/sandbox-io.js"
+    }
+  },
   "engines": {
     "node": ">=25"
   },
@@ -45,6 +52,7 @@
     "dist/eslint-plugin",
     "dist/schema",
     "packs",
+    "sandbox-dist",
     "web-dist",
     "web",
     "menubar",

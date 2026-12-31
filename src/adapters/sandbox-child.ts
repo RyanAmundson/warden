@@ -1,8 +1,6 @@
 import { sandboxReplies } from "./sinks/sandbox-replies.ts";
 import { targetPlugin } from "./eslint-target.ts";
-import { sandboxTransport } from "./sources/sandbox-transport.ts";
-import { monotonicTime } from "../runner/sources/clock.ts";
-import { snapshot as readSnapshot } from "../io/bridges/snapshot.ts";
+import { monotonicTime, sandboxTransport, snapshot as readSnapshot } from "#sandbox-io";
 import { createRequire } from "node:module";
 import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -35,6 +33,12 @@ interface LintJob {
   entries: Entry[];
   config: ESLintTypes.Config[];
   texts: Record<string, string>;
+}
+
+interface LintTools {
+  Linter: typeof import("eslint").Linter;
+  parser: ESLintTypes.Parser;
+  parse(source: string, options: ESLintTypes.ParserOptions): unknown;
 }
 
 interface Failure {
@@ -164,11 +168,10 @@ const blamedRule = (cause: unknown): string | undefined => {
 };
 
 const lint = async ({ root, entries, config, texts }: LintJob): Promise<unknown> => {
-  const [{ Linter }, { default: tseslint }] = await Promise.all([import("eslint"), import("typescript-eslint")]);
-  const espree: { parse(source: string, options: ESLintTypes.ParserOptions): unknown } = createRequire(require.resolve("eslint/package.json"))("espree");
+  const { Linter, parser, parse: parseScript }: LintTools = require("#lint-tools");
   const workflowParser: ESLintTypes.Parser = {
     parse(source: string, options: ESLintTypes.ParserOptions) {
-      return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
+      return parseScript(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
     },
   };
   const active = new Set<string>();
@@ -176,7 +179,7 @@ const lint = async ({ root, entries, config, texts }: LintJob): Promise<unknown>
   const linter = new Linter({ cwd: root });
   const configs: ESLintTypes.Config[] = [
     { plugins: { ...plugins, ...targetPlugin(config) } },
-    { files: ["**/*.{ts,tsx,mts,cts}"], languageOptions: { parser: tseslint.parser } },
+    { files: ["**/*.{ts,tsx,mts,cts}"], languageOptions: { parser } },
     { files: [".claude/workflows/**/*.mjs"], languageOptions: { parser: workflowParser } },
     { linterOptions: { noInlineConfig: true } },
     { ignores: ["!**/node_modules/"] },

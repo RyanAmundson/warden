@@ -107,6 +107,29 @@ describe("self-check.sh", () => {
     expect(stale.err).toContain("staged dist/src differs from a fresh compile of the source. Next action: run npm run build:dist, stage dist, then commit.");
   });
 
+  it("refuses a sandbox bundle that its own build calls stale, or that is missing", async () => {
+    await symlink(resolve(scripts, "../node_modules"), join(repo, "node_modules"));
+    await writeFile(join(repo, ".gitignore"), "node_modules\n");
+    await writeFile(join(repo, "tsconfig.json"), JSON.stringify({ compilerOptions: { outDir: "dist", rootDir: ".", module: "NodeNext", moduleResolution: "NodeNext", types: [] }, include: ["src"] }));
+    await mkdir(join(repo, "src"));
+    await writeFile(join(repo, "src/x.ts"), "export const x = 1;\n");
+    execFileSync("node_modules/.bin/tsc", [], { cwd: repo });
+    await mkdir(join(repo, "sandbox-dist"));
+    await writeFile(join(repo, "sandbox-dist/lint.cjs"), "fresh");
+    await writeFile(join(repo, "rolldown.config.mjs"), 'import { readFileSync } from "node:fs";\nprocess.exitCode = readFileSync("sandbox-dist/lint.cjs", "utf8") === "fresh" ? 0 : 1;\n');
+    git("add", "-A");
+    git("commit", "-q", "-m", "built");
+    git("tag", "t1");
+    expect(sh("scripts/self-check.sh", "t1").err).not.toContain("differs from a fresh");
+    const refused = "a staged bundle in sandbox-dist or packs differs from a fresh build. Next action: run npm run build:dist, stage sandbox-dist and packs, then commit.";
+    await writeFile(join(repo, "sandbox-dist/lint.cjs"), "stale");
+    git("add", "-A");
+    expect(sh("scripts/self-check.sh", "t1")).toMatchObject({ code: 1, err: expect.stringContaining(refused) });
+    await rm(join(repo, "sandbox-dist"), { recursive: true });
+    git("add", "-A");
+    expect(sh("scripts/self-check.sh", "t1")).toMatchObject({ code: 1, err: expect.stringContaining(refused) });
+  });
+
   it("refuses a built dist file that is not staged, and a source that does not compile, each with one next action", async () => {
     await symlink(resolve(scripts, "../node_modules"), join(repo, "node_modules"));
     await writeFile(join(repo, ".gitignore"), "node_modules\n");

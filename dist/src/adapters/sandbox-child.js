@@ -8,9 +8,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
 };
 import { sandboxReplies } from "./sinks/sandbox-replies.js";
 import { targetPlugin } from "./eslint-target.js";
-import { sandboxTransport } from "./sources/sandbox-transport.js";
-import { monotonicTime } from "../runner/sources/clock.js";
-import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { monotonicTime, sandboxTransport, snapshot as readSnapshot } from "#sandbox-io";
 import { createRequire } from "node:module";
 import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -120,11 +118,10 @@ const blamedRule = (cause) => {
     return said?.[1] ?? said?.[2];
 };
 const lint = async ({ root, entries, config, texts }) => {
-    const [{ Linter }, { default: tseslint }] = await Promise.all([import("eslint"), import("typescript-eslint")]);
-    const espree = createRequire(require.resolve("eslint/package.json"))("espree");
+    const { Linter, parser, parse: parseScript } = require("#lint-tools");
     const workflowParser = {
         parse(source, options) {
-            return espree.parse(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
+            return parseScript(source, { ...options, ecmaFeatures: { ...options.ecmaFeatures, globalReturn: true } });
         },
     };
     const active = new Set();
@@ -132,7 +129,7 @@ const lint = async ({ root, entries, config, texts }) => {
     const linter = new Linter({ cwd: root });
     const configs = [
         { plugins: { ...plugins, ...targetPlugin(config) } },
-        { files: ["**/*.{ts,tsx,mts,cts}"], languageOptions: { parser: tseslint.parser } },
+        { files: ["**/*.{ts,tsx,mts,cts}"], languageOptions: { parser } },
         { files: [".claude/workflows/**/*.mjs"], languageOptions: { parser: workflowParser } },
         { linterOptions: { noInlineConfig: true } },
         { ignores: ["!**/node_modules/"] },

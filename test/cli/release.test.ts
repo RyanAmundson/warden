@@ -27,7 +27,7 @@ test("the published npm package runs at the advertised release and ships the rev
     const pkg = join(dir, "package");
     const bin = JSON.parse(read(pkg, "package.json")).bin.warden;
     expect(execFileSync(process.execPath, [bin, "--version"], { cwd: pkg, encoding: "utf8" }).trim()).toBe(release);
-    for (const file of ["packs/review/gate.js", "packs/review/verify.js"]) expect(read(pkg, file)).toBe(read(root, file));
+    for (const file of ["packs/review/gate.js", "packs/review/verify.js", "sandbox-dist/lint.cjs", "sandbox-dist/sandbox-io.js"]) expect(read(pkg, file)).toBe(read(root, file));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

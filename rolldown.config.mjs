@@ -45,7 +45,7 @@ const operations = [
   "src/runner/sources/clock.ts",
 ];
 
-const bundles = defineConfig(Object.entries(entries).map(([pack, names]) => ({
+const packBundles = Object.entries(entries).map(([pack, names]) => ({
   input: "warden:pack-io",
   platform: "neutral",
   resolve: { mainFields: ["module", "main"], conditionNames: ["import", "es2015", "default"] },
@@ -64,7 +64,40 @@ const bundles = defineConfig(Object.entries(entries).map(([pack, names]) => ({
     },
   }],
   output: { file: `packs/${pack}/dist/io.js`, format: "esm", minify: true },
-})));
+}));
+
+// Each sandbox starts a new process. Reading the linter, the TypeScript parser, and
+// RxJS from one file each is faster than loading them from hundreds. TypeScript stays
+// outside, because it is one file already and the pack checks share it.
+const lintTools = {
+  input: "warden:lint-tools",
+  platform: "node",
+  external: /^typescript(\/|$)/,
+  plugins: [{
+    name: "lint-tools",
+    resolveId(id) {
+      if (id === "warden:lint-tools") return id;
+    },
+    load(id) {
+      if (id === "warden:lint-tools") return [
+        'export { Linter } from "eslint/universal";',
+        'export * as parser from "@typescript-eslint/parser";',
+        'export { parse } from "espree";',
+      ].join("\n");
+    },
+  }],
+  output: { file: "sandbox-dist/lint.cjs", format: "cjs", minify: true },
+};
+
+const sandboxIo = {
+  input: "src/adapters/sandbox-io.ts",
+  platform: "neutral",
+  resolve: { mainFields: ["module", "main"], conditionNames: ["import", "es2015", "default"] },
+  external: /^node:/,
+  output: { file: "sandbox-dist/sandbox-io.js", format: "esm", minify: true },
+};
+
+const bundles = defineConfig([...packBundles, lintTools, sandboxIo]);
 
 export default bundles;
 
@@ -75,7 +108,7 @@ if (import.meta.main) {
     try {
       const generated = await bundle.generate(output);
       if (generated.output.length !== 1 || generated.output[0].code !== await readFile(output.file, "utf8")) {
-        throw new Error(`Stale pack bundle: ${output.file}`);
+        throw new Error(`Stale bundle: ${output.file}`);
       }
     } finally {
       await bundle.close();
