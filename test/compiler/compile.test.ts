@@ -230,7 +230,7 @@ describe("compile", () => {
   });
 
   it("slow examples are rejected", async () => {
-    await usePack(localPack(legacyGuardrail("node -e \"const end = process.cpuUsage().user + 400000; while (process.cpuUsage().user < end);\"", PROVEN_TREES, 100)));
+    await usePack(localPack(legacyGuardrail("sleep 1.913", PROVEN_TREES, 100)));
     const { findings, written } = await compile(root, wardenRoot);
     expect(findings.map((f) => `${f.code} ${f.record}`)).toEqual(["over-budget local-script", "over-budget local-script"]);
     expect(findings[0]?.message).toContain("Next action: make the mustFail example of Guardrail local-script finish within 100 ms");
@@ -665,7 +665,7 @@ describe("compile admission bench", () => {
     expect(findings).toEqual([]);
     expect(written).toContain(".warden/lock.json");
     const slow = [
-      expect.stringMatching(/^Guardrail local-scales is superlinear in files \(k=2\.\d\d, measured twice\); points: 25 files 64\.5ms, 50 files 252ms, 100 files 1002ms, 200 files 4002ms; fixed 2\.1ms\. Next action: run warden bench --rule local-scales, and make local-scales linear in files if it agrees\.$/),
+      expect.stringMatching(/^Guardrail local-scales is superlinear in files \(k=2\.\d\d, measured twice\); points: 25 files 64\.5ms, 50 files 252ms, 100 files 1002ms, 200 files 4002ms; fixed 2\.1ms\. Next action: run warden bench --rule local-scales on an idle machine, and make local-scales linear in files if it agrees\.$/),
     ];
     expect(notices).toEqual(slow);
     benched.length = 0;

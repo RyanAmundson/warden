@@ -113,7 +113,6 @@ export interface Measurement {
   k?: number;
   points: [number, number][];
   f: number;
-  waits?: { k: number; files: number; clockMs: number; cpuMs: number };
 }
 
 export type Outcome = "ran" | "tampered" | "unstaged" | "empty" | "error" | "refused";

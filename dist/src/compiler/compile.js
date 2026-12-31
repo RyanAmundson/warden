@@ -17,7 +17,6 @@ import { waitingRules } from "../runner/needs.js";
 import { admit } from "./bench.js";
 import { checkConsistency } from "./consistency.js";
 import { CHAT_GLOSSARY, COMMAND_REPLACEMENTS, COMMIT_HOOK, commitHook, stamp } from "./emit.js";
-import { waitWarning } from "./cpu-run.js";
 import { runExamples } from "./examples.js";
 import { commandSources } from "./command-sources.js";
 import { LOCK_PATH, previousLock, computeLock, packFiles, packageVersion, scriptsOf, sha256 } from "./lock.js";
@@ -247,18 +246,11 @@ export async function compile(projectRoot, wardenRoot) {
     const set = await loadRecords(projectRoot, wardenRoot);
     const sources = await sourceFiles(set, projectRoot, wardenRoot, hasTsConfig(projectRoot));
     const bundled = (pack) => pack.file.startsWith(join(wardenRoot, "packs") + sep);
-    const waited = [];
-    const onTime = (time) => {
-        const warning = waitWarning(time);
-        if (warning !== undefined)
-            waited.push(warning);
-    };
-    const findings = [...checkConsistency(set, await practicesElsewhere(set, wardenRoot)), ...(await runExamples(set, bundled, { onTime })), ...(await checkCommands(set, wardenRoot))];
+    const findings = [...checkConsistency(set, await practicesElsewhere(set, wardenRoot)), ...(await runExamples(set, bundled)), ...(await checkCommands(set, wardenRoot))];
     if (findings.length > 0)
         return { findings, written: [], notices: [] };
     const version = await wardenVersion(wardenRoot);
-    const { findings: slow, notices: superlinear, warnings } = await admit(set, version, bundled);
-    const notices = [...superlinear, ...waited, ...warnings];
+    const { findings: slow, notices } = await admit(set, version, bundled);
     if (slow.length > 0)
         return { findings: slow, written: [], notices };
     const { lock, files: outputs } = buildOutputs(set, version, sources);

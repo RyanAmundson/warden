@@ -10,7 +10,7 @@ import type { Guardrail } from "../records/types.js";
 import { tlcEnvironment } from "../runner/tlc.js";
 import { sharedPackCommand } from "./pack-commands.js";
 import { targetOf } from "./pack-code.js";
-import { type Adapter, type RunContext, type RunResult, limitedByClock } from "./types.js";
+import type { Adapter, RunContext, RunResult } from "./types.js";
 
 interface Outcome extends Pick<Spawned, "output" | "code" | "killed" | "ms"> {
   command: string;
@@ -64,8 +64,7 @@ const isBundledReview = (g: Guardrail): boolean => ["review-candidate-tests", "r
 
 const spawnOptions = (g: Guardrail, ctx: RunContext): SpawnOptions => ({
   cwd: ctx.root,
-  budgetMs: limitedByClock(ctx) ? g.budgetMs : undefined,
-  cpuTime: ctx.cpuTime,
+  budgetMs: ctx.unbudgeted === true ? undefined : g.budgetMs,
   env: {
     ...tlcEnvironment(g),
     ...(g.packDir === undefined ? {} : { [PACK_DIR]: g.packDir }),
@@ -80,7 +79,7 @@ const spawnOptions = (g: Guardrail, ctx: RunContext): SpawnOptions => ({
 const execute = (run: string, g: Guardrail, ctx: RunContext): Promise<Outcome> => {
   const command = withPackDir(run, g.packDir);
   const options = spawnOptions(g, ctx);
-  const words = ctx.cpuTime === true ? undefined : bundledScript(run, g.packDir);
+  const words = bundledScript(run, g.packDir);
   const ran = words === undefined ? spawnBudgeted(run, [], true, options) : runInProcess(words, options);
   return ran.then((result) => ({ command, ...result }));
 };

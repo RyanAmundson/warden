@@ -72,11 +72,6 @@ it("the self-test bench catches a rule whose time grows with every pair of files
   hrtime.bigint = () => realNs() + skew;
   vi.spyOn(process, "hrtime").mockImplementation(hrtime);
   vi.spyOn(performance, "now").mockImplementation(() => realNow() + Number(skew) / 1e6);
-  const realCpu = process.threadCpuUsage.bind(process);
-  vi.spyOn(process, "threadCpuUsage").mockImplementation(() => {
-    const { user, system } = realCpu();
-    return { user: user + Number(skew) / 1e3, system };
-  });
   const rules = plugin.rules as Record<string, Rule.RuleModule>;
   rules[STAND_IN] = {
     ...plugin.rules["no-comments"],

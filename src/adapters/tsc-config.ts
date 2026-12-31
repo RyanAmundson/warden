@@ -180,7 +180,6 @@ export interface TscRequest {
 }
 
 export interface TscReply {
-  cpuMs: number;
   roots: number;
   stdout: string;
   code: number;

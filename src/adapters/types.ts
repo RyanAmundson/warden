@@ -67,8 +67,6 @@ export interface RunContext {
   root: string;
   generatedDir: string;
   unbudgeted?: boolean;
-  cpuTime?: boolean;
-  hangMs?: number;
   base?: string;
   mergeBase?: string;
   comparisonCommit?: string;
@@ -89,8 +87,6 @@ export interface RunContext {
   isolate?: boolean;
   onGroup?: (adapter: string, guardrails: string[]) => void;
 }
-
-export const limitedByClock = (ctx: RunContext): boolean => ctx.unbudgeted !== true && ctx.cpuTime !== true;
 
 export interface Adapter {
   id: string;

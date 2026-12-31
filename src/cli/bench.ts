@@ -2,7 +2,7 @@ import { pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
 import { wallTime } from "../runner/sources/clock.js";
 import { prefixOf } from "../runner/run.js";
-import { type Subject, RANK, benchSubject, pointsText, subjectsOf, waitsText } from "../compiler/bench.js";
+import { type Subject, RANK, benchSubject, pointsText, subjectsOf } from "../compiler/bench.js";
 import { join } from "node:path";
 import { wardenVersion } from "../compiler/compile.js";
 import { LOCK_PATH, canonicalJson, readLock } from "../compiler/lock.js";
@@ -84,10 +84,6 @@ const report = (rows: Row[], warden: string, at: string): string => {
   const defects = defectsOf(rows);
   const lines = [`scaling (warden bench at ${warden}, ${at.slice(0, 10)})`, ...rows.map((r) => benchLine(r, width))];
   for (const { id, m } of defects) lines.push(`${id} points: ${pointsText(m)}`);
-  for (const { id, m } of rows) {
-    const waits = id === undefined ? undefined : waitsText(id, m);
-    if (waits !== undefined) lines.push(waits);
-  }
   if (defects.length > 0) lines.push(`Next action: make ${defects.map((d) => d.id).join(", ")} linear in files; see the four points above.`);
   return lines.join("\n");
 };

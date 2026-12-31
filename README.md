@@ -1092,26 +1092,13 @@ released, not in your project. A project's compile runs them for its own packs
 in `.warden/packs`. A benchmark that looks superlinear prints a notice and does
 not refuse the compile.
 
-Examples and benchmarks measure CPU time, including the programs a command rule
-starts, so other work on the computer does not make a rule look slow. Two kinds
-of rule are still measured by the clock, because most of their time is spent in
-Git or a model: `tool:` and `system-one:`. The clock also stops a rule that runs
-for 10 minutes, and reports that it did not finish. A rule that waits, for
-example on a timer or a disk, is not reported as slow. Instead, compile and the
-release check warn when its clock time is over its budget, or grows faster than
-its files while its CPU time does not. A busy computer can cause the same
-warning. The release script lists every warning after it has tried all the packs.
-A `tool:` example that runs out of time runs once more, and then fails
-as unfinished.
-
 ## Release
 
 ```bash
 npm run release -- 0.1.9
 ```
 
-On a clean `main`, the release script admits all bundled packs, each within 300
-seconds of CPU time, then prepares
+On a clean `main`, the release script admits all bundled packs, then prepares
 the manifests, README install command, package test, and compiled policy in
 one commit. It reproduces the release from the parent using a temporary index
 and checks that the Git trees match. The review gate runs the package test on

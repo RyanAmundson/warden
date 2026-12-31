@@ -15,7 +15,7 @@ import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const TS = /\.[cm]?tsx?$/;
 const RELATIVE = /^\.\.?\//;
-const [, , file, transpiled, cpuFd] = process.argv;
+const [, , file, transpiled] = process.argv;
 const require = createRequire(import.meta.url);
 const { version } = require("typescript/package.json");
 const readTranspiled = (path) => {
@@ -114,12 +114,6 @@ const exportsAsData = (value, path = new Set()) => {
 };
 if (file === undefined)
     throw new Error("module-loader needs the absolute path of the module to load");
-if (cpuFd !== undefined) {
-    process.on("exit", () => {
-        const { user, system } = process.cpuUsage();
-        writeSync(Number(cpuFd), `\n${(user + system) / 1000}`);
-    });
-}
 const exported = await import(__rewriteRelativeImportExtension(pathToFileURL(file).href));
 const RESULT_FD = 3;
 const result = Buffer.from(JSON.stringify(exportsAsData({ ...exported })));

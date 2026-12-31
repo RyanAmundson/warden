@@ -9,7 +9,7 @@ import type { Guardrail, RecordSet } from "../records/types.js";
 import { targetOf } from "./pack-code.js";
 import { GENERATED_TSCONFIG } from "./tsc-config.js";
 import type { TscReply } from "./tsc-config.js";
-import { type Adapter, checkedTarget, PARSE_ERROR, type RunContext, type RunResult, type Violation, limitedByClock } from "./types.js";
+import { type Adapter, checkedTarget, PARSE_ERROR, type RunContext, type RunResult, type Violation } from "./types.js";
 
 const BASELINE = "baseline-errors";
 const BASELINE_ID = `tsc:${BASELINE}`;
@@ -206,7 +206,7 @@ const resultsOf = (r: Reader, ms: number, roots: number): RunResult[] => {
 };
 
 const run = async (gs: Guardrail[], _files: string[], ctx: RunContext): Promise<RunResult[]> => {
-  const budgetMs = limitedByClock(ctx) ? Math.min(...gs.map((g) => g.budgetMs)) : undefined;
+  const budgetMs = ctx.unbudgeted === true ? undefined : Math.min(...gs.map((g) => g.budgetMs));
   const project = join(relative(ctx.root, ctx.generatedDir), "tsconfig.json");
   const { reply, ms } = await firstValueFrom(compilerReply({
     cwd: ctx.root,
@@ -223,7 +223,7 @@ const run = async (gs: Guardrail[], _files: string[], ctx: RunContext): Promise<
   if (reply.code !== 0 && !parsed) {
     throw new Error(`tsc exited with ${reply.code} and printed no diagnostics`);
   }
-  return resultsOf(r, ctx.cpuTime === true ? reply.cpuMs : ms, reply.roots);
+  return resultsOf(r, ms, reply.roots);
 };
 
 export const tscAdapter: Adapter = { id: "tsc", needs: [{ file: "tsconfig.json" }], emit, run };

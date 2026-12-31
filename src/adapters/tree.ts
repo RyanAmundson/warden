@@ -1,16 +1,18 @@
 import { canonicalPath, linkStatus, pathExists } from "../io/sources/paths.js";
 import { snapshot as readSnapshot } from "../io/bridges/snapshot.js";
+import { processText } from "../io/sources/process-output.js";
 import { readFileText } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { fileText } from "../io/sources/file-contents.js";
-import { workTime } from "../runner/sources/clock.js";
-import { isAbsolute, join, posix, relative, sep } from "node:path";
+import { wardenHome } from "../runner/evidence.js";
+import { monotonicTime } from "../runner/sources/clock.js";
+import { extname, isAbsolute, join, posix, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { RecordError } from "../records/load.js";
 import { enabledOn, pathGroups } from "../records/paths.js";
 import { unitLookup } from "../records/units.js";
 import type { Guardrail, Term } from "../records/types.js";
 import { type PackEntry, packEntry } from "./pack-code.js";
-import { LoadStopped, type Loading, moduleLoader } from "./module-loading.js";
 import { inSandbox } from "./sandbox.js";
 import { sha256 } from "../compiler/lock.js";
 import type { FileInput, InputValidation, RuleInputs } from "../runner/input-receipts.js";
@@ -49,7 +51,6 @@ type Structure = NonNullable<RunContext["unitStructure"]> & { owners: Record<str
 let nextScene = 0;
 
 interface Scene {
-  loading: Loading;
   sequence: number;
   id: TreeId;
   ctx: RunContext;
@@ -138,6 +139,33 @@ export async function importGraph(root: string, files: string[], read: (file: st
 
 const generated = (id: string): string => `.warden/generated/${id}.rules.json`;
 
+const LOADER = fileURLToPath(new URL(`./module-loader${extname(fileURLToPath(import.meta.url))}`, import.meta.url));
+
+const LOAD_TIMEOUT_MS = 120_000;
+
+const loadError = (stderr: string): string => {
+  const lines = stderr.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  return lines.find((line) => /^[A-Za-z]*Error\b/.test(line)) ?? lines.at(-1) ?? "it printed nothing";
+};
+
+const moduleLoader = (root: string): ((file: string) => unknown) => {
+  const loaded = new Map<string, { value: unknown } | { error: string }>();
+  return (file) => {
+    let result = loaded.get(file);
+    if (result === undefined) {
+      const child = readSnapshot(processText(process.execPath, [LOADER, join(root, file), join(wardenHome(), "transpiled")], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: LOAD_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe", "pipe"] }));
+      const written = typeof child.output[3] === "string" ? child.output[3] : "";
+      if (child.error !== undefined) result = { error: `${file} did not load: ${child.error.message}` };
+      else if (child.status !== 0) result = { error: `${file} did not load: ${loadError(child.stderr)}` };
+      else if (written === "") result = { error: `${file} did not load: it exited before Warden's loader wrote its exports` };
+      else result = { value: JSON.parse(written) };
+      loaded.set(file, result);
+    }
+    if ("error" in result) throw new Error(result.error);
+    return result.value;
+  };
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -177,14 +205,13 @@ const structureOf = (files: string[], unitStructure: RunContext["unitStructure"]
 const sceneOf = async (id: TreeId, files: string[], ctx: RunContext): Promise<Scene> => {
   const rules = await rulesOf(id, ctx);
   const read = sourceCache(ctx);
-  const start = readSnapshot(workTime(ctx.cpuTime));
+  const start = readSnapshot(monotonicTime());
   const imports = id === "graph" ? await importGraph(ctx.root, files, read) : undefined;
   const projectRoot = ctx.projectInventory === undefined ? undefined : readSnapshot(canonicalPath(ctx.root));
   const structure = structureOf(files, ctx.unitStructure);
-  const prepMs = readSnapshot(workTime(ctx.cpuTime)) - start + (ctx.projectInventory?.discoveryMs ?? 0);
-  const loading: Loading = { cpuMs: 0 };
-  const loadModule = id === "module" ? moduleLoader(ctx, loading) : undefined;
-  return { loading, sequence: ++nextScene, id, ctx, files, rules, read, imports, known: new Set(files), nonRegular: new Set(ctx.projectInventory?.nonRegular), projectRoot, structure, loadModule, prepMs };
+  const prepMs = readSnapshot(monotonicTime()) - start + (ctx.projectInventory?.discoveryMs ?? 0);
+  const loadModule = id === "module" ? moduleLoader(ctx.root) : undefined;
+  return { sequence: ++nextScene, id, ctx, files, rules, read, imports, known: new Set(files), nonRegular: new Set(ctx.projectInventory?.nonRegular), projectRoot, structure, loadModule, prepMs };
 };
 
 const filesFor = (g: Guardrail, entry: Entry, scene: Scene): string[] =>
@@ -253,54 +280,29 @@ function observeInput<T>(files: Map<string, FileInput>, access: FileInput["acces
   };
 }
 
-interface Access {
-  read: (file: string) => string;
-  load: ((file: string) => unknown) | undefined;
-}
-
-interface TreeReply {
-  found: Found[];
-  ms: number;
-  problem?: string;
-  noTarget?: string;
-  validation: InputValidation[];
-}
-
-const refuseStoppedLoad = ({ ctx, loading }: Scene): void => {
-  if (ctx.cpuTime === true && loading.stoppedAfterMs !== undefined) throw new LoadStopped(loading.stoppedAfterMs);
-};
-
-const timedInSandbox = async (code: PackEntry, job: object, scene: Scene, access: Access): Promise<TreeReply> => {
-  const served = (): number => readSnapshot(workTime(true)) + scene.loading.cpuMs;
-  const before = served();
-  const reply = await inSandbox<TreeReply>(code, job, access.read, { signal: scene.ctx.signal, load: access.load }).catch((cause: unknown) => {
-    refuseStoppedLoad(scene);
-    throw cause;
-  });
-  refuseStoppedLoad(scene);
-  return { ...reply, ms: scene.prepMs + reply.ms + (scene.ctx.cpuTime === true ? served() - before : 0) };
-};
-
 const runGuardrail = async (g: Guardrail, scene: Scene): Promise<RunResult> => {
   const entry = scene.rules.entries.find((e) => e.guardrail === g.id);
   if (entry === undefined) throw new RecordError(generated(scene.id), "", `has no entry for Guardrail ${g.id}. Next action: run warden compile.`);
   const code = await packEntry(g, scene.id);
   const capture = code.namespace === "plugin-compliance";
   const scope = JSON.stringify([scene.sequence, g.scope, entry.groups, entry.settings, g.options, capture ? g.id : null]);
-  const job = { kind: "tree", cpuTime: scene.ctx.cpuTime, entry: code, scope, input: inputOf(g, entry, scene) };
+  const job = { kind: "tree", entry: code, scope, input: inputOf(g, entry, scene) };
   const files = new Map<string, FileInput>();
   const read = observeInput(files, "read", (file) => given(scene, file), capture);
   const loader = loadFor(scene);
   const load = loader === undefined ? undefined : observeInput(files, "load", loader, capture);
-  const { found, ms, problem, noTarget, validation } = await timedInSandbox(code, job, scene, { read, load });
+  const { found, ms, problem, noTarget, validation } = await inSandbox<{ found: Found[]; ms: number; problem?: string; noTarget?: string; validation: InputValidation[] }>(
+    code, job, read, { signal: scene.ctx.signal, load },
+  );
   const inputs: RuleInputs | undefined = capture
     ? { pack: code.namespace, rule: g.id, coverage: "partial", files: [...files.values()], settings: [], validation }
     : undefined;
   const evidence = inputs === undefined ? {} : { inputs };
   const violations = violationsOf(g, code, scene, found);
-  if (problem && !violations.length) return { guardrail: g.id, status: "error", violations, ms, problem, ...evidence };
+  const msWithSetup = scene.prepMs + ms;
+  if (problem && !violations.length) return { guardrail: g.id, status: "error", violations, ms: msWithSetup, problem, ...evidence };
   const verdict = checkedTarget(violations, !noTarget && job.input.files.length > 0, noTarget ?? "No files match the rule scope.");
-  return { guardrail: g.id, ...verdict, violations, ms, ...evidence };
+  return { guardrail: g.id, ...verdict, violations, ms: msWithSetup, ...evidence };
 };
 
 const emitTree = (id: TreeId): Adapter["emit"] => (gs, set) => {

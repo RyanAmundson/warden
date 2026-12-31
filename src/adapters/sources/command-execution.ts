@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { Worker } from "node:worker_threads";
 import { Observable } from "rxjs";
 
@@ -17,7 +17,6 @@ export interface SpawnOptions {
   budgetMs: number | undefined;
   env: Record<string, string>;
   signal: AbortSignal | undefined;
-  cpuTime?: boolean | undefined;
 }
 
 const codeOf = (cause: unknown): unknown => (typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined);
@@ -32,15 +31,6 @@ const commandEnvironment = (overrides: SpawnOptions["env"]): NodeJS.ProcessEnv =
   return { ...env, ...overrides };
 };
 
-const CPU_FD = 3;
-
-const REPORT_CPU = `"$@" ${CPU_FD}>&-; code=$?; times >&${CPU_FD}; exit $code`;
-
-const cpuMsOf = (times: string): number | undefined => {
-  const parts = [...times.matchAll(/(\d+)m([\d.]+)s/g)];
-  return parts.length === 4 ? parts.reduce((ms, [, minutes, seconds]) => ms + (Number(minutes) * 60 + Number(seconds)) * 1000, 0) : undefined;
-};
-
 const killGroup = (pid: number | undefined): boolean => {
   if (pid === undefined) return true;
   try {
@@ -53,32 +43,20 @@ const killGroup = (pid: number | undefined): boolean => {
   return true;
 };
 
-const launch = (file: string, args: string[], shell: boolean, options: SpawnOptions): { child: ChildProcess; cpuMs: () => number | undefined } => {
-  const common = { cwd: options.cwd, env: commandEnvironment(options.env), detached: true };
-  if (options.cpuTime !== true) return { child: spawn(file, args, { ...common, shell, stdio: ["ignore", "pipe", "pipe"] }), cpuMs: () => undefined };
-  const command = shell ? ["/bin/sh", "-c", file] : [file, ...args];
-  const child = spawn("/bin/sh", ["-c", REPORT_CPU, "sh", ...command], { ...common, stdio: ["ignore", "pipe", "pipe", "pipe"] });
-  let times = "";
-  child.stdio[CPU_FD]?.on("data", (chunk: Buffer) => {
-    times += chunk.toString();
-  });
-  return { child, cpuMs: () => cpuMsOf(times) };
-};
-
 export const commandExecution = (file: string, args: string[], shell: boolean, options: SpawnOptions): Observable<Spawned> =>
   new Observable((subscriber) => {
     options.signal?.throwIfAborted();
     const start = performance.now();
-    const { child, cpuMs } = launch(file, args, shell, options);
+    const child = spawn(file, args, { cwd: options.cwd, shell, env: commandEnvironment(options.env), detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let output = "";
     let killed = false;
-    child.stdout?.on("data", (chunk: Buffer) => {
+    child.stdout.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
       output += chunk.toString();
     });
-    child.stderr?.on("data", (chunk: Buffer) => {
+    child.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString();
       output += chunk.toString();
     });
@@ -96,7 +74,7 @@ export const commandExecution = (file: string, args: string[], shell: boolean, o
     });
     child.on("close", (code, exitSignal) => {
       closed = true;
-      subscriber.next({ stdout, stderr, output, code, signal: exitSignal, killed, ms: cpuMs() ?? performance.now() - start });
+      subscriber.next({ stdout, stderr, output, code, signal: exitSignal, killed, ms: performance.now() - start });
       subscriber.complete();
     });
     return () => {
