@@ -628,6 +628,8 @@ describe("compile", () => {
         ].join("\n"),
       ),
     );
+    const config = join(root, ".warden/config.yaml");
+    await writeFile(config, (await readFile(config, "utf8")) + "bench: { baseFiles: 1, maxFiles: 8 }\n");
     expect((await compile(root, wardenRoot)).findings).toEqual([]);
   });
 });

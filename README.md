@@ -1092,6 +1092,11 @@ released, not in your project. A project's compile runs them for its own packs
 in `.warden/packs`. A benchmark that looks superlinear prints a notice and does
 not refuse the compile.
 
+A rule that runs a command is timed in 20 rounds on up to 3,200 files, because
+starting the command can hide its own work. That takes about 15 to 90 seconds
+for each new or changed command rule. A rule that adds almost no time takes a few
+seconds.
+
 ## Release
 
 ```bash

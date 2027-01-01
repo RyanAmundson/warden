@@ -12,6 +12,8 @@ import { missingTools } from "../runner/needs.js";
 import { adapters, prefixOf, runGuardrails } from "../runner/run.js";
 const RUNS = 3;
 const FIXED_RUNS = 9;
+const COMMAND_ROUNDS = 20;
+const MULTIPLES = [1, 2, 4, 8];
 export const RANK = ["fixed-input", "constant", "sublinear", "linear", "superlinear"];
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const slope = (points, f) => {
@@ -114,13 +116,17 @@ const sampled = async (b, n, reps) => {
 };
 const sizes = async (b, base) => {
     const points = [];
-    for (const m of [1, 2, 4, 8])
+    for (const m of MULTIPLES)
         points.push([base * m, await at(b, base * m)]);
     return points;
 };
 const fixedMeasurement = async (b) => {
     const f = Math.min(...(await timed(b, 1, b.systemOne ? 1 : RUNS)));
     return { verdict: "fixed-input", points: [[1, f]], f, ...(b.systemOne ? { timing: "live-model" } : {}) };
+};
+const fitted = (cfg, points, f) => {
+    const k = slope(points, f);
+    return { verdict: k > cfg.linearMax ? "superlinear" : k < cfg.sublinearMax ? "sublinear" : "linear", k, points, f };
 };
 const scalingMeasurement = async (b) => {
     const { cfg } = b;
@@ -132,29 +138,63 @@ const scalingMeasurement = async (b) => {
         base *= 2;
     }
     const points = [];
-    for (const m of [1, 2, 4, 8])
+    for (const m of MULTIPLES)
         points.push([base * m, await sampled(b, base * m, Math.max(1, 4 / m))]);
     const largest = points[3];
     if (largest !== undefined && largest[1] - f < cfg.constantMs)
         return { verdict: "constant", points, f };
-    const k = slope(points, f);
-    return { verdict: k > cfg.linearMax ? "superlinear" : k < cfg.sublinearMax ? "sublinear" : "linear", k, points, f };
+    return fitted(cfg, points, f);
 };
-const startRun = async (q, root, commit) => {
+const grownBy = (cfg) => Math.max(...MULTIPLES) * cfg.minMarginalMs;
+const largestBase = (cfg) => {
+    let base = cfg.baseFiles;
+    while (base * 16 <= cfg.maxFiles)
+        base *= 2;
+    return base;
+};
+const shortest = async (b, n, ms = Infinity) => Math.min(ms, ...(await timed(b, n, 1)));
+const inTurns = async (cfg, sizes) => {
+    for (let round = 0; round < COMMAND_ROUNDS; round++) {
+        for (const size of sizes)
+            size.ms = await shortest(size.b, size.n, size.ms);
+    }
+    const [one, ...rest] = sizes;
+    const f = one?.ms ?? 0;
+    const points = rest.map(({ n, ms }) => [n, ms]);
+    return (rest.at(-1)?.ms ?? 0) - f < grownBy(cfg) ? { verdict: "constant", points, f } : fitted(cfg, points, f);
+};
+const isFixedInput = ({ g }) => g.implementation === "system-one:noul" || g.benchmark === "fixed-input";
+const newRun = async (q, { root, commit }) => {
     const { project, s } = q;
     const set = exampleSet(project);
-    const systemOne = s.g.implementation === "system-one:noul";
-    const fixedInput = systemOne || s.g.benchmark === "fixed-input";
     const adapter = adapters.get(prefixOf(s.g));
     if (adapter === undefined)
         throw new Error(`Adapter ${prefixOf(s.g)} is not registered`);
-    const b = { set, s, cfg: q.cfg, rerun: q.rerun, systemOne, signal: q.signal, root, files: [], folders: [], copies: 0, seen: new Map(), ctx: contextOf(q, root, commit, fixedInput) };
     await writeTree(root, adapter.emit([s.g], set));
-    return fixedInput ? fixedMeasurement(b) : scalingMeasurement(b);
+    return { set, s, cfg: q.cfg, rerun: q.rerun, systemOne: s.g.implementation === "system-one:noul", signal: q.signal, root, files: [], folders: [], copies: 0, seen: new Map(), ctx: contextOf(q, root, commit, isFixedInput(s)) };
 };
+const withProjects = (count, fn, made = []) => made.length === count ? fn(made) : withExampleProject((root, commit) => withProjects(count, fn, [...made, { root, commit }]));
+const measureCommand = (q) => withExampleProject(async (root, commit) => {
+    const base = largestBase(q.cfg);
+    const largest = await newRun(q, { root, commit });
+    const n = base * Math.max(...MULTIPLES);
+    const ms = await shortest(largest, n);
+    if (ms < grownBy(q.cfg))
+        return { verdict: "constant", points: [[n, ms]], f: 0 };
+    const smaller = [1, ...MULTIPLES.slice(0, -1).map((m) => base * m)];
+    return withProjects(smaller.length, async (projects) => {
+        const runs = await Promise.all(projects.map((p) => newRun(q, p)));
+        return inTurns(q.cfg, [...runs.map((b, i) => ({ b, n: smaller[i] ?? 1, ms: Infinity })), { b: largest, n, ms }]);
+    });
+});
 const measure = (q) => {
-    const run = (root, commit) => startRun(q, root, commit);
     const prefix = prefixOf(q.s.g);
+    if (prefix === "cmd" && !isFixedInput(q.s))
+        return measureCommand(q);
+    const run = async (root, commit) => {
+        const b = await newRun(q, { root, commit });
+        return isFixedInput(q.s) ? fixedMeasurement(b) : scalingMeasurement(b);
+    };
     return q.rerun === "warden compile" && (prefix === "eslint" || prefix === "tsc") ? withExampleScaffold(run) : withExampleProject(run);
 };
 export const benchSubject = async (set, s, cfg, { rerun, signal }) => {
@@ -182,7 +222,7 @@ const packCode = async (dir) => {
 export async function benchKey(s, warden, cfg) {
     const code = await packCode(s.g.packDir);
     const mode = s.g.benchmark === undefined ? [] : [s.g.benchmark];
-    return sha256(canonicalJson(["bench", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
+    return sha256(canonicalJson([prefixOf(s.g) === "cmd" ? "bench-rounds" : "bench", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
 }
 const slopeOf = (id, m) => {
     if (m.k === undefined)

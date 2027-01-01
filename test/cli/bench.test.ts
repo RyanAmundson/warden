@@ -226,13 +226,13 @@ it("a fixed time slowed on its first three runs still starts the doubling at the
   expect((await scaling()).find((e) => e.guardrail === "jitter")).toMatchObject({ f: 2.5, points: [[50, 27], [100, 52], [200, 102], [400, 202]] });
 });
 
-it("an aborted bench kills the run in flight, starts no other run, and removes its copies", async () => {
+it("an aborted bench kills the run in flight, starts no other run, and removes its copies", { timeout: 30_000 }, async () => {
   const log = join(home, "runs.log");
   const cmd = ["      - id: sleeper", "        kind: runtime", "        runs: [boundary]", "        budgetMs: 5000", "        version: 1", `        implementation: "cmd:echo $$ $(pwd) >> ${log}; exec sleep 30"`, '        mustFail: "bad\\n"', '        mustPass: "const a = 1;\\n"'];
   await setup({ local: [cmd] });
   const controller = new AbortController();
   const run = bench({ signal: controller.signal });
-  await vi.waitFor(() => expect(existsSync(log)).toBe(true));
+  await vi.waitFor(() => expect(existsSync(log)).toBe(true), { timeout: 20_000 });
   controller.abort();
   await expect(run).rejects.toMatchObject({ name: "AbortError" });
   await new Promise((r) => setTimeout(r, 200));
@@ -254,4 +254,58 @@ it("bench refuses settings in config.yaml that the lock does not hold, and runs 
   expect(loosened.err).toContain("Next action: run warden compile, then run warden bench again.");
   await lock({ ...BENCH_DEFAULTS, linearMax: 5 });
   expect((await bench()).code).toBe(0);
+});
+
+const commands: Record<string, (n: number, run: number) => number> = {
+  good: (n) => 130 + n / 4,
+  slow: (n) => 130 + n / 4 + (n * n) / 2000,
+  quick: (n) => 130 + n / 100,
+  burst: (n, run) => 130 + n / 4 + (Math.floor(run / 7) % 3 === 0 ? 0 : 150 + (run % 5) * 40),
+  "slow-burst": (n, run) => 130 + n / 4 + (n * n) / 2000 + (Math.floor(run / 7) % 3 === 0 ? 0 : 150 + (run % 5) * 40),
+};
+
+const benchCommand = async (model: string): Promise<{ code: number; out: string; sizes: number[] }> => {
+  const real = adapters.get("cmd");
+  const sizes: number[] = [];
+  adapters.set("cmd", {
+    id: "cmd",
+    emit: () => ({}),
+    run: async (gs, files, ctx) => {
+      if (files.some((f) => !existsSync(join(ctx.root, f)))) throw new Error("the command ran before its files were written");
+      sizes.push(files.length);
+      return gs.map((g) => ({ guardrail: g.id, status: "pass", violations: [], ms: commands[model]?.(files.length, sizes.length) ?? 0 }));
+    },
+  });
+  try {
+    await setup({ local: [guardrail("command", model).map((line) => line.replace("fake:", "cmd:"))] }, ["bench: { maxFiles: 800 }"]);
+    const { code, out } = await bench({ rule: "command" });
+    return { code, out, sizes };
+  } finally {
+    if (real !== undefined) adapters.set("cmd", real);
+  }
+};
+
+it("a command's sizes take turns for 20 rounds at the largest sizes allowed, so a burst of load reaches all of them", { timeout: 30_000 }, async () => {
+  const { code, out, sizes } = await benchCommand("good");
+  expect(code, out).toBe(0);
+  expect(out).toMatch(/^ {4}command +linear +k=1\.0\d$/m);
+  expect(sizes).toEqual([800, ...Array.from({ length: 20 }, () => [1, 100, 200, 400, 800]).flat()]);
+});
+
+it.each(["burst", "good"])("a command whose work follows its files passes, with or without bursts of load (%s)", { timeout: 30_000 }, async (model) => {
+  expect(await benchCommand(model)).toMatchObject({ code: 0, out: expect.stringMatching(/^ {4}command +linear +k=1\.0\d$/m) });
+});
+
+it.each(["slow", "slow-burst"])("a command whose work outgrows its files fails after two measurements, though its startup is most of the time on few files (%s)", { timeout: 30_000 }, async (model) => {
+  const { code, out, sizes } = await benchCommand(model);
+  expect(code, out).toBe(1);
+  expect(out).toMatch(/^ {4}command +superlinear +k=1\.\d\d +DEFECT$/m);
+  expect(sizes).toHaveLength(202);
+});
+
+it("a command that takes less than 160 ms on the largest size is constant after one run", { timeout: 30_000 }, async () => {
+  const { code, out, sizes } = await benchCommand("quick");
+  expect(code, out).toBe(0);
+  expect(out).toMatch(/^ {4}command +constant$/m);
+  expect(sizes).toEqual([800]);
 });

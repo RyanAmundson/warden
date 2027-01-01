@@ -226,6 +226,19 @@ least-squares slope of `log(ms − f)` against `log(files)` over the four sizes.
 Subtracting `f` stops startup time, such as ESLint or `tsc` launching, from
 making a linear Guardrail look sublinear.
 
+**Command rules (approved by Ryan, January 1, 2027).** Starting a command takes longer
+than its work on a few files, so on a busy machine this benchmark scored one
+slow rule 5.85 and then 0.35, and it usually missed rules made slow on purpose.
+For `cmd` Guardrails without `benchmark: fixed-input`, each size gets its own
+project. The sizes are the largest that `maxFiles` allows (400, 800, 1600, and
+3200 files by default), and they take turns with the single-file run for 20
+rounds. The fastest run of each size counts, with startup included. The verdict
+is `constant` when the largest size takes, or adds, less than
+`8 × minMarginalMs`. The thresholds and the second measurement before a failure
+are unchanged. A rule only slightly over the limit can still pass. One
+measurement of a command rule takes about 15 to 90 seconds, and a failure takes
+two.
+
 **Verdict.** The thresholds below are settings in `config.yaml` (`bench:` with
 `baseFiles`, `maxFiles`, `minMarginalMs`, `linearMax`, `sublinearMax`,
 `constantMs`). The values are Ryan's
