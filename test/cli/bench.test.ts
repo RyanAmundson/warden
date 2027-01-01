@@ -246,7 +246,7 @@ it("an aborted bench kills the run in flight, starts no other run, and removes i
 
 it("bench refuses settings in config.yaml that the lock does not hold, and runs once they match", async () => {
   await setup({ local: [guardrail("lin", "linear")] }, ["bench:", "  linearMax: 5"]);
-  const lock = (bench: Record<string, number>): Promise<void> => writeFile(join(root, ".warden/lock.json"), JSON.stringify({ format: 2, warden: version, config: { bench } }));
+  const lock = (bench: Record<string, number>): Promise<void> => writeFile(join(root, ".warden/lock.json"), JSON.stringify({ format: 2, warden: version, sources: {}, generated: {}, config: { bench } }));
   await lock(BENCH_DEFAULTS as unknown as Record<string, number>);
   const loosened = await bench();
   expect(loosened.code).toBe(2);
