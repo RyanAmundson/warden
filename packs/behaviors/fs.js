@@ -9,7 +9,11 @@ const TITLED = new Set(["it", "test", "describe", "suite"]);
 const OFF = new Set(["skip", "todo", "fixme"]);
 const OFF_NAMES = { xit: "it", xtest: "test", xdescribe: "describe" };
 
-const holds = (file, folder) => folder === "." || file.startsWith(`${folder}/`);
+// The folders that hold a file, nearest first.
+const foldersAbove = (file) => {
+  const folder = posix.dirname(file);
+  return folder === posix.dirname(folder) ? [folder] : [folder, ...foldersAbove(folder)];
+};
 const isRecord = (file) => posix.basename(file) === ".feature.json"
   || (posix.basename(posix.dirname(file)) === "behaviors" && file.endsWith(".json") && !file.endsWith(".schema.json"));
 
@@ -158,15 +162,16 @@ function linksIn(ts, file, text) {
   return [...(marked ? namedInTitles(ts, file, source) : []), ...(commented ? namedInComments(ts, file, source, text) : [])];
 }
 
+// The records of each id, also by folder, so finding the nearest one doesn't search them all for every test.
+const recordsById = (records) => new Map([...Map.groupBy(records, (record) => record.id)]
+  .map(([id, items]) => [id, { items, byFolder: Map.groupBy(items, (record) => record.folder) }]));
+
 // The behavior an id means in one test file: the nearest feature that holds the file, or else the only one with that id.
-function resolve(candidates, file) {
-  if (candidates === undefined) return "unknown";
-  const around = candidates.filter((item) => item.folder !== undefined && holds(file, item.folder));
-  const depthOf = ({ folder }) => (folder === "." ? 0 : folder.length);
-  const depth = Math.max(...around.map(depthOf));
-  const nearest = around.filter((item) => depthOf(item) === depth);
+function resolve(known, file) {
+  if (known === undefined) return "unknown";
+  const nearest = foldersAbove(file).map((folder) => known.byFolder.get(folder)).find((items) => items !== undefined) ?? [];
   if (nearest.length === 1) return nearest[0];
-  return nearest.length === 0 && candidates.length === 1 ? candidates[0] : "shared";
+  return nearest.length === 0 && known.items.length === 1 ? known.items[0] : "shared";
 }
 
 // Every readable record, and a finding for each file that does not parse.
@@ -185,7 +190,7 @@ function readRecords(texts) {
 
 // Gives each record the tests that name it. Returns every id a test names, and the names that mean no one record.
 function linkTests(ts, texts, records) {
-  const byId = Map.groupBy(records, (record) => record.id);
+  const byId = recordsById(records);
   const loose = [];
   const named = new Set();
   for (const link of texts.filter(([name]) => !isRecord(name)).flatMap(([file, text]) => linksIn(ts, file, text))) {
