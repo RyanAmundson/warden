@@ -1093,9 +1093,10 @@ in `.warden/packs`. A benchmark that looks superlinear prints a notice and does
 not refuse the compile.
 
 A rule that runs a command is timed in up to 20 rounds on up to 3,200 files,
-because starting the command can hide its own work. That takes about one
-to two minutes for most new or changed command rules, and twice that for a rule
-that looks superlinear.
+because starting the command can hide its own work. That takes up to about two
+minutes for most rules, and twice that for a rule that looks superlinear. It
+happens when a command rule is new or has changed, and for every command rule
+after you install another Warden version.
 
 ## Release
 

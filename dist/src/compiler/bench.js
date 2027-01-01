@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "../io/sinks/files.js";
 import { readBytes } from "../io/sources/async-files.js";
+import { snapshot } from "../io/bridges/snapshot.js";
 import { firstValueFrom } from "rxjs";
 import { basename, dirname, join } from "node:path";
 import { mean, scored, slope, slopeByWork } from "./bench-score.js";
@@ -11,10 +12,12 @@ import { benchSettings } from "../records/types.js";
 import { readBenchCache, writeBenchCache } from "../runner/cache.js";
 import { missingTools } from "../runner/needs.js";
 import { adapters, prefixOf, runGuardrails } from "../runner/run.js";
+import { monotonicTime } from "../runner/sources/clock.js";
 const RUNS = 3;
 const FIXED_RUNS = 9;
 const COMMAND_ROUNDS = 20;
-const COMMAND_ROUNDS_MS = 120_000;
+const CLEAR_ROUNDS = 8;
+const COMMAND_MS = 120_000;
 const COMMAND_WORK_MS = 1000;
 const MULTIPLES = [1, 2, 4, 8];
 const LARGEST = Math.max(...MULTIPLES);
@@ -139,22 +142,23 @@ const scalingMeasurement = async (b) => {
 };
 const leastWork = (cfg) => Math.max(LARGEST * cfg.minMarginalMs, cfg.constantMs);
 const shortest = async (b, n, count) => Math.min(...(await timed(b, n, count)));
-const inTurns = async (sizes) => {
-    let spent = 0;
-    for (let round = 0; round < COMMAND_ROUNDS && (round < RUNS || spent < COMMAND_ROUNDS_MS); round++) {
-        for (const size of sizes) {
-            const ms = await shortest(size.b, size.n, 1);
-            spent += ms;
-            size.ms = Math.min(size.ms, ms);
-        }
-    }
-};
 const commandVerdict = (cfg, one, sizes) => {
     const f = one.ms;
     const points = sizes.map(({ n, ms }) => [n, ms]);
     if ((sizes.at(-1)?.ms ?? 0) - f < leastWork(cfg))
         return { verdict: "constant", points, f };
     return scored(cfg, points, f, slopeByWork(points, f));
+};
+const isClear = (cfg, one, sizes) => (commandVerdict(cfg, one, sizes).k ?? 0) < Math.min(1, cfg.linearMax);
+const inTurns = async (cfg, one, sizes, start) => {
+    for (let round = 0; round < COMMAND_ROUNDS; round++) {
+        if (round >= RUNS && snapshot(monotonicTime()) - start >= COMMAND_MS)
+            return;
+        if (round >= CLEAR_ROUNDS && isClear(cfg, one, sizes))
+            return;
+        for (const size of [one, ...sizes])
+            size.ms = Math.min(size.ms, await shortest(size.b, size.n, 1));
+    }
 };
 const isFixedInput = ({ g }) => g.implementation === "system-one:noul" || g.benchmark === "fixed-input";
 const takesTurns = (s) => prefixOf(s.g) === "cmd" && !isFixedInput(s);
@@ -168,25 +172,32 @@ const newRun = async (q, root, commit) => {
     return { set, s, cfg: q.cfg, rerun: q.rerun, systemOne: s.g.implementation === "system-one:noul", signal: q.signal, root, files: [], folders: [], copies: 0, seen: new Map(), ctx: contextOf(q, root, commit, isFixedInput(s)) };
 };
 const withProjects = (q, count, fn, made = []) => made.length === count ? fn(made) : withExampleProject(async (root, commit) => withProjects(q, count, fn, [...made, await newRun(q, root, commit)]));
+const canDouble = (cfg, base) => base * 2 * LARGEST <= cfg.maxFiles;
+const enoughWork = (cfg) => Math.max(COMMAND_WORK_MS, leastWork(cfg));
+const grown = async (cfg, one, b, base) => {
+    const n = base * LARGEST;
+    const ms = await shortest(b, n, RUNS);
+    const enough = base > 1 && ms - one.ms >= enoughWork(cfg);
+    return enough || !canDouble(cfg, base) ? { base, largest: { b, n, ms } } : grown(cfg, one, b, base * 2);
+};
 const measureCommand = (q) => withProjects(q, 2, async ([first, last]) => {
     if (first === undefined || last === undefined)
         throw new Error("a command benchmark needs its example projects");
     const { cfg } = q;
+    const start = snapshot(monotonicTime());
     const one = { b: first, n: 1, ms: await shortest(first, 1, RUNS) };
-    let base = cfg.baseFiles;
-    let ms = await shortest(last, base * LARGEST, RUNS);
-    while (base * 2 * LARGEST <= cfg.maxFiles && (base === 1 || ms - one.ms < Math.max(COMMAND_WORK_MS, leastWork(cfg)))) {
-        base *= 2;
-        ms = await shortest(last, base * LARGEST, RUNS);
-    }
-    const largest = { b: last, n: base * LARGEST, ms };
-    if (base === 1 || ms < leastWork(cfg))
-        return { verdict: "constant", points: [[largest.n, ms]], f: one.ms };
+    const warm = await grown(cfg, one, last, cfg.baseFiles);
+    if (warm.base === 1 || warm.largest.ms < leastWork(cfg))
+        return { verdict: "constant", points: [[warm.largest.n, warm.largest.ms]], f: one.ms };
     const smaller = MULTIPLES.slice(0, -1);
     return withProjects(q, smaller.length, async (runs) => {
-        const sizes = [...runs.map((b, i) => ({ b, n: base * (smaller[i] ?? 1), ms: Infinity })), largest];
-        await inTurns([one, ...sizes]);
-        return commandVerdict(cfg, one, sizes);
+        const from = async ({ base, largest }) => {
+            const sizes = [...runs.map((b, i) => ({ b, n: base * (smaller[i] ?? 1), ms: Infinity })), largest];
+            await inTurns(cfg, one, sizes, start);
+            const slowedWarmUp = largest.ms - one.ms < enoughWork(cfg) / 2;
+            return slowedWarmUp && canDouble(cfg, base) ? from(await grown(cfg, one, last, base * 2)) : commandVerdict(cfg, one, sizes);
+        };
+        return from(warm);
     });
 });
 const measure = (q) => {

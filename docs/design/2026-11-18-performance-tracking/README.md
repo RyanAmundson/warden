@@ -237,8 +237,11 @@ this instead:
 2. The sizes start at `baseFiles` and double until the largest adds at least
    1 second, or until `maxFiles` is reached. With the defaults, most rules are
    measured on 400, 800, 1600, and 3200 files.
-3. The sizes take turns for 20 rounds. After 2 minutes of runs, no new round
-   starts, but there are always at least 3.
+3. The sizes take turns for 20 rounds. After 8 rounds, a rule with `k` below 1
+   stops. No round starts once the measurement has taken 2 minutes, but there
+   are always at least 3. If the largest size then adds less than half of
+   what step 2 asks for, a burst of load made it look slower than it is, so the
+   sizes double again if `maxFiles` allows it.
 4. The fastest run of each size counts. In the line fit, each size counts in
    proportion to the time it added, so a small size whose work is hidden by
    starting can't swing `k`.

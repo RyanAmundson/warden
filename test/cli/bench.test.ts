@@ -257,7 +257,9 @@ it("bench refuses settings in config.yaml that the lock does not hold, and runs 
 });
 
 const commands: Record<string, (n: number, run: number) => number> = {
-  good: (n) => 130 + n / 4,
+  good: (n) => 130 + n ** 0.95 / 2,
+  "close to the limit": (n) => 130 + n ** 1.1 / 6,
+  "slow after a slow warm-up": (n, run) => 130 + n / 4 + (n * n) / 2000 + (run >= 4 && run <= 6 ? 950 : 0),
   slow: (n) => 130 + n / 4 + (n * n) / 2000,
   quick: (n) => 130 + n / 100,
   "slow start": (n) => 900 + n / 100,
@@ -282,6 +284,8 @@ const benchCommand = async (model: string, { kind = "runtime", settings = "maxFi
   const real = adapters.get("cmd");
   const sizes: number[] = [];
   const projects: string[] = [];
+  const now = performance.now.bind(performance);
+  let simulated = 0;
   adapters.set("cmd", {
     id: "cmd",
     emit: () => ({}),
@@ -290,14 +294,18 @@ const benchCommand = async (model: string, { kind = "runtime", settings = "maxFi
       sizes.push(files.length);
       projects.push(ctx.root);
       onRun?.(sizes.length);
-      return gs.map((g) => ({ guardrail: g.id, status: "pass", violations: [], ms: commands[model]?.(files.length, sizes.length) ?? 0 }));
+      const ms = commands[model]?.(files.length, sizes.length) ?? 0;
+      simulated += ms;
+      return gs.map((g) => ({ guardrail: g.id, status: "pass", violations: [], ms }));
     },
   });
   try {
     await setup({ local: [[...guardrail("command", model).map((line) => line.replace("fake:", "cmd:").replace("kind: runtime", `kind: ${kind}`)), ...extra]] }, [`bench: { ${settings} }`]);
+    performance.now = () => now() + simulated;
     const [result] = await Promise.allSettled([bench({ rule: "command", ...(signal === undefined ? {} : { signal }) })]);
     return { result, sizes, projects };
   } finally {
+    performance.now = now;
     if (real !== undefined) adapters.set("cmd", real);
   }
 };
@@ -308,11 +316,22 @@ const growth = (...sizes: number[]): number[] => sizes.flatMap((n) => times(3, [
 
 const passed = (verdict: RegExp): object => ({ status: "fulfilled", value: { code: 0, out: expect.stringMatching(verdict) } });
 
-it("a command's sizes take turns for 20 rounds at the largest sizes allowed, so a burst of load reaches all of them", { timeout: 30_000 }, async () => {
-  const { result, sizes, projects } = await benchCommand("good");
-  expect(result).toMatchObject(passed(/^ {4}command +linear +k=1\.00$/m));
+it("a command close to the limit takes turns for 20 rounds at the largest sizes allowed, so a burst of load reaches all of them", { timeout: 30_000 }, async () => {
+  const { result, sizes, projects } = await benchCommand("close to the limit");
+  expect(result).toMatchObject(passed(/^ {4}command +linear +k=1\.10$/m));
   expect(sizes).toEqual([...growth(1, 200, 400, 800), ...times(20, [1, 100, 200, 400, 800])]);
   expect(new Set(projects).size).toBe(5);
+});
+
+it("a command that clearly grows no faster than its files stops after 8 rounds", { timeout: 30_000 }, async () => {
+  const { result, sizes } = await benchCommand("good");
+  expect(result).toMatchObject(passed(/^ {4}command +linear +k=0\.9\d$/m));
+  expect(sizes).toEqual([...growth(1, 200, 400, 800), ...times(8, [1, 100, 200, 400, 800])]);
+});
+
+it("a slow command whose first runs were slowed by load is measured again on more files, so it still fails", { timeout: 30_000 }, async () => {
+  const { result } = await benchCommand("slow after a slow warm-up");
+  expect(result).toMatchObject({ status: "fulfilled", value: { code: 1, out: expect.stringMatching(/^ {4}command +superlinear +k=1\.\d\d +DEFECT$/m) } });
 });
 
 it("a command whose work follows its files passes through bursts of load", { timeout: 30_000 }, async () => {
@@ -342,7 +361,7 @@ it("a command that takes less than 160 ms on the largest size stops before the r
 });
 
 it("constantMs above the least work a command must add makes it constant", { timeout: 30_000 }, async () => {
-  expect((await benchCommand("good", { settings: "maxFiles: 800, constantMs: 250" })).result).toMatchObject(passed(/^ {4}command +constant$/m));
+  expect((await benchCommand("good", { settings: "maxFiles: 800, constantMs: 350" })).result).toMatchObject(passed(/^ {4}command +constant$/m));
 });
 
 it.each([
@@ -355,10 +374,10 @@ it.each([
   expect((await benchCommand("30 ms a file", { settings })).result).toMatchObject(passed(new RegExp(`^ {4}command +${verdict}$`, "m")));
 });
 
-it("a command with real work per file is measured on fewer files, and its rounds stop after two minutes of runs", { timeout: 30_000 }, async () => {
+it("a command with real work per file is measured on fewer files, and no round starts after two minutes, warm-up included", { timeout: 30_000 }, async () => {
   const { result, sizes } = await benchCommand("50 ms a file", { settings: "maxFiles: 3200" });
   expect(result).toMatchObject(passed(/^ {4}command +linear +k=1\.00$/m));
-  expect(sizes).toEqual([...growth(1, 200), ...times(7, [1, 25, 50, 100, 200])]);
+  expect(sizes).toEqual([...growth(1, 200), ...times(5, [1, 25, 50, 100, 200])]);
 });
 
 it("a command that is over the time limit in its first round still gets three", { timeout: 30_000 }, async () => {
