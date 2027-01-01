@@ -170,7 +170,7 @@ const onCurrentHistory = async (audit: Audit): Promise<Checkpoint> => {
   if (await holdsHead(audit)) return checkpoint;
   const kept = isLocalBranch(e.ref) ? await keptProgress(audit) : undefined;
   if (kept === undefined) throw new Error(`${e.ref} no longer descends from ${checkpoint.head}. Next action: verify the published history, then delete ${path} to resume automatic audits`);
-  if (kept.head !== undefined) writeAtomic(path, `${JSON.stringify(kept)}\n`);
+  writeAtomic(path, `${JSON.stringify(kept)}\n`);
   return kept;
 };
 
@@ -282,6 +282,16 @@ const auditTiers = async (job: TierPlan, pending: AuditTier[], opts: AuditOption
   return allCompleted;
 };
 
+const signersOf = (opts: AuditOptions): string => opts.signers ?? join(opts.wardenRoot, TRUST_SIGNERS);
+
+const nothingPending = ({ e, path, checkpoint }: Omit<Audit, "commit">, opts: AuditOptions): true => {
+  if (checkpoint.tampered !== undefined && enrollmentTampering(e.dir, signersOf(opts)).length === 0) {
+    delete checkpoint.tampered;
+    writeAtomic(path, `${JSON.stringify(checkpoint)}\n`);
+  }
+  return true;
+};
+
 export async function auditEnrollment(enrolled: EnrolledProject, opts: AuditOptions): Promise<boolean> {
   const { signal, once = false } = opts;
   const e: EnrolledProject = { ...readEnrollment(enrolled.dir), dir: enrolled.dir };
@@ -290,15 +300,15 @@ export async function auditEnrollment(enrolled: EnrolledProject, opts: AuditOpti
   const checkpoint = await onCurrentHistory({ e, commit: tip, path, checkpoint: await readCheckpoint(path), signal });
   const history = { e, commit: tip, path, checkpoint, signal };
   const commit = await nextCommit(history);
-  if (commit === undefined) return true;
+  if (commit === undefined) return nothingPending(history, opts);
   const audit: Audit = { ...history, commit };
   if (commit !== tip) checkpoint.queuedAt ??= await firstValueFrom(wallTime());
   else delete checkpoint.queuedAt;
   const cause = await failureCause(e, opts.wardenRoot);
   const pending = pendingTiers(checkpoint, { commit, cause, once, now: await firstValueFrom(wallTime()) });
-  if (pending.length === 0) return true;
+  if (pending.length === 0) return nothingPending(history, opts);
   const base = await auditBase(e, commit, checkpoint, signal);
-  const found = enrollmentTampering(e.dir, opts.signers ?? join(opts.wardenRoot, TRUST_SIGNERS));
+  const found = enrollmentTampering(e.dir, signersOf(opts));
   if (found.length > 0) return recordTampering({ ...audit, base, found }, pending, await firstValueFrom(wallTime()));
   delete checkpoint.tampered;
   writeAtomic(path, `${JSON.stringify(checkpoint)}\n`);

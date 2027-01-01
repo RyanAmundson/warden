@@ -19,7 +19,7 @@ if (tier === "boundary" && readFileSync("log.txt", "utf8").endsWith("stuck")) {
   process.exit(2);
 }
 mkdirSync(process.env.WARDEN_HOME + "/evidence", { recursive: true });
-writeFileSync(process.env.WARDEN_HOME + "/evidence/progress.jsonl", JSON.stringify({ kind: "cost", guardrail: "run", at: new Date().toISOString(), tier, base, outcome: "ran", exit: 0 }));
+writeFileSync(process.env.WARDEN_HOME + "/evidence/progress.jsonl", JSON.stringify({ kind: "cost", guardrail: "run", at: new Date().toISOString(), tier, base, outcome: "ran", exit: 0, ...(readFileSync("log.txt", "utf8") === "finding" ? { result: "fail", failedRules: ["some-rule"] } : {}) }));
 `;
 
 let scratch: string;
@@ -153,13 +153,58 @@ test("has nothing to audit when a local branch moves back to an audited commit",
   await pollsClean(p.enrolled);
 });
 
-test("audits from the signed start when the receipt of the last audited commit still on the branch is missing", { timeout: 60_000 }, async () => {
+test("drops the alerts of the commits a local branch moved back from", { timeout: 60_000 }, async () => {
+  const p = await published();
+  const kept = p.commit("finding");
+  await p.audit();
+  p.commit("first waiting");
+  p.commit("second waiting");
+  await p.audit();
+  p.git("reset", "-q", "--hard", kept);
+  await p.audit();
+  minutes = 10;
+  await p.audit();
+  const findings = ["edit", "boundary"].map((tier) => `Review ${tier} audit findings for ${kept} in some-rule`).join(". ");
+  expect(await failedAudit(p.enrolled)).toBe(findings);
+  p.commit("stuck");
+  await p.audit();
+  p.git("reset", "-q", "--hard", p.base);
+  expect(await p.audit()).toBe(true);
+  await pollsClean(p.enrolled);
+  const next = p.commit("next");
+  expect(await p.audit()).toBe(true);
+  for (const tier of ["edit", "boundary"]) expect(p.completed(tier).at(-1)).toEqual([p.base, next]);
+  await pollsClean(p.enrolled);
+});
+
+test("keeps a tampering alert after a local branch moves back, until the signed policy returns", { timeout: 60_000 }, async () => {
+  const p = await published();
+  const kept = p.commit("kept");
+  await p.audit();
+  const policy = join(p.enrolled.dir, "policy", "config.yaml");
+  const signed = readFileSync(policy, "utf8");
+  for (const target of [kept, p.base]) {
+    writeFileSync(policy, `${signed}# changed\n`);
+    p.commit("under a changed policy");
+    expect(await p.audit()).toBe(false);
+    p.git("reset", "-q", "--hard", target);
+    await p.audit();
+    expect(await failedAudit(p.enrolled)).toContain("differs from what its owner signed");
+    writeFileSync(policy, signed);
+    expect(await p.audit()).toBe(true);
+    await pollsClean(p.enrolled);
+  }
+});
+
+test.each(["missing", "damaged"])("audits from the signed start when the receipt of a replaced commit is %s", { timeout: 60_000 }, async (state) => {
   const p = await published();
   const kept = p.commit("kept");
   await p.audit();
   const replaced = p.commit("replaced");
   await p.audit();
-  unlinkSync(receiptFile(p.enrolled, replaced, "edit"));
+  const receipt = receiptFile(p.enrolled, replaced, "edit");
+  if (state === "missing") unlinkSync(receipt);
+  else writeFileSync(receipt, "{damaged");
   p.git("reset", "-q", "--hard", kept);
   const replacement = p.commit("replacement");
   for (let round = 0; round < 2; round++) expect(await p.audit()).toBe(true);

@@ -65,7 +65,7 @@ const isTierState = (value: unknown): value is TierState => {
 const isTier = (value: string): value is AuditTier => TIERS.some((tier) => tier === value);
 
 const hasHead = (checkpoint: Record<string, unknown>): boolean =>
-  isCommit(checkpoint.head) && isCommit(checkpoint.base) && (checkpoint.tampered === undefined || typeof checkpoint.tampered === "string");
+  (checkpoint.head === undefined || isCommit(checkpoint.head)) && isCommit(checkpoint.base) && (checkpoint.tampered === undefined || typeof checkpoint.tampered === "string");
 
 const hasTiers = (checkpoint: Record<string, unknown>): boolean =>
   isRecord(checkpoint.tiers) && Object.entries(checkpoint.tiers).every(([tier, state]) => isTier(tier) && isTierState(state));

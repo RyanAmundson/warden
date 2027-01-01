@@ -118,8 +118,7 @@ const onCurrentHistory = async (audit) => {
     const kept = isLocalBranch(e.ref) ? await keptProgress(audit) : undefined;
     if (kept === undefined)
         throw new Error(`${e.ref} no longer descends from ${checkpoint.head}. Next action: verify the published history, then delete ${path} to resume automatic audits`);
-    if (kept.head !== undefined)
-        writeAtomic(path, `${JSON.stringify(kept)}\n`);
+    writeAtomic(path, `${JSON.stringify(kept)}\n`);
     return kept;
 };
 const auditBase = async (e, commit, checkpoint, signal) => {
@@ -212,6 +211,14 @@ const auditTiers = async (job, pending, opts) => {
         allCompleted = (await runTier(ready, tier)) && allCompleted;
     return allCompleted;
 };
+const signersOf = (opts) => opts.signers ?? join(opts.wardenRoot, TRUST_SIGNERS);
+const nothingPending = ({ e, path, checkpoint }, opts) => {
+    if (checkpoint.tampered !== undefined && enrollmentTampering(e.dir, signersOf(opts)).length === 0) {
+        delete checkpoint.tampered;
+        writeAtomic(path, `${JSON.stringify(checkpoint)}\n`);
+    }
+    return true;
+};
 export async function auditEnrollment(enrolled, opts) {
     const { signal, once = false } = opts;
     const e = { ...readEnrollment(enrolled.dir), dir: enrolled.dir };
@@ -221,7 +228,7 @@ export async function auditEnrollment(enrolled, opts) {
     const history = { e, commit: tip, path, checkpoint, signal };
     const commit = await nextCommit(history);
     if (commit === undefined)
-        return true;
+        return nothingPending(history, opts);
     const audit = { ...history, commit };
     if (commit !== tip)
         checkpoint.queuedAt ??= await firstValueFrom(wallTime());
@@ -230,9 +237,9 @@ export async function auditEnrollment(enrolled, opts) {
     const cause = await failureCause(e, opts.wardenRoot);
     const pending = pendingTiers(checkpoint, { commit, cause, once, now: await firstValueFrom(wallTime()) });
     if (pending.length === 0)
-        return true;
+        return nothingPending(history, opts);
     const base = await auditBase(e, commit, checkpoint, signal);
-    const found = enrollmentTampering(e.dir, opts.signers ?? join(opts.wardenRoot, TRUST_SIGNERS));
+    const found = enrollmentTampering(e.dir, signersOf(opts));
     if (found.length > 0)
         return recordTampering({ ...audit, base, found }, pending, await firstValueFrom(wallTime()));
     delete checkpoint.tampered;

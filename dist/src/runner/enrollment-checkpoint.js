@@ -24,7 +24,7 @@ const isTierState = (value) => {
     return hasProgress(value) && (value.failure === undefined || isFailure(value.failure));
 };
 const isTier = (value) => TIERS.some((tier) => tier === value);
-const hasHead = (checkpoint) => isCommit(checkpoint.head) && isCommit(checkpoint.base) && (checkpoint.tampered === undefined || typeof checkpoint.tampered === "string");
+const hasHead = (checkpoint) => (checkpoint.head === undefined || isCommit(checkpoint.head)) && isCommit(checkpoint.base) && (checkpoint.tampered === undefined || typeof checkpoint.tampered === "string");
 const hasTiers = (checkpoint) => isRecord(checkpoint.tiers) && Object.entries(checkpoint.tiers).every(([tier, state]) => isTier(tier) && isTierState(state));
 const isCheckpoint = (value) => {
     if (!isRecord(value))

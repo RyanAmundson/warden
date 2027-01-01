@@ -18,16 +18,14 @@ const keptTier = async (kept, tier) => {
     if (state === undefined || kept.commits.has(state.commit))
         return state;
     const last = await lastKept(kept, tier);
-    if (last === undefined)
-        return undefined;
-    const unfinished = state.unfinished?.filter((commit) => kept.commits.has(commit)) ?? [];
-    return { ...last, completed: last.commit, at: state.at, ...(unfinished.length === 0 ? {} : { unfinished }) };
+    return last === undefined ? undefined : { ...last, completed: last.commit, at: state.at };
 };
 export const keptProgress = async (progress) => {
-    const { e, checkpoint, commit, signal } = progress;
+    const { e, commit, signal } = progress;
+    const { base, first, tampered } = progress.checkpoint;
     const newestFirst = (await checkoutGit(e.root, ["rev-list", "--topo-order", commit], signal)).split("\n");
     const commits = new Set(newestFirst);
-    if (checkpoint.base === undefined || !commits.has(checkpoint.base))
+    if (base === undefined || !commits.has(base))
         return undefined;
     const tiers = {};
     for (const tier of TIERS) {
@@ -35,8 +33,7 @@ export const keptProgress = async (progress) => {
         if (state !== undefined)
             tiers[tier] = state;
     }
-    const { head: _replaced, first, ...rest } = checkpoint;
     const reached = new Set(Object.values(tiers).map((state) => state.commit));
     const head = newestFirst.find((candidate) => reached.has(candidate));
-    return { ...rest, ...(head === undefined ? {} : { head }), ...(first === undefined || !commits.has(first) ? {} : { first }), tiers };
+    return { base, ...(head === undefined ? {} : { head }), ...(first === undefined || !commits.has(first) ? {} : { first }), ...(tampered === undefined ? {} : { tampered }), tiers };
 };

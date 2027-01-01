@@ -51,10 +51,18 @@ const findingsOf = (receipt, tier) => {
     const rules = Array.isArray(receipt.failedRules) ? receipt.failedRules.join(", ") : "";
     return { findings: rules || tier };
 };
+const parsed = (text) => {
+    try {
+        return JSON.parse(text);
+    }
+    catch {
+        return undefined;
+    }
+};
 const isReceiptOf = (receipt, expected) => isRecord(receipt) && typeof receipt.base === "string" && Object.entries(expected).every(([key, field]) => receipt[key] === field);
 export const auditedCommit = async (e, commit, tier) => {
     const text = await firstValueFrom(optionalRecordText(receiptFile(e, commit, tier)));
-    const receipt = text === undefined ? undefined : JSON.parse(text);
+    const receipt = text === undefined ? undefined : parsed(text);
     if (text === undefined || !isReceiptOf(receipt, { tier, commit, ref: e.ref, root: e.root, exit: 0, trigger: "main audit" }))
         return undefined;
     return { base: receipt.base, digest: sha256(text), ...findingsOf(receipt, tier) };
