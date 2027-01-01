@@ -226,18 +226,29 @@ least-squares slope of `log(ms − f)` against `log(files)` over the four sizes.
 Subtracting `f` stops startup time, such as ESLint or `tsc` launching, from
 making a linear Guardrail look sublinear.
 
-**Command rules (approved by Ryan, January 1, 2027).** Starting a command takes longer
-than its work on a few files, so on a busy machine this benchmark scored one
-slow rule 5.85 and then 0.35, and it usually missed rules made slow on purpose.
-For `cmd` Guardrails without `benchmark: fixed-input`, each size gets its own
-project. The sizes are the largest that `maxFiles` allows (400, 800, 1600, and
-3200 files by default), and they take turns with the single-file run for 20
-rounds. The fastest run of each size counts, with startup included. The verdict
-is `constant` when the largest size takes, or adds, less than
-`8 × minMarginalMs`. The thresholds and the second measurement before a failure
-are unchanged. A rule only slightly over the limit can still pass. One
-measurement of a command rule takes about 15 to 90 seconds, and a failure takes
-two.
+**Command rules (approved by Ryan, January 1, 2027).** Starting a command takes
+longer than its work on a few files, so on a busy machine this benchmark scored
+one slow rule 5.85 and then 0.35, and it usually missed rules made slow on
+purpose. `cmd` Guardrails without `benchmark: fixed-input` are measured like
+this instead:
+
+1. Each size gets its own project, and the work of starting on one file is
+   subtracted.
+2. The sizes start at `baseFiles` and double until the largest adds at least
+   1 second, or until `maxFiles` is reached. With the defaults, most rules are
+   measured on 400, 800, 1600, and 3200 files.
+3. The sizes take turns for 20 rounds. After 2 minutes of runs, no new round
+   starts, but there are always at least 3.
+4. The fastest run of each size counts. In the line fit, each size counts in
+   proportion to the time it added, so a small size whose work is hidden by
+   starting can't swing `k`.
+
+The verdict is `constant` when the largest size adds less than
+`8 × minMarginalMs`, or less than `constantMs` if that is larger. It is also
+`constant` when `maxFiles` allows no more than 8 files from a `baseFiles` of 1,
+because those sizes can't be told apart from starting. The thresholds and the
+second measurement before a failure are unchanged. A rule only slightly over
+the limit can still pass.
 
 **Verdict.** The thresholds below are settings in `config.yaml` (`bench:` with
 `baseFiles`, `maxFiles`, `minMarginalMs`, `linearMax`, `sublinearMax`,

@@ -4,6 +4,7 @@ import { firstValueFrom } from "rxjs";
 import { basename, dirname, join } from "node:path";
 import type { RunContext, RunResult } from "../adapters/types.js";
 import type { Finding } from "./consistency.js";
+import { mean, scored, slope, slopeByWork } from "./bench-score.js";
 import { examplePrefix, withExampleProject, withExampleScaffold, withExampleUnits } from "./examples.js";
 import { canonicalJson, packFiles, sha256 } from "./lock.js";
 import { RecordError, exampleSet } from "../records/load.js";
@@ -20,19 +21,15 @@ const FIXED_RUNS = 9;
 
 const COMMAND_ROUNDS = 20;
 
+const COMMAND_ROUNDS_MS = 120_000;
+
+const COMMAND_WORK_MS = 1000;
+
 const MULTIPLES = [1, 2, 4, 8];
 
+const LARGEST = Math.max(...MULTIPLES);
+
 export const RANK: Verdict[] = ["fixed-input", "constant", "sublinear", "linear", "superlinear"];
-
-const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
-
-const slope = (points: [number, number][], f: number): number => {
-  const xs = points.map(([n]) => Math.log(n));
-  const ys = points.map(([, ms]) => Math.log(Math.max(ms - f, 0.001)));
-  const mx = mean(xs);
-  const my = mean(ys);
-  return xs.reduce((n, x, i) => n + (x - mx) * ((ys[i] ?? 0) - my), 0) / xs.reduce((n, x) => n + (x - mx) ** 2, 0);
-};
 
 export interface Subject {
   id: string;
@@ -186,11 +183,6 @@ const fixedMeasurement = async (b: BenchRun): Promise<Measurement> => {
   return { verdict: "fixed-input", points: [[1, f]], f, ...(b.systemOne ? { timing: "live-model" as const } : {}) };
 };
 
-const fitted = (cfg: BenchSettings, points: [number, number][], f: number): Measurement => {
-  const k = slope(points, f);
-  return { verdict: k > cfg.linearMax ? "superlinear" : k < cfg.sublinearMax ? "sublinear" : "linear", k, points, f };
-};
-
 const scalingMeasurement = async (b: BenchRun): Promise<Measurement> => {
   const { cfg } = b;
   const f = Math.min(...(await timed(b, 1, FIXED_RUNS)));
@@ -203,37 +195,42 @@ const scalingMeasurement = async (b: BenchRun): Promise<Measurement> => {
   for (const m of MULTIPLES) points.push([base * m, await sampled(b, base * m, Math.max(1, 4 / m))]);
   const largest = points[3];
   if (largest !== undefined && largest[1] - f < cfg.constantMs) return { verdict: "constant", points, f };
-  return fitted(cfg, points, f);
+  return scored(cfg, points, f, slope(points, f));
 };
 
-const grownBy = (cfg: BenchSettings): number => Math.max(...MULTIPLES) * cfg.minMarginalMs;
+const leastWork = (cfg: BenchSettings): number => Math.max(LARGEST * cfg.minMarginalMs, cfg.constantMs);
 
-const largestBase = (cfg: BenchSettings): number => {
-  let base = cfg.baseFiles;
-  while (base * 16 <= cfg.maxFiles) base *= 2;
-  return base;
-};
+const shortest = async (b: BenchRun, n: number, count: number): Promise<number> => Math.min(...(await timed(b, n, count)));
 
-const shortest = async (b: BenchRun, n: number, ms = Infinity): Promise<number> => Math.min(ms, ...(await timed(b, n, 1)));
-
-const inTurns = async (cfg: BenchSettings, sizes: { b: BenchRun; n: number; ms: number }[]): Promise<Measurement> => {
-  for (let round = 0; round < COMMAND_ROUNDS; round++) {
-    for (const size of sizes) size.ms = await shortest(size.b, size.n, size.ms);
-  }
-  const [one, ...rest] = sizes;
-  const f = one?.ms ?? 0;
-  const points = rest.map(({ n, ms }): [number, number] => [n, ms]);
-  return (rest.at(-1)?.ms ?? 0) - f < grownBy(cfg) ? { verdict: "constant", points, f } : fitted(cfg, points, f);
-};
-
-interface Project {
-  root: string;
-  commit?: string | undefined;
+interface Size {
+  b: BenchRun;
+  n: number;
+  ms: number;
 }
+
+const inTurns = async (sizes: Size[]): Promise<void> => {
+  let spent = 0;
+  for (let round = 0; round < COMMAND_ROUNDS && (round < RUNS || spent < COMMAND_ROUNDS_MS); round++) {
+    for (const size of sizes) {
+      const ms = await shortest(size.b, size.n, 1);
+      spent += ms;
+      size.ms = Math.min(size.ms, ms);
+    }
+  }
+};
+
+const commandVerdict = (cfg: BenchSettings, one: Size, sizes: Size[]): Measurement => {
+  const f = one.ms;
+  const points = sizes.map(({ n, ms }): [number, number] => [n, ms]);
+  if ((sizes.at(-1)?.ms ?? 0) - f < leastWork(cfg)) return { verdict: "constant", points, f };
+  return scored(cfg, points, f, slopeByWork(points, f));
+};
 
 const isFixedInput = ({ g }: Subject): boolean => g.implementation === "system-one:noul" || g.benchmark === "fixed-input";
 
-const newRun = async (q: BenchQuery, { root, commit }: Project): Promise<BenchRun> => {
+const takesTurns = (s: Subject): boolean => prefixOf(s.g) === "cmd" && !isFixedInput(s);
+
+const newRun = async (q: BenchQuery, root: string, commit: string | undefined): Promise<BenchRun> => {
   const { project, s } = q;
   const set = exampleSet(project);
   const adapter = adapters.get(prefixOf(s.g));
@@ -242,28 +239,35 @@ const newRun = async (q: BenchQuery, { root, commit }: Project): Promise<BenchRu
   return { set, s, cfg: q.cfg, rerun: q.rerun, systemOne: s.g.implementation === "system-one:noul", signal: q.signal, root, files: [], folders: [], copies: 0, seen: new Map(), ctx: contextOf(q, root, commit, isFixedInput(s)) };
 };
 
-const withProjects = <T>(count: number, fn: (projects: Project[]) => Promise<T>, made: Project[] = []): Promise<T> =>
-  made.length === count ? fn(made) : withExampleProject((root, commit) => withProjects(count, fn, [...made, { root, commit }]));
+const withProjects = <T>(q: BenchQuery, count: number, fn: (runs: BenchRun[]) => Promise<T>, made: BenchRun[] = []): Promise<T> =>
+  made.length === count ? fn(made) : withExampleProject(async (root, commit) => withProjects(q, count, fn, [...made, await newRun(q, root, commit)]));
 
 const measureCommand = (q: BenchQuery): Promise<Measurement> =>
-  withExampleProject(async (root, commit) => {
-    const base = largestBase(q.cfg);
-    const largest = await newRun(q, { root, commit });
-    const n = base * Math.max(...MULTIPLES);
-    const ms = await shortest(largest, n);
-    if (ms < grownBy(q.cfg)) return { verdict: "constant", points: [[n, ms]], f: 0 };
-    const smaller = [1, ...MULTIPLES.slice(0, -1).map((m) => base * m)];
-    return withProjects(smaller.length, async (projects) => {
-      const runs = await Promise.all(projects.map((p) => newRun(q, p)));
-      return inTurns(q.cfg, [...runs.map((b, i) => ({ b, n: smaller[i] ?? 1, ms: Infinity })), { b: largest, n, ms }]);
+  withProjects(q, 2, async ([first, last]) => {
+    if (first === undefined || last === undefined) throw new Error("a command benchmark needs its example projects");
+    const { cfg } = q;
+    const one: Size = { b: first, n: 1, ms: await shortest(first, 1, RUNS) };
+    let base = cfg.baseFiles;
+    let ms = await shortest(last, base * LARGEST, RUNS);
+    while (base * 2 * LARGEST <= cfg.maxFiles && (base === 1 || ms - one.ms < Math.max(COMMAND_WORK_MS, leastWork(cfg)))) {
+      base *= 2;
+      ms = await shortest(last, base * LARGEST, RUNS);
+    }
+    const largest: Size = { b: last, n: base * LARGEST, ms };
+    if (base === 1 || ms < leastWork(cfg)) return { verdict: "constant", points: [[largest.n, ms]], f: one.ms };
+    const smaller = MULTIPLES.slice(0, -1);
+    return withProjects(q, smaller.length, async (runs) => {
+      const sizes = [...runs.map((b, i): Size => ({ b, n: base * (smaller[i] ?? 1), ms: Infinity })), largest];
+      await inTurns([one, ...sizes]);
+      return commandVerdict(cfg, one, sizes);
     });
   });
 
 const measure = (q: BenchQuery): Promise<Measurement> => {
   const prefix = prefixOf(q.s.g);
-  if (prefix === "cmd" && !isFixedInput(q.s)) return measureCommand(q);
+  if (takesTurns(q.s)) return measureCommand(q);
   const run = async (root: string, commit?: string): Promise<Measurement> => {
-    const b = await newRun(q, { root, commit });
+    const b = await newRun(q, root, commit);
     return isFixedInput(q.s) ? fixedMeasurement(b) : scalingMeasurement(b);
   };
   return q.rerun === "warden compile" && (prefix === "eslint" || prefix === "tsc") ? withExampleScaffold(run) : withExampleProject(run);
@@ -301,7 +305,7 @@ const packCode = async (dir: string | undefined): Promise<string[][]> => {
 export async function benchKey(s: Subject, warden: string, cfg: BenchSettings): Promise<string> {
   const code = await packCode(s.g.packDir);
   const mode = s.g.benchmark === undefined ? [] : [s.g.benchmark];
-  return sha256(canonicalJson([prefixOf(s.g) === "cmd" ? "bench-rounds" : "bench", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
+  return sha256(canonicalJson([takesTurns(s) ? "bench-rounds" : "bench", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
 }
 
 const slopeOf = (id: string, m: Measurement): number => {

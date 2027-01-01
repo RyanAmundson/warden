@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "../io/sinks/files.js";
 import { readBytes } from "../io/sources/async-files.js";
 import { firstValueFrom } from "rxjs";
 import { basename, dirname, join } from "node:path";
+import { mean, scored, slope, slopeByWork } from "./bench-score.js";
 import { examplePrefix, withExampleProject, withExampleScaffold, withExampleUnits } from "./examples.js";
 import { canonicalJson, packFiles, sha256 } from "./lock.js";
 import { RecordError, exampleSet } from "../records/load.js";
@@ -13,16 +14,11 @@ import { adapters, prefixOf, runGuardrails } from "../runner/run.js";
 const RUNS = 3;
 const FIXED_RUNS = 9;
 const COMMAND_ROUNDS = 20;
+const COMMAND_ROUNDS_MS = 120_000;
+const COMMAND_WORK_MS = 1000;
 const MULTIPLES = [1, 2, 4, 8];
+const LARGEST = Math.max(...MULTIPLES);
 export const RANK = ["fixed-input", "constant", "sublinear", "linear", "superlinear"];
-const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-const slope = (points, f) => {
-    const xs = points.map(([n]) => Math.log(n));
-    const ys = points.map(([, ms]) => Math.log(Math.max(ms - f, 0.001)));
-    const mx = mean(xs);
-    const my = mean(ys);
-    return xs.reduce((n, x, i) => n + (x - mx) * ((ys[i] ?? 0) - my), 0) / xs.reduce((n, x) => n + (x - mx) ** 2, 0);
-};
 const copyOf = (g, prefix, i) => typeof g.mustPass === "string"
     ? [{ path: `${prefix}warden-example-${i}.ts`, original: `${prefix}warden-example.ts`, content: g.mustPass }]
     : Object.entries(g.mustPass ?? {}).map(([path, content]) => ({ path: i === 0 ? path : `${prefix}bench-${i}/${path}`, original: path, content }));
@@ -124,10 +120,6 @@ const fixedMeasurement = async (b) => {
     const f = Math.min(...(await timed(b, 1, b.systemOne ? 1 : RUNS)));
     return { verdict: "fixed-input", points: [[1, f]], f, ...(b.systemOne ? { timing: "live-model" } : {}) };
 };
-const fitted = (cfg, points, f) => {
-    const k = slope(points, f);
-    return { verdict: k > cfg.linearMax ? "superlinear" : k < cfg.sublinearMax ? "sublinear" : "linear", k, points, f };
-};
 const scalingMeasurement = async (b) => {
     const { cfg } = b;
     const f = Math.min(...(await timed(b, 1, FIXED_RUNS)));
@@ -143,28 +135,30 @@ const scalingMeasurement = async (b) => {
     const largest = points[3];
     if (largest !== undefined && largest[1] - f < cfg.constantMs)
         return { verdict: "constant", points, f };
-    return fitted(cfg, points, f);
+    return scored(cfg, points, f, slope(points, f));
 };
-const grownBy = (cfg) => Math.max(...MULTIPLES) * cfg.minMarginalMs;
-const largestBase = (cfg) => {
-    let base = cfg.baseFiles;
-    while (base * 16 <= cfg.maxFiles)
-        base *= 2;
-    return base;
-};
-const shortest = async (b, n, ms = Infinity) => Math.min(ms, ...(await timed(b, n, 1)));
-const inTurns = async (cfg, sizes) => {
-    for (let round = 0; round < COMMAND_ROUNDS; round++) {
-        for (const size of sizes)
-            size.ms = await shortest(size.b, size.n, size.ms);
+const leastWork = (cfg) => Math.max(LARGEST * cfg.minMarginalMs, cfg.constantMs);
+const shortest = async (b, n, count) => Math.min(...(await timed(b, n, count)));
+const inTurns = async (sizes) => {
+    let spent = 0;
+    for (let round = 0; round < COMMAND_ROUNDS && (round < RUNS || spent < COMMAND_ROUNDS_MS); round++) {
+        for (const size of sizes) {
+            const ms = await shortest(size.b, size.n, 1);
+            spent += ms;
+            size.ms = Math.min(size.ms, ms);
+        }
     }
-    const [one, ...rest] = sizes;
-    const f = one?.ms ?? 0;
-    const points = rest.map(({ n, ms }) => [n, ms]);
-    return (rest.at(-1)?.ms ?? 0) - f < grownBy(cfg) ? { verdict: "constant", points, f } : fitted(cfg, points, f);
+};
+const commandVerdict = (cfg, one, sizes) => {
+    const f = one.ms;
+    const points = sizes.map(({ n, ms }) => [n, ms]);
+    if ((sizes.at(-1)?.ms ?? 0) - f < leastWork(cfg))
+        return { verdict: "constant", points, f };
+    return scored(cfg, points, f, slopeByWork(points, f));
 };
 const isFixedInput = ({ g }) => g.implementation === "system-one:noul" || g.benchmark === "fixed-input";
-const newRun = async (q, { root, commit }) => {
+const takesTurns = (s) => prefixOf(s.g) === "cmd" && !isFixedInput(s);
+const newRun = async (q, root, commit) => {
     const { project, s } = q;
     const set = exampleSet(project);
     const adapter = adapters.get(prefixOf(s.g));
@@ -173,26 +167,34 @@ const newRun = async (q, { root, commit }) => {
     await writeTree(root, adapter.emit([s.g], set));
     return { set, s, cfg: q.cfg, rerun: q.rerun, systemOne: s.g.implementation === "system-one:noul", signal: q.signal, root, files: [], folders: [], copies: 0, seen: new Map(), ctx: contextOf(q, root, commit, isFixedInput(s)) };
 };
-const withProjects = (count, fn, made = []) => made.length === count ? fn(made) : withExampleProject((root, commit) => withProjects(count, fn, [...made, { root, commit }]));
-const measureCommand = (q) => withExampleProject(async (root, commit) => {
-    const base = largestBase(q.cfg);
-    const largest = await newRun(q, { root, commit });
-    const n = base * Math.max(...MULTIPLES);
-    const ms = await shortest(largest, n);
-    if (ms < grownBy(q.cfg))
-        return { verdict: "constant", points: [[n, ms]], f: 0 };
-    const smaller = [1, ...MULTIPLES.slice(0, -1).map((m) => base * m)];
-    return withProjects(smaller.length, async (projects) => {
-        const runs = await Promise.all(projects.map((p) => newRun(q, p)));
-        return inTurns(q.cfg, [...runs.map((b, i) => ({ b, n: smaller[i] ?? 1, ms: Infinity })), { b: largest, n, ms }]);
+const withProjects = (q, count, fn, made = []) => made.length === count ? fn(made) : withExampleProject(async (root, commit) => withProjects(q, count, fn, [...made, await newRun(q, root, commit)]));
+const measureCommand = (q) => withProjects(q, 2, async ([first, last]) => {
+    if (first === undefined || last === undefined)
+        throw new Error("a command benchmark needs its example projects");
+    const { cfg } = q;
+    const one = { b: first, n: 1, ms: await shortest(first, 1, RUNS) };
+    let base = cfg.baseFiles;
+    let ms = await shortest(last, base * LARGEST, RUNS);
+    while (base * 2 * LARGEST <= cfg.maxFiles && (base === 1 || ms - one.ms < Math.max(COMMAND_WORK_MS, leastWork(cfg)))) {
+        base *= 2;
+        ms = await shortest(last, base * LARGEST, RUNS);
+    }
+    const largest = { b: last, n: base * LARGEST, ms };
+    if (base === 1 || ms < leastWork(cfg))
+        return { verdict: "constant", points: [[largest.n, ms]], f: one.ms };
+    const smaller = MULTIPLES.slice(0, -1);
+    return withProjects(q, smaller.length, async (runs) => {
+        const sizes = [...runs.map((b, i) => ({ b, n: base * (smaller[i] ?? 1), ms: Infinity })), largest];
+        await inTurns([one, ...sizes]);
+        return commandVerdict(cfg, one, sizes);
     });
 });
 const measure = (q) => {
     const prefix = prefixOf(q.s.g);
-    if (prefix === "cmd" && !isFixedInput(q.s))
+    if (takesTurns(q.s))
         return measureCommand(q);
     const run = async (root, commit) => {
-        const b = await newRun(q, { root, commit });
+        const b = await newRun(q, root, commit);
         return isFixedInput(q.s) ? fixedMeasurement(b) : scalingMeasurement(b);
     };
     return q.rerun === "warden compile" && (prefix === "eslint" || prefix === "tsc") ? withExampleScaffold(run) : withExampleProject(run);
@@ -222,7 +224,7 @@ const packCode = async (dir) => {
 export async function benchKey(s, warden, cfg) {
     const code = await packCode(s.g.packDir);
     const mode = s.g.benchmark === undefined ? [] : [s.g.benchmark];
-    return sha256(canonicalJson([prefixOf(s.g) === "cmd" ? "bench-rounds" : "bench", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
+    return sha256(canonicalJson([takesTurns(s) ? "bench-rounds" : "bench", s.g.id, s.g.version, s.g.implementation, s.g.options ?? null, warden, cfg, s.groups, code, ...mode]));
 }
 const slopeOf = (id, m) => {
     if (m.k === undefined)

@@ -260,52 +260,124 @@ const commands: Record<string, (n: number, run: number) => number> = {
   good: (n) => 130 + n / 4,
   slow: (n) => 130 + n / 4 + (n * n) / 2000,
   quick: (n) => 130 + n / 100,
+  "slow start": (n) => 900 + n / 100,
+  "30 ms a file": (n) => 130 + 30 * n,
+  "50 ms a file": (n) => 130 + 50 * n,
+  sudden: (n) => (n === 800 ? 900 : 130),
+  "hidden by startup": (n) => (n === 100 ? 424 : 433 + n / 4),
+  "200 ms a file": (n) => 130 + 200 * n,
   burst: (n, run) => 130 + n / 4 + (Math.floor(run / 7) % 3 === 0 ? 0 : 150 + (run % 5) * 40),
-  "slow-burst": (n, run) => 130 + n / 4 + (n * n) / 2000 + (Math.floor(run / 7) % 3 === 0 ? 0 : 150 + (run % 5) * 40),
+  "slow burst": (n, run) => 130 + n / 4 + (n * n) / 2000 + (Math.floor(run / 7) % 3 === 0 ? 0 : 150 + (run % 5) * 40),
 };
 
-const benchCommand = async (model: string): Promise<{ code: number; out: string; sizes: number[] }> => {
+interface CommandBench {
+  kind?: string;
+  settings?: string;
+  extra?: string[];
+  onRun?: (run: number) => void;
+  signal?: AbortSignal;
+}
+
+const benchCommand = async (model: string, { kind = "runtime", settings = "maxFiles: 800", extra = [], onRun, signal }: CommandBench = {}): Promise<{ result: PromiseSettledResult<{ code: number; out: string }>; sizes: number[]; projects: string[] }> => {
   const real = adapters.get("cmd");
   const sizes: number[] = [];
+  const projects: string[] = [];
   adapters.set("cmd", {
     id: "cmd",
     emit: () => ({}),
     run: async (gs, files, ctx) => {
       if (files.some((f) => !existsSync(join(ctx.root, f)))) throw new Error("the command ran before its files were written");
       sizes.push(files.length);
+      projects.push(ctx.root);
+      onRun?.(sizes.length);
       return gs.map((g) => ({ guardrail: g.id, status: "pass", violations: [], ms: commands[model]?.(files.length, sizes.length) ?? 0 }));
     },
   });
   try {
-    await setup({ local: [guardrail("command", model).map((line) => line.replace("fake:", "cmd:"))] }, ["bench: { maxFiles: 800 }"]);
-    const { code, out } = await bench({ rule: "command" });
-    return { code, out, sizes };
+    await setup({ local: [[...guardrail("command", model).map((line) => line.replace("fake:", "cmd:").replace("kind: runtime", `kind: ${kind}`)), ...extra]] }, [`bench: { ${settings} }`]);
+    const [result] = await Promise.allSettled([bench({ rule: "command", ...(signal === undefined ? {} : { signal }) })]);
+    return { result, sizes, projects };
   } finally {
     if (real !== undefined) adapters.set("cmd", real);
   }
 };
 
+const times = (count: number, sizes: number[]): number[] => Array.from({ length: count }, () => sizes).flat();
+
+const growth = (...sizes: number[]): number[] => sizes.flatMap((n) => times(3, [n]));
+
+const passed = (verdict: RegExp): object => ({ status: "fulfilled", value: { code: 0, out: expect.stringMatching(verdict) } });
+
 it("a command's sizes take turns for 20 rounds at the largest sizes allowed, so a burst of load reaches all of them", { timeout: 30_000 }, async () => {
-  const { code, out, sizes } = await benchCommand("good");
-  expect(code, out).toBe(0);
-  expect(out).toMatch(/^ {4}command +linear +k=1\.0\d$/m);
-  expect(sizes).toEqual([800, ...Array.from({ length: 20 }, () => [1, 100, 200, 400, 800]).flat()]);
+  const { result, sizes, projects } = await benchCommand("good");
+  expect(result).toMatchObject(passed(/^ {4}command +linear +k=1\.00$/m));
+  expect(sizes).toEqual([...growth(1, 200, 400, 800), ...times(20, [1, 100, 200, 400, 800])]);
+  expect(new Set(projects).size).toBe(5);
 });
 
-it.each(["burst", "good"])("a command whose work follows its files passes, with or without bursts of load (%s)", { timeout: 30_000 }, async (model) => {
-  expect(await benchCommand(model)).toMatchObject({ code: 0, out: expect.stringMatching(/^ {4}command +linear +k=1\.0\d$/m) });
+it("a command whose work follows its files passes through bursts of load", { timeout: 30_000 }, async () => {
+  expect((await benchCommand("burst")).result).toMatchObject(passed(/^ {4}command +linear +k=(1\.0\d|0\.9\d)$/m));
 });
 
-it.each(["slow", "slow-burst"])("a command whose work outgrows its files fails after two measurements, though its startup is most of the time on few files (%s)", { timeout: 30_000 }, async (model) => {
-  const { code, out, sizes } = await benchCommand(model);
-  expect(code, out).toBe(1);
-  expect(out).toMatch(/^ {4}command +superlinear +k=1\.\d\d +DEFECT$/m);
-  expect(sizes).toHaveLength(202);
+it.each(["slow", "slow burst"])("a command whose work outgrows its files fails after two measurements, though its startup is most of the time on few files (%s)", { timeout: 30_000 }, async (model) => {
+  const { result, projects } = await benchCommand(model);
+  expect(result).toMatchObject({ status: "fulfilled", value: { code: 1, out: expect.stringMatching(/^ {4}command +superlinear +k=1\.\d\d +DEFECT$/m) } });
+  expect(new Set(projects).size).toBe(10);
 });
 
-it("a command that takes less than 160 ms on the largest size is constant after one run", { timeout: 30_000 }, async () => {
-  const { code, out, sizes } = await benchCommand("quick");
-  expect(code, out).toBe(0);
-  expect(out).toMatch(/^ {4}command +constant$/m);
-  expect(sizes).toEqual([800]);
+it("a smallest size that takes no longer than starting the command does not raise the score", { timeout: 30_000 }, async () => {
+  expect((await benchCommand("hidden by startup")).result).toMatchObject(passed(/^ {4}command +linear +k=1\.00$/m));
+});
+
+it("a command that adds time only on the largest size fails", { timeout: 30_000 }, async () => {
+  expect((await benchCommand("sudden")).result).toMatchObject({ status: "fulfilled", value: { code: 1, out: expect.stringMatching(/^ {4}command +superlinear +k=\d+\.\d\d +DEFECT$/m) } });
+});
+
+it.each(["quick", "slow start"])("a command that adds less than 160 ms on the largest size is constant, however long it takes to start (%s)", { timeout: 30_000 }, async (model) => {
+  expect((await benchCommand(model)).result).toMatchObject(passed(/^ {4}command +constant$/m));
+});
+
+it("a command that takes less than 160 ms on the largest size stops before the rounds", { timeout: 30_000 }, async () => {
+  expect((await benchCommand("quick")).sizes).toEqual(growth(1, 200, 400, 800));
+});
+
+it("constantMs above the least work a command must add makes it constant", { timeout: 30_000 }, async () => {
+  expect((await benchCommand("good", { settings: "maxFiles: 800, constantMs: 250" })).result).toMatchObject(passed(/^ {4}command +constant$/m));
+});
+
+it.each([
+  ["baseFiles: 1, maxFiles: 4", "constant"],
+  ["baseFiles: 1, maxFiles: 8", "constant"],
+  ["baseFiles: 1, maxFiles: 16", "linear +k=1\\.00"],
+  ["baseFiles: 2, maxFiles: 16", "linear +k=1\\.00"],
+  ["baseFiles: 1, maxFiles: 64, minMarginalMs: 1", "linear +k=1\\.00"],
+])("a command that takes 30 ms a file passes with few files (%s)", { timeout: 30_000 }, async (settings, verdict) => {
+  expect((await benchCommand("30 ms a file", { settings })).result).toMatchObject(passed(new RegExp(`^ {4}command +${verdict}$`, "m")));
+});
+
+it("a command with real work per file is measured on fewer files, and its rounds stop after two minutes of runs", { timeout: 30_000 }, async () => {
+  const { result, sizes } = await benchCommand("50 ms a file", { settings: "maxFiles: 3200" });
+  expect(result).toMatchObject(passed(/^ {4}command +linear +k=1\.00$/m));
+  expect(sizes).toEqual([...growth(1, 200), ...times(7, [1, 25, 50, 100, 200])]);
+});
+
+it("a command that is over the time limit in its first round still gets three", { timeout: 30_000 }, async () => {
+  const { sizes } = await benchCommand("200 ms a file", { settings: "maxFiles: 3200" });
+  expect(sizes).toEqual([...growth(1, 200), ...times(3, [1, 25, 50, 100, 200])]);
+});
+
+it("a fixed-input command runs on one file and takes no turns", { timeout: 30_000 }, async () => {
+  const { result, sizes } = await benchCommand("good", { kind: "model", extra: ["        benchmark: fixed-input"] });
+  expect(result).toMatchObject(passed(/^ {4}command +fixed-input/m));
+  expect(sizes).toEqual([1, 1, 1]);
+});
+
+it("an aborted command bench starts no other run and removes all five projects", { timeout: 30_000 }, async () => {
+  const controller = new AbortController();
+  const inSmallerProject = 14;
+  const { result, sizes, projects } = await benchCommand("good", { signal: controller.signal, onRun: (run) => run === inSmallerProject && controller.abort() });
+  expect(result).toMatchObject({ status: "rejected", reason: { name: "AbortError" } });
+  expect(sizes).toHaveLength(inSmallerProject);
+  await exampleProjectsRemoved();
+  expect(projects.filter((project) => existsSync(project))).toEqual([]);
 });
