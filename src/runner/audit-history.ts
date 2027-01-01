@@ -65,13 +65,30 @@ const cursors = new Map<string, string>();
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-const auditedBase = async (e: EnrolledProject, commit: string, tier: AuditTier): Promise<string | undefined> => {
+export interface AuditedCommit {
+  base: string;
+  digest: string;
+  findings?: string;
+}
+
+const findingsOf = (receipt: Record<string, unknown>, tier: AuditTier): Pick<AuditedCommit, "findings"> => {
+  if (receipt.result !== "fail") return {};
+  const rules = Array.isArray(receipt.failedRules) ? receipt.failedRules.join(", ") : "";
+  return { findings: rules || tier };
+};
+
+const isReceiptOf = (receipt: unknown, expected: Record<string, unknown>): receipt is Record<string, unknown> & { base: string } =>
+  isRecord(receipt) && typeof receipt.base === "string" && Object.entries(expected).every(([key, field]) => receipt[key] === field);
+
+export const auditedCommit = async (e: EnrolledProject, commit: string, tier: AuditTier): Promise<AuditedCommit | undefined> => {
   const text = await firstValueFrom(optionalRecordText(receiptFile(e, commit, tier)));
   const receipt: unknown = text === undefined ? undefined : JSON.parse(text);
-  if (!isRecord(receipt) || typeof receipt.base !== "string") return undefined;
-  const expected = { tier, commit, ref: e.ref, root: e.root, exit: 0, trigger: "main audit" };
-  return Object.entries(expected).every(([key, field]) => receipt[key] === field) ? receipt.base : undefined;
+  if (text === undefined || !isReceiptOf(receipt, { tier, commit, ref: e.ref, root: e.root, exit: 0, trigger: "main audit" })) return undefined;
+  return { base: receipt.base, digest: sha256(text), ...findingsOf(receipt, tier) };
 };
+
+const auditedBase = async (e: EnrolledProject, commit: string, tier: AuditTier): Promise<string | undefined> =>
+  (await auditedCommit(e, commit, tier))?.base;
 
 const tierGap = async (e: EnrolledProject, checkpoint: Checkpoint, tier: AuditTier): Promise<string | undefined> => {
   const { first, base: start, tiers } = checkpoint;

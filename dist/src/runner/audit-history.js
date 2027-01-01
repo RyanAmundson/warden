@@ -45,14 +45,21 @@ export async function missingReceipt(e, checkpoint) {
 }
 const cursors = new Map();
 const isRecord = (value) => typeof value === "object" && value !== null;
-const auditedBase = async (e, commit, tier) => {
+const findingsOf = (receipt, tier) => {
+    if (receipt.result !== "fail")
+        return {};
+    const rules = Array.isArray(receipt.failedRules) ? receipt.failedRules.join(", ") : "";
+    return { findings: rules || tier };
+};
+const isReceiptOf = (receipt, expected) => isRecord(receipt) && typeof receipt.base === "string" && Object.entries(expected).every(([key, field]) => receipt[key] === field);
+export const auditedCommit = async (e, commit, tier) => {
     const text = await firstValueFrom(optionalRecordText(receiptFile(e, commit, tier)));
     const receipt = text === undefined ? undefined : JSON.parse(text);
-    if (!isRecord(receipt) || typeof receipt.base !== "string")
+    if (text === undefined || !isReceiptOf(receipt, { tier, commit, ref: e.ref, root: e.root, exit: 0, trigger: "main audit" }))
         return undefined;
-    const expected = { tier, commit, ref: e.ref, root: e.root, exit: 0, trigger: "main audit" };
-    return Object.entries(expected).every(([key, field]) => receipt[key] === field) ? receipt.base : undefined;
+    return { base: receipt.base, digest: sha256(text), ...findingsOf(receipt, tier) };
 };
+const auditedBase = async (e, commit, tier) => (await auditedCommit(e, commit, tier))?.base;
 const tierGap = async (e, checkpoint, tier) => {
     const { first, base: start, tiers } = checkpoint;
     const cursor = join(e.dir, tier);

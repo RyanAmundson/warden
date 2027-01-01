@@ -93,12 +93,86 @@ test("continues at the merge that puts the last audited commit on a side branch"
   expect(alerts.at(-1)).toContain(`historical audit for ${audited}`);
 });
 
-test("still reports a ref that no longer holds the last audited commit", { timeout: 60_000 }, async () => {
+test("audits the commit that replaces an audited one on a local branch", { timeout: 60_000 }, async () => {
+  const p = await published();
+  const kept = p.commit("kept");
+  await p.audit();
+  const replaced = p.commit("replaced");
+  await p.audit();
+  p.git("reset", "-q", "--hard", kept);
+  const replacement = p.commit("replacement");
+  const latest = p.commit("latest");
+  expect(await p.audit()).toBe(true);
+  expect(await p.audit()).toBe(true);
+  for (const tier of ["edit", "boundary"]) {
+    expect(p.completed(tier)).toEqual([[p.base, kept], [kept, replaced], [kept, replacement], [replacement, latest]]);
+  }
+  expect(p.checkpoint()).toMatchObject({ first: kept, head: latest });
+  await pollsClean(p.enrolled);
+});
+
+test("starts again from the signed start when every audited commit is replaced, even after Git deletes them", { timeout: 60_000 }, async () => {
+  const p = await published();
+  p.commit("replaced");
+  await p.audit();
+  p.git("reset", "-q", "--hard", p.base);
+  const replacement = p.commit("replacement");
+  p.git("reflog", "expire", "--expire=now", "--all");
+  p.git("gc", "-q", "--prune=now");
+  expect(await p.audit()).toBe(true);
+  for (const tier of ["edit", "boundary"]) expect(p.completed(tier).at(-1)).toEqual([p.base, replacement]);
+  expect(p.checkpoint()).toMatchObject({ first: replacement, head: replacement });
+  await pollsClean(p.enrolled);
+});
+
+test("goes back for each tier separately when a replaced commit never finished one of them", { timeout: 60_000 }, async () => {
+  const p = await published();
+  const kept = p.commit("kept");
+  await p.audit();
+  p.commit("stuck");
+  await p.audit();
+  p.git("reset", "-q", "--hard", kept);
+  const replacement = p.commit("replacement");
+  expect(await p.audit()).toBe(true);
+  expect(p.completed("boundary")).toEqual([[p.base, kept], [kept, replacement]]);
+  expect(p.completed("edit").at(-1)).toEqual([kept, replacement]);
+  await pollsClean(p.enrolled);
+});
+
+test("has nothing to audit when a local branch moves back to an audited commit", { timeout: 60_000 }, async () => {
+  const p = await published();
+  const kept = p.commit("kept");
+  await p.audit();
+  p.commit("stuck");
+  await p.audit();
+  expect(await failedAudit(p.enrolled)).toContain("the proof ran past its limit");
+  p.git("reset", "-q", "--hard", kept);
+  expect(await p.audit()).toBe(true);
+  expect(p.completed("edit")).toHaveLength(2);
+  expect(p.checkpoint()).toMatchObject({ head: kept });
+  await pollsClean(p.enrolled);
+});
+
+test("audits from the signed start when the receipt of the last audited commit still on the branch is missing", { timeout: 60_000 }, async () => {
+  const p = await published();
+  const kept = p.commit("kept");
+  await p.audit();
+  const replaced = p.commit("replaced");
+  await p.audit();
+  unlinkSync(receiptFile(p.enrolled, replaced, "edit"));
+  p.git("reset", "-q", "--hard", kept);
+  const replacement = p.commit("replacement");
+  for (let round = 0; round < 2; round++) expect(await p.audit()).toBe(true);
+  expect(p.completed("edit").slice(2)).toEqual([[p.base, kept], [kept, replacement]]);
+  expect(p.completed("boundary").slice(2)).toEqual([[kept, replacement]]);
+});
+
+test("still reports a local branch that no longer holds the signed start", { timeout: 60_000 }, async () => {
   const p = await published();
   p.commit("audited");
   await p.audit();
-  p.git("checkout", "-qb", "rewritten", p.base);
-  p.git("update-ref", ref, p.commit("rewritten"));
+  p.git("checkout", "-q", "--orphan", "unrelated");
+  p.git("update-ref", ref, p.commit("unrelated"));
   await expect(p.audit()).rejects.toThrow("no longer descends from");
 });
 

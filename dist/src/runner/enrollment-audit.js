@@ -7,6 +7,7 @@ import { join, relative } from "node:path";
 import { canonicalJson } from "../compiler/lock.js";
 import { archiveReceipt, nextCommit, TIERS } from "./audit-history.js";
 import { auditProgram } from "./audit-release.js";
+import { isLocalBranch, keptProgress } from "./audit-replaced.js";
 import { RUN_TOTAL, appendEvidence, withInputEvidence, writeAtomic } from "./evidence.js";
 import { commitAt, enrolledCheckout, checkoutGit as git, withScratch } from "./enrollment-checkout.js";
 import { DATA, POLICY, enrollmentTampering, readEnrollment } from "./enrollment-record.js";
@@ -15,6 +16,7 @@ import { TRUST_SIGNERS } from "./trust.js";
 import { auditExecution } from "./sources/audit-execution.js";
 import { enabledAuditPacks } from "./sources/enrollment-policy.js";
 const TRIGGER = "main audit";
+const MISSING_COMMIT = 128;
 const isRecord = (value) => typeof value === "object" && value !== null;
 const hasCode = (cause, code) => cause instanceof Error && "code" in cause && cause.code === code;
 const auditArgs = ({ executable, tier, snapshotBase, rule, snapshotPack }) => [
@@ -95,18 +97,30 @@ export function recordAuditFailure(e, message) {
         appendEvidence(e.project, receipt);
     }
 }
-const assertDescended = async ({ e, commit, path, checkpoint, signal }) => {
+const holdsHead = async ({ e, commit, checkpoint, signal }) => {
     const prior = checkpoint.head;
     if (prior === undefined || prior === commit)
-        return;
+        return true;
     try {
         await git(e.root, ["merge-base", "--is-ancestor", prior, commit], signal);
+        return true;
     }
     catch (cause) {
-        if (hasCode(cause, 1))
-            throw new Error(`${e.ref} no longer descends from ${prior}. Next action: verify the published history, then delete ${path} to resume automatic audits`);
+        if (hasCode(cause, 1) || (isLocalBranch(e.ref) && hasCode(cause, MISSING_COMMIT)))
+            return false;
         throw cause;
     }
+};
+const onCurrentHistory = async (audit) => {
+    const { e, path, checkpoint } = audit;
+    if (await holdsHead(audit))
+        return checkpoint;
+    const kept = isLocalBranch(e.ref) ? await keptProgress(audit) : undefined;
+    if (kept === undefined)
+        throw new Error(`${e.ref} no longer descends from ${checkpoint.head}. Next action: verify the published history, then delete ${path} to resume automatic audits`);
+    if (kept.head !== undefined)
+        writeAtomic(path, `${JSON.stringify(kept)}\n`);
+    return kept;
 };
 const auditBase = async (e, commit, checkpoint, signal) => {
     if (checkpoint.base === undefined && e.initialBase !== undefined)
@@ -203,9 +217,8 @@ export async function auditEnrollment(enrolled, opts) {
     const e = { ...readEnrollment(enrolled.dir), dir: enrolled.dir };
     const tip = await commitAt(e.root, e.ref, signal);
     const path = join(e.dir, "checkpoint.json");
-    const checkpoint = await readCheckpoint(path);
+    const checkpoint = await onCurrentHistory({ e, commit: tip, path, checkpoint: await readCheckpoint(path), signal });
     const history = { e, commit: tip, path, checkpoint, signal };
-    await assertDescended(history);
     const commit = await nextCommit(history);
     if (commit === undefined)
         return true;

@@ -708,7 +708,11 @@ Every 10 seconds the daemon reads each enrolled ref from the repository's
 local Git objects. When the ref has advanced, it audits each first-parent commit in order with
 the edit and boundary tiers in a temporary Git checkout. When a merge puts the last
 audited commit on a side branch, the audits continue at that merge, compared with
-the last audited commit. That checkout has
+the last audited commit. When commits on a local branch (`refs/heads/...`) are
+amended or rebased, the audits go back to the newest audited commit that the
+branch still holds, or to the signed start, and audit every commit after it. When
+a remote-tracking ref loses an audited commit, published history changed, so the
+daemon stops and reports an alert. That checkout has
 no remote refs. Its commits are snapshots of the audited commit and its base.
 Each snapshot drops the repository's own `.warden/` and every file the data
 globs match, then holds the enrolled `policy/` as `.warden/` and the files in
